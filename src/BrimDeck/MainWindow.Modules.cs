@@ -179,7 +179,12 @@ public partial class MainWindow
                     LegacyActivityPart { Activity: IModuleAsyncActivity asyncActivity } => context => asyncActivity.CreateViewAsync(context, ActivityViewKind.Compact),
                     _ => null
                 };
-                var host = new ModuleViewHost(_app.Modules, source.ModuleId, ModuleContext, create, createAsync);
+                var host = new ModuleViewHost(_app.Modules, source.ModuleId, ModuleContext, create, createAsync)
+                {
+                    // New hosts are created after ClearModulePartForRow. Only placement may show them:
+                    // a disabled or dropped part otherwise draws at the canvas origin beside other modules.
+                    Visibility = Visibility.Collapsed
+                };
                 // The host lives in CompactModuleLayer, which never leaves the tree, so its view keeps reporting itself
                 // on show across row rebuilds; the row only moves and sizes it.
                 CompactModuleLayer.Children.Add(host);
