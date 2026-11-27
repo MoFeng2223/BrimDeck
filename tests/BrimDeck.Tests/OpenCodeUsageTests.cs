@@ -166,6 +166,13 @@ static class OpenCodeUsageTests
         card = await RefreshCopilotCard();
         check("The Copilot source accepts an OpenCode 1.x device sign-in", card.Quota.LiveQuota && handler.Calls.Single().Authorization == "token fixture-legacy");
 
+        handler.Respond = _ => Reply("""
+            {"quota_snapshots":{"premium_interactions":{"has_quota":false,"entitlement":0,"percent_remaining":0}}}
+            """);
+        card = await RefreshCopilotCard();
+        check("An account without a Copilot allowance has no quota metric",
+            !card.Quota.LiveQuota && card.Quota.Metrics.Count == 0);
+
         handler.Calls.Clear();
         settings.Apps[0].QuotaSource = ProviderId.OpenCode;
         snapshot = await Refresh();
