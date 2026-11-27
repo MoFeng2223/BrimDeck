@@ -58,7 +58,8 @@ static class OpenCodeUsageTests
         File.WriteAllText(database, "");
         recDb.Tables = [["session_message"], ["message"]];
         recDb.Current = [["m1", "s1", At(1), "glm-5.3", null, "100", "0", "0", "10", "0", "0.001"], ["m2", "s1", At(2), "free", null, null, null, null, null, null, null]];
-        recDb.Legacy = [["v1", "old", At(5), null, "kimi-k2", "50", "0", "0", "5", "0", "0.0004"]];
+        recDb.Legacy = [["v1", "old", At(5), null, "kimi-k2", "50", "0", "0", "5", "0", "0.0004"],
+            ["m1", "legacy-copy", At(1), null, "legacy-model", "200", "0", "0", "20", "0", "0.002"]];
         var bothSnap = new ProviderSnapshot(ProviderId.OpenCode); OpenCodeUsage.Read(bothSnap, recDb, database, start, start.AddDays(2));
         recDb.Legacy = null;
         var partialSnap = new ProviderSnapshot(ProviderId.OpenCode); OpenCodeUsage.Read(partialSnap, recDb, database, start, start.AddDays(2));
@@ -69,6 +70,7 @@ static class OpenCodeUsageTests
             && entries[1] is { Model: "claude-sonnet-4", CacheWrite: 300, ReportedCostUsd: 0.0015m }
             && entries[2].ReportedCostUsd == 0m && entries[3] is { Input: 0, CacheRead: 1_000_000_000_000_000, ReportedCostUsd: null }
             && !missSnap.UsageAvailable && bothSnap.UsageComplete && bothSnap.Entries.Select(e => e.Key).SequenceEqual(["opencode:m1", "opencode:v1"])
+            && bothSnap.Entries[0] is { Model: "glm-5.3", Input: 100 }
             && !partialSnap.UsageComplete && failedSnap.UsageAvailable && !failedSnap.UsageComplete);
 
         // Service integration.
