@@ -166,6 +166,90 @@ public static class OpenCodeUsage
 
     private sealed record CachedCredential(OpenCodeCredential? Value);
 
+    internal static string? ReadGitHubCopilotToken(IDesktopSources desktop, string database, string data, DateTimeOffset now)
+        => ReadGitHubCopilotToken(desktop, database, data, now, null);
+
+    internal static string? ReadGitHubCopilotToken(IDesktopSources desktop, string database, string data, DateTimeOffset now, SqliteUsageCache? cache)
+    {
+        string? Token(JsonElement entry) =>
+            entry.Get("type").Text() == "oauth"
+            && entry.Get("enterpriseUrl").Text().Length == 0
+            && entry.Get("methodID").Text() is "" or "device"
+            && (entry.Get("expires").Number() is null or 0 || entry.Get("expires").Date() > now)
+            && entry.Get("access").Text() is { Length: > 0 } access ? access : null;
+
+        var authPath = Path.Combine(data, "auth.json");
+        var dbStamp = cache is not null ? SqliteUsageCache.ReadDbStamp(database) : null;
+        var authStamp = cache is not null ? SqliteUsageCache.ReadFileStamp(authPath) : null;
+        var cacheSlot = "opencode:github-copilot-cred:" + database;
+        if (cache is not null && (dbStamp is not null || authStamp is not null)
+            && cache.TryGet(cacheSlot, (dbStamp, authStamp), out CachedToken cached) && (cached.ExpiresAt is null || cached.ExpiresAt > now))
+            return cached.Value;
+
+        string? found = null;
+        DateTimeOffset? foundExpiry = null;
+        var rows = desktop.QueryDatabase(database, "SELECT value FROM credential WHERE integration_id = 'github-copilot' AND (active = 1 OR active IS NULL) ORDER BY active DESC, time_updated DESC") ?? [];
+        foreach (var row in rows)
+        {
+            if (row.FirstOrDefault() is not { Length: > 0 } value) continue;
+            try
+            {
+                using var doc = JsonDocument.Parse(value);
+                if (Token(doc.RootElement) is { } token)
+                {
+                    found = token;
+                    foundExpiry = doc.RootElement.Get("expires").Number() is null or 0 ? null : doc.RootElement.Get("expires").Date();
+                    break;
+                }
+            }
+            catch (JsonException) { }
+        }
+
+        if (found is null)
+        {
+            try
+            {
+                using var auth = SharedFile.ReadJson(authPath);
+                var entry = auth?.RootElement.Get("github-copilot") ?? default;
+                found = Token(entry);
+                foundExpiry = entry.Get("expires").Number() is null or 0 ? null : entry.Get("expires").Date();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
+        }
+        if (cache is not null && (dbStamp is not null || authStamp is not null))
+            cache.Set(ProviderId.GitHubCopilot, cacheSlot, (dbStamp, authStamp), new CachedToken(found, foundExpiry));
+        return found;
+    }
+
+    private sealed record CachedToken(string? Value, DateTimeOffset? ExpiresAt);
+
+    internal static UsageMetric? GitHubCopilotAllowance(JsonElement root)
+    {
+        var premium = root.Get("quota_snapshots").Get("premium_interactions");
+        bool credits = premium.Get("token_based_billing").ValueKind == JsonValueKind.True || root.Get("token_based_billing").ValueKind == JsonValueKind.True;
+        string label = credits ? "Copilot AI 积分" : "Copilot 高级请求";
+        var reset = root.Get("quota_reset_date_utc").Date();
+        if (reset is null && DateOnly.TryParseExact(root.Get("quota_reset_date").Text(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
+            reset = new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+
+        const string id = "github-copilot-premium";
+        if (premium.Get("unlimited").ValueKind == JsonValueKind.True)
+            return new(MetricKind.Percent, label) { Id = id, Percent = 0, Unlimited = true, ResetAt = reset };
+
+        var total = premium.Get("entitlement").Number();
+        if (total is not > 0) return null;
+        var remaining = premium.Get("quota_remaining").Number() ?? premium.Get("remaining").Number();
+        if (total <= 1e15 && remaining is >= 0 and <= 1e15)
+            return new(MetricKind.Balance, label)
+            {
+                Id = id, Amount = (decimal)remaining.Value, Total = (decimal)total.Value,
+                Unit = credits ? "积分" : "次", ResetAt = reset,
+            };
+        return premium.Get("percent_remaining").Number() is { } left
+            ? new(MetricKind.Percent, label) { Id = id, Percent = 100 - Math.Clamp(left, 0, 100), ResetAt = reset }
+            : null;
+    }
+
     public static OpenCodeCredential? Parse(string? value)
     {
         if (string.IsNullOrEmpty(value)) return null;
