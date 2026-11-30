@@ -1,0 +1,21 @@
+src/BrimDeck.Core/DeviceProtocols.cs
+  s_877f5fb9949d2a::t_6fd8b68cf84510 412-413
+tests/BrimDeck.Tests/BrandsGapTests.cs
+  s_877f5fb9949d2a::t_900116b85c1ff0 168
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a6126dd2f0ea4d609cf7ac9fd3e1360e972ca2a6",
+  "prompts": {},
+  "sessions": {
+    "s_877f5fb9949d2a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9b0c2fcb-14e5-463f-b72b-8670078253f3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
