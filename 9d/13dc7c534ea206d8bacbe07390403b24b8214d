@@ -1,0 +1,48 @@
+src/BrimDeck/MainWindow.Notices.cs
+  s_26e632c70f65b0::t_825a7b1efad078 837-840,844
+  s_26e632c70f65b0::t_d41c856fd85d28 459
+  s_26e632c70f65b0::t_a2f3c1d447dc7c 326-328
+  s_26e632c70f65b0::t_f9c7ea6a4eb9a7 739-746
+  s_26e632c70f65b0::t_17c9e552f780b5 352-368
+  s_26e632c70f65b0::t_e1a348d061418d 716,718,720-729
+  s_a16bb7bd3ddc27::t_ebf410e96df3ca 667
+src/BrimDeck/MainWindow.NoticeStrip.cs
+  s_26e632c70f65b0::t_4813cd7f3a943a 35-36
+  s_26e632c70f65b0::t_defd00bbf77e1f 15-16
+  s_26e632c70f65b0::t_33ca40122dab21 42
+docs/en-US/notices.md
+  s_26e632c70f65b0::t_92885470fa5b34 16
+src/BrimDeck/MainWindow.NoticeSessions.cs
+  s_26e632c70f65b0::t_a06b8bba9c6ebd 94-96,99,103
+docs/zh-CN/notices.md
+  s_26e632c70f65b0::t_92885470fa5b34 16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9d13dc7c534ea206d8bacbe07390403b24b8214d",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_26e632c70f65b0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "053ca259-514d-4806-8eea-045bbbd58c6b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_a16bb7bd3ddc27": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2b8b6dbe-c965-4cd0-a04b-a704503327be",
+        "model": "unknown"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
