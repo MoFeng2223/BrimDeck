@@ -1,0 +1,19 @@
+src/BrimDeck/SettingsShelf.cs
+  s_184649f4ad4bd5::t_27e27e5dc90f5e 190-193,196-202,215,272
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d1f28edd2ebf1584c04a1eb8e85b260e1c9a1d30",
+  "prompts": {},
+  "sessions": {
+    "s_184649f4ad4bd5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e048f60-a4a9-4f24-9062-0aa67cde60e1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
