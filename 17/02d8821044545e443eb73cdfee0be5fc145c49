@@ -1,0 +1,19 @@
+scripts/readme-media/Program.cs
+  s_d0b64a0d47f744::t_b67ec3945c5c99 119-121
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1702d8821044545e443eb73cdfee0be5fc145c49",
+  "prompts": {},
+  "sessions": {
+    "s_d0b64a0d47f744": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1e7625e9-6db6-4bdd-af43-100874095bec",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
