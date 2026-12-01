@@ -37,8 +37,7 @@ public sealed partial class SettingsWindow
         return page;
     }
     private Contribution<IModuleSettings>? ModuleSettingEntry(string id) => _app.Modules.Registry.List<IModuleSettings>().FirstOrDefault(e => e.Id == id);
-    private IReadOnlyList<ModuleSettingsEntry> ModuleSettingsEntries() => ModuleSettingsIndex.Create(_app.Modules, S.MiniApps.Enabled);
-    private bool ModuleSettingVisible(Contribution<IModuleSettings> entry) => ModuleSettingsEntries().Any(e => ReferenceEquals(e.Contribution, entry) && e.Visible);
+    private IReadOnlyList<ModuleSettingsEntry> ModuleSettingsEntries() => ModuleSettingsIndex.Create(_app.Modules);
     private string ModuleSettingsId(int page) => _moduleSettingsPages.FirstOrDefault(pair => pair.Value == page).Key ?? "";
     private int SettingsPageFor(Contribution<IModuleSettings> entry)
     {
@@ -65,7 +64,7 @@ public sealed partial class SettingsWindow
         string structure = ModuleStructure();
         if (_moduleStructure == structure) { if (_page == ModulesPage || ModuleDetailId(_page) is not null) RefreshModuleMetrics(); return; }
         _moduleStructure = structure;
-        if (_page >= ModulesPage || _page == MiniAppsPage) ShowPage(_page);
+        if (_page >= ModulesPage) ShowPage(_page);
         else BuildSettingsNavigation(_page);
     }
     private void RenderModuleSettings(string id)

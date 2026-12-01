@@ -4,13 +4,13 @@
 
 ## 设置导航
 
-一个 `IModuleSettings` 贡献最多产生一个侧栏入口。多个 `ModuleWidget.SettingsId` 可以引用同一个本模组设置贡献；不能据此复制设置页。需要独立位置、图标和顺序时，实现可选接口 `IModuleSettingsNavigation`。
+`IModuleSettings` 在所属插件详情中显示。多个组件可以通过 `ModuleWidget.SettingsId` 引用同一设置贡献，宿主只渲染一组字段。可选的 `IModuleSettingsNavigation` 提供显示规则、图标和顺序。
 
 | `Placement` | 归属 | 显示条件 |
 | --- | --- | --- |
-| `Automatic` | 有关联组件放小程序，无关联组件放模组 | `Visible`；小程序位置还要求小程序总开关开启，至少一个关联组件开启 |
-| `Modules` | 模组下的独立设置 | `Visible`，不受组件开关或小程序总开关隐式控制 |
-| `MiniApps` | 小程序下的设置 | `Visible`、小程序总开关；有组件关联时至少一个开启，无关联时允许独立展示 |
+| `Automatic` | 所属插件 | `Visible`，有组件关联时至少一个开启 |
+| `Modules` | 所属插件 | `Visible`，独立于组件开关 |
+| `MiniApps` | 所属插件，兼容旧声明 | `Visible`，有组件关联时至少一个开启 |
 
 停用模组会撤销它的全部贡献。`Visible` 是作者自己的业务决定，宿主不会替作者强制改为真。没有实现导航接口时按关联组件的最小顺序排列；实现后采用其 `Order`（默认 500）。模组之间先按模组 ID 排列，同组按顺序及贡献 ID 稳定排序。
 

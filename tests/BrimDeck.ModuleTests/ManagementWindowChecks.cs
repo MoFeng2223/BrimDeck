@@ -110,12 +110,43 @@ internal static partial class Program
         var options = app.Settings; options.Language = Loc.Chinese; options.Theme = SettingsTheme.Dark; Loc.Use(options.Language);
         options.Modules.EnabledModules.AddRange(["window-test", "no-settings"]);
         var settings = new ModuleSettingsStore("Synthetic settings", "Synthetic settings", [new("text", "Text", "Text", ModuleSettingKind.Text) { DefaultValue = "synthetic" }], new ModuleStorage(Path.Combine(root, "modules-data", "window-test")));
-        host.ReconcileAsync([Def("window-test", c => { c.Register<IModuleSettings>("settings", settings); c.Register<IModuleCommand>("first", new TestCommand("First command")); return ValueTask.CompletedTask; }), Def("no-settings", c => { c.Register<IModuleCommand>("second", new TestCommand("Second command")); return ValueTask.CompletedTask; })]).GetAwaiter().GetResult();
+        bool widgetEnabled = true;
+        int firstOrder = 1, secondOrder = 0;
+        options.MiniApps.Enabled = false;
+        host.ReconcileAsync([Def("window-test", c =>
+        {
+            c.Register<IModuleSettings>("settings", settings);
+            c.Register<IModuleCommand>("first", new TestCommand("First command"));
+            c.Register("first", new ModuleWidget("First", "First", "window-test:settings", () => widgetEnabled, enabled => widgetEnabled = enabled)
+            { ReadOrder = () => firstOrder, MoveTo = position => firstOrder = position });
+            c.Register("second", new ModuleWidget("Second", "Second", "window-test:settings", () => false, _ => { })
+            { ReadOrder = () => secondOrder, MoveTo = position => secondOrder = position });
+            return ValueTask.CompletedTask;
+        }), Def("no-settings", c => { c.Register<IModuleCommand>("second", new TestCommand("Second command")); return ValueTask.CompletedTask; })]).GetAwaiter().GetResult();
         SettingsWindow? window = null;
         try
         {
             window = new SettingsWindow(app, SettingsWindow.ModulesPage); window.Show(); Pump();
             Check("production management page renders installed plugin search", Descendants(window).OfType<TextBox>().Any(t => AutomationProperties.GetName(t) == "搜索插件"));
+            Check("settings sidebar omits the retired mini-app entry", !Descendants(window).OfType<Button>().Any(b => AutomationProperties.GetAutomationId(b) == "settings-page-11"));
+            window.ShowModuleSettings("window-test"); Pump();
+            CheckBox[] ComponentSwitches() => Descendants(window).OfType<CheckBox>()
+                .Where(c => AutomationProperties.GetAutomationId(c).StartsWith("widget-enable-", StringComparison.Ordinal)).ToArray();
+            var components = ComponentSwitches();
+            Check("plugin detail has one switch per component in saved order", components.Select(AutomationProperties.GetAutomationId)
+                .SequenceEqual(["widget-enable-window-test:second", "widget-enable-window-test:first"]));
+            Check("component settings remain accessible with the legacy mini-app preference off",
+                Descendants(window).OfType<TextBox>().Any(t => t.Text == "synthetic"));
+            if (components.Length == 2) { components[1].IsChecked = false; Pump(); }
+            Check("component switch updates the plugin and hides its group when all linked widgets are off", !widgetEnabled
+                && ComponentSwitches().Length == 2 && !Descendants(window).OfType<TextBox>().Any(t => t.Text == "synthetic"));
+            if (ComponentSwitches().LastOrDefault() is { } firstSwitch) { firstSwitch.IsChecked = true; Pump(); }
+            (firstOrder, secondOrder) = (0, 1);
+            window.RefreshModules(); Pump();
+            Check("plugin detail reflects component order changed by the plugin", ComponentSwitches().Select(AutomationProperties.GetAutomationId)
+                .SequenceEqual(["widget-enable-window-test:first", "widget-enable-window-test:second"]));
+            window.ShowPage(11); Pump();
+            Check("old mini-app settings route now opens plugin management", Descendants(window).OfType<TextBox>().Any(t => AutomationProperties.GetName(t) == "搜索插件"));
             window.ShowModuleSettings("window-test:settings"); Pump();
             Check("plugin deep link reaches its detail rather than bouncing to management", Descendants(window).OfType<TextBox>().Any(t => t.Text == "synthetic"));
             window.ShowModuleSettings("no-settings"); Pump();
