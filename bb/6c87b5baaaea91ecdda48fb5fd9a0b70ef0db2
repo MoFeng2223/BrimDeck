@@ -1,0 +1,34 @@
+tests/BrimDeck.Tests/WeatherPageTests.cs
+  s_509fd8ba8e7e09::t_78cd612c23f152 189,191-195
+docs/zh-CN/weather.md
+  s_509fd8ba8e7e09::t_29039d6208fbe6 61
+src/BrimDeck.Core/Settings.cs
+  s_509fd8ba8e7e09::t_c5f2623798fdd8 154-155
+  s_509fd8ba8e7e09::t_ff6a38b8e80623 182
+  s_509fd8ba8e7e09::t_a779ca24ad589d 187
+docs/en-US/weather.md
+  s_509fd8ba8e7e09::t_9c9097e165067f 60
+src/BrimDeck/SettingsWeather.cs
+  s_509fd8ba8e7e09::t_366d493cbf7aaa 177-178,180-181
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.6",
+  "base_commit_sha": "bb6c87b5baaaea91ecdda48fb5fd9a0b70ef0db2",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_509fd8ba8e7e09": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0459a003-33c4-4a32-88d8-af3c3b9caafe",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
