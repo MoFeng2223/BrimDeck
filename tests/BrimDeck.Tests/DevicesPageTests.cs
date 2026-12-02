@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using BrimDeck.Core;
 
 // The devices page: its layout steps, its settings, and the collapsed battery reading's place among the readings.
@@ -41,9 +41,9 @@ static class DevicesPageTests
     private static void Settings(Action<string, bool> check)
     {
         var defaults = new DeckSettings();
-        check("Devices settings: the page is on, low at 15 % and getting low at 25 %, every device everywhere with its figure, the part off",
+        check("Devices settings: the page is on, low at 15 % and getting low at 25 %, every device everywhere with its figure, time estimates off, the part off",
             defaults.DevicesPage && defaults.DeviceLowPercent == 15 && defaults.DeviceWarningPercent == 25 && defaults.DeviceChoices.Count == 0 && defaults.DeviceFigures
-            && !defaults.NotchDevices && !defaults.CapsuleDevices && defaults.NotchOrder.Contains(CompactRowPart.Of(CompactPart.Devices)));
+            && !defaults.DeviceBatteryEstimates && !defaults.NotchDevices && !defaults.CapsuleDevices && defaults.NotchOrder.Contains(CompactRowPart.Of(CompactPart.Devices)));
         var saved = new DeckSettings { DevicesWidth = 9999, DevicesHeight = double.NaN, DeviceLowPercent = 7, DeviceWarningPercent = 33,
             DeviceChoices = [new() { Key = "bt:AA", Name = "Mouse", Label = "  ", Color = "#12345G" }, new() { Key = "bt:AA" }, new() { Key = " " },
                 new() { Key = "bt:BB", Label = new string('x', 80), Kind = (DeviceKind)40, ChargeColor = "#00ff00" }] };
@@ -74,7 +74,7 @@ static class DevicesPageTests
         var older = SettingsMigrations.Read("""{"AppVersion":"1.2.2","MonitorPage":true,"PanelScale":150,"PageOrder":[2,0,1]}""");
         check("Devices settings: a file from before the page reads with the page's defaults, in its default place",
             older.DevicesPage && older.DevicesWidth == 460 && older.DevicesHeight == 200 && older.DeviceChoices.Count == 0 && older.DeviceLowPercent == Devices.DefaultLowPercent
-            && older.PageOrder.SequenceEqual([DeckPage.Monitor, DeckPage.Usage, DeckPage.Music, DeckPage.Clipboard, DeckPage.Devices, DeckPage.MiniApps]) && older.PanelScale == 150);
+            && older.PageOrder.SequenceEqual([DeckPage.Monitor, DeckPage.Usage, DeckPage.Music, DeckPage.Clipboard, DeckPage.Devices, DeckPage.Weather, DeckPage.Notices, DeckPage.Agenda, DeckPage.MiniApps]) && older.PanelScale == 150);
         // 1.3.0: a device switched off was off on the page and in the collapsed row; the battery reading among the system readings
         // becomes the devices' own part where the readings showed it; getting low was ten points above low.
         var hidden = SettingsMigrations.Read("""
@@ -85,7 +85,7 @@ static class DevicesPageTests
             hidden.DeviceChoices.Single() is { Key: "bt:AA", Name: "Mouse", Collapsed: false, Expanded: false, Label: null });
         check("Devices settings: the battery reading becomes the devices' part where the readings showed",
             hidden.CapsuleDevices && !hidden.NotchDevices && hidden.CompactReadings.All(r => r.Item != CompactMonitorItems.Battery)
-            && hidden.CapsuleOrder.Last() == CompactRowPart.Of(CompactPart.Devices) && hidden.DeviceWarningPercent == 30);
+            && hidden.CapsuleOrder.TakeLast(4).SequenceEqual([CompactRowPart.Of(CompactPart.Devices), CompactRowPart.Of(CompactPart.Notices), CompactRowPart.Of(CompactPart.Agenda), CompactRowPart.Of(CompactPart.Weather)]) && hidden.DeviceWarningPercent == 30);
         var unshown = SettingsMigrations.Read("""{"AppVersion":"1.2.4","CapsuleMonitor":true,"CompactReadings":[{"Item":256,"Visible":false}]}""", new Version(1, 3, 0), out _);
         check("Devices settings: a battery reading that was hidden leaves the part off", !unshown.CapsuleDevices && !unshown.NotchDevices);
 
@@ -101,6 +101,97 @@ static class DevicesPageTests
         check("Device lists: remembering keeps every device and every one not connected, in the new order, with their current names",
             remembered.Select(c => c.Key).SequenceEqual(["d", "a", "c", "b", "gone"]) && remembered[3] is { Name: "B", Label: "Mine", Collapsed: false }
             && remembered[4] is { Name: "Gone", Expanded: false } && remembered[2].Kind == DeviceKind.Pen && !ReferenceEquals(remembered[3], choices[1]));
+        Adoption(check);
+    }
+
+    private static void Adoption(Action<string, bool> check)
+    {
+        // 1. A Bluetooth mouse re-recognized under a new address keeps its label, colors, switches and order, without leaving the old entry offline.
+        IReadOnlyList<DeviceBattery> btNew =
+        [
+            new("bt:OTHER", "Keyboard", DeviceKind.Keyboard, DeviceSource.Bluetooth, 90),
+            new("bt:AA12", "HUAWEI Mouse WYN", DeviceKind.Mouse, DeviceSource.Gatt, 80) { Address = "AA12" }
+        ];
+        List<DeviceChoice> btChoices =
+        [
+            new()
+            {
+                Key = "bt:AA11", Name = "HUAWEI Mouse WYN", Kind = DeviceKind.Mouse, Label = "Work Mouse",
+                Collapsed = false, Expanded = false, Color = "#112233", ChargeColor = "#00FF00", WarningColor = "#FFAA00", CriticalColor = "#FF0000"
+            },
+            new() { Key = "bt:OTHER", Name = "Keyboard", Kind = DeviceKind.Keyboard }
+        ];
+        var btAdopted = DeviceLists.Adopt(btNew, btChoices);
+        check("Device adoption: a Bluetooth mouse under a new address keeps its choices and position",
+            btAdopted is { Count: 2 }
+            && btAdopted[0] is { Key: "bt:AA12", Name: "HUAWEI Mouse WYN", Kind: DeviceKind.Mouse, Label: "Work Mouse", Collapsed: false, Expanded: false, Color: "#112233", ChargeColor: "#00FF00", WarningColor: "#FFAA00", CriticalColor: "#FF0000" }
+            && DeviceLists.Ordered(btNew, btChoices).Select(d => d.Name).SequenceEqual(["Work Mouse", "Keyboard"])
+            && DeviceLists.Collapsed(btNew, btChoices).Select(d => d.Key).SequenceEqual(["bt:OTHER"])
+            && DeviceLists.Expanded(btNew, btChoices).Select(d => d.Key).SequenceEqual(["bt:OTHER"])
+            && DeviceLists.Remember(btNew, btChoices).Select(c => c.Key).SequenceEqual(["bt:AA12", "bt:OTHER"]));
+
+        // Also check Collapsed = true stays true when re-recognized.
+        List<DeviceChoice> btShownChoices = [new() { Key = "bt:AA11", Name = "HUAWEI Mouse WYN", Kind = DeviceKind.Mouse, Label = "Desk", Collapsed = true, Expanded = true, Color = "#224466" }];
+        check("Device adoption: a Bluetooth mouse with Collapsed on stays shown under its label",
+            DeviceLists.Collapsed(btNew, btShownChoices).Single(d => d.Key == "bt:AA12").Name == "Desk"
+            && DeviceLists.Adopt(btNew, btShownChoices)?[0] is { Key: "bt:AA12", Collapsed: true, Color: "#224466" });
+
+        // 2. Switching between 2.4 GHz dongle, USB cable, and Bluetooth keeps choices across all links.
+        IReadOnlyList<DeviceBattery> dongle = [new("razer:1532:00C1", "Razer Viper V3 Pro", DeviceKind.Mouse, DeviceSource.Razer, 75) { Hardware = "1532:00C1" }];
+        IReadOnlyList<DeviceBattery> cable = [new("razer:1532:00C0", "Razer Viper V3 Pro", DeviceKind.Mouse, DeviceSource.Razer, 78) { Hardware = "1532:00C0", Charging = true }];
+        IReadOnlyList<DeviceBattery> bluetooth = [new("bt:CCDD", "Razer Viper V3 Pro", DeviceKind.Mouse, DeviceSource.Bluetooth, 76) { Address = "CCDD" }];
+        List<DeviceChoice> triChoices = [new() { Key = "razer:1532:00C1", Name = "Razer Viper V3 Pro", Kind = DeviceKind.Mouse, Hardware = "1532:00C1", Label = "Viper", Color = "#00FF88", Collapsed = false }];
+        var onCable = DeviceLists.Adopt(cable, triChoices);
+        var onBt = DeviceLists.Adopt(bluetooth, onCable ?? []);
+        var backOnDongle = DeviceLists.Adopt(dongle, onBt ?? []);
+        check("Device adoption: switching between dongle, cable and Bluetooth keeps choices and updates Hardware",
+            onCable?.Single() is { Key: "razer:1532:00C0", Hardware: "1532:00C0", Label: "Viper", Color: "#00FF88", Collapsed: false }
+            && onBt?.Single() is { Key: "bt:CCDD", Hardware: null, Read: true, Label: "Viper", Color: "#00FF88", Collapsed: false }
+            && backOnDongle?.Single() is { Key: "razer:1532:00C1", Hardware: "1532:00C1", Label: "Viper", Color: "#00FF88", Collapsed: false });
+
+        // 3. An unread USB device ("hid:VVVV:PPPP") later answering under its brand reader adopts by Hardware even when name and kind were upgraded.
+        IReadOnlyList<DeviceBattery> mchose = [new("mchose:3837:1015", "MCHOSE G75 Pro", DeviceKind.Keyboard, DeviceSource.Hid, 64) { Hardware = "3837:1015" }];
+        List<DeviceChoice> unreadChoices = [new() { Key = "hid:3837:1015", Name = "3837:1015", Kind = DeviceKind.Other, Hardware = "3837:1015", Label = "G75", Color = "#AABBCC", Collapsed = false }];
+        check("Device adoption: an unread USB entry upgrades its Key, Name and Kind by Hardware",
+            DeviceLists.Adopt(mchose, unreadChoices)?.Single() is { Key: "mchose:3837:1015", Name: "MCHOSE G75 Pro", Kind: DeviceKind.Keyboard, Hardware: "3837:1015", Label: "G75", Color: "#AABBCC", Collapsed: false });
+
+        // 4a. Non-adoption guard: two controllers of one model connected at once or two offline choices of one model are never guessed.
+        IReadOnlyList<DeviceBattery> twoPads =
+        [
+            new("ps:1", "DualSense", DeviceKind.Controller, DeviceSource.Sony, 40) { Hardware = "054C:0CE6" },
+            new("ps:2", "DualSense", DeviceKind.Controller, DeviceSource.Sony, 90) { Hardware = "054C:0CE6" }
+        ];
+        List<DeviceChoice> oneOfflinePad = [new() { Key = "ps:old", Name = "DualSense", Kind = DeviceKind.Controller, Hardware = "054C:0CE6", Label = "P1" }];
+        IReadOnlyList<DeviceBattery> onePad = [new("ps:3", "DualSense", DeviceKind.Controller, DeviceSource.Sony, 55) { Hardware = "054C:0CE6" }];
+        List<DeviceChoice> twoOfflinePads =
+        [
+            new() { Key = "ps:old1", Name = "DualSense", Kind = DeviceKind.Controller, Hardware = "054C:0CE6", Label = "P1" },
+            new() { Key = "ps:old2", Name = "DualSense", Kind = DeviceKind.Controller, Hardware = "054C:0CE6", Label = "P2" }
+        ];
+        check("Device adoption: ambiguous identical models are never guessed",
+            DeviceLists.Adopt(twoPads, oneOfflinePad) is null && DeviceLists.Adopt(onePad, twoOfflinePads) is null);
+
+        // 4b. Non-adoption guard: an already-connected choice is never stolen by a second connected device of the same name.
+        IReadOnlyList<DeviceBattery> secondPad =
+        [
+            new("ps:1", "DualSense", DeviceKind.Controller, DeviceSource.Sony, 40) { Hardware = "054C:0CE6" },
+            new("ps:2", "DualSense", DeviceKind.Controller, DeviceSource.Sony, 90) { Hardware = "054C:0CE6" }
+        ];
+        List<DeviceChoice> activePlusOffline =
+        [
+            new() { Key = "ps:1", Name = "DualSense", Kind = DeviceKind.Controller, Hardware = "054C:0CE6", Label = "Mine" },
+            new() { Key = "ps:old", Name = "DualSense", Kind = DeviceKind.Controller, Hardware = "054C:0CE6", Label = "Spare" }
+        ];
+        check("Device adoption: a second connected device of the same model does not steal an offline choice",
+            DeviceLists.Adopt(secondPad, activePlusOffline) is null);
+
+        // 4c. Non-adoption guard: Read = false on USB Hardware is not erased by Bluetooth, while USB with the same Hardware keeps Read = false.
+        IReadOnlyList<DeviceBattery> btSameName = [new("bt:1122", "MCHOSE G75 Pro", DeviceKind.Keyboard, DeviceSource.Bluetooth, 70) { Address = "1122" }];
+        IReadOnlyList<DeviceBattery> usbSameHw = [new("mchose:3837:1015", "MCHOSE G75 Pro", DeviceKind.Keyboard, DeviceSource.Hid, null) { Hardware = "3837:1015" }];
+        List<DeviceChoice> readOffChoice = [new() { Key = "hid:3837:1015", Name = "MCHOSE G75 Pro", Kind = DeviceKind.Keyboard, Hardware = "3837:1015", Read = false, Label = "KB" }];
+        check("Device adoption: Read = false on USB hardware is kept for USB and not erased by Bluetooth",
+            DeviceLists.Adopt(btSameName, readOffChoice) is null
+            && DeviceLists.Adopt(usbSameHw, readOffChoice)?.Single() is { Key: "mchose:3837:1015", Hardware: "3837:1015", Read: false, Label: "KB" });
     }
 
     private static void Strip(Action<string, bool> check)
@@ -108,6 +199,7 @@ static class DevicesPageTests
         var older = CompactMonitor.Normalize([new CompactReading { Item = CompactMonitorItems.Cpu }, new CompactReading { Item = CompactMonitorItems.Battery }]);
         check("Battery reading: retired, a saved table drops it", older.All(r => r.Item != CompactMonitorItems.Battery)
             && !CompactMonitor.Order.Contains(CompactMonitorItems.Battery) && (CompactMonitor.Every & CompactMonitorItems.Battery) == 0);
-        check("Devices part: a saved order without it takes it at the end", CompactParts.Normalize([CompactRowPart.Of(CompactPart.Clock), CompactRowPart.Of(CompactPart.Rings)]).Last() == CompactRowPart.Of(CompactPart.Devices));
+        check("Devices part: a saved order without it takes it at the end, before the notices' count and the planner's part",
+            CompactParts.Normalize([CompactRowPart.Of(CompactPart.Clock), CompactRowPart.Of(CompactPart.Rings)]).TakeLast(4).SequenceEqual([CompactRowPart.Of(CompactPart.Devices), CompactRowPart.Of(CompactPart.Notices), CompactRowPart.Of(CompactPart.Agenda), CompactRowPart.Of(CompactPart.Weather)]));
     }
 }

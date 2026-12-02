@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -34,13 +34,13 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
     private static string[] _pages => [Loc.T("常规", "General"), Loc.T("收起外观", "Collapsed view"), Loc.T("展开外观", "Expanded view"),
         Loc.T("配额与统计", "Quotas and usage"), Loc.T("模型价格", "Model prices"), Loc.T("样式", "Style"), Loc.T("播放器", "Players"), Loc.T("关于 BrimDeck", "About BrimDeck"), Loc.T("面板主题", "Panel theme"), Loc.T("显示与读数", "Display and readings"),
         Loc.T("输入法", "Input methods"), Loc.T("小程序", "Mini apps"), Loc.T("快捷键", "Shortcuts"), "", "", Loc.T("插件管理", "Plugin management"), Loc.T("增强传感器", "Enhanced sensors"),
-        Loc.T("设备电量", "Device batteries"), Loc.T("剪贴板", "Clipboard"), Loc.T("文件中转", "File transfer"), Loc.T("快捷操作", "Quick actions")];
+        Loc.T("设备电量", "Device batteries"), Loc.T("剪贴板", "Clipboard"), Loc.T("文件中转", "File transfer"), Loc.T("快捷操作", "Quick actions"), Loc.T("显示器与配置", "Displays and profiles"), Loc.T("页面布局", "Page layout"), Loc.T("剪贴板同步", "Clipboard sync"), Loc.T("通用", "General"), Loc.T("应用", "Apps"), Loc.T("Agent", "Agents"), Loc.T("邮箱", "Mailboxes"), Loc.T("日程与待办", "Events and to-dos"), Loc.T("天气", "Weather")];
     // The order of the pages in the navigation; the theme page (ThemePage) and the shortcuts (HotkeysPage) are listed with the
     // basic pages, and the system monitor's page (MonitorSettingsPage) has its own group after music, with the sensors page
     // following it; then the plugin branch's pages (Input methods, Mini apps, Plugins), then the devices and clipboard pages
     // dev added, before About. A page opens a group where it stands, so SensorsPage has to stay right after the monitor's. The
     // music gestures (MusicGesturesPage) follow the players.
-    private static readonly int[] PageOrder = [0, 1, 2, ThemePage, HotkeysPage, 3, 4, 5, 6, MusicGesturesPage, MonitorSettingsPage, SensorsPage, InputMethodsPage, MiniAppsPage, ModulesPage, ClipboardSettingsPage, TransferSettingsPage, DevicesSettingsPage, 7];
+    private static readonly int[] PageOrder = [0, 1, 2, ThemePage, HotkeysPage, ProfilesPage, 3, 4, 5, 6, MusicGesturesPage, MonitorSettingsPage, SensorsPage, InputMethodsPage, MiniAppsPage, ModulesPage, ShelfLayoutSettingsPage, ClipboardSettingsPage, TransferSettingsPage, ClipboardSyncSettingsPage, DevicesSettingsPage, NoticesSettingsPage, NoticeAppsSettingsPage, AgentsSettingsPage, MailSettingsPage, AgendaSettingsPage, WeatherSettingsPage, 7];
     private int _page;
     private bool _preview;
     private StackPanel? _appRows;
@@ -50,7 +50,8 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
     private event Action? PaletteChanged;
 
     public static string StyleName(CompactStyle style) => style switch { CompactStyle.Notch => Loc.T("刘海", "Notch"), CompactStyle.Capsule => Loc.T("胶囊", "Capsule"), _ => Loc.T("指示条", "Indicator") };
-    public static string BehaviorName(WindowBehavior behavior) => behavior switch { WindowBehavior.Normal => Loc.T("保持原有样式", "Keep style"), WindowBehavior.Line => Loc.T("显示为指示条", "As indicator"), _ => Loc.T("隐藏", "Hide") };
+    public static string BehaviorName(WindowBehavior behavior) => behavior switch { WindowBehavior.Normal => Loc.T("保持原有样式", "Keep style"), WindowBehavior.PassThrough => Loc.T("开启鼠标穿透", "Pass-through"),
+        WindowBehavior.Line => Loc.T("显示为指示条", "As indicator"), _ => Loc.T("隐藏", "Hide") };
 
     private const double DefaultWidth = 960, DefaultHeight = 780;
     // The minimum size is 840 x 640, reduced where the screen's work area (less a 24 margin) is smaller. Returns the
@@ -100,14 +101,17 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         if (S.SettingsWindowMaximized) WindowState = WindowState.Maximized;
         Closing += (_, _) => { if (!_app.Exiting) RememberSize(); };
+        // Text keeps WPF's default layout (Ideal), as the panel's does. Laid out on whole pixels (Display), the strokes of one
+        // character came out uneven and the gaps between characters unequal at 150% and above (issue #249).
         UseLayoutRounding = true; SnapsToDevicePixels = true;
-        TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
         Native.SettingsChrome.Apply(this);
         SourceInitialized += (_, _) => Native.SettingsChrome.SetTheme(this, _palette.Dark);
         SystemEvents.UserPreferenceChanged += SystemThemeChanged;
         Deactivated += (_, _) => { EndAppDrag(false); QueuePreviewDismissal(); };
         // Back from PawnIO's installer or uninstaller: the enhanced sensors page shows what changed.
         Activated += (_, _) => _refreshSensors?.Invoke();
+        SensorOperationChanged += RefreshSensorSettings;
+        Closed += (_, _) => SensorOperationChanged -= RefreshSensorSettings;
         PreviewMouseDown += (_, e) => DismissPreviewOutsideControl(e.OriginalSource);
         DismissPreviewOnCaptionPress();
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && _appDrag is not null) { EndAppDrag(false); e.Handled = true; } };
@@ -129,12 +133,12 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         _app.Updates.Changed += UpdatesChanged;
         Native.SensorGuard.Changed += SensorStopsChanged;
         SizeChanged += (_, _) => { if (_priceTable is not null) _priceTable.Height = Math.Max(220, ActualHeight - PriceTableReserve); };
-        Closed += (_, _) => { WatchThemeFolder(false); EndAppDrag(false, false); _updateOpenGeneration++; _app.Updates.Changed -= UpdatesChanged; Native.SensorGuard.Changed -= SensorStopsChanged; SystemEvents.UserPreferenceChanged -= SystemThemeChanged; _app.Prices.Changed -= PricesChanged; _exceptionsReservedHeight = 0; _exceptionsOpen = false; _exceptionsHost = null; _scroll.ScrollChanged -= ExceptionsScrollChanged; if (!_app.Exiting) { _app.Deck.Preview(false); _app.FlushSettings(); } };
+        Closed += (_, _) => { WatchThemeFolder(false); EndAppDrag(false, false); _updateOpenGeneration++; _app.Updates.Changed -= UpdatesChanged; Native.SensorGuard.Changed -= SensorStopsChanged; SystemEvents.UserPreferenceChanged -= SystemThemeChanged; _app.Prices.Changed -= PricesChanged; _exceptionsReservedHeight = 0; _exceptionsOpen = false; _exceptionsHost = null; _scroll.ScrollChanged -= ExceptionsScrollChanged; if (!_app.Exiting) { _app.PreviewDeck.Preview(false); _app.FlushSettings(); } };
         StateChanged += (_, _) =>
         {
             UpdateCaption();
             UpdateModuleMonitoring();
-            if (WindowState == WindowState.Minimized) { _preview = false; _app.Deck.Preview(false); }
+            if (WindowState == WindowState.Minimized) { _preview = false; _app.PreviewDeck.Preview(false); }
         };
         RebuildTheme();
     }
@@ -142,6 +146,8 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
     private Button? _maximize;
     private void UpdateCaption()
     {
+        // A maximized window has no outline, as in Windows' own windows; it would draw a line along the screen's edges.
+        if (RootVisual is Border frame) frame.BorderThickness = new Thickness(WindowState == WindowState.Maximized ? 0 : 1);
         if (_maximize is null) return;
         _maximize.Content = CaptionIcon(WindowState == WindowState.Maximized ? "restore" : "maximize");
         _maximize.ToolTip = WindowState == WindowState.Maximized ? Loc.T("还原", "Restore") : Loc.T("最大化", "Maximize");
@@ -335,14 +341,14 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         if (page is 13 or 14) page = MiniAppsPage;
         StopModuleMonitoring();
         RememberFocus();
-        if (page != _page) { _expandedSource = null; _openSizes.Clear(); _phraseEdit = null; }
+        if (page != _page) { _expandedSource = null; _openSizes.Clear(); _phraseEdit = null; _agendaResult = null; }
         if (page != ThemePage) WatchThemeFolder(false);
         _sourceTestCancellation?.Cancel();
         EndAppDrag(false, false);
         _appRowMotionVersions.Clear();
         _sourceRows.Clear();
         _appRows = null;
-        if (page != _page && _preview) { _preview = false; _app.Deck.Preview(false); }
+        if (page != _page && _preview) { _preview = false; _app.PreviewDeck.Preview(false); }
         // Rebuilding the same page after a change keeps the reader where they were; only switching pages starts at the top.
         double keep = page == _page ? Math.Max(_scroll.VerticalOffset, _keptOffset) : 0; _keptOffset = 0;
         // The exception list's reserved height only lasts for this visit of the page.
@@ -354,13 +360,13 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         BuildSettingsNavigation(page);
         // The About page is titled by the wordmark itself, so the name does not appear twice.
         var head = new DockPanel { Margin = new Thickness(0,0,0,page == 7 ? 10 : 20) };
-        if (page is < 4 or 5 or 6 or ThemePage or MonitorSettingsPage or HotkeysPage or InputMethodsPage or MiniAppsPage or DevicesSettingsPage or ClipboardSettingsPage or TransferSettingsPage or MusicGesturesPage || ModuleSettingEntry(ModuleSettingsId(page)) is not null)
+        if (page is < 4 or 5 or 6 or ThemePage or MonitorSettingsPage or HotkeysPage or InputMethodsPage or MiniAppsPage or DevicesSettingsPage or ClipboardSettingsPage or ShelfLayoutSettingsPage or TransferSettingsPage or MusicGesturesPage or NoticesSettingsPage or NoticeAppsSettingsPage or AgendaSettingsPage or AgentsSettingsPage || ModuleSettingEntry(ModuleSettingsId(page)) is not null)
         {
             // Resets every setting on the page, so it asks first (SW-09, S-03); it keeps the look of the other "restore defaults" links.
             var reset=ActionButton(Loc.T("恢复默认", "Restore defaults"),()=>{ if(Confirm(Loc.T("恢复默认", "Restore defaults"),ResetConfirmText(page),Loc.T("恢复默认", "Restore defaults")))ResetPage(); }); reset.FontSize=11; DockPanel.SetDock(reset,Dock.Right); head.Children.Add(reset);
         }
         head.Children.Add(page == 7 ? Wordmark(28) : TextLine(SettingsPageTitle(page),24,TextPrimary,FontWeights.SemiBold)); _content.Children.Add(head);
-        switch(page) { case 0: General(); break; case 1: Compact(); break; case 2: Expanded(); break; case 3: Pages(); break; case 4: ModelPrices(); break; case 5: MusicStyle(); break; case 6: Players(); break; case 7: About(); break; case ThemePage: ThemesPage(); break; case MonitorSettingsPage: MonitorSettings(); break; case SensorsPage: SensorsSettings(); break; case HotkeysPage: HotkeysSettings(); break; case InputMethodsPage: InputMethodSettingsPage(); break; case MiniAppsPage: MiniAppsSettingsPage(); break; case ModulesPage: ModulesSettingsPage(); break; case DevicesSettingsPage: DevicesSettings(); break; case ClipboardSettingsPage: ClipboardSettings(); break; case TransferSettingsPage: TransferSettings(); break; case MusicGesturesPage: MusicGesturesSettings(); break; default: RenderModuleSettings(ModuleSettingsId(page)); break; }
+        switch(page) { case 0: General(); break; case 1: Compact(); break; case 2: Expanded(); break; case 3: Pages(); break; case 4: ModelPrices(); break; case 5: MusicStyle(); break; case 6: Players(); break; case 7: About(); break; case ThemePage: ThemesPage(); break; case MonitorSettingsPage: MonitorSettings(); break; case SensorsPage: SensorsSettings(); break; case HotkeysPage: HotkeysSettings(); break; case InputMethodsPage: InputMethodSettingsPage(); break; case MiniAppsPage: MiniAppsSettingsPage(); break; case ModulesPage: ModulesSettingsPage(); break; case DevicesSettingsPage: DevicesSettings(); break; case ClipboardSettingsPage: ClipboardSettings(); break; case TransferSettingsPage: TransferSettings(); break; case ProfilesPage: ProfilesSettings(); break; case ShelfLayoutSettingsPage: ShelfLayoutSettings(); break; case ClipboardSyncSettingsPage: ClipboardSyncSettings(); break; case MusicGesturesPage: MusicGesturesSettings(); break; case NoticesSettingsPage: NoticesPage(); break; case NoticeAppsSettingsPage: NoticeAppsPage(); break; case AgentsSettingsPage: AgentsSettings(); break; case MailSettingsPage: MailSettings(); break; case AgendaSettingsPage: AgendaSettings(); break; case WeatherSettingsPage: WeatherSettings(); break; default: RenderModuleSettings(ModuleSettingsId(page)); break; }
         if (_content.Children[^1] is Border lastGroup) lastGroup.Margin = new Thickness(lastGroup.Margin.Left, lastGroup.Margin.Top, lastGroup.Margin.Right, 0);
         // Apply the offset before the frame is drawn, so the rebuilt page never shows its top for a frame.
         if (keep > 0) { _scroll.UpdateLayout(); _scroll.ScrollToVerticalOffset(keep); _scroll.UpdateLayout(); }
@@ -373,10 +379,10 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         _navigation.Children.Clear();
         foreach (int i in VisibleSettingsPages())
         {
-            if (i is 0 or 3 or 5 or 7 or MonitorSettingsPage or InputMethodsPage or MiniAppsPage or ModulesPage or DevicesSettingsPage or ClipboardSettingsPage)
+            if (i is 0 or 3 or 5 or 7 or MonitorSettingsPage or InputMethodsPage or MiniAppsPage or ModulesPage or DevicesSettingsPage or ShelfLayoutSettingsPage or NoticesSettingsPage or AgendaSettingsPage)
             {
                 // The mini-apps page gets its own "Tools" group: implicit inheritance put it under "Input", where it never belonged.
-                var group = TextLine(i switch { 0 => Loc.T("基础设置", "Basics"), 3 => Loc.T("AI 用量", "AI usage"), MonitorSettingsPage => Loc.T("系统监控", "System monitor"), InputMethodsPage => Loc.T("输入", "Input"), MiniAppsPage => Loc.T("工具", "Tools"), ModulesPage => Loc.T("插件", "Plugins"), DevicesSettingsPage => Loc.T("设备电量", "Device batteries"), ClipboardSettingsPage => Loc.T("中转站", "Shelf"), 5 => Loc.T("音乐", "Music"), _ => Loc.T("关于", "About") },10.5,TextTertiary);
+                var group = TextLine(i switch { 0 => Loc.T("基础设置", "Basics"), 3 => Loc.T("AI 用量", "AI usage"), MonitorSettingsPage => Loc.T("系统监控", "System monitor"), InputMethodsPage => Loc.T("输入", "Input"), MiniAppsPage => Loc.T("工具", "Tools"), ModulesPage => Loc.T("插件", "Plugins"), DevicesSettingsPage => Loc.T("设备电量", "Device batteries"), ShelfLayoutSettingsPage => Loc.T("中转站", "Shelf"), NoticesSettingsPage => Loc.T("通知", "Notices"), AgendaSettingsPage => Loc.T("计划", "Planner"), 5 => Loc.T("音乐", "Music"), _ => Loc.T("关于", "About") },10.5,TextTertiary);
                 group.Margin = new Thickness(12, i == 0 ? 0 : 24, 0, 8); _navigation.Children.Add(group);
             }
             int target=i; bool selected=page==i;
@@ -417,9 +423,26 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         SensorsPage => "M 4,4 H 12 V 12 H 4 Z M 6,1 V 4 M 10,1 V 4 M 6,12 V 15 M 10,12 V 15 M 1,6 H 4 M 1,10 H 4 M 12,6 H 15 M 12,10 H 15",
         MusicGesturesPage => "M 1,8 H 15 M 4,5 L 1,8 L 4,11 M 12,5 L 15,8 L 12,11",
         HotkeysPage => "M 1,3 H 15 V 13 H 1 Z M 4,6 V 6.1 M 7,6 V 6.1 M 10,6 V 6.1 M 13,6 V 6.1 M 4,10 H 12",
+        // Three stacked layers.
+        ProfilesPage => "M 8,1.5 L 15,5 L 8,8.5 L 1,5 Z M 1,8 L 8,11.5 L 15,8 M 1,11 L 8,14.5 L 15,11",
+        ClipboardSyncSettingsPage => "M 2,5 H 14 M 10,1 L 14,5 L 10,9 M 14,11 H 2 M 6,7 L 2,11 L 6,15",
         ClipboardSettingsPage => "M 3,2.5 H 13 V 15 H 3 Z M 6,1 H 10 V 4 H 6 Z M 5.5,8 H 10.5 M 5.5,11 H 10.5",
+        // Two columns, the right one narrower.
+        ShelfLayoutSettingsPage => "M 1,2.5 H 15 V 13.5 H 1 Z M 10,2.5 V 13.5",
         TransferSettingsPage => "M 1.5,9 L 3.5,3 H 12.5 L 14.5,9 V 13 A 1,1 0 0 1 13.5,14 H 2.5 A 1,1 0 0 1 1.5,13 Z M 1.5,9 H 5.5 L 6.5,10.5 H 9.5 L 10.5,9 H 14.5",
         ThemePage => "M 8,1 C 4,1 1,4 1,8 C 1,12 4,15 8,15 C 9.4,15 9.6,13.6 8.8,12.8 C 8,12 8.6,10.5 10,10.5 H 12 C 13.7,10.5 15,9.2 15,7.5 C 15,4 12,1 8,1 Z M 4.6,8 V 8.1 M 6,4.8 V 4.9 M 9.6,4.4 V 4.5 M 12,6.8 V 6.9",
+        // The panel's notices bell (MainWindow.xaml, NoticesBell) in this list's strokes: a bar, a dome on two sides and a clapper.
+        NoticesSettingsPage => "M 2.3,12.3 H 13.7 M 3.5,12.3 V 6 A 4.5,4.5 0 0 1 12.5,6 V 12.3 M 6.4,13 A 1.6,1.6 0 0 0 9.6,13",
+        // Three squares and a plus as wide as one of them: the listed applications and one to add.
+        NoticeAppsSettingsPage => "M 1.5,1.5 H 6.5 V 6.5 H 1.5 Z M 1.5,9.5 H 6.5 V 14.5 H 1.5 Z M 9.5,9.5 H 14.5 V 14.5 H 9.5 Z M 12,1.5 V 6.5 M 9.5,4 H 14.5",
+        // A robot's head with an antenna, ears and eyes: the coding agents. Lucide's bot (ISC), drawn again in this list's box
+        // with a larger head, so that it weighs as much as the icons beside it.
+        AgentsSettingsPage => "M 8,4.5 V 1.8 H 5.3 M 3.8,4.5 H 12.2 A 1.8,1.8 0 0 1 14,6.3 V 12.2 A 1.8,1.8 0 0 1 12.2,14 H 3.8 A 1.8,1.8 0 0 1 2,12.2 V 6.3 A 1.8,1.8 0 0 1 3.8,4.5 Z M 0.9,9.5 H 2 M 14,9.5 H 15.1 M 6,8.3 V 10.3 M 10,8.3 V 10.3",
+        // An envelope, 14 by 11 as the icons beside it: the connected mailboxes.
+        MailSettingsPage => "M 1,2.5 H 15 V 13.5 H 1 Z M 1.5,3.5 L 8,9 L 14.5,3.5",
+        // A calendar page with a tick: the panel's planner button (MainWindow.xaml, AgendaPageButton) at two thirds of its 24 DIP box.
+        AgendaSettingsPage => "M 5.3,1.7 V 4 M 10.7,1.7 V 4 M 3.3,3 H 12.7 A 1.3,1.3 0 0 1 14,4.3 V 13 A 1.3,1.3 0 0 1 12.7,14.3 H 3.3 A 1.3,1.3 0 0 1 2,13 V 4.3 A 1.3,1.3 0 0 1 3.3,3 Z M 2,6.7 H 14 M 6,10.3 L 7.3,11.7 L 10,9",
+        WeatherSettingsPage => "M 11.7,12.7 H 6 A 4.7,4.7 0 1 1 10.5,6.7 H 11.7 A 3,3 0 1 1 11.7,12.7 Z",
         5 => "M 6,12.5 V 3 L 14,1.5 V 11 M 6,12.5 A 2,2 0 1 1 2,12.5 A 2,2 0 1 1 6,12.5 M 14,11 A 2,2 0 1 1 10,11 A 2,2 0 1 1 14,11",
         _ => "M 8,1 A 7,7 0 1 1 7.99,1 M 8,7 V 12 M 8,4 V 4.2"
     },16,16,color);
@@ -504,63 +527,11 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         }
         Group(Row(Loc.T("主题", "Theme"),SegmentBorder(themes)),Row(Loc.T("语言", "Language"),language),Row(Loc.T("缩放", "Scale"),scale),transparency,
             fontRow,followRow,Row(Loc.T("字体预览", "Font preview"),fontSample));
-        DisplayChoice(); Interaction(); WindowRules();
-    }
-    // Either the primary display, or any set of displays, each with its own switch. A chosen display that is not
-    // connected keeps its switch, marked, so that it can be removed. The last switch that is on cannot be turned off.
-    private void DisplayChoice()
-    {
-        SectionTitle(Loc.T("显示位置", "Display"));
-        var displays = Native.Displays.Current();
-        var modes = new UniformGrid { Columns = 2, Width = 240 };
-        foreach (var (placement, name) in new[] { (DisplayPlacement.Primary, Loc.T("跟随主显示器", "Primary display")), (DisplayPlacement.Chosen, Loc.T("自选显示器", "Choose displays")) })
-        {
-            var option = new RadioButton { Style = (Style)FindResource("SettingsSegment"), Content = name, IsChecked = S.Display == placement, GroupName = "Display" };
-            AutomationProperties.SetName(option, Loc.T("显示在 · ", "Show on · ") + name);
-            option.Checked += (_, _) =>
-            {
-                if (S.Display == placement) return;
-                // Choosing displays for the first time starts from the one BrimDeck is on now.
-                var start = displays.FirstOrDefault(d => d.Primary) ?? displays.FirstOrDefault();
-                Change(s =>
-                {
-                    s.Display = placement;
-                    if (placement == DisplayPlacement.Chosen && s.DisplayMonitors.Count == 0 && start is not null) s.DisplayMonitors.Add(new ChosenDisplay(start.Id, start.Name));
-                });
-                ShowPage(0);
-            };
-            modes.Children.Add(option);
-        }
-        var rows = new List<FrameworkElement> { Row(Loc.T("显示在", "Show on"), SegmentBorder(modes)) };
-        if (S.Display == DisplayPlacement.Chosen)
-        {
-            var entries = displays.Select(d => (d.Id, d.Name, Label: Native.Displays.Label(d, displays) + (d.Primary ? Loc.T(" · 主显示器", " · primary") : ""))).ToList();
-            entries.AddRange(S.DisplayMonitors.Where(c => displays.All(d => d.Id != c.Id))
-                .Select(c => (c.Id, c.Name, Label: (c.Name.Length > 0 ? c.Name : Loc.T("显示器", "Display")) + Loc.T("（未连接）", " (not connected)"))));
-            var switches = new List<(CheckBox Box, string Id)>();
-            void UpdateSwitches() { foreach (var (box, id) in switches) box.IsEnabled = !(box.IsChecked == true && S.DisplayMonitors.Count == 1); }
-            foreach (var (id, name, label) in entries)
-            {
-                var row = Toggle(label, S.DisplayMonitors.Any(c => c.Id == id), on =>
-                {
-                    Change(s =>
-                    {
-                        s.DisplayMonitors.RemoveAll(c => c.Id == id);
-                        if (on) s.DisplayMonitors.Add(new ChosenDisplay(id, name));
-                    });
-                    UpdateSwitches();
-                });
-                // The displays are items under "Show on", so their names are not set as headings.
-                if (row is Border { Child: CheckBox { Content: TextBlock text } box }) { text.FontWeight = FontWeights.Normal; switches.Add((box, id)); }
-                rows.Add(row);
-            }
-            UpdateSwitches();
-        }
-        Group([.. rows]);
+        Interaction(); WindowRules();
     }
     // Monitors were connected, removed or rearranged; the list of displays is built again.
     // A taskbar that appeared, moved or went away also shows or hides the collapsed group's anchor row.
-    internal void DisplaysChanged() { if (!IsLoaded) return; if (_page is 0 or 1) ShowPage(_page); }
+    internal void DisplaysChanged() { if (!IsLoaded) return; if (_page is 0 or 1 or ProfilesPage) ShowPage(_page); }
     // The style hotkey changed the collapsed style; the page's cards and options follow it.
     internal void CompactStyleChanged()
     {
@@ -570,6 +541,7 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
     {
         SectionTitle(Loc.T("快捷操作", "Shortcuts"));
         Group(GripDoubleClickRow());
+        NoticeIslandSection();
         SectionTitle(Loc.T("收起样式", "Collapsed style"));
         // The grid clips at its own bounds, so each card keeps 3 DIP or more of its cell free on every side of the
         // keyboard focus ring: 6 DIP left and right (the grid overhangs the page by the same amount) and 3 DIP above.
@@ -589,6 +561,7 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
     private readonly HashSet<string> _openSizes = [];
     private void Expanded()
     {
+        const string hoverId = "@opening/hover";
         var directory = _app.PageDirectory(S);
         var start = new ComboBox { Width = 190, Style = (Style)FindResource("SettingsCombo") };
         AutomationProperties.SetName(start, Loc.T("每次打开时显示", "Page shown on opening")); PopupMotion.Attach(start);
@@ -598,14 +571,20 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         {
             var current = _app.PageDirectory(S);
             starts = [(null, Loc.T("上次停留的页面", "Last viewed page"))];
+            starts.Add((hoverId, Loc.T("鼠标所在的区段", "Part under pointer")));
             foreach (var page in current.Visible) starts.Add((page.Id, Loc.T(page.Title, page.TitleEn)));
             if (S.Pages.DefaultId is { } saved && starts.All(p => p.Id != saved))
                 starts.Add((saved, (current.Find(saved) is { } missing ? Loc.T(missing.Title, missing.TitleEn) : saved) + Loc.T("（暂不可用）", " (unavailable)")));
             filling = true; start.ItemsSource = starts.Select(p => p.Label).ToList();
-            start.SelectedIndex = Math.Max(0, starts.FindIndex(p => p.Id == S.Pages.DefaultId)); filling = false;
+            start.SelectedIndex = Math.Max(0, starts.FindIndex(p => p.Id == (S.DefaultPage == DefaultDeckPage.Hover ? hoverId : S.Pages.DefaultId))); filling = false;
         }
         FillStarts();
-        start.SelectionChanged += (_, _) => { if (!filling && start.SelectedIndex >= 0) Change(s => s.Pages.DefaultId = starts[start.SelectedIndex].Id); };
+        start.SelectionChanged += (_, _) => { if (!filling && start.SelectedIndex >= 0) Change(s =>
+            {
+                string? id = starts[start.SelectedIndex].Id;
+                s.Pages.DefaultId = id == hoverId ? null : id;
+                s.DefaultPage = id == hoverId ? DefaultDeckPage.Hover : DefaultDeckPage.Last;
+            }); };
         SectionTitle(Loc.T("显示的页面", "Pages shown"), help: () => Loc.T("内置与插件页面共用顺序、默认页面和独立尺寸。暂时缺失的插件保留偏好；屏幕约束不会覆盖期望尺寸。", "Built-in and plugin pages share order, defaults and independent sizes. Missing plugins keep their preferences; screen constraints do not overwrite desired sizes."));
         var pages = new StackPanel(); _pageRows.Clear();
         foreach (var page in directory.All)
@@ -619,7 +598,9 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         if (S.Pages.DefaultId == DeckPageIds.LegacyMiniApps || S.Pages.LastId == DeckPageIds.LegacyMiniApps)
             Group(TextLine(Loc.T("旧版默认小程序没有保存具体页面，暂时显示首个可用页面；请选择明确的默认目标。", "The legacy mini-app default did not identify a page. The first available page is shown temporarily; choose an explicit default."), 12, TextSecondary));
         SectionTitle(Loc.T("通用", "General"));
-        Group(Row(Loc.T("每次打开时显示", "Page shown on opening"), start),
+        Group(Row(Loc.T("每次打开时显示", "Page shown on opening"), start,
+                help: () => Loc.T("选“鼠标所在的区段”时，鼠标靠近收起的面板会框出所在区段，展开后显示对应页面，例如标题对应音乐、读数对应系统监控；停在时钟上显示上次停留的页面。",
+                    "With “Part under pointer”, a frame marks the part of the collapsed panel the pointer is near, and the panel opens on its page, such as music for the title or the system monitor for the readings; the clock opens the last viewed page.")),
             Toggle(Loc.T("右键点击打开设置", "Right-click opens settings"), S.RightClickSettings, value => Change(s => s.RightClickSettings = value),
                 help: Loc.T("面板展开时，在面板内任意位置单击右键即可打开设置。", "When the panel is expanded, right-click anywhere inside it to open settings.")),
             MouseWheelRow(),
@@ -737,7 +718,9 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
     // What the "restore defaults" confirmation says. The quota page also puts the application list back (ResetPage, case 3), which removes the applications
     // the user added and their quota sources, the largest loss of any page, so it says so.
     private string ResetConfirmText(int page) => Loc.T($"将把“{SettingsPageTitle(page)}”页的全部设置恢复为默认值。", $"This puts every setting on the {SettingsPageTitle(page)} page back to its default.")
-        + (page == 3 ? Loc.T("\n\n应用列表也会换回默认：你添加的应用、各应用的额度来源与自定义设置都会消失。", "\n\nThe application list also goes back to the default: the applications you added, and each one's quota source and custom settings, are removed.") : "");
+        + (page == 3 ? Loc.T("\n\n应用列表也会换回默认：你添加的应用、各应用的额度来源与自定义设置都会消失。", "\n\nThe application list also goes back to the default: the applications you added, and each one's quota source and custom settings, are removed.") : "")
+        + (page == NoticeAppsSettingsPage ? Loc.T("\n\n列表换回 QQ、微信、钉钉和飞书：你添加的应用、各应用的等级、横幅开关与单独设置的样式都会消失。", "\n\nThe list goes back to QQ, WeChat, DingTalk and Feishu: the applications you added, and each one's level, banner switch and own looks, are removed.") : "")
+        + (page == AgentsSettingsPage ? Loc.T("\n\n你新建的样式会被删除，所有工具改用“默认”样式；“仅在岛上审批”“仅在岛上回答”改回“仅提醒”。已开启的工具保持开启。", "\n\nThe styles you made are deleted and every tool uses “Default”; every “Island only” item goes back to “Notice only”. Tools that are on stay on.") : "");
     private void ResetPage()
     {
         if (ModuleSettingEntry(ModuleSettingsId(_page)) is { } entry)
@@ -755,29 +738,34 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
             {
                 case InputMethodsPage:s.InputMethods=new();break;
                 case MiniAppsPage:ResetMiniAppsModule(s.MiniApps, defaults.MiniApps);break;
-                case 0:s.LaunchAtStartup=false;s.ShowTrayIcon=defaults.ShowTrayIcon;s.MemoryMode=defaults.MemoryMode;s.Theme=defaults.Theme;s.Language=Loc.SystemLanguage();s.OpenDelay=defaults.OpenDelay;s.ClickToExpand=defaults.ClickToExpand;s.CloseDelay=defaults.CloseDelay;s.Animations=defaults.Animations;s.AnimationDuration=defaults.AnimationDuration;s.AlwaysOnTop=defaults.AlwaysOnTop;s.ForceTopmost=defaults.ForceTopmost;s.Maximized=defaults.Maximized;s.Borderless=defaults.Borderless;s.Exclusive=defaults.Exclusive;s.FullscreenRules=[];s.Display=defaults.Display;s.DisplayMonitors=[];s.PanelScale=defaults.PanelScale;s.SurfaceTransparency=defaults.SurfaceTransparency;s.UiFont=defaults.UiFont;s.SettingsFollowsFont=defaults.SettingsFollowsFont;
-                    s.ClickThrough=defaults.ClickThrough;s.ClickThroughPanel=defaults.ClickThroughPanel;s.WindowCapture=defaults.WindowCapture;break;
+                case 0:s.LaunchAtStartup=false;s.ShowTrayIcon=defaults.ShowTrayIcon;s.MemoryMode=defaults.MemoryMode;s.Theme=defaults.Theme;s.Language=Loc.SystemLanguage();s.OpenDelay=defaults.OpenDelay;s.ClickToExpand=defaults.ClickToExpand;s.CloseDelay=defaults.CloseDelay;s.Animations=defaults.Animations;s.AnimationDuration=defaults.AnimationDuration;s.AlwaysOnTop=defaults.AlwaysOnTop;s.ForceTopmost=defaults.ForceTopmost;s.Maximized=defaults.Maximized;s.Borderless=defaults.Borderless;s.Exclusive=defaults.Exclusive;s.Occupied=defaults.Occupied;s.FullscreenRules=[];s.PanelScale=defaults.PanelScale;s.SurfaceTransparency=defaults.SurfaceTransparency;s.UiFont=defaults.UiFont;s.SettingsFollowsFont=defaults.SettingsFollowsFont;
+                    s.ClickThrough=defaults.ClickThrough;s.ClickThroughPanel=defaults.ClickThroughPanel;s.ClickThroughKeyboard=defaults.ClickThroughKeyboard;s.WindowCapture=defaults.WindowCapture;break;
                 case HotkeysPage:foreach(var kind in Enum.GetValues<HotkeyKind>())s.SetHotkey(kind,defaults.Hotkey(kind));break;
-                case 1:s.Style=defaults.Style;s.NotchSummary=defaults.NotchSummary;s.NotchMusic=defaults.NotchMusic;s.CapsuleSummary=defaults.CapsuleSummary;s.CapsuleMusic=defaults.CapsuleMusic;s.MusicIndicatorProgress=defaults.MusicIndicatorProgress;
-                    s.NotchEqualizer=defaults.NotchEqualizer;s.CapsuleEqualizer=defaults.CapsuleEqualizer;s.NotchClock=defaults.NotchClock;s.CapsuleClock=defaults.CapsuleClock;s.ClockStyle=defaults.ClockStyle;s.ClockColor=defaults.ClockColor;s.ClockCustomColor=defaults.ClockCustomColor;s.ClockGradient=[.. PanelTheme.Current.ClockGradients[0].Stops];s.Clock24Hour=defaults.Clock24Hour;s.ClockSeconds=defaults.ClockSeconds;CopyCollapsedSize(s,defaults);s.GripDoubleClick=defaults.GripDoubleClick;
-                    s.NotchMonitor=defaults.NotchMonitor;s.CapsuleMonitor=defaults.CapsuleMonitor;s.NotchDevices=defaults.NotchDevices;s.CapsuleDevices=defaults.CapsuleDevices;s.NotchTransfer=defaults.NotchTransfer;s.CapsuleTransfer=defaults.CapsuleTransfer;s.NotchModuleReadings=defaults.NotchModuleReadings;s.CapsuleModuleReadings=defaults.CapsuleModuleReadings;s.NotchModuleParts=defaults.NotchModuleParts;s.CapsuleModuleParts=defaults.CapsuleModuleParts;s.NotchOrder=defaults.NotchOrder;s.CapsuleOrder=defaults.CapsuleOrder;
+                case 1:s.Style=defaults.Style;s.LineOpens=defaults.LineOpens;s.NotchSummary=defaults.NotchSummary;s.NotchMusic=defaults.NotchMusic;s.CapsuleSummary=defaults.CapsuleSummary;s.CapsuleMusic=defaults.CapsuleMusic;s.MusicIndicatorProgress=defaults.MusicIndicatorProgress;
+                    s.NotchEqualizer=defaults.NotchEqualizer;s.CapsuleEqualizer=defaults.CapsuleEqualizer;s.NotchClock=defaults.NotchClock;s.CapsuleClock=defaults.CapsuleClock;s.ClockStyle=defaults.ClockStyle;s.ClockColor=defaults.ClockColor;s.ClockCustomColor=defaults.ClockCustomColor;s.ClockGradient=[.. PanelTheme.Current.ClockGradients[0].Stops];s.Clock24Hour=defaults.Clock24Hour;s.ClockSeconds=defaults.ClockSeconds;s.ClockDate=defaults.ClockDate;s.ClockDatePosition=defaults.ClockDatePosition;s.ClockDateFormat=defaults.ClockDateFormat;s.ClockWeekday=defaults.ClockWeekday;CopyCollapsedSize(s,defaults);s.GripDoubleClick=defaults.GripDoubleClick;
+                    s.NotchMonitor=defaults.NotchMonitor;s.CapsuleMonitor=defaults.CapsuleMonitor;s.NotchWeather=defaults.NotchWeather;s.CapsuleWeather=defaults.CapsuleWeather;s.NotchDevices=defaults.NotchDevices;s.CapsuleDevices=defaults.CapsuleDevices;s.NotchOrder=defaults.NotchOrder;s.CapsuleOrder=defaults.CapsuleOrder;s.NotchTransfer=defaults.NotchTransfer;s.CapsuleTransfer=defaults.CapsuleTransfer;s.NotchNotices=defaults.NotchNotices;s.CapsuleNotices=defaults.CapsuleNotices;s.NotchAgenda=defaults.NotchAgenda;s.CapsuleAgenda=defaults.CapsuleAgenda;
+                    s.NotchModuleReadings=defaults.NotchModuleReadings;s.CapsuleModuleReadings=defaults.CapsuleModuleReadings;s.NotchModuleParts=defaults.NotchModuleParts;s.CapsuleModuleParts=defaults.CapsuleModuleParts;
                     // The clock goes back to the one the panel theme suggests, as choosing the theme gives.
                     PanelThemes.ApplyClock(PanelTheme.Current,s);break;
-                case 2:s.UsagePage=true;s.MusicPage=defaults.MusicPage;s.DefaultPage=defaults.DefaultPage;s.RightClickSettings=defaults.RightClickSettings;s.Width=defaults.Width;s.Height=defaults.Height;s.QuickSize=null;s.MusicWidth=defaults.MusicWidth;s.MusicHeight=defaults.MusicHeight;s.MouseWheel=defaults.MouseWheel;s.ExpandAtPointer=defaults.ExpandAtPointer;
+                case 2:s.WeatherPage=defaults.WeatherPage;s.WeatherWidth=defaults.WeatherWidth;s.WeatherHeight=defaults.WeatherHeight;s.UsagePage=true;s.MusicPage=defaults.MusicPage;s.DefaultPage=defaults.DefaultPage;s.RightClickSettings=defaults.RightClickSettings;s.Width=defaults.Width;s.Height=defaults.Height;s.QuickSize=null;s.MusicWidth=defaults.MusicWidth;s.MusicHeight=defaults.MusicHeight;s.MouseWheel=defaults.MouseWheel;s.ExpandAtPointer=defaults.ExpandAtPointer;
                     s.MonitorPage=defaults.MonitorPage;s.MonitorWidth=defaults.MonitorWidth;s.MonitorHeight=defaults.MonitorHeight;s.PageOrder=defaults.PageOrder;
                     s.Pages=new() { Version=1 };s.MiniApps.Enabled=defaults.MiniApps.Enabled;s.MiniApps.Width=defaults.MiniApps.Width;s.MiniApps.Height=defaults.MiniApps.Height;
                     s.ClipboardPage=defaults.ClipboardPage;s.ClipboardWidth=defaults.ClipboardWidth;s.ClipboardHeight=defaults.ClipboardHeight;
-                    s.DevicesPage=defaults.DevicesPage;s.DevicesWidth=defaults.DevicesWidth;s.DevicesHeight=defaults.DevicesHeight;break;
-                case MonitorSettingsPage:s.MonitorPalette=defaults.MonitorPalette;s.MonitorCustomColors=defaults.MonitorCustomColors;s.CompactWarningColor=null;s.CompactCriticalColor=null;s.CompactSmoothing=defaults.CompactSmoothing;s.MonitorInterval=defaults.MonitorInterval;s.MonitorProcesses=defaults.MonitorProcesses;s.MonitorSort=defaults.MonitorSort;s.MonitorMain=defaults.MonitorMain;s.MonitorProcessView=defaults.MonitorProcessView;
-                    s.CompactMonitor=defaults.CompactMonitor;s.CompactMonitorItems=defaults.CompactMonitorItems;s.CompactReadings=defaults.CompactReadings;s.NotchAutoWidth=defaults.NotchAutoWidth;s.CapsuleAutoWidth=defaults.CapsuleAutoWidth;s.MonitorTemperatures=defaults.MonitorTemperatures;s.MonitorStorage=defaults.MonitorStorage;s.MonitorPower=defaults.MonitorPower;s.MonitorGpuUsage=defaults.MonitorGpuUsage;break;
+                    s.DevicesPage=defaults.DevicesPage;s.DevicesWidth=defaults.DevicesWidth;s.DevicesHeight=defaults.DevicesHeight;
+                    s.AgendaPage=defaults.AgendaPage;s.AgendaWidth=defaults.AgendaWidth;s.AgendaHeight=defaults.AgendaHeight;
+                    s.NoticesPage=defaults.NoticesPage;s.NoticesWidth=defaults.NoticesWidth;s.NoticesHeight=defaults.NoticesHeight;break;
+                case MonitorSettingsPage:s.MonitorPalette=defaults.MonitorPalette;s.MonitorCustomColors=defaults.MonitorCustomColors;s.CompactWarningColor=null;s.CompactCriticalColor=null;s.CompactSmoothing=defaults.CompactSmoothing;s.CoreDisplay=defaults.CoreDisplay;s.CoreMatrixColumns=defaults.CoreMatrixColumns;s.ExpandedCustomCards=defaults.ExpandedCustomCards;s.ExpandedCardOrder=[];s.MonitorInterval=defaults.MonitorInterval;s.MonitorProcesses=defaults.MonitorProcesses;s.MonitorSort=defaults.MonitorSort;s.MonitorMain=defaults.MonitorMain;
+                    s.ExpandedGridTiles=null;
+                    s.CompactMonitor=defaults.CompactMonitor;s.CompactMonitorItems=defaults.CompactMonitorItems;s.CompactReadings=defaults.CompactReadings;s.NotchAutoWidth=defaults.NotchAutoWidth;s.CapsuleAutoWidth=defaults.CapsuleAutoWidth;s.MonitorTemperatures=defaults.MonitorTemperatures;s.MonitorStorage=defaults.MonitorStorage;s.MonitorPower=defaults.MonitorPower;s.MonitorFrames=defaults.MonitorFrames;s.ExpandedTable=null;s.MonitorGpuUsage=defaults.MonitorGpuUsage;s.MonitorTrafficPeriod=defaults.MonitorTrafficPeriod;s.MonitorShowFree=defaults.MonitorShowFree;break;
                 // The devices' order, names and switches stay; the page and its size are Expanded view's (case 2).
-                case DevicesSettingsPage:s.DeviceLowPercent=defaults.DeviceLowPercent;s.DeviceWarningPercent=defaults.DeviceWarningPercent;s.DeviceFigures=defaults.DeviceFigures;break;
+                case DevicesSettingsPage:s.DeviceLowPercent=defaults.DeviceLowPercent;s.DeviceWarningPercent=defaults.DeviceWarningPercent;s.DeviceFigures=defaults.DeviceFigures;s.DeviceBatteryEstimates=defaults.DeviceBatteryEstimates;s.DeviceConnectNotice=defaults.DeviceConnectNotice;s.DeviceBatteryNotice=defaults.DeviceBatteryNotice;break;
+                case ShelfLayoutSettingsPage:s.ShelfShown=defaults.ShelfShown;s.ShelfArrangement=defaults.ShelfArrangement;s.ShelfSameSideStack=defaults.ShelfSameSideStack;s.ShelfFileShare=defaults.ShelfFileShare;s.ShelfStripWheelSwitch=defaults.ShelfStripWheelSwitch;s.ShelfMiddleSwitch=defaults.ShelfMiddleSwitch;s.ShelfSwipeSwitch=defaults.ShelfSwipeSwitch;break;
                 // The categories and phrases are the user's own data, not settings; the other page has nothing to restore.
-                case ClipboardSettingsPage:s.ClipboardRecord=defaults.ClipboardRecord;s.ClipboardExcluded=[];break;
+                case ClipboardSettingsPage:s.ClipboardRecord=defaults.ClipboardRecord;s.ClipboardClickCopyOnly=defaults.ClipboardClickCopyOnly;s.ClipboardExcluded=[];s.ClipboardKeepHistory=defaults.ClipboardKeepHistory;s.ClipboardKeepFor=defaults.ClipboardKeepFor;break;
                 // The current theme's application colors go back to its own; the other themes keep what was saved for them.
                 case 3:{var previous=s.Apps;s.QuotaAlerts=defaults.QuotaAlerts;s.IncludeWsl=defaults.IncludeWsl;s.QuotaRingStyle=defaults.QuotaRingStyle;s.QuotaRingRemaining=defaults.QuotaRingRemaining;s.QuotaRingLetters=defaults.QuotaRingLetters;s.Apps=defaults.Apps;PanelThemes.CarryAppChoices(s,previous);break;}
                 case 5:s.EqualizerAlways=defaults.EqualizerAlways;s.EqualizerBars=defaults.EqualizerBars;s.EqualizerMode=defaults.EqualizerMode;s.EqualizerColor=defaults.EqualizerColor;s.EqualizerCustomColor=defaults.EqualizerCustomColor;
-                    s.MusicText=defaults.MusicText;s.MusicEqualizerBars=defaults.MusicEqualizerBars;s.MusicTrackNotice=defaults.MusicTrackNotice;s.MusicPausedHide=defaults.MusicPausedHide;s.MusicInstrumentalTitle=defaults.MusicInstrumentalTitle;s.MusicLyricAutoWidth=defaults.MusicLyricAutoWidth;s.MusicTitleAutoWidth=defaults.MusicTitleAutoWidth;s.MusicCompactCover=defaults.MusicCompactCover;s.MusicPageCover=defaults.MusicPageCover;s.LyricsEnabled=defaults.LyricsEnabled;
+                    s.MusicText=defaults.MusicText;s.MusicEqualizerBars=defaults.MusicEqualizerBars;s.MusicTrackNotice=defaults.MusicTrackNotice;s.MusicTrackNoticeInPart=defaults.MusicTrackNoticeInPart;s.MusicPausedHide=defaults.MusicPausedHide;s.MusicInstrumentalTitle=defaults.MusicInstrumentalTitle;s.MusicLyricAutoWidth=defaults.MusicLyricAutoWidth;s.MusicTitleAutoWidth=defaults.MusicTitleAutoWidth;s.MusicCompactCover=defaults.MusicCompactCover;s.MusicPageCover=defaults.MusicPageCover;s.LyricsEnabled=defaults.LyricsEnabled;s.MusicSimulatedKaraoke=defaults.MusicSimulatedKaraoke;s.MusicLyricsLayout=defaults.MusicLyricsLayout;s.MusicLyricsAlign=defaults.MusicLyricsAlign;
                     s.MusicLyricColor=defaults.MusicLyricColor;s.MusicLyricCustomColor=defaults.MusicLyricCustomColor;break;
                 case MusicGesturesPage:s.MusicDragLeft=defaults.MusicDragLeft;s.MusicDragRight=defaults.MusicDragRight;s.MusicDragUp=defaults.MusicDragUp;s.MusicDragDown=defaults.MusicDragDown;
                     s.MusicSwipeLeft=defaults.MusicSwipeLeft;s.MusicSwipeRight=defaults.MusicSwipeRight;break;
@@ -787,6 +775,21 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
                 case ThemePage:{ChooseTheme(s,defaults.PanelTheme);var palette=PanelThemes.Resolve(PanelTheme.Find(defaults.PanelTheme));
                     s.ClockStyle=defaults.ClockStyle;s.ClockColor=defaults.ClockColor;s.ClockCustomColor=defaults.ClockCustomColor;s.ClockGradient=[.. palette.ClockGradients[0].Stops];
                     PanelThemes.ApplyMatching(palette,s);break;}
+                // The two switches (collapsed and expanded view) and the applications (the other page) stay as they are.
+                case NoticesSettingsPage:s.NoticeStyles=new();s.NoticeStaySeconds=defaults.NoticeStaySeconds;s.NoticeSoundVolume=defaults.NoticeSoundVolume;s.NoticeStripIcons=defaults.NoticeStripIcons;s.NoticeStripAgents=defaults.NoticeStripAgents;s.NoticeAgentsMerged=defaults.NoticeAgentsMerged;s.NoticeHoverStays=defaults.NoticeHoverStays;
+                    s.NoticeRespectFocus=defaults.NoticeRespectFocus;s.NoticesPausedUntil=null;s.NoticeHistory=defaults.NoticeHistory;s.NoticeHistoryHours=defaults.NoticeHistoryHours;break;
+                // The list goes back to the applications a new user has; the WSL distributions stay, as they are set up in them.
+                case NoticeAppsSettingsPage:s.NoticeApps=[.. DeckSettings.DefaultNoticeApps()];s.NoticeAppsListed=true;break;
+                // The styles and where approvals and questions are answered; the tools stay on or off as they are, as turning one
+                // changes the tool's own settings file, and the tools found and seen are what BrimDeck learned, not settings.
+                case AgentsSettingsPage:s.AgentStyles=defaults.AgentStyles;s.AgentStyleOf=defaults.AgentStyleOf;s.AgentApprovalsHeld=defaults.AgentApprovalsHeld;s.AgentQuestionsHeld=defaults.AgentQuestionsHeld;
+                    _agentStyleShown=BrimDeck.Core.Agents.AgentStyle.DefaultId;_agentStyleRenaming=false;break;
+                // The planner's habits and what its collapsed part shows; the notch's and capsule's switches for the part are Collapsed
+                // view's (case 1), the page and its size Expanded view's (case 2). The events, to-dos and notes are data, not settings.
+                case AgendaSettingsPage:s.AgendaStripMode=defaults.AgendaStripMode;s.AgendaStripEvents=defaults.AgendaStripEvents;s.AgendaStripTodos=defaults.AgendaStripTodos;s.AgendaStripNote=defaults.AgendaStripNote;
+                    s.AgendaStripEventForm=defaults.AgendaStripEventForm;s.AgendaStripTodoForm=defaults.AgendaStripTodoForm;s.AgendaWeekStart=defaults.AgendaWeekStart;s.AgendaEventMinutes=defaults.AgendaEventMinutes;
+                    s.AgendaRemindTimed=defaults.AgendaRemindTimed;s.AgendaRemindAllDay=defaults.AgendaRemindAllDay;s.AgendaSnoozeMinutes=defaults.AgendaSnoozeMinutes;s.AgendaLeftTodos=defaults.AgendaLeftTodos;
+                    s.AgendaDoneTodos=defaults.AgendaDoneTodos;s.AgendaFromNotices=defaults.AgendaFromNotices;break;
             }
         });
         if(_page==0)RebuildTheme();else ShowPage(_page);
@@ -794,12 +797,16 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
 
     // A page that is not shown cannot be previewed, so its sizes are only saved.
     private void Resize(Action<DeckSettings> edit, DeckPage page = DeckPage.Usage)
-    { bool shown = DeckPages.Shown(S, page); Change(edit); if (!shown) return; _preview = true; _app.Deck.Preview(true); _app.Deck.SelectPage(page, remember: false); }
+    { bool shown = DeckPages.Shown(S, page); Change(edit); if (!shown) return; _preview = true; _app.PreviewDeck.Preview(true); _app.PreviewDeck.SelectPage(page, remember: false); }
 
     private void Interaction()
     {
         SectionTitle(Loc.T("悬停与动画", "Hover and animation"));
-        var duration = SliderRow(Loc.T("展开与收起动画时长", "Animation duration"), S.AnimationDuration, 100, 1000, 20, Loc.T("毫秒", "ms"), value => Change(s => s.AnimationDuration = (int)value));
+        // motion-review F20: the length covers the panel's changes of shape: expanding and collapsing, and the collapsed surface's
+        // width, style and edge, the swell on start and the shrink on exit. Page switches, hover and press feedback keep their own pace.
+        var duration = SliderRow(Loc.T("动画时长", "Animation duration"), S.AnimationDuration, 100, 1000, 20, Loc.T("毫秒", "ms"), value => Change(s => s.AnimationDuration = (int)value),
+            Loc.T("展开、收起以及收起时外形变化的时长。",
+                "How long expanding, collapsing and changes of the collapsed shape take."));
         var openDelay = SliderRow(Loc.T("展开延迟", "Expand delay"), S.OpenDelay, 0, 2000, 50, Loc.T("毫秒", "ms"), value => Change(s => s.OpenDelay = (int)value),
             Loc.T("鼠标悬停在 BrimDeck 的收起面板或指示条上多久后，开始展开。0 毫秒表示立即开始展开。",
                 "How long the pointer rests on BrimDeck's collapsed panel or indicator before it starts to expand. 0 ms expands immediately."));
@@ -815,13 +822,15 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
             SliderRow(Loc.T("收起延迟", "Collapse delay"), S.CloseDelay, 0, 2000, 50, Loc.T("毫秒", "ms"), value => Change(s => s.CloseDelay = (int)value),
                 Loc.T("鼠标离开 BrimDeck 的展开面板范围多久后，开始收起。0 毫秒表示立即开始收起。",
                     "How long after the pointer leaves BrimDeck's expanded panel it starts to collapse. 0 ms collapses immediately.")),
-            Toggle(Loc.T("启用展开与收起动画", "Animate expanding and collapsing"), S.Animations, value => { Change(s => s.Animations = value); Enable(duration, value); }), duration);
+            Toggle(Loc.T("启用动画", "Animations"), S.Animations, value => { Change(s => s.Animations = value); Enable(duration, value); }, help:
+                Loc.T("控制面板展开收起、页面切换、悬停与按压反馈等全部动画。关闭，或 Windows 关闭了动画效果、使用高对比度时，界面不再有动画。",
+                    "Switches all animation on or off: the panel expanding and collapsing, page changes, hover and press feedback. With it off, or when Windows has animation effects off or uses high contrast, nothing animates.")), duration);
     }
 
     private void WindowRules()
     {
         SectionTitle(Loc.T("窗口行为", "Window behavior"));
-        // The window rules apply whether or not the panel is kept above other windows; Keep on top only concerns a panel above
+        // The window rules apply whether or not the panel is kept above other windows; Force on top only concerns a panel above
         // them, so it leaves with the switch.
         var rules = new StackPanel();
         foreach (var row in new[]
@@ -829,9 +838,12 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
             BehaviorRow(Loc.T("有窗口最大化时", "When a window is maximized"), S.Maximized, value => Change(s => s.Maximized = value)),
             BehaviorRow(Loc.T("有应用处于无边框全屏时", "When an app is in borderless full screen"), S.Borderless, value => Change(s => s.Borderless = value)),
             BehaviorRow(Loc.T("有应用处于独占全屏时", "When an app is in exclusive full screen"), S.Exclusive, value => Change(s => s.Exclusive = value)),
+            BehaviorRow(Loc.T("有窗口与 BrimDeck 重叠时", "When a window overlaps BrimDeck"), S.Occupied, value => Change(s => s.Occupied = value),
+                Loc.T("BrimDeck 收起时，有窗口移到它所在的位置就生效，移开后恢复。最大化和全屏窗口按上面的规则处理。",
+                    "Applies when a window is moved onto the collapsed BrimDeck, and ends when it is moved away. Maximized and full-screen windows follow the rules above.")),
             Toggle(Loc.T("同时检测后方窗口", "Also check windows behind"), S.BackgroundWindows, value => Change(s => s.BackgroundWindows = value),
-                help: Loc.T("开启后，正在使用的窗口后方有窗口最大化或无边框全屏时，也按上面对应的规则处理。关闭后只检测正在使用的窗口。",
-                    "When on, a maximized or borderless full-screen window behind the window you are using also follows the matching rule above. When off, only the window you are using is checked.")),
+                help: Loc.T("开启后，正在使用的窗口后方有窗口最大化、无边框全屏或与收起的 BrimDeck 重叠时，也按上面对应的规则处理。关闭后只检测正在使用的窗口。",
+                    "When on, a window behind the window you are using that is maximized, in borderless full screen or overlapping the collapsed BrimDeck also follows the matching rule above. When off, only the window you are using is checked.")),
             ExceptionsRow()
         })
         {
@@ -855,10 +867,9 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         });
         raise.BorderBrush = UI.Brush(_palette.Border);
         raise.Background = UI.Brush(_palette.Input);
-        keep.Children.Add(Toggle(Loc.T("持续置顶", "Keep on top"), S.ForceTopmost,
-            value => Change(s => s.ForceTopmost = value), help:
-            Loc.T("开启后，面板被其他置顶窗口遮挡时会立即恢复到上方，其他应用打开的菜单除外。仍遵循上面的显示与隐藏规则。若其他应用反复置顶自己，面板会暂停恢复几秒。",
-                "Restores the panel above other always-on-top windows as soon as it is covered, except for menus other apps open. Display and hide rules above still apply. If an app keeps raising itself, the panel pauses for a few seconds.")));
+        keep.Children.Add(Toggle(Loc.T("强制置顶", "Force on top"), S.ForceTopmost, value => Change(s => s.ForceTopmost = value), help:
+            Loc.T("开启后，面板被其他置顶窗口遮住时仍显示在最上方，可以正常操作。其他应用的菜单除外。",
+                "When on, the panel stays above other always-on-top windows and works as usual. Menus from other apps are excepted.")));
         keep.Children.Add(new Border { Height = 1, Background = UI.Brush(_palette.RowDivider) });
         var topRows = new StackPanel();
         topRows.Children.Add(keep);
@@ -868,16 +879,20 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
             ClickThroughRows(),
             Toggle(Loc.T("允许录制软件捕获窗口", "Allow window capture"), S.WindowCapture, value => Change(s => s.WindowCapture = value), help:
                 Loc.T("开启后，OBS 等录制软件可以用“窗口采集”单独捕获面板，同时面板会出现在 Alt + Tab 的窗口列表中。",
-                    "When on, OBS and other recording apps can capture the panel on its own with window capture. The panel also appears in the Alt+Tab list.")));
+                    "When on, OBS and other recording apps can capture the panel on its own with window capture. The panel also appears in the Alt+Tab list.")),
+            Toggle(Loc.T("兼容 NVIDIA 显示模式切换", "NVIDIA display mode switching"), S.AvoidDirect3D9, value => Change(s => s.AvoidDirect3D9 = value), help:
+                Loc.T("开启后，BrimDeck 不再阻止 NVIDIA Advanced Optimus 切换内屏的显示模式，但可能增加 CPU 和内存占用。重新启动 BrimDeck 后生效。",
+                    "When on, BrimDeck no longer blocks NVIDIA Advanced Optimus from switching the built-in display's mode, but CPU and memory usage may increase. Takes effect after BrimDeck restarts.")));
     }
 
     // Each row independently chooses its quota source, statistics source and dashboard name.
     private void Pages()
     {
         SectionTitle(Loc.T("提示", "Notifications"));
+        // A rise sends a notice (QuotaNotices).
         Group(Toggle(Loc.T("预警和告警提示", "Warning and critical notices"), S.QuotaAlerts, v => Change(s => s.QuotaAlerts = v), help:
-            Loc.T($"开启后，某个应用的已用比例升到预警（{AppPresets.WarningPercent:0}%）或告警（{AppPresets.CriticalPercent:0}%）时，收起的刘海或胶囊会短暂显示该应用的名称、比例和重置时间，约 5 秒后恢复。比例按“配额显示”中的设置显示已用或剩余。",
-                $"When on, and an app's used share rises to the warning ({AppPresets.WarningPercent:0}%) or critical ({AppPresets.CriticalPercent:0}%) level, the collapsed notch or capsule briefly shows the app's name, used share and reset time, then returns after about 5 seconds.")));
+                Loc.T($"某个应用的已用比例升到预警（{AppPresets.WarningPercent:0}%）或告警（{AppPresets.CriticalPercent:0}%）时，以通知形式在岛上显示名称、比例和重置时间，并记入通知页。比例按“配额显示”中的设置显示已用或剩余。通知未开启时不提示。",
+                    $"When an app's used share rises to the warning ({AppPresets.WarningPercent:0}%) or critical ({AppPresets.CriticalPercent:0}%) level, a notice shows its name, share and reset time on the island and is kept on the notices page. The share is used or left as set under Quota display. Nothing shows while notices are off.")));
         SectionTitle(Loc.T("数据来源", "Data sources"));
         Group(Toggle(Loc.T("同步 WSL 中的用量统计", "Include usage from WSL"), S.IncludeWsl, v => Change(s => s.IncludeWsl = v), help:
             Loc.T("开启后，会读取已安装的 WSL 子系统中 Claude Code 和 Codex CLI 的会话记录，并计入 Token 用量与费用统计。读取时会唤醒尚未运行的 WSL 子系统，默认关闭。",
@@ -886,7 +901,7 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         SectionTitle(Loc.T("应用", "Apps"));
         _appRows = new StackPanel();
         foreach (var entry in S.Apps) _appRows.Children.Add(AppRow(entry));
-        UpdateDividers();
+        UpdateDividers(); UpdateShowLimit();
         var list = new StackPanel();
         var headings = AppColumns(); headings.Height = 34;
         AddHeadings(headings, new[]
@@ -897,25 +912,22 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
             (Loc.T("主题", "Theme"), 4, Loc.T("本列进度条和配额环的颜色。配额环始终使用这个颜色。", "The color of this column's progress bars and quota ring. The quota ring always uses this color.")),
             (Loc.T("预警", "Warning"), 5, Loc.T("已用达到 70%（即剩余 30%）时，进度条和数字改用这个颜色。", "At 70% used (30% left), progress bars and numbers change to this color.")),
             (Loc.T("告警", "Critical"), 6, Loc.T("已用达到 90%（即剩余 10%）时，进度条和数字改用这个颜色。", "At 90% used (10% left), progress bars and numbers change to this color.")),
-            (Loc.T("显示", "Show"), 7, "")
+            (Loc.T("显示", "Show"), 7, Loc.T($"最多同时显示 {AppPresets.MaximumShownApps} 个应用。关闭的应用保留其设置。", $"Up to {AppPresets.MaximumShownApps} apps are shown at once. Apps switched off keep their settings."))
         });
         list.Children.Add(headings);
         list.Children.Add(new Border { Child = _appRows, BorderBrush = UI.Brush(Divider), BorderThickness = new Thickness(0, 1, 0, 1) });
-        bool atLimit = S.Apps.Count >= AppPresets.MaximumApps;
         var add = ActionButton("", () =>
         {
-            if (S.Apps.Count >= AppPresets.MaximumApps) return;
-            Change(s => s.Apps.Add(new AppEntry { QuotaSource = ProviderId.Claude, UsageSource = ProviderId.Claude }));
+            // Past the display limit a new app is added switched off.
+            Change(s => s.Apps.Add(new AppEntry { QuotaSource = ProviderId.Codex, UsageSource = ProviderId.Codex, Enabled = !s.ShownAppsFull }));
             ShowPage(3);
         });
-        add.IsEnabled = !atLimit; add.Opacity = atLimit ? .45 : 1;
         var addContent = new StackPanel { Orientation = Orientation.Horizontal };
         addContent.Children.Add(Stroke("M 5,0 L 5,10 M 0,5 L 10,5", 10, 10, TextSecondary));
         var addLabel = TextLine(Loc.T("添加应用", "Add app"), 12.5, TextSecondary); addLabel.Margin = new Thickness(8, 0, 0, 0); addLabel.VerticalAlignment = VerticalAlignment.Center; addContent.Children.Add(addLabel);
         add.Content = addContent; add.HorizontalAlignment = HorizontalAlignment.Left; add.Margin = new Thickness(10, 6, 0, 6); add.Padding = new Thickness(10, 6, 12, 6);
-        add.ToolTip = atLimit ? Loc.T($"最多配置 {AppPresets.MaximumApps} 个应用；移除一行后可以继续添加", $"Up to {AppPresets.MaximumApps} apps. Remove a row to add another.")
-            : Loc.T($"最多配置 {AppPresets.MaximumApps} 个应用；同一配额来源或统计应用可以重复选择", $"Up to {AppPresets.MaximumApps} apps. The same quota source or usage app can be chosen more than once.");
-        ToolTipService.SetShowOnDisabled(add, true);
+        add.ToolTip = Loc.T($"同一配额来源或统计应用可以重复选择。已显示 {AppPresets.MaximumShownApps} 个应用时，新添加的应用默认不显示。",
+            $"The same quota source or usage app can be chosen more than once. With {AppPresets.MaximumShownApps} apps shown, a new app is added switched off.");
         AutomationProperties.SetName(add, Loc.T("添加应用", "Add app"));
         list.Children.Add(add);
         _content.Children.Add(list);
@@ -974,7 +986,9 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         Grid.SetColumn(theme, 4); row.Children.Add(theme); Grid.SetColumn(warning, 5); row.Children.Add(warning); Grid.SetColumn(critical, 6); row.Children.Add(critical);
         var toggle = new CheckBox { Style = (Style)FindResource("SettingsToggle"), IsChecked = entry.Enabled, Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(toggle, Loc.T("显示 ", "Show ") + name); AutomationProperties.SetAutomationId(toggle, "enabled-" + entry.InstanceId.ToString("N"));
-        toggle.Checked += (_, _) => Change(s => s.Entry(entry.InstanceId)!.Enabled = true); toggle.Unchecked += (_, _) => Change(s => s.Entry(entry.InstanceId)!.Enabled = false);
+        toggle.Tag = ShowToggleTag; ToolTipService.SetShowOnDisabled(toggle, true);
+        toggle.Checked += (_, _) => { Change(s => s.Entry(entry.InstanceId)!.Enabled = true); UpdateShowLimit(); };
+        toggle.Unchecked += (_, _) => { Change(s => s.Entry(entry.InstanceId)!.Enabled = false); UpdateShowLimit(); };
         Grid.SetColumn(toggle, 7); row.Children.Add(toggle);
         AttachDrag(handle, name);
         // Removing drops the app's colors and sources with it, so it asks first (SW-09).
@@ -1001,7 +1015,7 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
     {
         string role = quota ? Loc.T("配额来源", "Quota source") : Loc.T("统计应用", "Usage app");
         ProviderId selected = quota ? entry.QuotaSource : entry.UsageSource;
-        string Label(ProviderId id) => AppPresets.Name(id);
+        string Label(ProviderId id) => quota ? AppPresets.Name(id) : ProviderCatalog.UsageName(id);
         var select = new DropDownButton { Style = (Style)FindResource("SettingsButton"), Value = () => Label(selected) };
         var selectContent = new DockPanel();
         var chevron = Chevron(); chevron.Foreground = UI.Brush(TextSecondary); chevron.Margin = new Thickness(8, ChevronDrop.Top, 0, ChevronDrop.Bottom); DockPanel.SetDock(chevron, Dock.Right); selectContent.Children.Add(chevron);
@@ -1049,6 +1063,8 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
                     else current.UsageSource = id;
                 });
                 if (quota && !ProviderCatalog.IsBuiltIn(id)) { CollapseSourceRows(); _expandedSource = entry.InstanceId; }
+                // Choosing Qoder for the statistics opens the row on its token switch while that is off.
+                if (!quota && id is ProviderId.Qoder or ProviderId.QoderCn && QoderUsage.UserSwitch(QoderUsage.For(id)) != true) { CollapseSourceRows(); _expandedSource = entry.InstanceId; }
                 RefreshAppRow(entry.InstanceId);
             }
             AutomationProperties.SetName(item, Loc.T("选择 ", "Select ") + Label(id)); items.Children.Add(item);
@@ -1242,7 +1258,22 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         int index = _appRows.Children.IndexOf(old);
         _sourceRows.Remove(id);
         _appRows.Children.RemoveAt(index); _appRows.Children.Insert(index, AppRow(entry));
-        UpdateDividers();
+        UpdateDividers(); UpdateShowLimit();
+    }
+
+    private const string ShowToggleTag = "show";
+    // With the most apps shown, the switches of the others are disabled until one is switched off.
+    private void UpdateShowLimit()
+    {
+        if (_appRows is null) return;
+        bool full = S.ShownAppsFull;
+        foreach (var toggle in _appRows.Children.OfType<Border>().Select(border => border.Child).OfType<Grid>()
+            .SelectMany(row => row.Children.OfType<CheckBox>()).Where(box => ShowToggleTag.Equals(box.Tag)))
+        {
+            bool blocked = full && toggle.IsChecked != true;
+            toggle.IsEnabled = !blocked;
+            toggle.ToolTip = blocked ? Loc.T($"最多同时显示 {AppPresets.MaximumShownApps} 个应用，请先关闭一个", $"Up to {AppPresets.MaximumShownApps} apps can be shown. Switch one off first.") : null;
+        }
     }
 
     private void UpdateDividers() { if (_appRows is not null) UpdateDividers(_appRows); }
@@ -1266,13 +1297,17 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         Group(Row(Loc.T("当前版本", "Current version"),version),
             Row(Loc.T("开源许可证", "License"),TextLine("Apache License 2.0",12,TextSecondary)),
             Row(Loc.T("项目主页", "Homepage"),Link("GitHub ↗","https://github.com/MoFeng2223/BrimDeck")),
-            Row(Loc.T("问题与建议", "Issues and suggestions"),Link(Loc.T("提交反馈 ↗", "Send feedback ↗"),"https://github.com/MoFeng2223/BrimDeck/issues")));
+            Row(Loc.T("问题与建议", "Issues and suggestions"),Link(Loc.T("提交反馈 ↗", "Send feedback ↗"),"https://github.com/MoFeng2223/BrimDeck/issues")),
+            // The README's community section in the interface language, so the ways to reach us can change without a new version.
+            Row(Loc.T("交流", "Community"),Link(Loc.T("查看交流方式 ↗", "Join the community ↗"),Loc.T(
+                "https://github.com/MoFeng2223/BrimDeck/blob/main/README.zh-CN.md#%E4%BA%A4%E6%B5%81",
+                "https://github.com/MoFeng2223/BrimDeck/blob/main/README.md#community"))));
     }
 
     // External links are plain text, so their right edge lines up with the values in the rows above.
     private Button Link(string text, string url)
     {
-        var link = ActionButton(text, () => UI.OpenUrl(url)); link.Style = (Style)FindResource("SettingsLink"); link.ToolTip = url; return link;
+        var link = ActionButton(text, () => UI.OpenUrl(url)); link.Style = (Style)FindResource("SettingsLink"); link.ToolTip = Uri.UnescapeDataString(url); return link;
     }
 
     // Sections and groups are added to the page, or to the panel being collected while one is.
@@ -1285,21 +1320,52 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         return panel;
     }
 
+    // A group's title: one line of fixed height, 6 above the group's divider. The words, the info icon and the button beside the
+    // title are centred in it; the icon and the button are taller than the line and reach over it (each sits in a holder with
+    // negative margins), so a title with a borderless button stands as far from its group as one with words only. A button drawn
+    // with a border reaches down to 1 DIP from the divider, where it looks pressed against it: such a title stands 13 above the
+    // divider, leaving 8 under the button.
+    private const double SectionTitleHeight = 20, SectionTitleOverhang = 12;
     private void SectionTitle(string title, FrameworkElement? action = null, Func<string>? help = null)
     {
-        var row = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
-        if (action is not null) { DockPanel.SetDock(action, Dock.Right); action.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(action); }
-        var label = TextLine(title, 11, TextSecondary); label.VerticalAlignment = VerticalAlignment.Center;
-        if (help is null) row.Children.Add(label);
-        else
+        var row = new Grid { Height = SectionTitleHeight, Margin = new Thickness(0, 0, 0, action is not null && Boxed(action) ? 13 : 6) };
+        row.ColumnDefinitions.Add(new ColumnDefinition()); row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        static Border Overhanging(FrameworkElement child, HorizontalAlignment side) => new()
         {
-            // An info icon right after the title, as the settings rows carry theirs.
-            row.Children.Add(new HelpHeading(label, HelpIcon(title, help, 13)) { HorizontalAlignment = HorizontalAlignment.Left });
+            Child = child, HorizontalAlignment = side, VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, -SectionTitleOverhang, 0, -SectionTitleOverhang)
+        };
+        var label = TextLine(title, 11, TextSecondary); label.VerticalAlignment = VerticalAlignment.Center;
+        // An info icon right after the title, as the settings rows carry theirs.
+        FrameworkElement heading = help is null ? label : new HelpHeading(label, HelpIcon(title, help, 13)) { HorizontalAlignment = HorizontalAlignment.Left };
+        row.Children.Add(Overhanging(heading, HorizontalAlignment.Left));
+        if (action is not null)
+        {
+            action.VerticalAlignment = VerticalAlignment.Center;
+            var holder = Overhanging(action, HorizontalAlignment.Right);
+            Grid.SetColumn(holder, 1); row.Children.Add(holder);
         }
         Target.Children.Add(row);
     }
 
-    private void Group(params FrameworkElement[] rows)
+    // Whether a title's action shows a border: an outlined button, a bordered box, or a row holding one.
+    private bool Boxed(FrameworkElement action)
+    {
+        var outline = (Style)FindResource("SettingsOutlineButton");
+        bool Outlined(Style? style) => style is not null && (style == outline || Outlined(style.BasedOn));
+        return action switch
+        {
+            Button button => Outlined(button.Style),
+            Border border => border.BorderThickness != default || border.Child is FrameworkElement child && Boxed(child),
+            Panel panel => panel.Children.OfType<FrameworkElement>().Any(Boxed),
+            _ => false
+        };
+    }
+
+    private void Group(params FrameworkElement[] rows) => GroupInto(Target, rows);
+
+    // 同一套行/分隔线，但落进指定容器：用来做可折叠的高级分组（先建好，再整体显隐）。
+    private void GroupInto(Panel host, params FrameworkElement[] rows)
     {
         var panel = new StackPanel();
         foreach (var row in rows)
@@ -1307,7 +1373,7 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
             if (panel.Children.Count > 0) panel.Children.Add(new Border { Height = 1, Background = UI.Brush(_palette.RowDivider) });
             panel.Children.Add(row);
         }
-        Target.Children.Add(new Border { Child = panel, Background = Brushes.Transparent, BorderBrush = UI.Brush(Divider), BorderThickness = new Thickness(0,1,0,0), Margin = new Thickness(0, 0, 0, 28) });
+        host.Children.Add(new Border { Child = panel, Background = Brushes.Transparent, BorderBrush = UI.Brush(Divider), BorderThickness = new Thickness(0,1,0,0), Margin = new Thickness(0, 0, 0, 28) });
     }
 
     // One line per setting: the label at the left, the control at the right, an optional description underneath the label.
@@ -1350,12 +1416,19 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         return new Border { Child = toggle, Padding = new Thickness(0), Height = 44 };
     }
 
-    private Grid SliderRow(string title, double value, double min, double max, double tick, string unit, Action<double> changed, string? help = null, bool fractional = false)
+    private Grid SliderRow(string title, double value, double min, double max, double tick, string unit, Action<double> changed, string? help = null)
+        => SliderRow(title, value, min, max, tick, unit, changed, help, null);
+
+    // A slider row through the given values only (NumericControls).
+    private Grid StepsRow(string title, double value, double[] steps, string unit, Action<double> changed, string? help = null)
+        => SliderRow(title, value, steps[0], steps[^1], 1, unit, changed, help, steps);
+
+    private Grid SliderRow(string title, double value, double min, double max, double tick, string unit, Action<double> changed, string? help, double[]? steps)
     {
         var row=new Grid { Height=44 };
         row.ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(174)});row.ColumnDefinitions.Add(new ColumnDefinition());row.ColumnDefinitions.Add(new ColumnDefinition {Width=GridLength.Auto});
         row.Children.Add(SettingLabel(title, help is null ? null : () => help));
-        var controls=NumericControls(title,value,min,max,tick,unit,changed,fractional);controls.Slider.Margin=new Thickness(0,0,18,0);Grid.SetColumn(controls.Slider,1);row.Children.Add(controls.Slider);Grid.SetColumn(controls.Number,2);controls.Number.VerticalAlignment=VerticalAlignment.Center;row.Children.Add(controls.Number);
+        var controls=NumericControls(title,value,min,max,tick,unit,changed,steps);controls.Slider.Margin=new Thickness(0,0,18,0);Grid.SetColumn(controls.Slider,1);row.Children.Add(controls.Slider);Grid.SetColumn(controls.Number,2);controls.Number.VerticalAlignment=VerticalAlignment.Center;row.Children.Add(controls.Number);
         return row;
     }
 
@@ -1401,14 +1474,16 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
             "Where the panel opens when hovered, if the notch or capsule is wider than the expanded panel."));
     }
 
-    private FrameworkElement BehaviorRow(string title, WindowBehavior selected, Action<WindowBehavior> changed)
+    private FrameworkElement BehaviorRow(string title, WindowBehavior selected, Action<WindowBehavior> changed, string? help = null)
     {
-        var options = new UniformGrid { Columns = 3, Width = 324 };
-        foreach (var behavior in Enum.GetValues<WindowBehavior>())
+        // Pass-through keeps the style too, so it stands next to that choice. At the window's least width the longest Chinese title
+        // ("有窗口与 BrimDeck 重叠时" with its mark) still fits beside the four; "Pass-through" needs a little more to stay on one line.
+        var options = new UniformGrid { Columns = 4, Width = Loc.IsEnglish ? 408 : 376 };
+        foreach (var behavior in new[] { WindowBehavior.Normal, WindowBehavior.PassThrough, WindowBehavior.Line, WindowBehavior.Hide })
         {
             var option = new RadioButton { Content = BehaviorName(behavior), Style = (Style)FindResource("SettingsSegment"), GroupName = "Behavior" + title, IsChecked = selected == behavior };
             AutomationProperties.SetName(option, title + " · " + BehaviorName(behavior)); option.Checked += (_, _) => changed(behavior); options.Children.Add(option);
         }
-        return Row(title, SegmentBorder(options));
+        return help is null ? Row(title, SegmentBorder(options)) : Row(title, SegmentBorder(options), help: () => help);
     }
 }

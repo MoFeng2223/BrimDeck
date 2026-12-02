@@ -1,16 +1,23 @@
 using System.Diagnostics;
 using System.IO;
+using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using BrimDeck.Core;
 
 namespace BrimDeck.Native;
 
-public sealed class DesktopSources : IDesktopSources
+public sealed class DesktopSources(MiMoAccount? mimo = null, DoubaoQuotaAccount? doubaoQuota = null) : IDesktopSources
 {
+    public string? ReadMiMoSession() => mimo?.Read();
+    public void SaveMiMoSession(string session) => mimo?.Save(session);
+    public string? ReadDoubaoQuotaSession(ProviderId id) => doubaoQuota?.Read(id);
     public ClaudeDesktopState ReadClaudeDesktop(DataLocations locations) => ClaudeDesktopReader.Read(locations);
     public GrokBotSignIn ReadGrokBotDesktop(DataLocations locations) => GrokBotDesktopReader.Read(locations);
+    public string? ReadQoderDesktopSignIn(string folder) => QoderDesktopReader.ReadSignIn(folder);
+    public string? ReadQwenWorkSignIn(string folder) => QoderDesktopReader.ReadSignIn(folder, QwenWorkUsage.SignInFile);
 
     // Starts `codeagentcli auth status` without a window, with the environment the codeagent launcher sets (its certificates,
     // no proxy) and the data folder BrimDeck reads, and waits until the sign-in file holds a later expiry or the CLI ends. The
@@ -46,6 +53,99 @@ public sealed class DesktopSources : IDesktopSources
             return Renewed();
         }
         finally { try { if (!process.HasExited) process.Kill(true); } catch (InvalidOperationException) { } }
+    }
+
+    public async Task<string?> ReadAntigravityCliAsync(CancellationToken cancellation)
+    {
+        var result = await ReadAntigravityCliResultAsync(cancellation).ConfigureAwait(false);
+        return result.Status == AntigravityCliStatus.Ok ? result.Report : null;
+    }
+
+    public async Task<AntigravityCliResult> ReadAntigravityCliResultAsync(CancellationToken cancellation)
+    {
+        var installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "agy", "bin");
+        var folders = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator).Prepend(installed);
+        var cli = folders.Select(folder => folder.Trim().Trim('"')).Where(Path.IsPathFullyQualified)
+            .Select(folder => Path.Combine(folder, "agy.exe")).FirstOrDefault(File.Exists);
+        if (cli is null) return new(AntigravityCliStatus.NotInstalled);
+
+        // Restrict browser launcher lookup and monitor stdout/stderr
+        // so any OAuth URL or sign-in prompt aborts immediately instead of hanging or opening Chrome.
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
+        var startInfo = new ProcessStartInfo(cli)
+        {
+            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetTempPath(),
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        startInfo.ArgumentList.Add("-p");
+        startInfo.ArgumentList.Add("/usage");
+        // The CLI updater can open its own console during an otherwise hidden quota poll.
+        startInfo.Environment["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true";
+        // agy opens OAuth URLs by looking up rundll32 on Windows.
+        startInfo.Environment["PATH"] = "";
+        startInfo.Environment["NoDefaultCurrentDirectoryInExePath"] = "1";
+
+        using var process = new Process { StartInfo = startInfo };
+        bool started = false;
+        int authDetected = 0;
+        var stdout = new StringBuilder();
+        var stderr = new StringBuilder();
+
+        async Task DrainAsync(StreamReader reader, StringBuilder buffer, CancellationToken ct)
+        {
+            const int MaxChars = 65_536;
+            while (true)
+            {
+                var line = await reader.ReadLineAsync(ct).ConfigureAwait(false);
+                if (line is null) break;
+                if (buffer.Length < MaxChars)
+                {
+                    if (buffer.Length > 0) buffer.Append('\n');
+                    int take = Math.Min(line.Length, MaxChars - buffer.Length);
+                    if (take > 0) buffer.Append(line, 0, take);
+                }
+                // Startup diagnostics can mention missing auth before silent refresh succeeds.
+                if (line.Contains("Authentication required. Please visit the URL", StringComparison.OrdinalIgnoreCase))
+                {
+                    Interlocked.Exchange(ref authDetected, 1);
+                    try { stop.Cancel(); } catch (ObjectDisposedException) { }
+                    break;
+                }
+            }
+        }
+
+        try
+        {
+            started = process.Start();
+            if (!started) return new(AntigravityCliStatus.Failed);
+            process.StandardInput.Close();
+            using var stdoutReader = process.StandardOutput;
+            using var stderrReader = process.StandardError;
+            var output = DrainAsync(stdoutReader, stdout, stop.Token);
+            var errors = DrainAsync(stderrReader, stderr, stop.Token);
+            await Task.WhenAll(output, errors, process.WaitForExitAsync(stop.Token)).ConfigureAwait(false);
+            if (Volatile.Read(ref authDetected) != 0) return new(AntigravityCliStatus.AuthRequired);
+            return AntigravityUsage.ClassifyCliOutput(process.ExitCode, stdout.ToString(), stderr.ToString());
+        }
+        catch (OperationCanceledException) when (Volatile.Read(ref authDetected) != 0 && !cancellation.IsCancellationRequested)
+        {
+            return new(AntigravityCliStatus.AuthRequired);
+        }
+        catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
+        {
+            return new(AntigravityCliStatus.TimedOut);
+        }
+        catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception)
+        {
+            return new(AntigravityCliStatus.Failed);
+        }
+        finally
+        {
+            try { if (started && !process.HasExited) process.Kill(entireProcessTree: true); }
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException) { }
+        }
     }
 
     public string? UnprotectUserData(string base64)
@@ -102,11 +202,50 @@ public sealed class DesktopSources : IDesktopSources
     public IReadOnlyList<string?[]>? QueryDatabase(string database, string sql)
     {
         if (!File.Exists(database)) return null;
-        IntPtr db = IntPtr.Zero, statement = IntPtr.Zero;
+        IntPtr db = IntPtr.Zero;
         try
         {
             if (sqlite3_open_v2(database, out db, 1, IntPtr.Zero) != 0) return null; // SQLITE_OPEN_READONLY
             sqlite3_busy_timeout(db, 1000);
+            return ExecuteQuery(db, sql);
+        }
+        finally
+        {
+            if (db != IntPtr.Zero) sqlite3_close(db);
+        }
+    }
+
+    // Decrypts Trae's SQLCipher 4 database (plus committed WAL frames) into a sqlite3_malloc64 buffer and queries it
+    // read-only in memory via sqlite3_deserialize; no plaintext database is ever written to disk.
+    public IReadOnlyList<string?[]>? QueryTraeDatabase(string database, string sql)
+    {
+        byte[]? image = TraeUsage.DecryptDatabase(database);
+        if (image is null || image.Length == 0) return null;
+        IntPtr db = IntPtr.Zero, buffer = IntPtr.Zero;
+        bool ownedBySqlite = false;
+        try
+        {
+            buffer = sqlite3_malloc64((ulong)image.Length);
+            if (buffer == IntPtr.Zero) return null;
+            Marshal.Copy(image, 0, buffer, image.Length);
+            if (sqlite3_open_v2(":memory:", out db, 6, IntPtr.Zero) != 0) return null; // SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE
+            if (sqlite3_deserialize(db, "main", buffer, image.Length, image.Length, 5) != 0) return null; // FREEONCLOSE | READONLY
+            ownedBySqlite = true;
+            return ExecuteQuery(db, sql);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(image);
+            if (!ownedBySqlite && buffer != IntPtr.Zero) sqlite3_free(buffer);
+            if (db != IntPtr.Zero) sqlite3_close(db);
+        }
+    }
+
+    private static List<string?[]>? ExecuteQuery(IntPtr db, string sql)
+    {
+        IntPtr statement = IntPtr.Zero;
+        try
+        {
             if (sqlite3_prepare_v2(db, sql, -1, out statement, IntPtr.Zero) != 0) return null;
             var rows = new List<string?[]>();
             int columns = sqlite3_column_count(statement), step;
@@ -121,35 +260,74 @@ public sealed class DesktopSources : IDesktopSources
         finally
         {
             if (statement != IntPtr.Zero) sqlite3_finalize(statement);
-            if (db != IntPtr.Zero) sqlite3_close(db);
         }
     }
 
-    // Discovery asks WMI for the process command line, so its result is kept for as long as that process lives
-    // and still listens on the same ports. Each refresh then costs one read of the system's listener table.
+    // Discovery reads the service files of the language servers and agy hubs, otherwise asks WMI for the language servers'
+    // command lines. Its result is kept for as long as that process lives and still listens on the same ports, so each refresh
+    // then costs one read of the system's listener table.
     private (int Id, DateTime Started, IReadOnlyList<LocalEndpoint> Endpoints)[] _antigravity = [];
+    public bool AntigravityUnreadable { get; private set; }
 
     public async Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation)
     {
+        AntigravityUnreadable = false;
         var listeners = TcpListeners.Read();
         var known = _antigravity.Where(p => Alive(p.Id, p.Started) &&
             p.Endpoints.All(e => listeners.Any(l => l.ProcessId == p.Id && l.Port == e.Port))).ToArray();
         if (known.Length > 0 && known.Length == _antigravity.Length) return known.SelectMany(p => p.Endpoints).ToList();
-        // No language server running (Antigravity closed): nothing to ask WMI about.
-        if (!ProcessSnapshot.Any(name => name.Contains("language_server", StringComparison.OrdinalIgnoreCase))) { _antigravity = []; return []; }
-        // A WMI query has no timeout of its own; a stalled service must not hold the refresh.
-        var processes = await Task.Run(FindAntigravityProcesses, cancellation).WaitAsync(TimeSpan.FromSeconds(15), cancellation);
-        var found = new List<(int, DateTime, IReadOnlyList<LocalEndpoint>)>();
-        foreach (var (pid, command) in processes)
+        // No language server and no agy running (neither the Antigravity app nor Antigravity IDE runs): nothing to look for.
+        bool languageServer = false, agy = false;
+        ProcessSnapshot.Any(name =>
         {
-            var match = Regex.Match(command, "--csrf_token(?:=|\\s+)\"?([^\\s\"]+)");
-            if (!match.Success || StartTime(pid) is not { } started) continue;
-            var endpoints = listeners.Where(l => l.ProcessId == pid).Select(l => l.Port).Distinct()
-                .SelectMany(port => new LocalEndpoint[] { new(port, "https", match.Groups[1].Value), new(port, "http", match.Groups[1].Value) }).ToList();
-            if (endpoints.Count > 0) found.Add((pid, started, endpoints));
+            if (IsLanguageServer(name)) languageServer = true;
+            else if (IsAgy(name)) agy = true;
+            return languageServer;
+        });
+        if (!languageServer && !agy) { _antigravity = []; return []; }
+        var found = FromServiceFiles(listeners);
+        // The command lines are asked for only for a language server: an agy hub always writes its service file, and a user who
+        // runs the agy CLI in a terminal (no hub) would otherwise cost a WMI query on every refresh.
+        if (found.Count == 0 && languageServer)
+        {
+            // A WMI query has no timeout of its own; a stalled service must not hold the refresh.
+            var processes = await Task.Run(FindAntigravityProcesses, cancellation).WaitAsync(TimeSpan.FromSeconds(15), cancellation);
+            foreach (var (pid, command) in processes)
+            {
+                var match = Regex.Match(command, "--csrf_token(?:=|\\s+)\"?([^\\s\"]+)");
+                // WMI returns no command line for a process that runs as administrator when BrimDeck does not.
+                if (!match.Success) { AntigravityUnreadable |= command.Length == 0; continue; }
+                if (StartTime(pid) is not { } started) continue;
+                var endpoints = listeners.Where(l => l.ProcessId == pid).Select(l => l.Port).Distinct()
+                    .SelectMany(port => new LocalEndpoint[] { new(port, "https", match.Groups[1].Value), new(port, "http", match.Groups[1].Value) }).ToList();
+                if (endpoints.Count > 0) found.Add((pid, started, endpoints));
+            }
         }
         _antigravity = [.. found];
-        return found.SelectMany(p => p.Item3).ToList();
+        return found.SelectMany(p => p.Endpoints).ToList();
+    }
+
+    // The Antigravity app runs language_server_*.exe. Antigravity IDE, a separate product (seen with 1.107.0), starts the agy CLI
+    // as its hub ("agy.exe --hub --csrf_token=…"), which writes the same hub_<port>.json service file and answers the same requests.
+    private static bool IsLanguageServer(ReadOnlySpan<char> file) => file.Contains("language_server", StringComparison.OrdinalIgnoreCase);
+    private static bool IsAgy(ReadOnlySpan<char> file) => file.Equals("agy.exe", StringComparison.OrdinalIgnoreCase);
+
+    // A service file is used while its process is a language server or an agy hub listening on the ports it names; the files of
+    // servers that have ended stay behind.
+    private static List<(int Id, DateTime Started, IReadOnlyList<LocalEndpoint> Endpoints)> FromServiceFiles(List<TcpListeners.Listener> listeners)
+    {
+        var found = new List<(int, DateTime, IReadOnlyList<LocalEndpoint>)>();
+        var folder = AntigravityUsage.DaemonFolder(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        foreach (var server in AntigravityUsage.ReadLanguageServers(folder).GroupBy(s => s.ProcessId))
+        {
+            int pid = server.Key;
+            var endpoints = server.SelectMany(s => new LocalEndpoint[] { new(s.HttpsPort, "https", s.Token), new(s.HttpPort, "http", s.Token) })
+                .Where(e => listeners.Any(l => l.ProcessId == pid && l.Port == e.Port)).Distinct().ToList();
+            if (endpoints.Count == 0 || Path.GetFileName(AppIdentity.ImagePath(pid)) is var image && !IsLanguageServer(image) && !IsAgy(image)
+                || StartTime(pid) is not { } started) continue;
+            found.Add((pid, started, endpoints));
+        }
+        return found;
     }
 
     private static DateTime? StartTime(int pid)
@@ -175,9 +353,11 @@ public sealed class DesktopSources : IDesktopSources
             {
                 try
                 {
-                    string path = WmiProperty(row, "ExecutablePath") as string ?? "";
+                    int pid = Convert.ToInt32(WmiProperty(row, "ProcessId"));
+                    // The process handle still gives the path of a process that runs as administrator, which WMI leaves empty.
+                    string path = WmiProperty(row, "ExecutablePath") as string is { Length: > 0 } listed ? listed : AppIdentity.ImagePath(pid);
                     string command = WmiProperty(row, "CommandLine") as string ?? "";
-                    if (path.Contains("antigravity", StringComparison.OrdinalIgnoreCase)) processes.Add((Convert.ToInt32(WmiProperty(row, "ProcessId")), command));
+                    if (path.Contains("antigravity", StringComparison.OrdinalIgnoreCase)) processes.Add((pid, command));
                 }
                 finally { Marshal.FinalReleaseComObject(row); }
             }
@@ -217,4 +397,7 @@ public sealed class DesktopSources : IDesktopSources
     [DllImport("winsqlite3", CallingConvention = CallingConvention.Cdecl)] private static extern int sqlite3_close(IntPtr db);
     [DllImport("winsqlite3", CallingConvention = CallingConvention.Cdecl)] private static extern int sqlite3_busy_timeout(IntPtr db, int milliseconds);
     [DllImport("winsqlite3", CallingConvention = CallingConvention.Cdecl)] private static extern int sqlite3_column_count(IntPtr statement);
+    [DllImport("winsqlite3", CallingConvention = CallingConvention.Cdecl)] private static extern IntPtr sqlite3_malloc64(ulong size);
+    [DllImport("winsqlite3", CallingConvention = CallingConvention.Cdecl)] private static extern void sqlite3_free(IntPtr pointer);
+    [DllImport("winsqlite3", CallingConvention = CallingConvention.Cdecl)] private static extern int sqlite3_deserialize(IntPtr db, [MarshalAs(UnmanagedType.LPUTF8Str)] string schema, IntPtr data, long dbSize, long bufferSize, uint flags);
 }

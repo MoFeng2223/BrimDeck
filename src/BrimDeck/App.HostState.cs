@@ -26,7 +26,7 @@ public partial class App
             PageIsOwn = false,
             ThemeId = PanelTheme.ShownTheme.Id,
             ThemeIsDark = PanelTheme.Current.IsDark,
-            ThemeNightLook = PanelTheme.Night,
+            ThemeNightLook = deck.Look.Current.IsNight,
             HighContrast = PanelTheme.HighContrast,
             ThemeGeneration = PanelTheme.Generation,
             DeviceScale = deck.DeviceScale,

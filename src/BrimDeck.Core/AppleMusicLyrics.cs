@@ -1,6 +1,4 @@
 using System.Globalization;
-using System.Runtime.InteropServices;
-using System.Text;
 using System.Text.Json;
 using System.Xml;
 using System.Xml.Linq;
@@ -13,8 +11,6 @@ public sealed partial class LyricsService
     public const string AppleSource = "Apple Music";
     // How long before the song's start its lyric file may have been written.
     private static readonly TimeSpan AppleCacheWindow = TimeSpan.FromSeconds(20);
-    // A shorter pause between lines (most are under half a second, measured) keeps the line shown rather than a note.
-    private const double AppleGap = 5;
     private const int AppleLyricsIdLimit = 1000;
     private readonly Func<IEnumerable<string>> _appleCacheRoots;
     // The lyric ID each song was matched to, latest match last, kept in _appleLyricsFile for songs played again after a restart.
@@ -132,29 +128,6 @@ public sealed partial class LyricsService
         return new();
     }
 
-    // LRCLIB, QQ Music and NetEase in turn until one has synced lyrics; plain lyrics are used only when none has.
-    private async Task<Lyrics> FindAppleFallback(MediaTrack track, Lyrics plain, CancellationToken token)
-    {
-        foreach (var find in new Func<MediaTrack, CancellationToken, Task<Lyrics>>[] { FindLrclib, FindQq, FindNetease })
-        {
-            var lyrics = await find(track, token);
-            if (lyrics.Synced && lyrics.Lines.Count > 0) return lyrics;
-            if (plain.Lines.Count == 0 && !plain.Instrumental && (lyrics.Lines.Count > 0 || lyrics.Instrumental)) plain = lyrics;
-        }
-        return plain;
-    }
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
-    private static extern int LCMapStringEx(string locale, uint flags, string source, int sourceLength,
-        StringBuilder destination, int destinationLength, IntPtr version, IntPtr reserved, IntPtr sortHandle);
-    private const uint SimplifiedChinese = 0x02000000;
-    private static string SimplifyAppleText(string value)
-    {
-        if (value.Length == 0) return value;
-        var result = new StringBuilder(value.Length + 1);
-        return LCMapStringEx("zh-CN", SimplifiedChinese, value, -1, result, result.Capacity, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero) > 0 ? result.ToString() : value;
-    }
-
     private static IEnumerable<string> AppleCacheRoots()
     {
         string packages = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Packages");
@@ -207,8 +180,9 @@ public sealed partial class LyricsService
         for (int i = 0; i < timed.Length; i++)
         {
             var row = timed[i]; lines.Add(new(row.Start, row.Text));
-            // A line that ends AppleGap or more before the next one starts leaves a gap, shown as a blank line.
-            if (row.End is { } end && end > row.Start && (i == timed.Length - 1 || timed[i + 1].Start - end >= AppleGap))
+            // A line that ends Lyrics.Gap or more before the next one starts leaves a gap, shown as a blank line. Most pauses
+            // between Apple's lines are under half a second (measured).
+            if (row.End is { } end && end > row.Start && (i == timed.Length - 1 || timed[i + 1].Start - end >= Lyrics.Gap))
                 lines.Add(new(end, ""));
         }
         return (new(lines, true, AppleSource), length);

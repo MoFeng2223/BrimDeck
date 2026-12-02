@@ -39,6 +39,8 @@ internal static partial class Program
     private static void CheckUnifiedPagesWindow(App app, ModuleHost host, SettingsWindow settingsWindow)
     {
         var options = app.Settings; options.Animations = false; options.UsageAutoSync = false;
+        // The live foreground is unrelated to this fixture; even another test's maximized window must not hide the deck.
+        options.Maximized = options.Borderless = options.Exclusive = WindowBehavior.Normal;
         int mounts = 0; TextBox? editor = null;
         var definitions = Enumerable.Range(0, 15).Select(n => Def("nav-" + n, c =>
         {

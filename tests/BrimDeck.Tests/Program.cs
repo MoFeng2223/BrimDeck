@@ -13,29 +13,115 @@ var root = Path.Combine(Path.GetTempPath(), "BrimDeck-Tests-" + Guid.NewGuid().T
 Directory.CreateDirectory(root);
 try
 {
+    LogClockTests.Run(root, Check);
+    Check("One full name keeps every level as returned, including the country",
+        new City("洪山 · 武汉 · 湖北省 · 中国", 0, 0).Name == "洪山 · 武汉 · 湖北省 · 中国");
+    Check("Compose keeps every level as returned and skips empty ones",
+        City.Compose("天津", "天津市", "中国") == "天津 · 天津市 · 中国"
+        && City.Compose("杭州", "", "浙江省", "中国") == "杭州 · 浙江省 · 中国");
+    Check("Brief shows only the first two levels for the limited island",
+        new City("洪山 · 武汉 · 湖北省 · 中国", 0, 0).Brief == "洪山 · 武汉"
+        && City.BriefOf("杭州 · 浙江省 · 中国") == "杭州 · 浙江省");
+    Check("Geo parts peel the country and expose city plus province for weather APIs",
+        City.GeoPartsOf("洪山 · 武汉 · 湖北省 · 中国") == ("武汉", "湖北省")
+        && City.GeoPartsOf("杭州 · 浙江省 · 中国") == ("杭州", "浙江省")
+        && City.GeoPartsOf("伦敦 · 安大略 · 加拿大") == ("伦敦", "安大略"));
+    // 首尔坐标落在旧的经纬度外包框里，国家码不是 CN，不能加密；港澳台由时区排除。
+    City Seoul(string country) => new("首尔 · 首尔 · 韩国", 37.56, 126.97) { CountryCode = country, TimeZoneId = "Asia/Seoul" };
+    Check("GCJ conversion follows the country, not a latitude-longitude box",
+        !Geo.InMainland(Seoul("KR")) && Geo.ToGcj02(Seoul("KR")) == (37.56, 126.97)
+        && Geo.InMainland(new City("北京 · 北京市 · 中国", 39.90, 116.41) { CountryCode = "CN", TimeZoneId = "Asia/Shanghai" })
+        && !Geo.InMainland(new City("香港 · 香港 · 中国", 22.30, 114.17) { TimeZoneId = "Asia/Hong_Kong", CountryCode = "CN" })
+        && !Geo.InMainland(new City("台北 · 台湾 · 中国", 25.03, 121.56) { TimeZoneId = "Asia/Taipei" }));
+    ClipboardSyncTests.Run(Check);
+    await WeatherCacheTests.Run(Check);
+    WeatherPageTests.Run(Check);
+    await PlaceSearchTests.Run(Check);
     await PiUsageTests.Run(root, Check);
+    await HermesUsageTests.Run(root, Check);
     await CodeAgentUsageTests.Run(root, Check);
     await CommandCodeUsageTests.Run(root, Check);
+    await WorkBuddyUsageTests.Run(root, Check);
+    await QoderUsageTests.Run(root, Check);
+    await MiMoUsageTests.Run(root, Check);
+    await MiMoApiTests.Run(root, Check);
+    await QianwenUsageTests.Run(root, Check);
+    await QwenWorkUsageTests.Run(root, Check);
+    await TraeUsageTests.Run(root, Check);
+    await DoubaoQuotaUsageTests.Run(root, Check);
+    await VolcengineArkUsageTests.Run(root, Check);
     MaasPricingTests.Run(root, Check);
+    SeedPricingTests.Run(root, Check);
     ModelUsageTests.Run(Check);
+    await NoticeProtocolTests.Run(Check);
+    NoticeMomentsTests.Run(Check);
+    NoticeAgendaTests.Run(Check);
+    AuditWslTests.Run(Check);
+    await AuditWsl2Tests.Run(Check);
+    await NoticeWslOpsTests.Run(Check);
+    await NoticeWsl2OpsTests.Run(Check);
+    NoticeArchTests.Run(Check);
+    NoticeCoreTests.Run(root, Check);
+    NoticeLevelTests.Run(root, Check);
+    AgentShowTests.Run(Check);
+    NoticeSoundTests.Run(Check);
+    BrimCliTests.Run(Check);
+    AgentHookTests.Run(Check);
+    AgentApprovalButtonsTests.Run(Check);
+    AgentConnectTests.Run(Check);
+    await MailTests.Run(Check);
+    BrimCliTests.Input(Check);
+    CommandPathTests.Run(Check);
+    NoticeCodeTests.Run(root, Check);
+    RowBatchesTests.Run(Check);
+    NoticeWindowsAppTests.Run(Check);
+    NoticeFocusTests.Run(Check);
+    NoticePageFocusTests.Run(Check);
+    NoticeFilterTests.Run(Check);
+    NoticeFlashTests.Run(Check);
+    NoticeDingTalkTests.Run(Check);
+    NoticeFeishuTests.Run(Check);
+    NoticeChatRestoreTests.Run(Check);
+    WeChatTests.Run(Check);
+    NoticeWindowsSyncTests.Run(Check);
+    NoticeTimeTests.Run(Check);
+    AuditFollowupTests.Run(Check);
+    AuditWin2Tests.Run(Check);
+    NoticeEventLogTests.Run(Check);
+    ToastActivationTests.Run(Check);
+    NoticeLoopFollowupTests.Run(Check);
+    NoticeRobustTests.Run(Check);
+    NoticeBannerTests.Run(root, Check);
+    NoticeOpsTests.Run(Check);
+    IslandLiquidTests.Run(Check);
+    NoticeGlyphTests.Run(Check);
     AntigravityUsageTests.Run(root, Check);
     await MusicTests.Run(Check);
+    MusicWashFieldTests.Run(Check);
+    await NeteaseSongDetailsTests.Run(Check);
     await AppleMusicLyricsTests.Run(root, Check);
+    await QueMusicLyricsTests.Run(root, Check);
     await KugouTests.Run(Check);
     EqualizerSignalTests.Run(Check);
     EqualizerSpectrumTests.Run(Check);
     EqualizerModeTests.Run(root, Check);
     ColorMathTests.Run(Check);
     ShelfTests.Run(Check);
+    HelperLineTests.Run(Check);
     CompactSpacingTests.Run(Check);
     CompactDragTests.Run(Check);
     RingLetterTests.Run(root, Check);
     QuotaRingTests.Run(root, Check);
+    QuotaCountTextTests.Run(Check);
+    NoticeGlowTests.Run(Check);
     PanelThemeTests.Run(root, Check);
+    DaylightTests.Run(root, Check);
     PanelThemeEditorTests.Run(root, Check);
     PixelBlocksTests.Run(root, Check);
     ThemeCoverageTests.Run(Check, Environment.GetEnvironmentVariable("BRIMDECK_THEME_REPORT") == "1");
+    NoticeThemeFitTests.Run(Check);
     DisplayLayoutTests.Run(Check);
+    ProfileTests.Run(Check);
     MediaAppTargetTests.Run(Check);
     CollapsedHoverTests.Run(Check);
     EdgeFrameTests.Run(Check);
@@ -47,17 +133,47 @@ try
     KeyboardResizeTests.Run(Check);
     CollapsedGeometryTests.Run(root, Check);
     PanelHeaderTests.Run(Check);
+    PageSwitchFitTests.Run(Check);
     SystemMonitorTests.Run(Check);
     DeckPageDirectoryTests.Run(Check);
+    ExpandedMonitorTests.Run(Check);
     MonitorSpeechTests.Run(Check);
+    TrafficTotalTests.Run(Check);
     CompactReadingTests.Run(Check);
+    CoreMatrixTests.Run(Check);
     TemperatureTests.Run(Check);
+    VramFigureTests.Run(Check);
     StorageTests.Run(Check);
     SensorStopTests.Run(Check);
+    MonitorStartupTests.Run(Check);
     StripAdmissionTests.Run(Check);
     DevicesTests.Run(Check);
+    DeviceArrivalsTests.Run(Check);
+    PhoneLinkCardTests.Run(Check);
+    PhoneLinkMergeTests.Run(Check);
+    EncoDeckBatteryTests.Run(Check);
     DeviceProtocolTests.Run(Check);
     DeviceSafetyTests.Run(Check);
+    DevicePollingTests.Run(Check);
+    TextClarityTests.Run(Check);
+    OwnerModalTests.Run(Check);
+    DeviceReadTests.Run(Check);
+    BrandFamilyTests.Run(Check);
+    BrandsControllerTests.Run(Check);
+    BrandsKeyboardTests.Run(Check);
+    BrandsHeadsetTests.Run(Check);
+    BrandsMouseTests.Run(Check);
+    BrandsGapTests.Run(Check);
+    BrandsReferenceTests.Run(Check);
+    ReferenceRazerTests.Run(Check);
+    ReferenceLogitechTests.Run(Check);
+    ReferenceHeadsetTests.Run(Check);
+    ReferenceKeyboardTests.Run(Check);
+    ReferenceMouseTests.Run(Check);
+    ReferenceMchoseTests.Run(Check);
+    BrandsMoreTests.Run(Check);
+    BrandsZhuaudioGravaStarTests.Run(Check);
+    OfficialDriverTests.Run(Check);
     PowerTests.Run(Check);
     DevicesPageTests.Run(Check);
     FrameRateTests.Run(Check);
@@ -69,6 +185,8 @@ try
     SurfaceTransparencyTests.Run(Check);
     ExpandSnapTests.Run(Check);
     MotionReviewTests.Run(Check);
+    ThemeMotionTests.Run(Check);
+    InteractionFxTests.Run(Check);
     IdleCostTests.Run(Check);
     MusicCostTests.Run(Check);
     MusicTitleMarqueeTests.Run(Check);
@@ -84,22 +202,35 @@ try
     await AppUpdateTests.Run(root, Check);
     ReleaseHistoryTests.Run(root, Check);
     await InstallerUpdateTests.Run(root, Check);
+    await DownloadRouteTests.Run(root, Check);
     await PortableUpdateTests.Run(root, Check);
     SettingsMigrationTests.Run(root, Check);
+    SettingsUnavailableTests.Run(root, Check);
+    ConfigBackupTests.Run(root, Check);
     MemoryModeTests.Run(Check);
     OffPeakTests.Run(root, Check);
+    UsageTrendTests.Run(Check);
     FullscreenRuleTests.Run(Check);
+    IndicatorCapsuleTests.Run(Check);
     LanguageTests.Run(root, Check);
     await ConfiguredProviderTests.Run(Check);
     await ZCodeUsageTests.Run(root, Check);
     await DshUsageTests.Run(root, Check);
     await KimiUsageTests.Run(root, Check);
     await ClaudeRateLimitTests.Run(root, Check);
+    await ClaudeUpgradeCacheTests.Run(root, Check);
+    await UsageStartupTests.Run(root, Check);
+    UsageLastSeenTests.Run(root, Check);
     await OpenCodeUsageTests.Run(root, Check);
     await OfficialPriceTests.Run(root, Check);
     await GrokBotUsageTests.Run(root, Check);
     await CursorUsageTests.Run(root, Check);
     await CursorPricesTests.Run(root, Check);
+    PointerMotionTests.Run(Check);
+    AgendaTests.Run(root, Check);
+    AgendaReminderTests.Run(root, Check);
+    AgendaStripTests.Run(Check);
+    AgendaHabitTests.Run(Check);
     var priceTime = DateTimeOffset.UtcNow;
     const string catalogJson = """
         {"data":[
@@ -115,15 +246,38 @@ try
     var priceDirectory = Path.Combine(root, "prices");
     using var pricing = new Pricing(priceDirectory, priceClient, () => priceTime);
     await pricing.RefreshAsync();
-    Check("Live catalog loaded without credentials", pricing.ModelCount == 4 && handler.Calls == 1 && !handler.SawAuthorization);
+    // DeepSeek's own prices and Seed 2.1 Pro's are built in beside the catalog's.
+    int builtIn = Pricing.BuiltInModels.Count;
+    Check("Live catalog loaded without credentials", pricing.ModelCount == 4 + builtIn && handler.Calls == 1 && !handler.SawAuthorization);
     await pricing.RefreshAsync();
     Check("Catalog refresh is throttled within 24 hours", handler.Calls == 1);
     Check("Provider-qualified model and Claude version aliases match", pricing.Find("claude-fable-5-1")?.Model == "anthropic/claude-fable-5.1" && pricing.Find("openai/gpt-6-astra") is not null);
+    // DeepSeek's own dollar prices: Wednesday 10:00 Beijing time is peak, 20:00 and a Saturday are off-peak at half the price.
+    var peakEntry = new TokenEntry("dsh:peak", DateTimeOffset.Parse("2026-11-04T02:00:00Z"), "deepseek-flash", 1_000_000, 1_000_000, 0, 0, 1_000_000);
+    Check("DeepSeek Flash takes DeepSeek's own dollar prices at peak hours", pricing.Estimate(peakEntry) == 1.506m);
+    Check("DeepSeek records outside peak hours and on weekends cost half",
+        pricing.Estimate(peakEntry with { Time = DateTimeOffset.Parse("2026-11-04T12:00:00Z") }) == .753m &&
+        pricing.Estimate(peakEntry with { Time = DateTimeOffset.Parse("2026-11-07T02:00:00Z") }) == .753m);
+    Check("A DeepSeek cache write costs the input price, and the retired Flash name costs as Flash",
+        pricing.Estimate(peakEntry with { Input = 0, CacheRead = 0, CacheWrite = 1_000_000, Output = 0 }) == .3m &&
+        pricing.Estimate(peakEntry with { Model = "deepseek-v4-flash" }) == 1.506m);
+    using (var deepSeekHandler = new CatalogHandler("""{"data":[{"id":"deepseek/deepseek-v4-pro","pricing":{"prompt":"0.000002","completion":"0.000004"}}]}"""))
+    using (var deepSeekClient = new HttpClient(deepSeekHandler))
+    using (var deepSeek = new Pricing(Path.Combine(root, "deepseek-prices"), deepSeekClient, () => priceTime))
+    {
+        await deepSeek.RefreshAsync();
+        var pro = peakEntry with { Model = "deepseek-v4-pro", CacheRead = 0 };
+        Check("DeepSeek's bare model ID takes its own price, and the catalog ID keeps the catalog's",
+            deepSeek.Estimate(pro) == 5.28m && deepSeek.Estimate(pro with { Model = "deepseek/deepseek-v4-pro" }) == 6m);
+        Check("A price added by hand for a DeepSeek model replaces its own peak and off-peak prices",
+            deepSeek.TrySetManual("deepseek-v4-pro", new(.000001m, .000001m, 0, 0, 0), true, out _) &&
+            deepSeek.Estimate(pro) == 2m && deepSeek.Estimate(pro with { Time = DateTimeOffset.Parse("2026-11-04T12:00:00Z") }) == 2m);
+    }
     using (var cached = new Pricing(priceDirectory, priceClient, () => priceTime))
     {
-        Check("Downloaded catalog survives restart", cached.ModelCount == 4 && cached.UpdatedAt == pricing.UpdatedAt);
+        Check("Downloaded catalog survives restart", cached.ModelCount == 4 + builtIn && cached.UpdatedAt == pricing.UpdatedAt);
         await cached.RefreshAsync();
-        Check("Restart refreshes online even with fresh cache", handler.Calls == 2);
+        Check("Restart with a fresh cache sends no request", handler.Calls == 1);
     }
 
     // The editable layer is independent of downloaded prices and must survive refresh and restart.
@@ -272,13 +426,13 @@ try
         Task<List<ProviderSnapshot>> Refresh(DeckSettings settings, CancellationToken ct = default) { usageClock = usageClock.AddSeconds(60); return service.RefreshAsync(settings, ct); }
         var onlyClaude = Only(ProviderId.Claude);
         var result = (await Refresh(onlyClaude)).Single();
-        Check("Desktop-only login connects without Claude Code credentials", result.LiveQuota && result.Quotas.Count == 2 && result.Plan == "Max 20x");
+        Check("Desktop-only login connects without Claude Code credentials", result.LiveQuota && result.Quotas.Count == 2 && result.Plan == "Ultra");
         Check("Desktop quota resets come from server", result.Quotas.All(quota => quota.ResetAt is not null) && result.Quotas.Single(quota => quota.Minutes == 300).UsedPercent == 9);
         Directory.CreateDirectory(locations.ClaudeHome);
         var credentialPath = Path.Combine(locations.ClaudeHome, ".credentials.json");
         File.WriteAllText(credentialPath, """{"claudeAiOauth":{"accessToken":"test-rejected","subscriptionType":"pro"}}""");
         result = (await Refresh(onlyClaude)).Single();
-        Check("Rejected Code login falls back to Desktop and replaces its plan", quotaHandler.Rejected == 1 && result.LiveQuota && result.Plan == "Max 20x");
+        Check("Rejected Code login falls back to Desktop and replaces its plan", quotaHandler.Rejected == 1 && result.LiveQuota && result.Plan == "Ultra");
         File.WriteAllText(credentialPath, "broken");
         result = (await Refresh(onlyClaude)).Single();
         Check("Damaged Code login does not prevent Desktop connection", result.LiveQuota);
@@ -293,12 +447,22 @@ try
         var profilePath = Path.Combine(locations.ClaudeHome, ".claude.json");
         File.WriteAllText(profilePath, """{"oauthAccount":{"organizationRateLimitTier":"default_claude_max_20x"}}""");
         result = (await Refresh(onlyClaude)).Single();
-        Check("Local account record outranks a stale sign-in plan", result.LiveQuota && result.Plan == "Max 20x");
+        Check("Local account record outranks a stale sign-in plan", result.LiveQuota && result.Plan == "Ultra");
         quotaHandler.Profile = """{"organization":{"organization_type":"claude_max","rate_limit_tier":"default_claude_max_5x"}}""";
         result = (await Refresh(onlyClaude)).Single();
-        Check("Account endpoint decides the Claude plan", result.Plan == "Max 5x");
+        Check("Account endpoint decides the Claude plan", result.Plan == "Max");
         quotaHandler.Profile = null; File.Delete(profilePath);
         Check("Claude organization type names the plan without a tier", PlanParser.ClaudeOrganization(Json("""{"organization":{"organization_type":"claude_pro"}}""")) == "Pro");
+        Check("The account endpoint's display name outranks the tier, and a blank one falls back to it",
+            PlanParser.ClaudeOrganization(Json("""{"organization":{"organization_type":"claude_max","rate_limit_tier":"default_claude_max_20x","plan_display_name":" Ultra "}}""")) == "Ultra" &&
+            PlanParser.ClaudeOrganization(Json("""{"organization":{"organization_type":"claude_max","rate_limit_tier":"default_claude_max_5x","plan_display_name":"Max"}}""")) == "Max" &&
+            PlanParser.ClaudeOrganization(Json("""{"organization":{"organization_type":"claude_max","rate_limit_tier":"default_claude_max_20x","plan_display_name":" "}}""")) == "Ultra");
+        Check("A Team seat keeps its seat name over the display name",
+            PlanParser.ClaudeOrganization(Json("""{"organization":{"organization_type":"claude_team","rate_limit_tier":"default_claude_max_5x","seat_tier":"team_tier_1","plan_display_name":"Team"}}""")) == "Team Premium");
+        Check("Claude tiers read with the names from the October 2026 rename",
+            PlanParser.ClaudeTier("default_claude_max_20x", "max") == "Ultra" && PlanParser.ClaudeTier("default_claude_ultra", "max") == "Ultra" &&
+            PlanParser.ClaudeTier("default_claude_max_5x", "max") == "Max" && PlanParser.ClaudeTier("default_claude_max_10x", "max") == "Max 10x" &&
+            PlanParser.ClaudeTier("", "max") == "max");
         var readCalls = desktopFixture.ReadCalls;
         desktopFixture.ReadFailure = new IOException("Test desktop cache unavailable");
         result = (await Refresh(onlyClaude)).Single();
@@ -317,7 +481,7 @@ try
             };
             result = (await Refresh(onlyClaude)).Single();
             Check($"CLI {fault} failure falls back to one successful Desktop result", result.LiveQuota && result.Quotas.Count == 2 &&
-                result.Plan == "Max 20x" && quotaHandler.Requests.SequenceEqual(["test-code", "test-profile"]));
+                result.Plan == "Ultra" && quotaHandler.Requests.SequenceEqual(["test-code", "test-profile"]));
         }
 
         quotaHandler.Override = null; quotaHandler.Requests.Clear();
@@ -334,7 +498,7 @@ try
         Check("Transient failure keeps the last account quotas with their time", result.LiveQuota && result.Quotas.Count == 2 && result.QuotaTime == previousTime && quotaHandler.Requests.Count == 2);
         quotaHandler.Profile = """{"organization":{"organization_type":"claude_max","rate_limit_tier":"default_claude_max_20x"}}""";
         result = (await Refresh(onlyClaude)).Single();
-        Check("Plan follows the account endpoint while the quota request fails", result.Quotas.Count == 2 && result.Plan == "Max 20x");
+        Check("Plan follows the account endpoint while the quota request fails", result.Quotas.Count == 2 && result.Plan == "Ultra");
         quotaHandler.Profile = null; quotaHandler.Requests.Clear();
         var polled = true;
         for (int cycle = 1; cycle <= 4; cycle++)
@@ -396,7 +560,7 @@ try
         File.WriteAllText(historyPath, History(usageClock.AddMinutes(2), 37, 7));
         result = (await Refresh(onlyClaude)).Single();
         Check("Rate limiting without any earlier reading falls back to the desktop application's local history", result.LiveQuota &&
-            result.Quotas.Single(q => q.Minutes == 300).UsedPercent == 37 && result.Quotas.Single(q => q.Minutes == 10080).UsedPercent == 7 && result.Plan == "Max 20x");
+            result.Quotas.Single(q => q.Minutes == 300).UsedPercent == 37 && result.Quotas.Single(q => q.Minutes == 10080).UsedPercent == 7 && result.Plan == "Ultra");
         quotaHandler.Override = null;
         usageClock = usageClock.AddHours(2);
         result = (await Refresh(onlyClaude)).Single();
@@ -522,7 +686,7 @@ try
             PlanParser.ClaudeTier("default_raven", "team") == "Team");
         Check("The local record names Pro and Max by the organization's type and tier",
             PlanParser.ClaudeProfile(Json("""{"oauthAccount":{"organizationType":"claude_pro","organizationRateLimitTier":"default_claude_ai"}}""")) == "Pro" &&
-            PlanParser.ClaudeProfile(Json("""{"oauthAccount":{"organizationType":"claude_max","organizationRateLimitTier":"default_claude_max_20x"}}""")) == "Max 20x" &&
+            PlanParser.ClaudeProfile(Json("""{"oauthAccount":{"organizationType":"claude_max","organizationRateLimitTier":"default_claude_max_20x"}}""")) == "Ultra" &&
             PlanParser.ClaudeProfile(Json("""{"oauthAccount":{"organizationType":"claude_max"}}""")) == "Max");
         string Usage(int fiveHour, int weekly, int? fable = null) => JsonSerializer.Serialize(new
         {
@@ -611,6 +775,9 @@ try
         failingDesktop.Fail = false;
         var recovered = (await service.RefreshAsync(onlyAntigravity)).Single();
         Check("Discovery errors do not prevent subsequent refresh", recovered.StatusLabel != failed.StatusLabel);
+        failingDesktop.Unreadable = true;
+        var elevated = (await service.RefreshAsync(onlyAntigravity)).Single();
+        Check("An Antigravity language server that cannot be read says it runs as administrator", elevated.StatusLabel == "无法读取" && elevated.Status.Contains("管理员", StringComparison.Ordinal));
     }
     var quotas = QuotaParser.Codex(Json("""
         {"rate_limit":{"primary_window":{"used_percent":16,"limit_window_seconds":604800,"reset_after_seconds":3600}}}
@@ -644,6 +811,26 @@ try
     Check("Grok Bot usage without a percent is skipped", QuotaParser.SandUsage(Json("""{"nextResetTimestampUtc":"2026-10-18T07:21:38.721Z"}""")) is null);
     Check("Antigravity missing fraction is unknown", QuotaParser.Antigravity(Json("""{"userStatus":{"cascadeModelConfigData":{"clientModelConfigs":[{"label":"A","quotaInfo":{}}]}}}""")).Count == 0);
     Check("Antigravity zero fraction means depleted", QuotaParser.Antigravity(Json("""{"groups":[{"buckets":[{"bucketId":"gemini-5h","remainingFraction":0}]}]}""")).Single().Remaining == 0);
+    var antigravityQuotas = QuotaParser.Antigravity(Json("""
+        {"response":{"groups":[
+          {"displayName":"Gemini Models","buckets":[
+            {"bucketId":"gemini-weekly","window":"weekly","remainingFraction":0.75},
+            {"bucketId":"gemini-5h","window":"5h","remainingFraction":1},
+            {"bucketId":"gemini-4-argon-weekly","window":"weekly","remainingFraction":0.5}]},
+          {"displayName":"Claude and GPT models","buckets":[{"bucketId":"3p-weekly","window":"weekly","remainingFraction":1}]},
+          {"displayName":"Preview Models","buckets":[
+            {"bucketId":"preview-weekly","window":"weekly","remainingFraction":1},
+            {"bucketId":"preview-burst","displayName":"Burst Limit","remainingFraction":1},
+            {"bucketId":"preview-off","window":"5h","remainingFraction":1,"disabled":true}]}]}}
+        """));
+    Check("Antigravity quota summary keeps the known groups and periods",
+        antigravityQuotas.Take(2).Select(q => (q.Label, q.Minutes)).SequenceEqual([("Gemini · 每周", (int?)10080), ("Gemini · 5 小时", 300)]) &&
+        antigravityQuotas[3] is { Label: "Claude · 每周", Minutes: 10080 });
+    Check("Antigravity weekly Argon quota gets its own group and a weekly window", antigravityQuotas[2] is { Label: "Argon · 每周", Minutes: 10080, UsedPercent: 50 });
+    Check("Antigravity unknown buckets use the service's group name, window and bucket name",
+        antigravityQuotas.Skip(4).Select(q => (q.Label, q.Minutes)).SequenceEqual([("Preview Models · 每周", (int?)10080), ("Preview Models · Burst Limit", null)]));
+    Check("Antigravity bucket ids without a window still give the period",
+        QuotaParser.Antigravity(Json("""{"groups":[{"buckets":[{"bucketId":"argon-weekly","remainingFraction":1}]}]}""")).Single() is { Label: "Argon · 每周", Minutes: 10080 });
     Check("Cursor free membership is displayed as a real plan", PlanParser.Cursor(Json("""{"membershipType":"free"}""")) == "free");
     Check("Cursor quota alone does not imply a paid plan", PlanParser.Cursor(Json("""{"planUsage":{"totalPercentUsed":0}}""")) == "");
     Check("Antigravity uses the named user tier before its service plan", PlanParser.Antigravity(Json("""{"userStatus":{"userTier":{"name":"Example Tier"},"planStatus":{"planInfo":{"planName":"Pro"}}}}""")) == "Example Tier");
@@ -711,30 +898,31 @@ try
     handler.Json = catalogJson.Replace("0.000003", "0.000004", StringComparison.Ordinal).Replace("vendor/dynamic-price", "vendor/new-catalog-model", StringComparison.Ordinal).Replace("\"-1\"", "\"0.000001\"", StringComparison.Ordinal);
     priceTime = priceTime.AddMinutes(59).AddSeconds(59);
     await pricing.RefreshAsync();
-    Check("Daily catalog request waits for the full 24 hours", handler.Calls == 2 && !pricing.IsStale);
+    Check("Daily catalog request waits for the full 24 hours", handler.Calls == 1 && !pricing.IsStale);
     priceTime = priceTime.AddSeconds(1);
     await pricing.RefreshAsync();
-    Check("Price changes update without a new build", handler.Calls == 3 && pricing.Find("claude-sonnet-4-5")?.Prices.Input == .000004m);
-    Check("New remote models require no local list update", pricing.ModelCount == 5 && pricing.Find("new-catalog-model") is not null);
+    Check("Price changes update without a new build", handler.Calls == 2 && pricing.Find("claude-sonnet-4-5")?.Prices.Input == .000004m);
+    Check("New remote models require no local list update", pricing.ModelCount == 5 + builtIn && pricing.Find("new-catalog-model") is not null);
     handler.Fail = true;
     await pricing.RefreshAsync(true);
-    Check("Network failure keeps last successful catalog", pricing.ModelCount == 5 && pricing.LastError is not null && pricing.Find("claude-sonnet-4-5")?.Prices.Input == .000004m);
+    Check("Network failure keeps last successful catalog", pricing.ModelCount == 5 + builtIn && pricing.LastError is not null && pricing.Find("claude-sonnet-4-5")?.Prices.Input == .000004m);
     await pricing.RefreshAsync();
-    Check("Network failure does not trigger an immediate catalog retry", handler.Calls == 4);
+    Check("Network failure does not trigger an immediate catalog retry", handler.Calls == 3);
     priceTime = priceTime.AddMinutes(6); handler.Fail = false;
     await pricing.RefreshAsync();
-    Check("Network failure does not add a five-minute catalog retry", handler.Calls == 4 && pricing.LastError is not null);
+    Check("Network failure does not add a five-minute catalog retry", handler.Calls == 3 && pricing.LastError is not null);
     priceTime = priceTime.AddHours(23).AddMinutes(54);
     await pricing.RefreshAsync();
-    Check("Next daily catalog refresh recovers", handler.Calls == 5 && pricing.LastError is null);
+    Check("Next daily catalog refresh recovers", handler.Calls == 4 && pricing.LastError is null);
     var cacheBefore = File.ReadAllText(Path.Combine(priceDirectory, "model-prices.json"));
     handler.Json = "{\"data\":[]}";
     await pricing.RefreshAsync(true);
-    Check("Empty remote response cannot erase valid prices", pricing.ModelCount == 5 && File.ReadAllText(Path.Combine(priceDirectory, "model-prices.json")) == cacheBefore);
+    Check("Empty remote response cannot erase valid prices", pricing.ModelCount == 5 + builtIn && File.ReadAllText(Path.Combine(priceDirectory, "model-prices.json")) == cacheBefore);
     using (var missing = new Pricing(Path.Combine(root, "no-cache"), priceClient, () => priceTime))
     {
         await missing.RefreshAsync();
-        Check("Offline first start has no invented prices", missing.ModelCount == 0 && missing.Estimate(entry) is null && missing.LastError is not null);
+        Check("Offline first start has only the built-in prices", missing.ModelCount == builtIn && missing.Estimate(entry) is null &&
+            missing.Estimate(peakEntry) == 1.506m && missing.LastError is not null);
         Check("Reported costs do not depend on catalog availability", missing.Estimate(eventItem!) == .0345131m);
     }
 
@@ -870,6 +1058,8 @@ sealed class CatalogHandler(string json) : HttpMessageHandler
 sealed class FailingDesktopSources : IDesktopSources
 {
     public bool Fail { get; set; } = true;
+    public bool Unreadable { get; set; }
+    public bool AntigravityUnreadable => Unreadable;
     public string? ReadCursorToken(string database) => null;
     public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation)
         => Fail ? Task.FromException<IReadOnlyList<LocalEndpoint>>(new System.Runtime.InteropServices.COMException()) : Task.FromResult<IReadOnlyList<LocalEndpoint>>([]);

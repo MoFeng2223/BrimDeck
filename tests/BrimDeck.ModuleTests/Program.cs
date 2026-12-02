@@ -184,7 +184,7 @@ internal static partial class Program
         var options = new DeckSettings(); options.Modules.EnabledModules.Add("sample"); options.Modules.Approvals["sample"] = new string('A', 64);
         var copy = options.Copy(); copy.Modules.EnabledModules.Clear(); copy.Modules.Approvals.Clear();
         Check("module preferences deep copied", options.Modules.EnabledModules.Count == 1 && options.Modules.Approvals.Count == 1);
-        var legacy = JsonSerializer.Deserialize<DeckSettings>("{}")!; legacy.Normalize(); Check("old settings enable built-ins without external plugins", legacy.Modules.Enabled && legacy.Modules.EnabledModules.Count == 0 && (int)DeckPage.MiniApps == 5);
+        var legacy = JsonSerializer.Deserialize<DeckSettings>("{}")!; legacy.Normalize(); Check("old settings enable built-ins without external plugins", legacy.Modules.Enabled && legacy.Modules.EnabledModules.Count == 0);
     }
 
     private static async Task LoaderChecks(string binaries)
@@ -218,7 +218,7 @@ internal static partial class Program
     { public void Invalidate() => scope.RequireLive(); }
     private static void UiChecks(string repo)
     {
-        _ = new Application(); Soft.AnimationsEnabled = false;
+        _ = new Application(); Soft.ActiveSettings = () => new BrimDeck.Core.DeckSettings { Animations = false };
         string xaml = File.ReadAllText(Path.Combine(repo, "src", "BrimDeck", "App.xaml"));
         int start = xaml.IndexOf("<ResourceDictionary>", StringComparison.Ordinal) + "<ResourceDictionary>".Length;
         string dictionary = "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" xmlns:ui=\"clr-namespace:BrimDeck;assembly=BrimDeck.UI\" xmlns:sys=\"clr-namespace:System;assembly=System.Runtime\">" + xaml[start..xaml.LastIndexOf("</ResourceDictionary>", StringComparison.Ordinal)] + "</ResourceDictionary>";

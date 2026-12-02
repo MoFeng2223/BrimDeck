@@ -84,7 +84,7 @@ public partial class MainWindow
     // Which form the grips take now: the open monitor page, the collapsed surface, or none (another page, a preview, hidden,
     // a quota alert widening the surface, powering off).
     private bool PanelResizable => !ModuleControlsVisible && _expanded && !_preview && IsVisible && !IsSuppressed && !_poweringOff && _transientCompactShape is null;
-    private bool CompactResizable => !ModuleActivityTakesRow && !_expanded && !_preview && IsVisible && !IsSuppressed && _alert is null && !_poweringOff && _transientCompactShape is null;
+    private bool CompactResizable => !ModuleActivityTakesRow && !_expanded && !_preview && IsVisible && !IsSuppressed && !IslandFromLine && !NoticeHoldsWidth && !_poweringOff && _transientCompactShape is null;
 
     // The island's box in the window's coordinates, where the grip layer draws.
     private DipRect IslandBox()
@@ -93,6 +93,9 @@ public partial class MainWindow
         var origin = Island.TranslatePoint(new Point(), Stage);
         return new DipRect(origin.X, origin.Y, Island.ActualWidth, Island.ActualHeight);
     }
+
+    // Anchor the side handles to the shared toolbar, independently of each page's body row.
+    private double GripHeaderHeight => _header.Height * _scale;
 
     // Brings the layer up to date with the island; cheap when nothing changed.
     private void UpdateGrips()
@@ -104,7 +107,7 @@ public partial class MainWindow
         var form = PanelResizable && !PanelIgnoresPointer ? ResizeGripLayer.Form.Panel
             : CompactResizable && !ClickThrough && Settings.GripDoubleClick != GripDoubleClick.Off || Resizing && _resizeCompact ? ResizeGripLayer.Form.Compact : ResizeGripLayer.Form.None;
         if (Resizing && !_resizeCompact) form = ResizeGripLayer.Form.Panel;
-        _grips.Show(form, IslandBox(), _header.Row * _scale, PanelRadius, EffectiveStyle == CompactStyle.Line);
+        _grips.Show(form, IslandBox(), GripHeaderHeight, PanelRadius, EffectiveStyle == CompactStyle.Line);
         if (form == ResizeGripLayer.Form.None && _hoverEdge != ResizeEdges.None && !Dragging) SetHoverEdge(ResizeEdges.None);
     }
 
@@ -120,7 +123,7 @@ public partial class MainWindow
         var r = _grips.Rect;
         // The distance to the nearest grip: zero on one, growing inside the panel; nothing above the header.
         double near = 0;
-        if (point.Y >= r.Y + _header.Row * _scale && point.X >= r.X - ResizeGrips.PanelOuter && point.X <= r.Right + ResizeGrips.PanelOuter && point.Y <= r.Bottom + ResizeGrips.PanelOuter)
+        if (point.Y >= r.Y + GripHeaderHeight && point.X >= r.X - ResizeGrips.PanelOuter && point.X <= r.Right + ResizeGrips.PanelOuter && point.Y <= r.Bottom + ResizeGrips.PanelOuter)
         {
             double distance = Math.Max(0, Math.Min(Math.Min(point.X - r.X, r.Right - point.X), r.Bottom - point.Y) - ResizeGrips.PanelInner);
             near = 1 - Math.Clamp(distance / HintReach, 0, 1);
@@ -131,12 +134,17 @@ public partial class MainWindow
         return edge;
     }
 
+    // Whether the pointer, a place on screen in physical pixels, is on a grip the layer offers now.
+    private bool OnGrip(Point screen)
+        => _grips is { Shape: not ResizeGripLayer.Form.None } grips && PresentationSource.FromVisual(Stage) is not null
+            && grips.EdgeAt(Stage.PointFromScreen(screen)) != ResizeEdges.None;
+
     private bool NearGrips(Point screen)
     {
         if (!PanelResizable || PresentationSource.FromVisual(Stage) is null) return false;
         var area = ResizeGrips.PanelArea(IslandBox());
         var point = Stage.PointFromScreen(screen);
-        return point.X >= area.X - GripSlack && point.X <= area.Right + GripSlack && point.Y >= area.Y + _header.Row * _scale && point.Y <= area.Bottom + GripSlack;
+        return point.X >= area.X - GripSlack && point.X <= area.Right + GripSlack && point.Y >= area.Y + GripHeaderHeight && point.Y <= area.Bottom + GripSlack;
     }
 
     private void SetHoverEdge(ResizeEdges edge)
@@ -202,7 +210,8 @@ public partial class MainWindow
         bool compact = _grips.Shape == ResizeGripLayer.Form.Compact;
         var style = EffectiveStyle;
         // A double click on an end does what the settings choose (MainWindow.Move.cs).
-        if (compact && e.ClickCount >= 2 && !_resizeSettling) { GripDoubleClicked(style); return; }
+        bool second = SecondGripPress(e);
+        if (compact && second && !_resizeSettling) { GripDoubleClicked(style); return; }
         BeginResize(compact);
         _resizeSettling = false; _resizeByKey = false;
         _resizeEdge = edge; _resizeStart = WindowsHost.Cursor();
@@ -210,6 +219,23 @@ public partial class MainWindow
         _grips.Light(edge, true, SizeLabel(_resizeFrom.Width, _resizeFrom.Height));
         _grips.CaptureMouse();
     }
+
+    // Whether a press on a grip is the second of a double click. Presses handed on by the taskbar mirror (TaskbarMirror) carry no
+    // click count, so a press within the system's double-click time and distance of the previous one counts as well.
+    private long _gripPressAt = long.MinValue;
+    private Point _gripPressPoint;
+    private bool SecondGripPress(MouseButtonEventArgs e)
+    {
+        long now = Environment.TickCount64;
+        var point = WindowsHost.Cursor();
+        bool second = e.ClickCount >= 2 || now - _gripPressAt <= GetDoubleClickTime()
+            && Math.Abs(point.X - _gripPressPoint.X) <= GetSystemMetrics(36) / 2.0 && Math.Abs(point.Y - _gripPressPoint.Y) <= GetSystemMetrics(37) / 2.0; // SM_CXDOUBLECLK, SM_CYDOUBLECLK
+        // A third press starts afresh rather than counting as another double click.
+        _gripPressAt = second ? long.MinValue : now; _gripPressPoint = point;
+        return second;
+    }
+    [System.Runtime.InteropServices.DllImport("user32")] private static extern uint GetDoubleClickTime();
+    [System.Runtime.InteropServices.DllImport("user32")] private static extern int GetSystemMetrics(int index);
 
     // Starts resizing the open page or the collapsed surface, for a drag's press or the resize shortcut. A start while the same
     // form still settles picks it up where it is heading; the other form still settling is saved first. A page starts from the
@@ -266,6 +292,8 @@ public partial class MainWindow
         if (moving) return;
         StopSpring();
         if (_resizeSettling) FinishResize();
+        // The pointer held still during a drag: the weather page is drawn for the size it stopped at.
+        else if (_weatherResizeStale && !_resizeCompact && _resizePage == DeckPageIds.Weather) ResizeWeather();
     }
 
     // Something else opened or closed the panel during the drag or while it settled (a hotkey, a full-screen rule), turned the
@@ -286,7 +314,7 @@ public partial class MainWindow
     private (double Min, double Max) CompactWidthRange(CompactStyle style)
     {
         var (min, max) = CollapsedGeometry.WidthRange(style, MonitorBoundsDip, WorkDip, _scale);
-        return (Math.Min(max, Math.Max(min, CollapsedGeometry.SurfaceWidth(style, Collapsed.Surface.Height, _compactRequired))), max);
+        return (Math.Min(max, Math.Max(min, CollapsedGeometry.SurfaceWidth(style, Collapsed.Surface.Height, _compactRequired, _scale))), max);
     }
 
     private void ApplyResize(double width, double height)
@@ -312,30 +340,53 @@ public partial class MainWindow
         _resizeChanged = true;
         PageDirectory.SetSize(_resizePage, width, height);
         _pageWidth = width;
-        if (_resizePage == DeckPageIds.Usage) _usageWidth = width;
         SetExpanded(true, instant: true);
-        // The surface follows every frame. The monitor page and the usage page's columns are built again only where they cross a
-        // layout step and stretch in between, so they follow too; the model details and the media page are built again whole,
-        // about 25 times a second during the drag, and once more when it ends (FinishResize saves the size).
+        // The surface follows every frame. The monitor page, the usage page's columns and the model details are built again only
+        // where they cross a layout step (ModelDetailsFit) and stretch in between, so they follow too; the notices page stretches
+        // as it is, its header and margins following the size (FitNoticeLayout); the media page is built again whole, about 25
+        // times a second during the drag. Each is built once more when the drag ends (FinishResize saves the size).
+        bool stretched = _resizePage == DeckPageIds.Notices && NoticesContent.Visibility == Visibility.Visible && FitNoticeLayout();
         if (_resizePage == DeckPageIds.Monitor) RenderMonitor();
         else if (_resizePage == DeckPageIds.Devices) RenderDevices();
+        // The weather page draws its contents again for a new size. Drawing it (with its layout) takes long enough to hold up the
+        // surface's frames, so during a drag it is drawn again only after a wait of three times what the last drawing took, at
+        // least 40 ms: most frames move the surface alone. The last size is drawn when the spring rests (SpringFrame).
+        else if (_resizePage == DeckPageIds.Weather)
+        {
+            _weatherResizeStale = true;
+            if (Environment.TickCount64 - _resizeRendered >= _weatherResizeWait) ResizeWeather();
+        }
         // The clipboard page is built again only where its sizes step; in between its columns stretch (StretchShelf). It is built
         // once more when the size is saved (FinishResize).
         else if (_resizePage == DeckPageIds.Clipboard) StretchShelf();
-        else if (Environment.TickCount64 - _resizeRendered >= 40)
+        else if (!stretched && Environment.TickCount64 - _resizeRendered >= 40)
         {
             _resizeRendered = Environment.TickCount64;
             // Columns that stay within their size step stretch; nothing else in the panel changes meanwhile.
-            if (_resizePage != DeckPageIds.Usage || _details || ColumnsBuild() != _usageBuilt) RenderUsage();
+            if (_resizePage != DeckPageIds.Usage || (_details ? !ModelDetailsFit() : ColumnsBuild() != _usageBuilt)) RenderUsage();
         }
         _grips.Light(LitEdges, true, SizeLabel(width, height));
+    }
+
+    // The weather page during a resize: drawn for the size the surface has now, and how long that took sets the next wait.
+    private bool _weatherResizeStale;
+    private long _weatherResizeWait = 40;
+    private void ResizeWeather()
+    {
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
+        RenderWeather();
+        WeatherContent.UpdateLayout();
+        double took = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        _weatherResizeWait = (long)Math.Clamp(took * 3, 40, 300);
+        _resizeRendered = Environment.TickCount64;
+        _weatherResizeStale = false;
     }
 
     private ResizeEdges LitEdges => _resizeEdge != ResizeEdges.None ? _resizeEdge : _resizeByKey ? _keyEdges : _hoverEdge;
 
     // One press (or repeat) of the resize shortcut's arrow keys. Open, Left and Right change the page's width and Up and Down its
     // height; collapsed, Left and Right change the surface's width as dragging an end does, and Up and Down do nothing. Not while
-    // a drag is under way, nor where a drag could not start (a preview, hidden, a quota alert, powering off).
+    // a drag is under way, nor where a drag could not start (a preview, hidden, powering off).
     internal void ResizeFromKeyboard(KeyboardResize.Direction direction)
     {
         bool compact = !_expanded;
@@ -375,10 +426,13 @@ public partial class MainWindow
     private void FinishResize()
     {
         bool compact = _resizeCompact, byKey = _resizeByKey;
-        _resizeSettling = false; _resizeCompact = false; _resizeByKey = false; _keyEdges = ResizeEdges.None;
+        _resizeSettling = false; _resizeCompact = false; _resizeByKey = false; _keyEdges = ResizeEdges.None; _weatherResizeStale = false;
         // Saved like any change from the settings window, which applies it to every panel and fits the window again. A press that
-        // moved nothing only fits the window again.
-        if (_resizeChanged) _app.UpdateSettings(Settings.Copy()); else ApplySettings();
+        // moved nothing only fits the window again. The notices page is not built anew for what is only a copy of the
+        // settings it was fitted to (FitNoticeLayout).
+        _noticeResizeSaved = !compact && _resizePage == DeckPageIds.Notices;
+        try { if (_resizeChanged) _app.UpdateSettingsFor(Profile, Settings.Copy()); else ApplySettings(); }
+        finally { _noticeResizeSaved = false; }
         // The collapsed row's windows ease from the room they followed to whole items (MainWindow.CompactFlow.cs).
         if (compact) SettleCompactFlow();
         _resizeChanged = false;

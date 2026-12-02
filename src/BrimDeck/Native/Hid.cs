@@ -22,12 +22,23 @@ internal sealed class HidInfo
     // The battery usages the collection's feature reports carry (HidBattery.IsBattery): report id, page, usage, link collection
     // and logical range.
     public List<(byte ReportId, ushort Page, ushort Usage, ushort Link, int Min, int Max)> FeatureBatteries = [];
-    // MI_xx in the path: the USB interface; -1 when the path has none.
-    public int Interface => System.Text.RegularExpressions.Regex.Match(Path, "mi_([0-9a-f]{2})", System.Text.RegularExpressions.RegexOptions.IgnoreCase) is { Success: true } m
-        ? Convert.ToInt32(m.Groups[1].Value, 16) : -1;
+    // The ids of the input, output and feature reports the collection declares (0 where it numbers none).
+    public HashSet<byte> InputIds = [], OutputIds = [], FeatureIds = [];
+    // Each feature report's length in bytes, its id included, where the descriptor makes it plain (FeatureReportSizes); null
+    // where it does not.
+    public IReadOnlyDictionary<byte, int>? FeatureSizes;
+    // MI_xx in the path: the USB interface; -1 when the path has none. Worked out once: the readers ask for it every pass.
+    public int Interface => _interface ??= Hid.Number(Hid.InterfaceIn, Path);
     // COLxx in the path: the top-level collection where the interface has several; -1 when the path has none.
-    public int Collection => System.Text.RegularExpressions.Regex.Match(Path, "&col([0-9a-f]{2})", System.Text.RegularExpressions.RegexOptions.IgnoreCase) is { Success: true } m
-        ? Convert.ToInt32(m.Groups[1].Value, 16) : -1;
+    public int Collection => _collection ??= Hid.Number(Hid.CollectionIn, Path);
+    // The device the collection belongs to, the same for all its collections (Hid.Group).
+    public string Group => _group ??= Hid.Group(Path);
+    private int? _interface, _collection;
+    private string? _group;
+    // Which reader takes the collection, worked out once by the battery worker from the attributes above (HidBatteries.Sort).
+    internal bool Sorted;
+    internal Func<HidInfo, HashSet<string>, IEnumerable<BrimDeck.Core.DeviceBattery>>? Dongle;
+    internal (BrimDeck.Core.BrandFamily Family, IReadOnlyList<BrimDeck.Core.BrandWay> Ways)? Brand;
     // Reached through Bluetooth (classic or LE) rather than USB.
     public bool Bluetooth => Hid.IsBluetooth(Path);
 }
@@ -71,6 +82,15 @@ internal static class Hid
         return match.Success ? (Convert.ToInt32(match.Groups[1].Value, 16), Convert.ToInt32(match.Groups[2].Value, 16)) : (0, 0);
     }
 
+    private const System.Text.RegularExpressions.RegexOptions Options = System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled;
+    internal static readonly System.Text.RegularExpressions.Regex InterfaceIn = new("mi_([0-9a-f]{2})", Options), CollectionIn = new("&col([0-9a-f]{2})", Options);
+    private static readonly System.Text.RegularExpressions.Regex ColIn = new("&col[0-9a-f]+", Options), MiIn = new("&mi_[0-9a-f]+", Options), TailIn = new(@"&[0-9a-f]{4}#\{", Options);
+    internal static int Number(System.Text.RegularExpressions.Regex pattern, string path)
+        => pattern.Match(path) is { Success: true } m ? Convert.ToInt32(m.Groups[1].Value, 16) : -1;
+    // A path without its collection and interface (and the number some drivers put before the class), so every collection of
+    // one device has the same.
+    internal static string Group(string path) => TailIn.Replace(MiIn.Replace(ColIn.Replace(path.ToLowerInvariant(), ""), ""), "#{");
+
     // Whether a path is a collection reached through Bluetooth (classic or LE) rather than USB.
     public static bool IsBluetooth(string path) => path.Contains("{00001124-", StringComparison.OrdinalIgnoreCase) || path.Contains("{00001812-", StringComparison.OrdinalIgnoreCase)
         || path.Contains("bthledevice", StringComparison.OrdinalIgnoreCase);
@@ -95,6 +115,10 @@ internal static class Hid
                     HidP_GetCaps(preparsed, caps);
                     info.Usage = caps[0]; info.UsagePage = caps[1]; info.InputLength = caps[2]; info.OutputLength = caps[3]; info.FeatureLength = caps[4];
                     if (batteries && caps[30] > 0) info.FeatureBatteries = Batteries(preparsed, caps[30]);
+                    info.InputIds = ReportIds(preparsed, 0, caps[23], caps[24]);
+                    info.OutputIds = ReportIds(preparsed, 1, caps[26], caps[27]);
+                    info.FeatureIds = ReportIds(preparsed, 2, caps[29], caps[30]);
+                    info.FeatureSizes = FeatureReportSizes(preparsed, caps[29], caps[30], caps[4]);
                 }
                 finally { HidD_FreePreparsedData(preparsed); }
             }
@@ -121,6 +145,46 @@ internal static class Hid
             found.Add((buffer[at + 2], page, usage, BitConverter.ToUInt16(buffer, at + 6), BitConverter.ToInt32(buffer, at + 40), BitConverter.ToInt32(buffer, at + 44)));
         }
         return found;
+    }
+
+    // The report ids of one report type (0 input, 1 output, 2 feature), from its button and value capabilities. HIDP_BUTTON_CAPS and
+    // HIDP_VALUE_CAPS are both 72 bytes with the report id at 2.
+    private static HashSet<byte> ReportIds(IntPtr preparsed, int type, int buttons, int values)
+    {
+        var ids = new HashSet<byte>();
+        foreach (var (count, read) in new (int, Func<byte[], ushort, (int, ushort)>)[]
+        {
+            (buttons, (buffer, length) => (HidP_GetButtonCaps(type, buffer, ref length, preparsed), length)),
+            (values, (buffer, length) => (HidP_GetValueCaps(type, buffer, ref length, preparsed), length)),
+        })
+        {
+            if (count <= 0) continue;
+            var buffer = new byte[72 * count];
+            var (status, length) = read(buffer, (ushort)count);
+            if (status != HIDP_STATUS_SUCCESS) continue;
+            for (int i = 0; i < length; i++) ids.Add(buffer[i * 72 + 2]);
+        }
+        return ids;
+    }
+
+    // The feature reports' lengths, where each report is one plain field of bytes: one value capability per report id, not an
+    // alias, 8 bits a value, its length the count plus the id's byte; the longest equal to the collection's. Null for anything
+    // else (buttons, split or wider fields), so a caller that needs the lengths sends nothing.
+    private static Dictionary<byte, int>? FeatureReportSizes(IntPtr preparsed, int buttons, int values, int maximum)
+    {
+        if (buttons > 0 || values is < 1 or > 32 || maximum is < 2 or > 4096) return null;
+        var buffer = new byte[72 * values];
+        ushort length = (ushort)values;
+        if (HidP_GetValueCaps(2, buffer, ref length, preparsed) != HIDP_STATUS_SUCCESS || length != values) return null;
+        var sizes = new Dictionary<byte, int>();
+        for (int i = 0; i < length; i++)
+        {
+            int at = i * 72;
+            byte id = buffer[at + 2];
+            ushort bits = BitConverter.ToUInt16(buffer, at + 18), count = BitConverter.ToUInt16(buffer, at + 20);
+            if (buffer[at + 3] != 0 || bits != 8 || count == 0 || !sizes.TryAdd(id, count + 1)) return null;
+        }
+        return sizes.Values.Max() == maximum ? sizes : null;
     }
 
     // A battery usage's value from a feature report read on the collection.
@@ -189,6 +253,7 @@ internal static class Hid
     [DllImport("hid.dll")] [return: MarshalAs(UnmanagedType.U1)] internal static extern bool HidD_FreePreparsedData(IntPtr data);
     [DllImport("hid.dll")] private static extern int HidP_GetCaps(IntPtr data, [Out] ushort[] caps);
     [DllImport("hid.dll")] private static extern int HidP_GetValueCaps(int reportType, [Out] byte[] caps, ref ushort length, IntPtr data);
+    [DllImport("hid.dll")] private static extern int HidP_GetButtonCaps(int reportType, [Out] byte[] caps, ref ushort length, IntPtr data);
     [DllImport("hid.dll")] private static extern int HidP_GetUsageValue(int reportType, ushort page, ushort link, ushort usage, out uint value, IntPtr data, byte[] report, uint length);
     [DllImport("hid.dll")] [return: MarshalAs(UnmanagedType.U1)] internal static extern bool HidD_FlushQueue(IntPtr handle);
     [DllImport("hid.dll")] [return: MarshalAs(UnmanagedType.U1)] private static extern bool HidD_GetProductString(IntPtr handle, byte[] buffer, int length);

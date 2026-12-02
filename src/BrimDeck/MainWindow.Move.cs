@@ -39,6 +39,8 @@ public partial class MainWindow
     private (ScreenEdge Edge, bool OverTaskbar) Dock(CompactStyle style)
     {
         if (_dockOverride is { } dragged && _moveOverlay is not null && style == _moveStyle) return dragged;
+        // The notch the line opens into hangs where the line does (MainWindow.Peek.cs).
+        if (style == CompactStyle.Notch && NotchFromLine) return Settings.Dock(CompactStyle.Line);
         return style == CompactStyle.Capsule && CapsuleBottomDock() is { } bottom ? bottom : Settings.Dock(style);
     }
     private void ReportMoveShape()
@@ -59,6 +61,8 @@ public partial class MainWindow
     private void EnterMoveMode()
     {
         _moveArmed = true; _movePressed = false; _moveAway = 0; _moveStyle = EffectiveStyle;
+        // A notice that shows on the island leaves it and waits for the move to end (HoldsNotices), as one that arrives meanwhile does.
+        if (_noticeWindow?.Item is { } shown) { _noticeWindow.HandOver(); ShowAfterBoot(shown); }
         _hover.Stop(); _pointerInside = false;
         SetHoverEdge(ResizeEdges.None);
         _grips.Cursor = Cursors.SizeAll;
@@ -72,7 +76,7 @@ public partial class MainWindow
         if (!_moveArmed) return;
         _moveArmed = false; _movePressed = false; _moveAway = 0;
         _movePresses?.Dispose(); _movePresses = null;
-        _escapeDismissal?.SetEnabled(_expanded && !_preview);
+        _escapeDismissal?.SetEnabled(HoldsEscape);
         if (_grips.IsMouseCaptured) _grips.ReleaseMouseCapture();
         _grips.Cursor = null;
         _dragHold = true; _cursorInCompact = false;
@@ -92,7 +96,7 @@ public partial class MainWindow
     }
 
     // The panel opened, hid, turned into another form or became a preview: move mode gives way.
-    private bool MoveOvertaken => _expanded || _preview || ClickThrough || IsSuppressed || !IsVisible || _poweringOff || EffectiveStyle != _moveStyle || _alert is not null && _moveOverlay is null;
+    private bool MoveOvertaken => _expanded || _preview || ClickThrough || IsSuppressed || !IsVisible || _poweringOff || EffectiveStyle != _moveStyle;
     private void CheckMoveOvertaken() { if (_moveArmed && MoveOvertaken) CancelMove(); }
 
     // The outline the highlight follows: the island's own at rest.
@@ -188,6 +192,7 @@ public partial class MainWindow
             Settings.Dock(Collapsed.Style).OverTaskbar, Collapsed.Style == CompactStyle.Line ? Settings.LineAnchor : Settings.NotchAnchor, surface.Width, surface.Height, otherDepth, Collapsed.Shoulder, Collapsed.BottomRadius,
             Collapsed.Style == CompactStyle.Line ? surface.Y : 0, OnMonitor(_movePress));
         var overlay = new MoveOverlay(bounds, scale, start);
+        PanelLook.Set(overlay, Look);
         _moveStart = start; _moveOverlay = overlay;
         overlay.Settled += place => FinishMove(overlay, place);
         overlay.DockChanged += (edge, over) =>
@@ -223,18 +228,18 @@ public partial class MainWindow
             if (place.Anchor is { } anchor) moved.NotchAnchor = anchor;
         }
         EndMoveMode();
-        _app.UpdateSettings(moved);
+        _app.UpdateSettingsFor(Profile, moved);
         // A capsule dropped by the bottom or back at the top docks with another edge: the island comes in there once laid out
         // (FadeInOnNewEdge); otherwise it shows at once under the fading overlay.
         if (!_edgeArriving && !_edgeClearing) SetImmediate(HoverZone, OpacityProperty, 1d);
-        overlay.FadeOut();
+        overlay.FadeOut(Animates);
     }
 
     // The move shortcut (KeyboardMove): one step of the collapsed surface, saved like a drop. The open panel and a surface being
     // dragged or resized are left alone.
     internal void MoveFromKeyboard(int arrow)
     {
-        if (_expanded || _preview || !IsVisible || IsSuppressed || _poweringOff || Resizing || _moveOverlay is not null) return;
+        if (_expanded || _preview || !IsVisible || IsSuppressed || _poweringOff || Resizing || _moveOverlay is not null || IslandFromLine) return;
         var style = EffectiveStyle;
         var (along, down) = KeyboardMove.Delta(arrow, style, _frame.Edge);
         double height = style switch { CompactStyle.Capsule => Settings.CapsuleHeight, CompactStyle.Line => Settings.LineThickness, _ => Settings.NotchHeight };
@@ -259,7 +264,7 @@ public partial class MainWindow
             default: moved.NotchOffsetX = Step(Settings.NotchOffsetX, along, ranges.OffsetMin, ranges.OffsetMax); break;
         }
         // At a limit nothing moves and nothing is saved, so a key held there costs nothing.
-        if (changed) _app.UpdateSettings(moved);
+        if (changed) _app.UpdateSettingsFor(Profile, moved);
     }
 
     // A double click on an end of the collapsed surface: move mode, or the auto width turned on or off (the line returns to its
@@ -271,6 +276,6 @@ public partial class MainWindow
         if (style == CompactStyle.Line) fitted.LineLength = CollapsedLimits.LineLengthDefault;
         else if (fitted.CompactAutoWidth(style)) { fitted.SetCompactWidth(style, Collapsed.Surface.Width / _scale); fitted.SetCompactAutoWidth(style, false); }
         else fitted.SetCompactAutoWidth(style, true);
-        _app.UpdateSettings(fitted);
+        _app.UpdateSettingsFor(Profile, fitted);
     }
 }

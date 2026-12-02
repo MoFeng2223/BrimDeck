@@ -5,6 +5,23 @@ internal static class DeckPageDirectoryTests
 {
     internal static void Run(Action<string, bool> check)
     {
+        var legacy = SettingsMigrations.Read("""
+            {"AppVersion":"1.3.3-alpha.2","MiniApps":{},"LastPage":5,"DefaultPage":6,"PageOrder":[5,0],
+             "Profiles":[{"Id":"0933e88e-fbcd-4f47-bc8c-5e963dc5a7ef","Values":{"LastPage":5,"DefaultPage":6,"PageOrder":[0,5]}}]}
+            """, new Version(1, 4, 0), out _);
+        check("Pages: old plugin settings preserve Mini apps where upstream repurposed its saved numbers",
+            legacy.LastPage == DeckPage.MiniApps && legacy.DefaultPage == DefaultDeckPage.MiniApps
+            && legacy.PageOrder[0] == DeckPage.MiniApps && legacy.Pages.LastId == DeckPageIds.LegacyMiniApps);
+        var legacyProfile = legacy.Profiles.Single().Values!;
+        check("Pages: legacy profile page IDs are converted too",
+            legacyProfile["LastPage"]?.GetValue<int>() == (int)DeckPage.MiniApps
+            && legacyProfile["DefaultPage"]?.GetValue<int>() == (int)DefaultDeckPage.MiniApps
+            && legacyProfile["PageOrder"]?[1]?.GetValue<int>() == (int)DeckPage.MiniApps);
+        var upcoming = SettingsMigrations.Read("""{"AppVersion":"1.3.3","LastPage":5,"DefaultPage":6,"PageOrder":[5,0]}""",
+            new Version(1, 4, 0), out _);
+        check("Pages: old upstream notification settings keep Notices and Hover",
+            upcoming.LastPage == DeckPage.Notices && upcoming.DefaultPage == DefaultDeckPage.Hover
+            && upcoming.PageOrder[0] == DeckPage.Notices);
         var settings = new DeckSettings { LastPage = DeckPage.MiniApps, DefaultPage = DefaultDeckPage.MiniApps, PageOrder = [DeckPage.Monitor, DeckPage.MiniApps, DeckPage.Usage, DeckPage.Music] };
         settings.MiniApps.Width = 620; settings.MiniApps.Height = 220; settings.Normalize();
         DeckPageDefinition[] plugins = [new("sample:one", "一", "One") { Width = 620, Height = 220 }, new("sample:two", "二", "Two") { Width = 620, Height = 220 }];
@@ -14,7 +31,7 @@ internal static class DeckPageDirectoryTests
         // The built-in pages dev added (Clipboard, Devices) are in the directory too; the saved order places the ones it
         // names first and leaves the rest in DeckPages.Order after them.
         check("Pages: built-ins and plugin contributions share a bounded directory",
-            directory.All.Select(p => p.Id).SequenceEqual([DeckPageIds.Monitor, DeckPageIds.Usage, DeckPageIds.Music, DeckPageIds.Clipboard, DeckPageIds.Devices, "sample:one", "sample:two"]));
+            directory.All.Select(p => p.Id).SequenceEqual([DeckPageIds.Monitor, DeckPageIds.Usage, DeckPageIds.Music, DeckPageIds.Clipboard, DeckPageIds.Devices, DeckPageIds.Weather, DeckPageIds.Notices, DeckPageIds.Agenda, "sample:one", "sample:two"]));
         check("Pages: legacy shared dimensions seed both pages", directory.Size(plugins[0]) == (620, 220) && directory.Size(plugins[1]) == (620, 220));
         directory.SetSize("sample:one", 950, 310);
         check("Pages: resizing one plugin page leaves other pages and legacy dimensions alone", directory.Size(plugins[0]) == (950, 310) && directory.Size(plugins[1]) == (620, 220) && settings.MiniApps.Width == 620);

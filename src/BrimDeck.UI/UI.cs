@@ -35,6 +35,7 @@ internal static class UI
     private static FontFamily? _textFont, _panelFont, _displayFont;
     // Text and structure on the panel's surface, from the panel theme (see PanelTheme): three label levels, hairlines and fills.
     public static string Accent => PanelTheme.Hex("accent");
+    public static string Reminder => PanelTheme.Hex("reminder");
     public static string Primary => PanelTheme.Hex("textPrimary");
     public static string Secondary => PanelTheme.Hex("textSecondary");
     public static string Tertiary => PanelTheme.Hex("textTertiary");
@@ -95,6 +96,18 @@ internal static class UI
         block.Height = lineHeight;
         return block;
     }
+    // A single line whose visible ink is centred in a box of the given height. Chinese text falls back to Microsoft YaHei UI inside
+    // a line laid out for Segoe UI, which leaves its ink off centre in a short button; this moves it by the ink's own bounds.
+    public static TextBlock InkCentered(string text, double size, double height, string color, FontWeight? weight = null)
+    {
+        var block = Line(text, size, color, weight);
+        block.FontFamily = PanelFont;
+        block.VerticalAlignment = VerticalAlignment.Top;
+        var ink = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+            new Typeface(PanelFont, FontStyles.Normal, weight ?? FontWeights.Normal, FontStretches.Normal), size, System.Windows.Media.Brushes.Black, 1).BuildGeometry(new Point()).Bounds;
+        block.Margin = new Thickness(0, ink.IsEmpty ? 0 : (height - ink.Height) / 2 - ink.Top, 0, 0);
+        return block;
+    }
     // Whether a single-line text is cut off by its ellipsis at its current width, checked when needed so that resizing and
     // reused rows are always measured afresh.
     public static bool IsCut(TextBlock block)
@@ -107,10 +120,10 @@ internal static class UI
     }
     // A progress ring: a faint track with a colored arc that starts at the top and runs clockwise, as the system readings' dials
     // and the device batteries' rings do.
-    public static Grid Ring(double percent, string color, double size, double thickness, string? track = null)
+    public static Grid Ring(double percent, string color, double size, double thickness, string? track = null, PanelLook? look = null)
     {
         var ring = new Grid { Width = size, Height = size };
-        ring.Children.Add(new Ellipse { Stroke = Brush(track ?? PanelTheme.Hex("ringTrack")), StrokeThickness = thickness });
+        ring.Children.Add(new Ellipse { Stroke = Brush(track ?? (look ?? PanelTheme.Main).Hex("ringTrack")), StrokeThickness = thickness });
         double fraction = Math.Clamp(percent / 100, 0, 1);
         if (fraction >= .999) ring.Children.Add(new Ellipse { Stroke = Brush(color), StrokeThickness = thickness });
         else if (fraction > 0)
@@ -120,11 +133,11 @@ internal static class UI
     // Progress rings, one inside the other, outside in, gap apart between their strokes, as Ring draws one; a null share draws its
     // track alone, and NaN nothing at all, while the rings inside it keep their places (QuotaRing.Shares). All are geometry about the
     // same centre: a ring nested by margins would have its offset rounded to device pixels apart from its size, and sit off centre.
-    public static Grid NestedRings(IReadOnlyList<double?> shares, string color, double size, double thickness, double gap)
+    public static Grid NestedRings(IReadOnlyList<double?> shares, string color, double size, double thickness, double gap, PanelLook? look = null)
     {
         var ring = new Grid { Width = size, Height = size };
         var center = new Point(size / 2, size / 2);
-        Brush track = Brush(PanelTheme.Hex("ringTrack")), fill = Brush(color);
+        Brush track = Brush((look ?? PanelTheme.Main).Hex("ringTrack")), fill = Brush(color);
         double radius = size / 2 - thickness / 2;
         foreach (var share in shares)
         {
@@ -199,7 +212,7 @@ internal static class UI
         return period == "每周" ? Loc.Label(group + " 每周") : group + " " + Loc.Label(period);
     }
     public static string DisplayPlan(string plan) => plan.Trim().ToLowerInvariant() switch
-    { "prolite" => "Pro Lite", "pro" or "google ai pro" => "Pro", "google ai ultra" => "Ultra", "plus" => "Plus", "free" => "Free", "max" => "Max", "team" => "Team", "business" => "Business", "enterprise" => "Enterprise", _ => plan.Trim() };
+    { "prolite" => "Pro Lite", "pro" or "google ai pro" => "Pro", "google ai ultra" => "Ultra", "plus" => "Plus", "free" => "Free", "max" => "Max", "team" => "Team", "business" => "Business", "ent26" or "enterprise" => "Enterprise", _ => plan.Trim() };
     public static void OpenUrl(string url) => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
 }
 

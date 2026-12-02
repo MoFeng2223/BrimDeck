@@ -23,7 +23,7 @@ public partial class MainWindow
     private PromptTimer? _transientTimer;
     private int _transientVersion;
     private long _noticeAppeared;
-    internal bool CanShowModuleNotice => CanPresentInputMethods && !_expanded && _alert is null && _transient is null && _transientNotice is null && _transientCompactShape is null;
+    internal bool CanShowModuleNotice => CanPresentInputMethods && !_expanded && !NoticeHoldsWidth && _transient is null && _transientNotice is null && _transientCompactShape is null;
     internal void ShowModuleNotice(ModuleNoticeQueue.Ticket ticket)
     {
         if (!CanShowModuleNotice || ticket.Lifetime.IsCancellationRequested) return;
@@ -153,7 +153,7 @@ public partial class MainWindow
         _transientHandover.Drop();
         _pendingTransientNotice = _transientNotice = null;
         ResetTransientFeedback(); RenderCompact();
-        var arriving = _alert is not null ? CompactAlert : ModuleActivityTakesRow ? (FrameworkElement)ModuleCompact : CompactRings;
+        var arriving = ModuleActivityTakesRow ? (FrameworkElement)ModuleCompact : CompactRings;
         if (leaving is not null && Soft.Enabled) _transientHandover.Send(leaving, new Thickness(0), arriving, Handover.Morph);
         else if (animate) PageHandover.Appear(arriving);
         void ReleaseFrame()

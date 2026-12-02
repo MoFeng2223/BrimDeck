@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -12,16 +12,19 @@ namespace BrimDeck;
 public sealed partial class SettingsWindow
 {
     // keepPreview marks the segments alone as preview controls, so a press on the rest of the row still ends the preview.
-    private FrameworkElement MusicChoice<T>(string title, T selected, (T Value, string Label)[] options, Action<T> change, bool enabled = true, bool keepPreview = false, string? help = null, double width = 292) where T : notnull
+    // onCard: the row sits on an inset card (SegmentBorder).
+    private FrameworkElement MusicChoice<T>(string title, T selected, (T Value, string Label)[] options, Action<T> change, bool enabled = true, bool keepPreview = false, string? help = null, double width = 292, string? group = null, bool onCard = false) where T : notnull
     {
         var strip = new UniformGrid { Columns = options.Length, Width = width, IsEnabled = enabled };
         if (keepPreview) KeepPreview(strip);
         foreach (var option in options)
         {
-            var choice = new RadioButton { Style = (Style)FindResource("SettingsSegment"), Content = option.Label, GroupName = title, IsChecked = EqualityComparer<T>.Default.Equals(option.Value, selected) };
+            var choice = new RadioButton { Style = (Style)FindResource("SettingsSegment"), Content = option.Label, GroupName = group ?? title, IsChecked = EqualityComparer<T>.Default.Equals(option.Value, selected) };
             AutomationProperties.SetName(choice, title + " " + option.Label); choice.Checked += (_, _) => change(option.Value); strip.Children.Add(choice);
         }
-        var row = Row(title, SegmentBorder(strip), help: help is null ? null : () => help); row.IsEnabled = enabled; return row;
+        // Only the options are turned off: the row's info mark still shows its description on hover.
+        var segments = SegmentBorder(strip, onCard); segments.IsEnabled = enabled;
+        return Row(title, segments, help: help is null ? null : () => help);
     }
     // The options under the style cards belong to the chosen style. Choosing another card slides the current options
     // out and the chosen style's options in, moving the way the chosen card lies from the previous one.
@@ -30,13 +33,19 @@ public sealed partial class SettingsWindow
     {
         if (_styleOptions is not { } host) return;
         var incoming = Collect(() => { StyleOptions(style); CollapsedSizeOptions(style); });
+        SwapOptions(host, incoming, previous is { } from && from != style ? (style > from ? 1 : -1) : 0);
+    }
+    // Shows `incoming` in a host in place of what it shows: at once (direction 0, nothing shown yet, or without animations), or
+    // with the old options leaving to one side as the new come in from the other (1: the new from the right; -1: from the left).
+    // The options of a choice among cards (the collapsed style, the clipboard page's arrangement) are shown this way.
+    private static void SwapOptions(Grid host, FrameworkElement incoming, int direction)
+    {
         var outgoing = host.Children.OfType<FrameworkElement>().LastOrDefault();
         double width = host.ActualWidth;
-        if (outgoing is null || previous is not { } from || from == style || width <= 0 || !SystemParameters.ClientAreaAnimation)
+        if (outgoing is null || direction == 0 || width <= 0 || !Soft.Enabled)
         { host.Children.Clear(); host.Children.Add(incoming); return; }
         // A panel still leaving from an earlier choice is dropped; the one arriving becomes the one leaving.
         foreach (var leaving in host.Children.OfType<FrameworkElement>().Where(child => child != outgoing).ToList()) host.Children.Remove(leaving);
-        double direction = style > from ? 1 : -1;
         host.ClipToBounds = true; outgoing.IsHitTestVisible = false; host.Children.Add(incoming);
         var leave = outgoing.RenderTransform as TranslateTransform ?? new TranslateTransform(); outgoing.RenderTransform = leave;
         var enter = new TranslateTransform(direction * width, 0); incoming.RenderTransform = enter;
@@ -45,12 +54,28 @@ public sealed partial class SettingsWindow
         var enterMotion = Slide(0); enterMotion.Completed += (_, _) => { if (host.Children.Count == 1) host.ClipToBounds = false; };
         leave.BeginAnimation(TranslateTransform.XProperty, leaveMotion); enter.BeginAnimation(TranslateTransform.XProperty, enterMotion);
     }
+    // What hovering or clicking the indicator opens (DeckSettings.LineOpens): the panel, or first the capsule or the notch in its place.
+    private FrameworkElement LineOpensRow()
+    {
+        var title = Loc.T("展开为", "Opens");
+        var options = new UniformGrid { Columns = 3, Width = 324 };
+        foreach (var (opens, label) in new[] { (IndicatorOpens.Panel, Loc.T("面板", "Panel")), (IndicatorOpens.Capsule, StyleName(CompactStyle.Capsule)), (IndicatorOpens.Notch, StyleName(CompactStyle.Notch)) })
+        {
+            var option = new RadioButton { Content = label, Style = (Style)FindResource("SettingsSegment"), GroupName = "LineOpens", IsChecked = S.LineOpens == opens };
+            AutomationProperties.SetName(option, title + " · " + label); option.Checked += (_, _) => Change(s => s.LineOpens = opens); options.Children.Add(option);
+        }
+        return Row(title, SegmentBorder(options), help: () => Loc.T(
+            "指示条先变成胶囊或刘海，点击后再打开面板。显示的内容在对应样式中设置。",
+            "The indicator first turns into the capsule or the notch; click it to open the panel. Set what it shows under that style."));
+    }
     private void StyleOptions(CompactStyle style)
     {
         SectionTitle(Loc.T("显示内容 · ", "Content · ") + StyleName(style));
         if (style == CompactStyle.Line)
         {
             Group(Toggle(Loc.T("显示播放进度", "Show playback progress"), S.MusicIndicatorProgress, v => Change(s => s.MusicIndicatorProgress = v)));
+            SectionTitle(Loc.T("展开 · ", "Opening · ") + StyleName(style));
+            Group(LineOpensRow());
             return;
         }
         // The rows are in the order the collapsed row shows the parts, left to right; only the cover keeps its place at
@@ -93,11 +118,10 @@ public sealed partial class SettingsWindow
                 Loc.T("拖动只改变歌名或歌词的位置。封面始终在最左侧。", "Dragging moves only the title or lyric. The cover stays at the left.")),
             CompactPart.Transfer => (Loc.T("文件中转", "File transfer"), style == CompactStyle.Notch ? S.NotchTransfer : S.CapsuleTransfer,
                 Loc.T("显示文件中转里的文件数量，没有文件时不显示。单击直接展开到剪贴板与文件中转页。", "Shows how many files the file transfer holds, and nothing while it is empty. Clicking it opens the clipboard and file transfer page.")),
-            CompactPart.Devices => (Loc.T("设备电量", "Device batteries"), S.ShowsDevices(style),
-                Loc.T("显示哪些设备、是否显示数字，在“设备电量”设置页中选择。", "Which devices show, and whether with figures, is chosen on the device batteries settings page.")),
-            // Module readings carry their own switch, like every other part: a module may offer a page without the user
-            // wanting its readings in the collapsed row (enabling the module is not the same choice). The note adds
-            // whether the row had room at its last build.
+            CompactPart.Weather => (Loc.T("天气", "Weather"), S.ShowsWeather(style), null),
+            CompactPart.Devices => (Loc.T("设备电量", "Device batteries"), S.ShowsDevices(style), null),
+            CompactPart.Notices => (Loc.T("通知", "Notices"), style == CompactStyle.Notch ? S.NotchNotices : S.CapsuleNotices, null),
+            CompactPart.Agenda => (Loc.T("计划", "Planner"), style == CompactStyle.Notch ? S.NotchAgenda : S.CapsuleAgenda, null),
             CompactPart.Modules => (Loc.T("模组读数", "Module readings"), S.ShowsModuleReadings(style), ModulePartHelp),
             _ => (Loc.T("系统监控", "System monitor"), S.ShowsMonitor(style), null)
         };
@@ -109,7 +133,10 @@ public sealed partial class SettingsWindow
                 case CompactPart.Music: if (notch) s.NotchMusic = on; else s.CapsuleMusic = on; break;
                 case CompactPart.Equalizer: if (notch) s.NotchEqualizer = on; else s.CapsuleEqualizer = on; break;
                 case CompactPart.Transfer: if (notch) s.NotchTransfer = on; else s.CapsuleTransfer = on; break;
+                case CompactPart.Weather: if (notch) s.NotchWeather = on; else s.CapsuleWeather = on; break;
                 case CompactPart.Devices: if (notch) s.NotchDevices = on; else s.CapsuleDevices = on; break;
+                case CompactPart.Notices: if (notch) s.NotchNotices = on; else s.CapsuleNotices = on; break;
+                case CompactPart.Agenda: if (notch) s.NotchAgenda = on; else s.CapsuleAgenda = on; break;
                 case CompactPart.Modules: if (notch) s.NotchModuleReadings = on; else s.CapsuleModuleReadings = on; break;
                 default: if (notch) s.NotchMonitor = on; else s.CapsuleMonitor = on; break;
             }
@@ -223,8 +250,8 @@ public sealed partial class SettingsWindow
                 v => { Change(s => s.QuotaRingStyle = v); foreach (var entry in S.Apps) RefreshAppRow(entry.InstanceId); }, help: Loc.T("单环：每个应用一个环，默认显示已用比例最高的一项额度。\n多环：每个应用最多三个环，分别显示不同的额度。\n各环显示哪项额度，在下方展开该应用后设置。",
                     "Single: one ring per app, showing its most used quota by default.\nNested: up to three rings per app, each showing a different quota.\nWhich quota each ring shows is set by expanding the app below."), width: 200),
             MusicChoice(Loc.T("显示已用或剩余", "Used or left"), S.QuotaRingRemaining, [(false, Loc.T("已用额度", "Used")), (true, Loc.T("剩余额度", "Left"))],
-                v => Change(s => s.QuotaRingRemaining = v), help: Loc.T("已用额度：显示已用的比例，用得越多，配额环和进度条越长。\n剩余额度：显示剩余的比例，用得越多，配额环和进度条越短。\n配额环、展开面板的进度条和百分比、配额提醒都按这里显示；余额、扣费等金额不受影响。",
-                    "Used: shows the share used; the more is used, the longer the rings and bars.\nLeft: shows the share left; the more is used, the shorter the rings and bars.\nThe quota rings, the panel's bars and percentages, and the quota notices all follow it; amounts such as balances and spending stay as they are."), width: 200),
+                v => Change(s => s.QuotaRingRemaining = v), help: Loc.T("已用额度：显示已用的比例，用得越多，配额环和进度条越长。\n剩余额度：显示剩余的比例，用得越多，配额环和进度条越短。\n配额环、展开面板的进度条和百分比、积分等计数的已用或剩余数量、配额提醒都按这里显示；余额、扣费等金额不受影响。",
+                    "Used: shows the share used; the more is used, the longer the rings and bars.\nLeft: shows the share left; the more is used, the shorter the rings and bars.\nThe quota rings, the panel's bars and percentages, the credit counts, and the quota notices all follow it; amounts such as balances and spending stay as they are."), width: 200),
             Toggle(Loc.T("环内显示首字母", "Letter in the rings"), S.QuotaRingLetters, v => Change(s => s.QuotaRingLetters = v),
                 help: Loc.T("在配额环中间显示应用名称的首字母，名称以下方“显示名称”一栏为准。", "Shows the first letter of the app's name inside its quota ring, taken from the Display name column below.")));
     }
@@ -282,7 +309,15 @@ public sealed partial class SettingsWindow
             pageBars,
             MusicChoice(Loc.T("收起时律动条显示时机", "Collapsed equalizer shown"), S.EqualizerAlways, [(false, Loc.T("播放音乐时", "While music plays")), (true, Loc.T("始终显示", "Always"))],
                 v => Change(s => s.EqualizerAlways = v), help: Loc.T("在收起形态中打开律动条后生效。始终显示时，没有音乐播放也会显示，读取系统的全部声音。",
-                    "Applies once the equalizer is switched on in the collapsed content. When always shown, it also shows while no music plays, reading all system sound.")));
+                    "Applies once the equalizer is switched on in the collapsed content. When always shown, it also shows while no music plays, reading all system sound.")),
+            Toggle(Loc.T("模拟逐字高亮", "Simulate word highlighting"), S.MusicSimulatedKaraoke,
+                v => Change(s => s.MusicSimulatedKaraoke = v),
+                help: Loc.T("歌词没有逐字时间时，估算进度让歌词逐字亮起。可能与演唱不同步，展开和收起时都适用。", "Lights up lyrics without word timings word by word, from an estimate. It may not match the vocals. Applies when expanded and collapsed.")),
+            MusicChoice(Loc.T("歌名与歌手顺序", "Title and artist order"), S.MusicCaptionOrder,
+                [(MusicCaptionOrder.TitleArtist, Loc.T("歌名 · 歌手", "Title · Artist")), (MusicCaptionOrder.ArtistTitle, Loc.T("歌手 · 歌名", "Artist · Title"))],
+                v => Change(s => s.MusicCaptionOrder = v),
+                help: Loc.T("收起中间文字、切歌提示、纯音乐回退，以及展开页合并的歌名行中，歌名与歌手的先后顺序。",
+                    "Order of the song name and artist in the collapsed middle text, track-change notice, instrumental fallback, and the expanded page's merged title line.")));
         SectionTitle(Loc.T("收起时", "When collapsed"));
         // The instrumental choice belongs to the lyric, so it shows only while the middle text is the lyric.
         var text = new List<FrameworkElement> { MusicChoice(Loc.T("中间文字", "Middle text"), S.MusicText, new[] { (CompactMusicText.None, Loc.T("无", "None")), (CompactMusicText.Title, Loc.T("歌名", "Title")), (CompactMusicText.Lyrics, Loc.T("歌词", "Lyrics")) },
@@ -303,15 +338,83 @@ public sealed partial class SettingsWindow
                 (PausedMusicHide.Cover, Loc.T("封面", "Cover")), (PausedMusicHide.Both, Loc.T("全部", "Both")) }, v => Change(s => s.MusicPausedHide = v),
                 help: Loc.T("音乐暂停时，收起状态下隐藏所选内容，恢复播放后重新显示。“文字”指按“中间文字”显示的歌名或歌词；“全部”指文字和封面，不包括律动条。",
                     "While music is paused, the chosen part is hidden when collapsed and comes back when playback resumes. \"Text\" is the title or lyric shown by \"Middle text\"; \"Both\" is the text and the cover, not the equalizer.")),
-            Toggle(Loc.T("切歌时短暂显示歌名", "Briefly show the title on a track change"), S.MusicTrackNotice, v => Change(s => s.MusicTrackNotice = v)),
-            Toggle(Loc.T("显示封面", "Show cover"), S.MusicCompactCover, v => Change(s => s.MusicCompactCover = v))]);
+            Toggle(Loc.T("切歌时短暂显示歌名", "Briefly show the title on a track change"), S.MusicTrackNotice, v => { Change(s => s.MusicTrackNotice = v); ShowPage(_page); },
+                help: Loc.T("切歌时，歌名和歌手像通知一样显示在岛上。指示条形态不显示文字。",
+                    "On a track change the title and artist show on the island, as a notice does. The indicator shows no words.")),
+            .. TrackNoticePlace(),
+            Toggle(Loc.T("显示封面", "Show cover"), S.MusicCompactCover, v => Change(s => s.MusicCompactCover = v)),
+            MusicChoice(Loc.T("背景", "Backdrop"), S.MusicCompactBackdrop,
+                [(MusicBackdrop.None, Loc.T("无", "None")), (MusicBackdrop.Cover, Loc.T("模糊封面", "Blurred cover")), (MusicBackdrop.Glow, Loc.T("封面色晕", "Cover glow"))],
+                v => Change(s => s.MusicCompactBackdrop = v),
+                width: 320, group: nameof(DeckSettings.MusicCompactBackdrop))]);
         SectionTitle(Loc.T("展开时", "When expanded"));
         var lyricColor = Row(Loc.T("当前歌词颜色", "Current lyric color"), ColorSwatches("MusicLyricColor", Loc.T("当前歌词颜色 ", "Current lyric color "),
             S.MusicLyricColor, S.MusicLyricCustomColor, UI.Brush(PanelTheme.Hex("textPrimary")),
             (chosen, custom) => Change(s => { s.MusicLyricColor = chosen; s.MusicLyricCustomColor = custom; })));
         lyricColor.IsEnabled = S.MusicPage;
-        Group(Toggle(Loc.T("显示封面", "Show cover"), S.MusicPageCover, v => Change(s => s.MusicPageCover = v), S.MusicPage),
-            Toggle(Loc.T("显示歌词", "Show lyrics"), S.LyricsEnabled, v => Change(s => s.LyricsEnabled = v), S.MusicPage), lyricColor);
+        var rows = new List<FrameworkElement>
+        {
+            Toggle(Loc.T("显示封面", "Show cover"), S.MusicPageCover, v => { Change(s => s.MusicPageCover = v); ShowPage(_page); }, S.MusicPage),
+            Toggle(Loc.T("显示歌词", "Show lyrics"), S.LyricsEnabled, v => { Change(s => s.LyricsEnabled = v); ShowPage(_page); }, S.MusicPage), lyricColor,
+            MusicChoice(Loc.T("背景", "Backdrop"), S.MusicBackdrop,
+                [(MusicBackdrop.None, Loc.T("无", "None")), (MusicBackdrop.Cover, Loc.T("模糊封面", "Blurred cover")), (MusicBackdrop.Glow, Loc.T("封面色晕", "Cover glow"))],
+                v => Change(s => s.MusicBackdrop = v),
+                enabled: S.MusicPage, width: 320, group: nameof(DeckSettings.MusicBackdrop)),
+        };
+        if (PageLayoutCards() is { } layout) rows.Add(layout);
+        Group([.. rows]);
+    }
+
+    // The open page's layout, the last setting of "展开时": its name and, under it, the cards to choose from. The cards follow what
+    // the page shows: with the cover and the lyrics both, the two layouts; with the lyrics alone, the columns card without a
+    // record and the stacked one at the page's left or in the middle (MusicLyricsAlign); with the cover alone, the columns card
+    // without its divider and lyrics and the stacked one without the lyrics. With neither the page has only the titles, centred
+    // whatever was chosen, and there is nothing to choose. Each card draws its own diagram (MusicLyricsPreview).
+    private FrameworkElement? PageLayoutCards()
+    {
+        bool cover = S.MusicPageCover, lyrics = S.LyricsEnabled;
+        if (!cover && !lyrics) return null;
+        var choices = new List<(string Name, bool Selected, Func<FrameworkElement> Preview, Action Choose)>();
+        void AddCard(string name, bool selected, Func<FrameworkElement> preview, MusicLyricsLayout layout, MusicLyricsAlign? align = null) => choices.Add((name, selected, preview, () =>
+        {
+            if (S.MusicLyricsLayout == layout && (align is null || S.MusicLyricsAlign == align)) return;
+            Change(s => { s.MusicLyricsLayout = layout; if (align is { } value) s.MusicLyricsAlign = value; });
+        }));
+        if (lyrics && cover)
+        {
+            AddCard(Loc.T("堆叠", "Stacked"), S.MusicLyricsLayout == MusicLyricsLayout.Stacked,
+                () => MusicLyricsPreview.StackedWithCover(_palette), MusicLyricsLayout.Stacked);
+            AddCard(Loc.T("分栏", "Separate columns"), S.MusicLyricsLayout == MusicLyricsLayout.Columns,
+            () => MusicLyricsPreview.ColumnsWithCover(_palette), MusicLyricsLayout.Columns);
+        }
+        else if (lyrics)
+        {
+            AddCard(Loc.T("居左", "Left"), S.MusicLyricsLayout == MusicLyricsLayout.Stacked && S.MusicLyricsAlign == MusicLyricsAlign.Left,
+                () => MusicLyricsPreview.StackedWithoutCover(_palette, MusicLyricsAlign.Left), MusicLyricsLayout.Stacked, MusicLyricsAlign.Left);
+            AddCard(Loc.T("居中", "Center"), S.MusicLyricsLayout == MusicLyricsLayout.Stacked && S.MusicLyricsAlign == MusicLyricsAlign.Center,
+                () => MusicLyricsPreview.StackedWithoutCover(_palette, MusicLyricsAlign.Center), MusicLyricsLayout.Stacked, MusicLyricsAlign.Center);
+            AddCard(Loc.T("分栏", "Separate columns"), S.MusicLyricsLayout == MusicLyricsLayout.Columns,
+            () => MusicLyricsPreview.ColumnsWithoutCover(_palette), MusicLyricsLayout.Columns);
+        }
+        else
+        {
+            AddCard(Loc.T("堆叠", "Stacked"), S.MusicLyricsLayout == MusicLyricsLayout.Stacked,
+                () => MusicLyricsPreview.StackedWithoutLyrics(_palette), MusicLyricsLayout.Stacked);
+            AddCard(Loc.T("分栏", "Separate columns"), S.MusicLyricsLayout == MusicLyricsLayout.Columns,
+            () => MusicLyricsPreview.ColumnsWithoutLyrics(_palette), MusicLyricsLayout.Columns);
+        }
+        var cards = new UniformGrid { Columns = choices.Count, Margin = new Thickness(-6, 6, -6, 0), IsEnabled = S.MusicPage };
+        foreach (var (name, selected, preview, choose) in choices)
+        {
+            var card = new RadioButton { Style = (Style)FindResource("SettingsChoice"), Content = preview(), Margin = new Thickness(6, 3, 6, 0), Tag = name, GroupName = "MusicLyricsLayout", IsChecked = selected };
+            AutomationProperties.SetName(card, name);
+            card.Checked += (_, _) => choose();
+            cards.Children.Add(card);
+        }
+        var title = SettingLabel(Loc.T("布局", "Layout")); title.Margin = new Thickness(0, 12, 0, 0);
+        var panel = new StackPanel();
+        panel.Children.Add(title); panel.Children.Add(cards);
+        return panel;
     }
     // Operations only one player supports, grouped under that player's name.
     private void Players()
@@ -339,6 +442,9 @@ public sealed partial class SettingsWindow
             Loc.T("BrimDeck 启动后自动启用 Apple Music 的完整控制。", "Enables full control of Apple Music when BrimDeck starts.")));
         // QQ Music is read through its own pipe; it has nothing to set.
         SectionTitle(Loc.T("QQ 音乐", "QQ Music"));
+        PlayerNote(Loc.T("无需任何设置。", "Needs no setup."), last: true);
+        // Soda Music reports its playback to the system media session by itself; it has nothing to set.
+        SectionTitle(Loc.T("汽水音乐", "Soda Music"));
         PlayerNote(Loc.T("无需任何设置。", "Needs no setup."), last: true);
     }
     // Whether the ignored apps are shown under their row, kept while the row is rebuilt after an app is added or removed.
@@ -422,7 +528,7 @@ public sealed partial class SettingsWindow
         async Task Switch(bool on)
         {
             if (quiet) return;
-            if (on && new KugouControlWindow(S.Theme) { Owner = this }.ShowDialog() != true) { Set(false); return; }
+            if (on && new KugouControlWindow(S.Theme) { Owner = this }.ShowModal() != true) { Set(false); return; }
             busy = true; failure = null; Update();
             try
             {
@@ -493,7 +599,7 @@ public sealed partial class SettingsWindow
         async Task Switch(bool on)
         {
             if (quiet) return;
-            if (on && new NeteaseFileControlWindow(S.Theme) { Owner = this }.ShowDialog() != true) { Set(false); return; }
+            if (on && new NeteaseFileControlWindow(S.Theme) { Owner = this }.ShowModal() != true) { Set(false); return; }
             busy = true; failure = null; Update();
             try
             {
@@ -549,7 +655,7 @@ public sealed partial class SettingsWindow
     // Switching it on is confirmed with the explanation of the debugging port; declining rebuilds the page with the switch off.
     private void NeteaseAutoFullControl(bool on)
     {
-        if (on && new NeteaseControlWindow(S.Theme, NeteaseControlAction.Auto) { Owner = this }.ShowDialog() != true)
+        if (on && new NeteaseControlWindow(S.Theme, NeteaseControlAction.Auto) { Owner = this }.ShowModal() != true)
         {
             Dispatcher.BeginInvoke(() => ShowPage(_page)); return;
         }
@@ -570,4 +676,13 @@ public sealed partial class SettingsWindow
         }
         QuickSizeRow(sizes);
     }
+
+    // Where a track change's title shows, offered while it shows at all: the whole island, or the music part's place only.
+    private FrameworkElement[] TrackNoticePlace() => !S.MusicTrackNotice ? [] :
+    [
+        MusicChoice(Loc.T("切歌提示位置", "Track change shows in"), S.MusicTrackNoticeInPart, [(false, Loc.T("整个岛", "Whole island")), (true, Loc.T("音乐区域", "Music area"))],
+            v => Change(s => s.MusicTrackNoticeInPart = v),
+            help: Loc.T("选择“音乐区域”时，歌名和歌手在音乐区域的文字位置显示几秒，代替歌词，之后恢复。“中间文字”为“无”时仍显示在整个岛上。",
+                "With Music area, the title and artist show for a few seconds where the music part's words are, in place of the lyric, which then comes back. With Middle text set to None, they still show across the whole island."), width: 200)
+    ];
 }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -23,7 +24,8 @@ public sealed class LogReader
     // Claude, CodeAgent and Codex read different folders; each keeps only the files its latest read visited.
     private readonly Dictionary<ProviderId, Dictionary<string, CacheItem>> _caches = [];
     // The merged entries of the latest read, kept while no file changed and the start date stayed: most refreshes find nothing new.
-    private readonly Dictionary<ProviderId, (DateTimeOffset Cutoff, List<TokenEntry> Entries)> _merged = [];
+    // Next is the earliest record left out for being in the future, which joins once its time has come.
+    private readonly Dictionary<ProviderId, (DateTimeOffset Cutoff, DateTimeOffset? Next, List<TokenEntry> Entries)> _merged = [];
     // A line longer than this (a huge tool result) is skipped and counted as unreadable instead of growing the buffer without end.
     public const int DefaultMaxLine = 32 << 20;
     private const int Chunk = 1 << 20;
@@ -42,7 +44,7 @@ public sealed class LogReader
         var folders = id == ProviderId.Pi ? new[] { "" } : id == ProviderId.Codex ? new[] { "sessions", "archived_sessions" } : new[] { "projects" };
         if (!_caches.TryGetValue(id, out var cache)) _caches[id] = cache = new(StringComparer.OrdinalIgnoreCase);
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        bool changed = !_merged.TryGetValue(id, out var merged) || merged.Cutoff != cutoff;
+        bool changed = !_merged.TryGetValue(id, out var merged) || merged.Cutoff != cutoff || merged.Next <= now;
         int count = 0, errors = 0;
         JsonElement latestQuota = default;
         var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
@@ -74,14 +76,16 @@ public sealed class LogReader
         if (changed)
         {
             var entries = new Dictionary<string, TokenEntry>();
+            DateTimeOffset? next = null;
             foreach (var cached in cache.Values)
                 foreach (var entry in cached.Entries)
                 {
+                    if (entry.Time > now && entry.Total > 0 && (next is null || entry.Time < next)) next = entry.Time;
                     if (entry.Time < cutoff || entry.Time > now || entry.Total <= 0) continue;
                     // Streaming Claude records can repeat an id across files; keep its most complete usage.
                     if (!entries.TryGetValue(entry.Key, out var old) || entry.Total >= old.Total) entries[entry.Key] = entry;
                 }
-            _merged[id] = merged = (cutoff, entries.Values.OrderBy(x => x.Time).ToList());
+            _merged[id] = merged = (cutoff, next, entries.Values.OrderBy(x => x.Time).ToList());
         }
         result.Entries = merged.Entries;
         var where = place ?? Loc.T("本机", "This PC");
@@ -109,7 +113,9 @@ public sealed class LogReader
     }
 
     // ParseLine reads only lines with one of these keys.
-    private static readonly byte[][] UsageKeys = ["\"token_count\""u8.ToArray(), "\"turn_context\""u8.ToArray(), "\"usage\""u8.ToArray()];
+    // WorkBuddy's replies carry "rawUsage", usually with its own "usage" as well. Qoder names the model chosen for a request only on
+    // the prompt that starts it ("businessModelKey").
+    private static readonly byte[][] UsageKeys = ["\"token_count\""u8.ToArray(), "\"turn_context\""u8.ToArray(), "\"usage\""u8.ToArray(), "\"rawUsage\""u8.ToArray(), "\"businessModelKey\""u8.ToArray()];
     private static bool HasUsageKey(ReadOnlySpan<byte> span) => AppendedLines.Holds(span, UsageKeys);
 
     // Pi records disjoint token categories. Read only accounting metadata, never message content or auth files.
@@ -165,6 +171,73 @@ public sealed class LogReader
             write - hour, hour, usage.Get("outputTokens").Count(), cost));
     }
 
+    // WorkBuddy writes each model reply as one line {"type":"message","role":"assistant","timestamp":<ms>,"providerData":{"messageId",
+    // "stepSeq","model","rawUsage","usage"}}. rawUsage is the gateway's OpenAI-style usage: prompt_tokens includes the cache reads
+    // (prompt_tokens_details.cached_tokens, also given as prompt_cache_hit_tokens) and writes (cache_creation_input_tokens), and
+    // completion_tokens includes the reasoning. providerData.usage is WorkBuddy's own summary of the same counts, used when rawUsage is
+    // missing. The credits WorkBuddy records are not dollars, so the cost is left to the model price table.
+    private static void ParseWorkBuddy(JsonElement obj, DateTimeOffset? time, CacheItem item, string prefix)
+    {
+        if (obj.Get("type").Text() != "message" || obj.Get("role").Text() != "assistant" || time is null || time < item.Cutoff) return;
+        var data = obj.Get("providerData");
+        var raw = data.Get("rawUsage");
+        long input, read, write, output;
+        if (raw.ValueKind == JsonValueKind.Object)
+        {
+            input = raw.Get("prompt_tokens").Count();
+            read = Math.Max(raw.Get("prompt_tokens_details").Get("cached_tokens").Count(),
+                Math.Max(raw.Get("prompt_cache_hit_tokens").Count(), raw.Get("cache_read_input_tokens").Count()));
+            write = Math.Max(raw.Get("cache_creation_input_tokens").Count(), raw.Get("prompt_cache_write_tokens").Count());
+            output = raw.Get("completion_tokens").Count();
+        }
+        else
+        {
+            var usage = data.Get("usage");
+            if (usage.ValueKind != JsonValueKind.Object) return;
+            input = usage.Get("inputTokens").Count();
+            read = usage.Get("inputTokensDetails").Items().Select(detail => detail.Get("cached_tokens").Count()).DefaultIfEmpty().Max();
+            write = 0;
+            output = usage.Get("outputTokens").Count();
+        }
+        read = Math.Min(read, input);
+        write = Math.Min(write, input - read);
+        var key = data.Get("messageId").Text();
+        key = key.Length > 0 ? $"{key}:{data.Get("stepSeq").Number()}" : obj.Get("id").Text();
+        if (key.Length == 0) key = $"{time:O}:{input}:{read}:{write}:{output}";
+        var model = data.Get("model").Text();
+        // The name shown is the channel's ("hy4-free"); the price is looked up by the model's own name ("Hy4").
+        var priced = data.Get("requestModelName").Text().Trim();
+        Add(item, new(prefix + key, time.Value, string.Intern(model.Length == 0 ? "unknown" : model), input - read - write, read, write, 0, output)
+            { PriceModel = priced.Length == 0 ? null : string.Intern(priced) });
+    }
+
+    // Qoder CLI and the Qoder desktop app (which runs the same engine) write sessions under projects in the Claude Code format, but the
+    // reply names only "auto" as its model: the model or tier chosen is the businessModelKey of the prompt that started the request
+    // ("efficient", "dfmodel"), kept in the file's state until the next prompt. A reply carries message.usage only once the user set
+    // QODER_EXPOSE_TOKEN_USAGE (Qoder CN: QODERCN_EXPOSE_TOKEN_USAGE) before starting Qoder; without it, nothing is written. Its
+    // categories are disjoint, as Claude's are. A reply split over several lines carries the usage on its last, keyed by the
+    // request (requestTokenAnchor.requestId) of its session.
+    private static void ParseQoder(JsonElement obj, string type, DateTimeOffset? time, CacheItem item, string prefix)
+    {
+        if (type == "user")
+        {
+            if (obj.Get("businessModelKey").Text() is { Length: > 0 } chosen) item.Model = string.Intern(chosen);
+            return;
+        }
+        if (type != "assistant" || time is null || time < item.Cutoff) return;
+        var message = obj.Get("message");
+        var usage = message.Get("usage");
+        if (usage.ValueKind != JsonValueKind.Object) return;
+        var request = obj.Get("requestTokenAnchor").Get("requestId").Text();
+        if (request.Length == 0) request = message.Get("id").Text();
+        if (request.Length == 0) request = $"{time:O}:{usage.GetRawText()}";
+        var creation = usage.Get("cache_creation_input_tokens").Count();
+        var hour = Math.Min(creation, usage.Get("cache_creation").Get("ephemeral_1h_input_tokens").Count());
+        var model = item.Model != "unknown" ? item.Model : message.Get("model").Text() is { Length: > 0 } named ? string.Intern(named) : "unknown";
+        Add(item, new(prefix + obj.Get("sessionId").Text() + ":" + request, time.Value, model, usage.Get("input_tokens").Count(),
+            usage.Get("cache_read_input_tokens").Count(), creation - hour, hour, usage.Get("output_tokens").Count()));
+    }
+
     // Claude writes one line per content block of a message, each with the message's usage so far: a repeat of the entry just added
     // replaces it when at least as complete, so the cache holds each message once. Repeats across files are merged in Read.
     private static void Add(CacheItem item, TokenEntry entry)
@@ -190,6 +263,10 @@ public sealed class LogReader
             else if (id == ProviderId.CommandCode)
             {
                 ParseCommandCode(obj, time, item);
+            }
+            else if (id is ProviderId.WorkBuddy or ProviderId.WorkBuddyAi)
+            {
+                ParseWorkBuddy(obj, time, item, id == ProviderId.WorkBuddyAi ? "wbai:" : "wb:");
             }
             else if (id == ProviderId.Codex)
             {
@@ -223,6 +300,10 @@ public sealed class LogReader
                     hash.GetHashAndReset(digest);
                 }
                 Add(item, new($"codex:{time:O}:{Convert.ToHexString(digest[..16])}", time.Value, item.Model, input - cached, cached, write, 0, output));
+            }
+            else if (id is ProviderId.Qoder or ProviderId.QoderCn)
+            {
+                ParseQoder(obj, type, time, item, id == ProviderId.QoderCn ? "qodercn:" : "qoder:");
             }
             else if (id == ProviderId.CodeAgent && type == "query-metrics")
             {
@@ -277,6 +358,40 @@ public static class QuotaParser
         }
         return result;
     }
+    internal static UsageMetric? CodexPersonalLimit(JsonElement root, DateTimeOffset now)
+    {
+        var limit = root.Get("spend_control").Get("individual_limit");
+        var reset = limit.Get("reset_at").Date();
+        if (reset is null && limit.Get("reset_after_seconds").Number() is { } after && after is >= 0 and < 31536000)
+            reset = now.AddSeconds(after);
+
+        const string id = "codex-personal-limit";
+        const string label = "个人预算";
+        var unit = limit.Get("unit").Text().ToLowerInvariant();
+        static decimal? Amount(JsonElement value) =>
+            decimal.TryParse(value.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number : null;
+
+        if (unit is "usd" or "credit" or "credits" && Amount(limit.Get("limit")) is > 0 and var total)
+        {
+            var remaining = Amount(limit.Get("remaining"));
+            if (remaining is null && Amount(limit.Get("used")) is >= 0 and var used)
+                remaining = total - used;
+            if (remaining is { } amount)
+                return new(MetricKind.Balance, label)
+                {
+                    Id = id, Amount = Math.Clamp(amount, 0, total), Total = total, ResetAt = reset,
+                    Currency = unit == "usd" ? "USD" : "", Unit = unit == "usd" ? "" : "积分",
+                };
+        }
+
+        var percent = limit.Get("remaining_percent").Number();
+        if (percent is null && limit.Get("used_percent").Number() is { } usedPercent)
+            percent = 100 - usedPercent;
+        return percent is { } left
+            ? new(MetricKind.Percent, label) { Id = id, Percent = 100 - Math.Clamp(left, 0, 100), ResetAt = reset }
+            : null;
+    }
+
     public static List<Quota> Claude(JsonElement root)
     {
         var result = new List<Quota>();
@@ -337,6 +452,31 @@ public static class QuotaParser
         if (root.Get("usagePercent").Number() is not { } percent) return null;
         return new("Grok Bot", Math.Clamp(percent, 0, 100), root.Get("nextResetTimestampUtc").Date());
     }
+    public static List<Quota> AntigravityCli(string? report)
+    {
+        var quotas = new List<Quota>();
+        if (string.IsNullOrWhiteSpace(report)) return quotas;
+        foreach (var line in report.Split('\n'))
+        {
+            var fields = line.Split('\t', StringSplitOptions.TrimEntries);
+            if (fields.Length != 4 || fields[0].Length == 0 || fields[1].Length == 0 || !fields[2].EndsWith('%')
+                || !double.TryParse(fields[2][..^1], System.Globalization.NumberStyles.AllowDecimalPoint,
+                    System.Globalization.CultureInfo.InvariantCulture, out var remaining) || !(remaining >= 0 && remaining <= 100)
+                || !DateTimeOffset.TryParse(fields[3], System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AssumeUniversal, out var reset)) continue;
+            var group = fields[0] switch { "Gemini Models" => "Gemini", "Claude and GPT models" => "Claude", "Gemini 4 Argon" => "Argon", var name => name };
+            var (period, minutes) = fields[1].ToLowerInvariant() switch
+            {
+                var name when name.Contains("weekly") => ("每周", (int?)10080),
+                var name when name.Contains("five hour") => ("5 小时", 300),
+                var name when name.Contains("daily") => ("每日", 1440),
+                _ => (fields[1], null)
+            };
+            quotas.Add(new($"{group} · {period}", 100 - remaining, reset, minutes));
+        }
+        return quotas;
+    }
+
     public static List<Quota> Antigravity(JsonElement root)
     {
         var result = new List<Quota>();
@@ -344,11 +484,9 @@ public static class QuotaParser
         if (groups.ValueKind != JsonValueKind.Array) groups = root.Get("groups");
         foreach (var group in groups.Items())
             foreach (var bucket in group.Get("buckets").Items())
-                if (bucket.Get("remainingFraction").Number() is { } fraction)
+                if (bucket.Get("remainingFraction").Number() is { } fraction && bucket.Get("disabled").ValueKind != JsonValueKind.True)
                 {
-                    var id = bucket.Get("bucketId").Text();
-                    var label = id switch { "gemini-5h" => "Gemini · 5 小时", "gemini-weekly" => "Gemini · 每周", "3p-5h" => "Claude · 5 小时", "3p-weekly" => "Claude · 每周", _ => id };
-                    int? minutes = id switch { "gemini-5h" or "3p-5h" => 300, "gemini-weekly" or "3p-weekly" => 10080, _ => null };
+                    var (label, minutes) = AntigravityBucket(bucket, group.Get("displayName").Text());
                     result.Add(new(label, (1 - Math.Clamp(fraction, 0, 1)) * 100, bucket.Get("resetTime").Date(), minutes));
                 }
         if (result.Count > 0) return result;
@@ -357,5 +495,28 @@ public static class QuotaParser
             if (model.Get("quotaInfo").Get("remainingFraction").Number() is { } fraction)
                 result.Add(new(model.Get("label").Text(), (1 - Math.Clamp(fraction, 0, 1)) * 100, model.Get("quotaInfo").Get("resetTime").Date()));
         return result;
+    }
+
+    // A quota summary bucket carries an id ("gemini-weekly", "3p-5h"), a window ("weekly", "5h") and sits in a group named by the
+    // service ("Gemini Models", "Claude and GPT models"). Google AI Pro adds a weekly-only Gemini 4 Argon quota whose id has not
+    // been seen, so the window decides the period and an id naming Argon gets a group of its own. Other unknown buckets are
+    // grouped by the service's group name.
+    private static (string Label, int? Minutes) AntigravityBucket(JsonElement bucket, string groupName)
+    {
+        var id = bucket.Get("bucketId").Text();
+        var window = bucket.Get("window").Text().ToLowerInvariant();
+        if (window.Length == 0) window = id.EndsWith("-5h", StringComparison.OrdinalIgnoreCase) ? "5h" : id.EndsWith("-weekly", StringComparison.OrdinalIgnoreCase) ? "weekly" : "";
+        var (period, minutes) = window switch
+        {
+            "5h" => ("5 小时", (int?)300),
+            "daily" or "1d" => ("每日", 1440),
+            "weekly" or "7d" => ("每周", 10080),
+            _ => (bucket.Get("displayName").Text() is { Length: > 0 } name ? name : id, (int?)null)
+        };
+        var group = id.Contains("argon", StringComparison.OrdinalIgnoreCase) ? "Argon"
+            : id.StartsWith("gemini-", StringComparison.OrdinalIgnoreCase) ? "Gemini"
+            : id.StartsWith("3p-", StringComparison.OrdinalIgnoreCase) ? "Claude"
+            : groupName.Replace('·', ' ').Trim();
+        return (group.Length > 0 ? $"{group} · {period.Replace('·', ' ').Trim()}" : period, minutes);
     }
 }

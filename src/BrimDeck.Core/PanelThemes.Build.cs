@@ -7,31 +7,42 @@ namespace BrimDeck.Core;
 public static partial class PanelThemes
 {
     // Built-in palettes never change. A user file is resolved once per reading: an edited file is read again into a new entry.
-    // A theme with a night look resolves to two palettes, kept side by side.
-    private static readonly Dictionary<(string, bool), PanelPalette> ResolvedBuiltIns = [];
-    private static readonly ConditionalWeakTable<PanelThemeInfo, PanelPalette> ResolvedFiles = new(), ResolvedNights = new();
+    // A theme with a night look resolves to two palettes, or three with a dusk look, kept side by side.
+    private static readonly Dictionary<(string, DaylightLook), PanelPalette> ResolvedBuiltIns = [];
+    private static readonly ConditionalWeakTable<PanelThemeInfo, PanelPalette> ResolvedFiles = new(), ResolvedDusks = new(), ResolvedNights = new();
     // The day look. The one-argument form stays so the method group still fits a Select (themes.Select(PanelThemes.Resolve)).
-    public static PanelPalette Resolve(PanelThemeInfo theme) => Resolve(theme, false);
-    public static PanelPalette Resolve(PanelThemeInfo theme, bool night)
+    public static PanelPalette Resolve(PanelThemeInfo theme) => Resolve(theme, DaylightLook.Day);
+    public static PanelPalette Resolve(PanelThemeInfo theme, bool night) => Resolve(theme, night ? DaylightLook.Night : DaylightLook.Day);
+    public static PanelPalette Resolve(PanelThemeInfo theme, DaylightLook look)
     {
-        night &= theme.File.Night is not null;
-        var files = night ? ResolvedNights : ResolvedFiles;
-        if (theme.BuiltIn ? ResolvedBuiltIns.TryGetValue((theme.Id, night), out var cached) : files.TryGetValue(theme, out cached)) return cached;
-        var palette = Build(theme.Id, theme.File, night);
-        if (theme.BuiltIn) ResolvedBuiltIns[(theme.Id, night)] = palette; else files.AddOrUpdate(theme, palette);
+        look = Available(theme.File, look);
+        var files = look switch { DaylightLook.Night => ResolvedNights, DaylightLook.Dusk => ResolvedDusks, _ => ResolvedFiles };
+        if (theme.BuiltIn ? ResolvedBuiltIns.TryGetValue((theme.Id, look), out var cached) : files.TryGetValue(theme, out cached)) return cached;
+        var palette = Build(theme.Id, theme.File, look);
+        if (theme.BuiltIn) ResolvedBuiltIns[(theme.Id, look)] = palette; else files.AddOrUpdate(theme, palette);
         return palette;
     }
+    // A look the file does not write is its day look.
+    private static DaylightLook Available(PanelThemeFile file, DaylightLook look) => look switch
+    {
+        DaylightLook.Night when file.Night is not null => DaylightLook.Night,
+        DaylightLook.Dusk when file.Dusk is not null && file.Night is not null => DaylightLook.Dusk,
+        _ => DaylightLook.Day
+    };
 
     // night lays the file's night look over it, when it has one.
-    public static PanelPalette Build(string id, PanelThemeFile file, bool night = false)
+    public static PanelPalette Build(string id, PanelThemeFile file, bool night = false) => Build(id, file, night ? DaylightLook.Night : DaylightLook.Day);
+    // The night or dusk look is laid over the day look, when the file has it.
+    public static PanelPalette Build(string id, PanelThemeFile file, DaylightLook look)
     {
         var colors = new Dictionary<string, ThemeColor>(StringComparer.Ordinal);
         var apps = new Dictionary<string, ThemeColor>(StringComparer.Ordinal);
         var effects = new PanelThemeEffects();
         PanelThemeClock? clock = null;
         var chain = BaseChain(file);
-        night &= file.Night is not null;
-        if (night) chain.Add(file.Night!);
+        look = Available(file, look);
+        if (look == DaylightLook.Night) chain.Add(file.Night!);
+        else if (look == DaylightLook.Dusk) chain.Add(file.Dusk!);
         foreach (var layer in chain)
         {
             foreach (var (key, value) in layer.Colors ?? [])
@@ -73,7 +84,11 @@ public static partial class PanelThemes
             {
                 "textPrimary" => [colors["fillSelected"].Over(surface), colors["pressed"].Over(surface), colors["input"].Over(popup), colors["rangeFill"].Over(popup),
                     colors["tooltip"], colors["bubble"]],
-                "textSecondary" => [colors["fill"].Over(surface), colors["hover"].Over(surface)],
+                // The notices page's rows put the secondary text (a preview) on a hovered and a pressed row, and its tertiary text (a
+                // time, a category) on the fill of its strip and buttons. A selected, hovered or pressed row draws its time in the
+                // secondary text instead: tertiary text kept at 4.5:1 on those stronger fills would no longer differ from it.
+                "textSecondary" => [colors["fill"].Over(surface), colors["hover"].Over(surface), .. surfaces.Select(stop => colors["pressed"].Over(stop))],
+                "textTertiary" => [.. surfaces.Select(stop => colors["fill"].Over(stop))],
                 _ => []
             };
             needs.AddRange(fills.Select(fill => new ContrastNeed(fill, TextContrast)));
@@ -91,7 +106,7 @@ public static partial class PanelThemes
         // A theme's own picker colors are offered as the panel draws them, like the ones derived from its palette.
         var swatches = file.Swatches?.Select(value => ThemeColor.TryParse(value, out var color) ? color.Over(surface).EnsureContrast(graphic) : (ThemeColor?)null)
             .OfType<ThemeColor>().Take(12).ToList();
-        return new PanelPalette(id, colors, apps, values, adjustments, clock, swatches, writtenColors, writtenApps) { IsNight = night };
+        return new PanelPalette(id, colors, apps, values, adjustments, clock, swatches, writtenColors, writtenApps) { Look = look, Motion = MotionValues(chain) };
     }
 
     // A texture's lightest and darkest squares (PanelTheme.Texture draws them in the primary text color and in black, at most the

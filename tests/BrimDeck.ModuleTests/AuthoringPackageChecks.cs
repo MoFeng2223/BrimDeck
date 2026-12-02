@@ -23,7 +23,7 @@ internal static partial class Program
         Directory.CreateDirectory(_root);
         try
         {
-            _ = new Application(); Soft.AnimationsEnabled = false;
+            _ = new Application(); Soft.ActiveSettings = () => new BrimDeck.Core.DeckSettings { Animations = false };
             var catalog = new ModuleCatalog(directory, Path.Combine(_root, "cache"), [typeof(ModuleUi).Assembly, typeof(DeckSettings).Assembly]);
             var packages = catalog.Discover();
             Check("three independent documentation packages discovered", packages.Count == 3 && catalog.Failures.Count == 0);

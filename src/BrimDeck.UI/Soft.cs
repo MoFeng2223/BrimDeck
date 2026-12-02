@@ -31,13 +31,44 @@ internal static class Soft
     // HoverOut its quicker way out), a glide between choices the monitor's sort pill (Choose), content that moves in or out the
     // monitor's readings (Move).
     public const int Quick = 160, Short = 240, Hover = (int)(Eased.Hover * 1000), HoverOut = (int)(Eased.HoverOut * 1000 + .5), Choose = (int)(Eased.Seconds * 750), Move = (int)(Eased.Seconds * 1000);
+    // A press (motion-review F11, F12): what shrinks under the button goes down in Press to PressScale, a pressed fill or glyph
+    // in PressFill, so the press is felt at once; both let go in Quick.
+    public const int Press = PressFeedback.Down, PressFill = PressFeedback.Fill;
+    public const double PressScale = PressFeedback.Scale;
     // How small content is as it steps out of or into its place (the island's compact content, motion-review F15): never so
     // small that it reads as coming from nothing.
     public const double Shrunk = .94;
 
-    // Whether anything moves: the setting in BrimDeck and Windows' own "animation effects".
-    public static bool AnimationsEnabled { get; set; } = true;
-    public static bool Enabled => SystemParameters.ClientAreaAnimation && AnimationsEnabled;
+    // Whether anything moves: the setting in BrimDeck and Windows' own "animation effects", and never in high contrast. The one
+    // rule for every animation in the app (motion-review F5, F6): nothing outside it decides for itself.
+    // "Enable animations" belongs to a profile, and a panel may show another profile than the one in use (App.SettingsFor): a panel
+    // asks with its own settings (For, MainWindow.Animates), what lies in a window asks by that window (At), and Enabled, the
+    // profile in use, is for the settings window and what belongs to no panel.
+    internal static Func<DeckSettings?>? ActiveSettings { get; set; }
+    internal static readonly DependencyProperty MotionSettingsProperty = DependencyProperty.RegisterAttached("MotionSettings",
+        typeof(DeckSettings), typeof(Soft), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.Inherits));
+    public static bool Enabled => For(ActiveSettings?.Invoke());
+    public static bool For(DeckSettings? settings) =>
+        MotionConditions.Allowed(settings?.Animations != false, SystemParameters.ClientAreaAnimation, SystemParameters.HighContrast);
+    // Popups and owned windows can live outside the panel's visual tree.
+    public static bool At(DependencyObject? element)
+    {
+        for (int step = 0; element is not null && step < 512; step++)
+        {
+            if (element.GetValue(MotionSettingsProperty) is DeckSettings settings) return For(settings);
+            element = element switch
+            {
+                Window window => window.Owner,
+                System.Windows.Controls.ContextMenu menu => menu.PlacementTarget,
+                System.Windows.Controls.ToolTip tip => tip.PlacementTarget,
+                System.Windows.Controls.Primitives.Popup popup => popup.PlacementTarget,
+                _ => LogicalTreeHelper.GetParent(element) ?? (element is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(element) : null)
+            };
+        }
+        return Enabled;
+    }
+    // Whether text too long for its place scrolls; high contrast does not stop it (MotionConditions.Scrolls).
+    public static bool Scrolls(DeckSettings? settings) => MotionConditions.Scrolls(settings?.Animations != false, SystemParameters.ClientAreaAnimation);
 
     public static DoubleAnimation Fade(double from, double to, int milliseconds, IEasingFunction? easing = null) =>
         new(from, to, TimeSpan.FromMilliseconds(milliseconds)) { EasingFunction = easing ?? Out };
@@ -46,12 +77,29 @@ internal static class Soft
     // The element's own transform is replaced only when it has none.
     public static void Enter(UIElement? element, double drop = 6)
     {
-        if (element is null || !Enabled) return;
+        // By the panel it opens from: a panel showing another profile than the one in use follows its own (ModelDetails holds a
+        // pop-up's content out of sight on that panel's word and leaves the entrance to this).
+        if (element is null || !At(element)) return;
         var start = Fade(0, 1, Short); start.FillBehavior = FillBehavior.Stop;
         element.BeginAnimation(UIElement.OpacityProperty, start);
         if (element.RenderTransform is not (null or MatrixTransform { Matrix.IsIdentity: true } or TranslateTransform { IsFrozen: false })) return;
         if (element.RenderTransform is not TranslateTransform shift) element.RenderTransform = shift = new TranslateTransform();
         var fall = Fade(-drop, 0, Short + 60); fall.FillBehavior = FillBehavior.Stop;
+        shift.BeginAnimation(TranslateTransform.YProperty, fall);
+    }
+
+    // An entrance taken up from where a leaving picture of the same content is (PopupMotion: a drop-down opened again while its
+    // last picture still leaves): from that opacity and height to its place, in the share of the time that is left, so a quick run
+    // of clicks fades one way and back without starting from nothing each time.
+    public static void Enter(UIElement? element, double fromOpacity, double fromY)
+    {
+        if (element is null || !At(element)) return;
+        int time = Math.Max(Quick / 2, (int)(Short * Math.Clamp(1 - fromOpacity, 0, 1)));
+        var start = Fade(fromOpacity, 1, time); start.FillBehavior = FillBehavior.Stop;
+        element.BeginAnimation(UIElement.OpacityProperty, start);
+        if (element.RenderTransform is not (null or MatrixTransform { Matrix.IsIdentity: true } or TranslateTransform { IsFrozen: false })) return;
+        if (element.RenderTransform is not TranslateTransform shift) element.RenderTransform = shift = new TranslateTransform();
+        var fall = Fade(fromY, 0, time + 60); fall.FillBehavior = FillBehavior.Stop;
         shift.BeginAnimation(TranslateTransform.YProperty, fall);
     }
 
@@ -67,10 +115,39 @@ internal static class Soft
         shift.BeginAnimation(TranslateTransform.YProperty, Fade(shift.Y, -rise, Quick));
     }
 
+    // A scale that answers a press: down to PressScale in Press, back in Quick.
+    public static void Pressed(ScaleTransform scale, bool down, bool animate)
+    {
+        Glide(scale, ScaleTransform.ScaleXProperty, down ? PressScale : 1, animate, PressFeedback.ScaleLength(down));
+        Glide(scale, ScaleTransform.ScaleYProperty, down ? PressScale : 1, animate, PressFeedback.ScaleLength(down));
+    }
+
+    // Sets a property to its new value and, when animate, glides there from where it was (Soft.Follow, Hover by default): the
+    // animation only covers the way and ends without holding the property, so the value set is what stays. Changes of at most
+    // tolerance are set at once.
+    public static void Glide<T>(T target, DependencyProperty property, double to, bool animate, int milliseconds = Hover, double tolerance = 0)
+        where T : DependencyObject, IAnimatable
+    {
+        double from = (double)target.GetValue(property);
+        target.BeginAnimation(property, null);
+        target.SetValue(property, to);
+        if (!animate || !double.IsFinite(from) || Math.Abs(from - to) <= tolerance) return;
+        target.BeginAnimation(property, new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(milliseconds)) { EasingFunction = Follow, FillBehavior = FillBehavior.Stop });
+    }
+
+    // The same for a brush's color.
+    public static void Glide(SolidColorBrush brush, Color to, bool animate, int milliseconds = Hover)
+    {
+        var from = brush.Color;
+        brush.BeginAnimation(SolidColorBrush.ColorProperty, null);
+        brush.Color = to;
+        if (animate && from != to) brush.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(from, to, TimeSpan.FromMilliseconds(milliseconds)) { EasingFunction = Follow, FillBehavior = FillBehavior.Stop });
+    }
+
     private static IEasingFunction Frozen(Freezable ease) { ease.Freeze(); return (IEasingFunction)ease; }
 }
 
-// Cubic Bézier easing with CSS semantics, so the surface follows the same curve as the approved mock-up. EasingFunctionBase
+// Cubic B茅zier easing with CSS semantics, so the surface follows the same curve as the approved mock-up. EasingFunctionBase
 // mirrors EaseInCore unless the mode is EaseIn (its default is EaseOut), which turned every curve here back to front: the
 // soft landing started slowly and stopped hard. The curve is the whole easing, so the mode is EaseIn.
 public sealed class BezierEase : EasingFunctionBase
