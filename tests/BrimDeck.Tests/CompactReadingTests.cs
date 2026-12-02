@@ -341,6 +341,9 @@ internal static class CompactReadingTests
             roundTrip.NotchOrder[0] == CompactRowPart.Module("sample-reading-progress") && !roundTrip.ShowsModulePart(CompactStyle.Notch, "sample-reading-progress")
             && roundTrip.ShowsModulePart(CompactStyle.Notch, "other"));
         var active = new HashSet<string> { "other" };
+        check("Compact order: multiple contributions from one module produce one sortable group",
+            new DeckSettings().CompactOrder(CompactStyle.Capsule, ["sample-reading-progress", "sample-reading-progress", "other"])
+                .Where(part => part.IsModule).SequenceEqual([CompactRowPart.Module("sample-reading-progress"), CompactRowPart.Module("other")]));
         var editable = roundTrip.EditableCompactOrder(CompactStyle.Notch, active);
         check("Compact order: settings show only active module parts", editable.Where(part => part.IsModule).SequenceEqual([CompactRowPart.Module("other")]));
         roundTrip.ReorderCompactParts(CompactStyle.Notch, editable.Reverse().ToArray());

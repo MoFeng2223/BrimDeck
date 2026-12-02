@@ -29,11 +29,11 @@ public partial class MainWindow
         bool changed = _rowReadings is not null && key != _rowReadings;
         _rowReadings = key;
         if (!changed || !Animates || _expanded || !IsVisible || Compact.Visibility != Visibility.Visible || Collapsed.Style == CompactStyle.Line) return null;
-        double width = CompactRings.ActualWidth, height = CompactRings.ActualHeight;
-        if (!(width > 1) || !(height > 1) || PresentationSource.FromVisual(CompactRings) is null) return null;
-        double dpi = VisualTreeHelper.GetDpi(CompactRings).DpiScaleX;
+        double width = CompactRow.ActualWidth, height = CompactRow.ActualHeight;
+        if (!(width > 1) || !(height > 1) || PresentationSource.FromVisual(CompactRow) is null) return null;
+        double dpi = VisualTreeHelper.GetDpi(CompactRow).DpiScaleX;
         var bitmap = new RenderTargetBitmap((int)Math.Ceiling(width * dpi), (int)Math.Ceiling(height * dpi), 96 * dpi, 96 * dpi, PixelFormats.Pbgra32);
-        bitmap.Render(CompactRings);
+        bitmap.Render(CompactRow);
         bitmap.Freeze();
         return new Image { Source = bitmap, Width = width, Height = height, IsHitTestVisible = false, Stretch = Stretch.Fill,
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, SnapsToDevicePixels = true };
@@ -48,6 +48,6 @@ public partial class MainWindow
         var leave = new DoubleAnimation(1, 0, length) { EasingFunction = Soft.Out };
         leave.Completed += (_, _) => Compact.Children.Remove(ghost);
         ghost.BeginAnimation(OpacityProperty, leave);
-        CompactRings.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, length) { EasingFunction = Soft.Out, FillBehavior = FillBehavior.Stop });
+        CompactRow.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, length) { EasingFunction = Soft.Out, FillBehavior = FillBehavior.Stop });
     }
 }

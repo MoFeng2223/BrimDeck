@@ -65,7 +65,7 @@ public sealed partial class SettingsWindow
         string structure = ModuleStructure();
         if (_moduleStructure == structure) { if (_page == ModulesPage || ModuleDetailId(_page) is not null) RefreshModuleMetrics(); return; }
         _moduleStructure = structure;
-        if (_page == 1 || _page >= ModulesPage) ShowPage(_page);
+        if (_page is 1 or 2 || _page >= ModulesPage) ShowPage(_page);
         else BuildSettingsNavigation(_page);
     }
     private void RenderModuleSettings(string id)

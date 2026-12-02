@@ -604,12 +604,28 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
     {
         var directory = _app.PageDirectory(S); if (directory.Find(id) is not { } page) return;
         var size = directory.Size(page); var limits = directory.Limits(page);
+        Guid profile = S.CurrentProfile;
         var dimensions = new Grid { Margin = new Thickness(0, 8, 0, 0) }; dimensions.ColumnDefinitions.Add(new()); dimensions.ColumnDefinitions.Add(new());
         void Set(double? width, double? height)
         {
-            Change(s => { var d = _app.PageDirectory(s); var p = d.Find(id)!; var old = d.Size(p); d.SetSize(id, width ?? old.Width, height ?? old.Height); });
-            if (!_app.PageDirectory(S).Shown(page)) return;
-            _preview = true; _app.Deck.Preview(true); _app.Deck.SelectPage(id, remember: false);
+            // Losing focus can commit a pending value after the page or the display profile changed.
+            if (_page != 2 || S.CurrentProfile != profile || !_content.IsAncestorOf(dimensions)) return;
+            var settings = S.Copy();
+            var edited = _app.PageDirectory(settings);
+            if (edited.Find(id) is not { } target) return;
+            var old = edited.Size(target);
+            edited.SetSize(id, width ?? old.Width, height ?? old.Height);
+            _app.UpdateSettings(settings);
+
+            if (S.CurrentProfile != profile) return;
+            var deck = _app.PreviewDeck;
+            // If no panel shows this profile, the edit still applies when a panel uses it.
+            if (deck is null || !ReferenceEquals(deck.PanelSettings, S)) return;
+            var preview = _app.PageDirectory(deck.PanelSettings);
+            if (preview.Find(id) is not { } shown || !preview.Shown(shown)) return;
+            _preview = true;
+            deck.Preview(true);
+            deck.SelectPage(id, remember: false);
         }
         var width = Dimension(Loc.T("宽度", "Width"), size.Width, limits.MinWidth, limits.MaxWidth, value => Set(value, null));
         width.Margin = new Thickness(0, 0, 20, 0); dimensions.Children.Add(width);

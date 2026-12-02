@@ -274,7 +274,7 @@ public static class CompactParts
         // knownModules: the modules that offer a part now. Those the file has never seen join right after the system
         // readings (or at the end when that part is not in the row), in the caller's order; one the file does know keeps
         // its saved place.
-        var modules = knownModules?.ToList() ?? [];
+        var modules = knownModules?.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).ToList() ?? [];
         var joined = modules.Where(id => !saved.Any(item => item.IsModule && item.ModuleId == id)).ToList();
         foreach (var part in missing) saved.Add(part);
         // The modules the row has never placed: right after the system readings (the readings they belong beside), or at

@@ -36,21 +36,56 @@ internal static partial class Program
         public Task DownloadAsync(AppRelease release, Action<int> progress, CancellationToken cancellation) => throw new InvalidOperationException();
         public void PrepareRestart() => throw new InvalidOperationException();
     }
+    private sealed class OpeningActivity : IModuleActivity
+    {
+        public ActivityState State { get; private set; } = new(false, 0, false, "#3180B8");
+        public event Action? Changed;
+
+        public void Start()
+        {
+            State = State with { Active = true };
+            Changed?.Invoke();
+        }
+
+        public IModuleView CreateView(ModuleViewContext context, ActivityViewKind kind) => new ProbeView();
+    }
+
     private static void CheckUnifiedPagesWindow(App app, ModuleHost host, SettingsWindow settingsWindow)
     {
         var options = app.Settings; options.Animations = false; options.UsageAutoSync = false;
         // The live foreground is unrelated to this fixture; even another test's maximized window must not hide the deck.
         options.Maximized = options.Borderless = options.Exclusive = WindowBehavior.Normal;
         int mounts = 0; TextBox? editor = null;
+        var activity = new OpeningActivity();
+        int openingRequests = 0;
+        bool cancelOpening = false, replaceOpening = false;
         var definitions = Enumerable.Range(0, 15).Select(n => Def("nav-" + n, c =>
         {
-            c.Register("page", new ModulePage("页面 " + n, "Page " + n, _ =>
+            var page = new ModulePage("页面 " + n, "Page " + n, _ =>
             {
                 mounts++; editor = new TextBox { Text = "isolated draft" }; var root = new Grid(); root.Children.Add(editor); return new ProbeView(root);
-            })); return ValueTask.CompletedTask;
+            });
+            var registration = c.Register("page", page);
+            if (n == 2)
+            {
+                c.Register<IModuleActivity>("activity", activity);
+                c.Subscribe<ModulePageOpening>(opening =>
+                {
+                    openingRequests++;
+                    if (cancelOpening) opening.Cancel();
+                    if (replaceOpening)
+                    {
+                        registration.Dispose();
+                        registration = c.Register("page", page with { });
+                    }
+                });
+            }
+            return ValueTask.CompletedTask;
         })).ToArray();
         host.ReconcileAsync(definitions).GetAwaiter().GetResult();
-        options.Pages = new() { Version = 1, Order = ["nav-0:page", DeckPageIds.Usage, "nav-1:page"] };
+        options.Pages = new() { Version = 1, Order = ["nav-0:page", DeckPageIds.Usage, "nav-1:page", "nav-2:page"] };
+        using var notices = new NoticeCenter(app);
+        typeof(App).GetProperty("Notices", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(app, notices);
         MainWindow? deck = null;
         try
         {
@@ -87,6 +122,43 @@ internal static partial class Program
             }
             finally { activeSettings.SetValue(app, null); }
             var image = new System.Windows.Shapes.Rectangle { Fill = new VisualBrush((Visual)deck.Content) { Stretch = Stretch.Fill } }; Render(image, new Size(1000, 600), "unified-pages.png");
+
+            activity.Start();
+            deck.SetExpanded(false, true);
+            deck.OpenFromHotkey(byKey: false);
+            Check("ordinary opening can still show the active plugin controls", deck.ModuleControlHost.Visibility == Visibility.Visible);
+            cancelOpening = true;
+            app.OpenPageFromHotkey(3);
+            Check("number hotkey honors a plugin veto while controls are open", openingRequests == 1
+                && deck.ModuleControlHost.Visibility == Visibility.Visible && deck.CurrentPageId == "nav-0:page");
+            cancelOpening = false;
+            replaceOpening = true;
+            app.OpenPageFromHotkey(3);
+            Check("number hotkey rejects a replacement contribution with the same ID", openingRequests == 2
+                && deck.ModuleControlHost.Visibility == Visibility.Visible && deck.CurrentPageId == "nav-0:page");
+            replaceOpening = false;
+            app.OpenPageFromHotkey(3);
+            Check("accepted number hotkey shows the explicit plugin page instead of activity controls", openingRequests == 3
+                && deck.ModuleControlHost.Visibility == Visibility.Collapsed && deck.CurrentPageId == "nav-2:page");
+            deck.SetExpanded(false, true);
+            deck.SelectPage(DeckPage.Usage);
+            var hoverPart = typeof(MainWindow).GetField("_hoverPart", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var hoverConstructor = hoverPart.FieldType.GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).Single(c => c.GetParameters().Length == 3);
+            cancelOpening = true;
+            hoverPart.SetValue(deck, hoverConstructor.Invoke([null, false, "nav-2"]));
+            deck.SetExpanded(true, true);
+            Check("hover honors the same veto and opens on the previous page", openingRequests == 4 && deck.CurrentPageId == DeckPageIds.Usage);
+            deck.SetExpanded(false, true);
+            cancelOpening = false;
+            hoverPart.SetValue(deck, hoverConstructor.Invoke([null, false, "nav-2"]));
+            deck.SetExpanded(true, true);
+            Check("hover opens the explicit plugin page without changing the remembered page", openingRequests == 5
+                && deck.CurrentPageId == "nav-2:page" && deck.ModuleControlHost.Visibility == Visibility.Collapsed
+                && options.Pages.LastId == DeckPageIds.Usage);
+            deck.SetExpanded(false, true);
+            deck.OpenNoticesPage(byKey: false);
+            Check("an explicit notices opening takes priority over the same running activity", deck.CurrentPageId == DeckPageIds.Notices
+                && deck.ModuleControlHost.Visibility == Visibility.Collapsed && deck.NoticesContent.Visibility == Visibility.Visible);
         }
         finally { deck?.Close(); }
     }

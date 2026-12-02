@@ -138,6 +138,13 @@ internal sealed class ModuleViewHost : Grid, IDisposable
     internal bool IsAdjusting => Query("view input", () => _view!.IsAdjusting);
     // The mounted view, for the host's own width and layout questions (never handed to module code).
     internal IModuleView? View => _view;
+    internal (double? Width, double? Height, double? Compact)? CompactDimensions()
+    {
+        if (_view is null) return null;
+        if (_view is not IModuleCompactWidth sized) return (null, null, null);
+        return Query<(double?, double?, double?)?>("compact dimensions",
+            () => (sized.PreferredWidth, sized.PreferredHeight, sized.CompactWidth));
+    }
     internal void SetPresented(bool presented)
     { _presented = presented; UpdatePresentation(); }
     private void UpdatePresentation()
