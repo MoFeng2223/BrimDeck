@@ -137,7 +137,8 @@ public partial class MainWindow
         if (_dropping) return;
         // Opened for a page of its own (the recent notices from a notice), the panel keeps that page.
         if (_keepPageOnOpen) return;
-        DeckPage? hover = part is { Page: { } chosen } && DeckPages.Shown(Settings, chosen) ? chosen : null;
+        var hoverPage = HoverPageFor(part);
+        DeckPage? hover = hoverPage?.BuiltIn;
         if (hover is not null && part!.Files && _hotkeyPage is null) _shelfFront = ShelfSide.Files;
         // A page hotkey opens on its page and remembers it, as choosing it on the page switch does (MainWindow.Hotkeys.cs).
         // Opened from the file transfer's count on the island, the panel opens on the clipboard and file transfer page; from the
@@ -148,6 +149,10 @@ public partial class MainWindow
             ?? (DeckPages.Shown(Settings, DeckPage.Notices) && (PointerOnNotices() || PointerOnAgents()) ? DeckPage.Notices : (DeckPage?)null)
             ?? (agendaView is not null ? DeckPage.Agenda : (DeckPage?)null);
         if (_hotkeyPage is { } hotkeyPage) SelectPage(hotkeyPage);
+        else if (hoverPage is { BuiltIn: null } pluginPage)
+        {
+            if (pluginPage.Id != CurrentPageId) SelectPage(pluginPage.Id, remember: false);
+        }
         else if (requested is { } builtIn)
         {
             if (builtIn == DeckPage.Agenda && agendaView is { } view) OpenAgendaFromStrip(view);
@@ -1641,7 +1646,7 @@ string key = $"{track?.Id}|{albumPending}|{track?.SongKey}|{logMode}|{appleEntry
                 // One module's readings: its host lives in the layer over the row, so it never leaves the tree while
                 // rows are rebuilt; the row only places and sizes it here.
                 PlaceModulePart(rowPart.ModuleId!, left, room, row);
-                element = new Grid();
+                element = new Grid { Width = room, Height = row, Tag = HoverPartOf(rowPart), IsHitTestVisible = false };
             }
             else if (shown[i].Part is CompactRowPart builtIn)
             {

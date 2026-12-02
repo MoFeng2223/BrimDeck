@@ -22,6 +22,7 @@ public sealed partial class SettingsWindow
     private string ModuleStructure() => S.Modules.Enabled + "/" + string.Join("|", _app.Modules.Modules.Select(m => $"{m.Id}:{m.Name}:{m.Version}:{m.Revision}:{m.Generation}:{m.Status}"))
         + "/pages/" + string.Join('|', _app.Modules.Registry.List<ModulePage>().Select(e => e.Id))
         + "/activities/" + string.Join('|', _app.Modules.Registry.List<IModuleActivity>().Select(e => e.Id))
+        + "/compact/" + string.Join('|', _app.Modules.Registry.List<IModuleCompactPart>().Select(e => e.Id))
         + "/widgets/" + string.Join('|', ModuleWidgetEntries().Select(e => e.Id + ":" + WidgetEnabled(e) + ":" + WidgetOrder(e)))
         + "/settings/" + string.Join('|', ModuleSettingsEntries().Select(e => $"{e.Contribution.Id}:{e.Placement}:{e.Visible}:{e.Order}:{e.IconPath}"))
         + "/discovery/" + string.Join('|', _app.ModuleCatalog.Failures.Select(f => f.Path + ":" + f.Error))
@@ -64,7 +65,7 @@ public sealed partial class SettingsWindow
         string structure = ModuleStructure();
         if (_moduleStructure == structure) { if (_page == ModulesPage || ModuleDetailId(_page) is not null) RefreshModuleMetrics(); return; }
         _moduleStructure = structure;
-        if (_page >= ModulesPage) ShowPage(_page);
+        if (_page == 1 || _page >= ModulesPage) ShowPage(_page);
         else BuildSettingsNavigation(_page);
     }
     private void RenderModuleSettings(string id)

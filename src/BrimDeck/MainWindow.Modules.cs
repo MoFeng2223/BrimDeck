@@ -136,7 +136,7 @@ public partial class MainWindow
     // The collapsed row's parts: the compact-part contributions (IModuleCompactPart) plus the older passive activities
     // whose view declares a width, which are adapted so modules built before this contract keep working. Both stand
     // beside the built-in readings, in the user's module order and under each module's switch.
-    private (IReadOnlyList<ModulePart> Parts, double Face) ModuleCompactParts(double scale)
+    private List<(string Key, string ModuleId, object Value)> ModuleCompactSources()
     {
         // A part is a contribution in its own right, not "the activity the control bar would show" — that selection
         // (SelectModuleActivity) belongs to the activity channel and never hides a part.
@@ -149,6 +149,11 @@ public partial class MainWindow
             bool legacy = _app.Modules.Invoke(entry.ModuleId, "activity state", () => entry.Value.State is { Active: true, Passive: true });
             if (legacy) sources.Add(("legacy:" + entry.Id, entry.ModuleId, new LegacyActivityPart(entry.Value)));
         }
+        return sources;
+    }
+    private (IReadOnlyList<ModulePart> Parts, double Face) ModuleCompactParts(double scale)
+    {
+        var sources = ModuleCompactSources();
         if (sources.Count == 0) { ReleaseModuleParts(); return ([], 0); }
         // The modules that can offer a part, in the user's saved order then registration order: a module the file has
         // never seen joins at the end, so installing one is enough for it to appear.
@@ -231,7 +236,8 @@ public partial class MainWindow
     {
         CompactModuleLayer.Visibility = Visibility.Collapsed;
         CompactModuleLayer.Width = 0; CompactModuleLayer.Height = 0;
-        foreach (var part in _moduleParts) { part.Placed = false; part.Host.Visibility = Visibility.Collapsed; part.Host.SetPresented(false); }
+        CompactModuleLayer.ClipToBounds = false;
+        foreach (var part in _moduleParts) { part.Placed = false; part.Host.Visibility = Visibility.Collapsed; part.Host.RenderTransform = Transform.Identity; part.Host.SetPresented(false); }
     }
     // Places one module's part in a side column: the column's width, the length the view declared, at the offset the
     // column's stack gives it. The layer spans the whole column so a part anywhere down it shows.
@@ -279,7 +285,11 @@ public partial class MainWindow
     // is not shown (the #78 plan's rule for the collapsed row).
     internal bool ModulePartWanted => _moduleParts.Count > 0;
     internal double ModulePartFace => _modulePartFace;
-    internal IReadOnlyList<string> ModulePartIds => [.. _moduleParts.Select(part => part.ModuleId)];
+    internal HashSet<string> ActiveModulePartIds()
+    {
+        var ready = _app.Modules.Modules.Where(module => module.Status == ModuleStatus.Ready).Select(module => module.Id).ToHashSet(StringComparer.Ordinal);
+        return ModuleCompactSources().Select(part => part.ModuleId).Where(ready.Contains).ToHashSet(StringComparer.Ordinal);
+    }
     internal bool ModulePartShown(string moduleId) => ModulePartStateOf(moduleId) == ModulePartState.Shown;
     internal string ModulePartName(string moduleId) => _app.Modules.Modules.FirstOrDefault(m => m.Id == moduleId)?.Name ?? moduleId;
     // Why a module's readings are not in the collapsed row, in the order the reasons take precedence: the user's own

@@ -43,7 +43,7 @@ public partial class MainWindow
     // Each part of the collapsed content carries, as its Tag, what it opens the panel on (HoverPartOf, set where the row and the
     // column are built): its page, or none for the clock. The file transfer's count opens the clipboard page with the file transfer
     // in front (Files). Tagging the parts themselves keeps the mapping right however the row is ordered, sized or left short.
-    private sealed record HoverPart(DeckPage? Page, bool Files = false);
+    private sealed record HoverPart(DeckPage? Page, bool Files = false, string? ModuleId = null);
 
     private static HoverPart HoverPartOf(object part) => part switch
     {
@@ -56,8 +56,16 @@ public partial class MainWindow
         CompactPart.Agents => new(DeckPage.Notices),
         CompactPart.Agenda => new(DeckPage.Agenda),
         CompactPart.Weather => new(DeckPage.Weather),
+        CompactRowPart { IsModule: true } module => new(null, ModuleId: module.ModuleId),
         _ => new(null),
     };
+
+    private DeckPageDefinition? HoverPageFor(HoverPart? part)
+    {
+        if (part?.ModuleId is { } moduleId) return PageDirectory.FirstShownModulePage(moduleId);
+        if (part?.Page is { } builtIn && PageDirectory.Find(DeckPageIds.Of(builtIn)) is { } page && PageDirectory.Shown(page)) return page;
+        return null;
+    }
 
     // The part the panel opens on, taken as it opens (OpenAtPointer) and spent by the page choice that opening makes
     // (ApplyDefaultMusicPage). Null when the opening page is chosen otherwise or nothing is shown.
@@ -191,7 +199,7 @@ public partial class MainWindow
         if (!allowed || !OpensOnHoverPart || _expanded || PresentationSource.FromVisual(Stage) is null) { HideHoverFrame(); return false; }
         var point = Stage.PointFromScreen(cursor);
         if (!HoverApproachOnStage().Contains(point) || covered()) { HideHoverFrame(); return false; }
-        if (HoverPartAt(point.X) is { Part.Page: { } page } found && DeckPages.Shown(Settings, page)) ShowHoverFrame(found.Same);
+        if (HoverPartAt(point.X) is { } found && HoverPageFor(found.Part) is not null) ShowHoverFrame(found.Same);
         else HideHoverFrame();
         return true;
     }

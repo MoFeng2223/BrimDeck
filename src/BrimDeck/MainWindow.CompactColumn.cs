@@ -178,10 +178,18 @@ public partial class MainWindow
             if (i > 0) lines[i].Element.Margin = new Thickness(0, gap, 0, 0);
             panel.Children.Add(lines[i].Element);
         }
-        var (_, travel) = CompactColumn.Place(stack.Length, room);
+        var (top, travel) = CompactColumn.Place(stack.Length, room);
         FrameworkElement content = panel;
         if (travel > 0) content = _columnCarousel = new ColumnCarousel(panel, column, room, travel, edge, _columnElapsed, animate);
         else panel.VerticalAlignment = VerticalAlignment.Center;
+        if (CompactModuleLayer.Visibility == Visibility.Visible)
+        {
+            // The mounted views live above the column. Match their slots' position even when the column glides.
+            CompactModuleLayer.Height = room;
+            CompactModuleLayer.ClipToBounds = true;
+            var shift = travel > 0 ? panel.RenderTransform : new TranslateTransform(0, top);
+            foreach (var part in _moduleParts.Where(part => part.Placed)) part.Host.RenderTransform = shift;
+        }
         var host = new Grid { Width = column, Height = room };
         host.Children.Add(content);
         CompactRings.Children.Add(host); UpdateMusicTimer();
