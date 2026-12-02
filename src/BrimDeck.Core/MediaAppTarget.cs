@@ -25,7 +25,10 @@ public static class MediaAppTarget
     // and packaged ones, are matched by the id Windows resolves for their processes instead (see Plays and Belongs).
     public static string ProcessName(string appId)
     {
-        string lower = appId.ToLowerInvariant();
+        bool isExe = !appId.Contains('!') && appId.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+        if (!isExe && (appId.Contains('\\') || appId.Contains('/'))) return "";
+        string name = isExe ? Path.GetFileNameWithoutExtension(appId) : appId;
+        string lower = name.ToLowerInvariant();
         if (lower.Contains("cloudmusic") || lower.Contains("netease")) return "cloudmusic";
         if (lower.Contains("qqmusic")) return "QQMusic";
         if (lower.Contains("msedge")) return "msedge";
@@ -33,10 +36,18 @@ public static class MediaAppTarget
         // Apple Music's sound comes from its AMPLibraryAgent.exe, not AppleMusic.exe (measured in the audio sessions); its
         // window is matched by package family.
         if (lower.Contains("applemusic")) return "AMPLibraryAgent";
+        if (isExe) return name;
         if (appId.Contains('!')) return "";
-        if (lower.EndsWith(".exe", StringComparison.Ordinal)) return Path.GetFileNameWithoutExtension(appId);
-        return appId.Contains('.') || appId.Contains('\\') ? "" : appId;
+        return appId.Contains('.') ? "" : appId;
     }
+
+    // Whether a media session, by its AppUserModelID, is the session of the player read through its own connection (named by
+    // its process name: "QQMusic", "cloudmusic", "kugou"). The connection's entry stands for the session, which is not listed
+    // again. It is the rule that names the session's player (ProcessName), so a session shown under the player's name is never
+    // left beside the connection's entry: an id other than the executable's file name ("QQMusic", "Tencent.QQMusic") listed the
+    // same song twice (issue #401).
+    public static bool SessionOf(string appId, string player) =>
+        player.Length > 0 && string.Equals(ProcessName(appId), player, StringComparison.OrdinalIgnoreCase);
 
     // Whether a process with an audio session is the owner's: its known process, a process Windows identifies by the same
     // application id or package, or a process of the executable the id names. Every one of the owner's processes counts,
@@ -62,6 +73,8 @@ public static class MediaAppTarget
         if (lower.Contains("spotify")) return "Spotify";
         if (lower.Contains("itunes") || lower.Contains("applemusic")) return "Apple Music";
         if (lower.Contains("qiyi")) return "爱奇艺";
+        // QueMusic's lyrics are read from its local files, which needs its name whether or not Windows lists it.
+        if (lower == "bronekox.quemusic") return "QueMusic";
         string id = appId.Split('!')[0];
         if (lower.EndsWith(".exe", StringComparison.Ordinal)) return Path.GetFileNameWithoutExtension(id);
         return registered(appId) is { Length: > 0 } name ? name : id;

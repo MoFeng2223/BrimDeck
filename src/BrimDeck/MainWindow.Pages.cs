@@ -11,9 +11,7 @@ namespace BrimDeck;
 public partial class MainWindow
 {
     private readonly Dictionary<string, Button> _pluginPageButtons = new(StringComparer.Ordinal);
-    private Button? _morePages;
     private Panel? _pageButtonContainer;
-    private double PageSwitchRoom { get; set; } = 90;
     private (double Width, double Height) LargestPageSize()
     {
         var directory = PageDirectory;
@@ -54,44 +52,52 @@ public partial class MainWindow
                 else button.Content = new TextBlock { Text = title.Length > 0 ? title[..1] : "·", FontSize = 13, FontFamily = UI.PanelFont };
             }
             button.Visibility = Visibility.Visible;
-            button.Foreground = UI.Brush(page.Id == CurrentPageId ? UI.Primary : UI.Secondary);
+            button.Foreground = UI.Brush(page.Id == CurrentPageId ? Look.Primary : Look.Secondary);
+            ToolTipService.SetIsEnabled(button, !IsMusicPage);
             all.Add((page, button));
         }
         foreach (var id in _pluginPageButtons.Keys.Except(visible.Select(p => p.Id), StringComparer.Ordinal).ToArray()) _pluginPageButtons.Remove(id);
-        // Keep room for the clock and the page's own tools; button count, never title measurements, controls overflow.
-        double tools = IsMusicPage ? 236 : IsUsagePage ? 230 : 166;
-        int capacity = Math.Clamp((int)Math.Floor((Math.Max(240, _pageWidth) - tools) / 29), 2, 12);
-        bool overflow = all.Count > capacity;
-        var projected = all.Take(overflow ? capacity - 1 : capacity).Select(p => p.Button).ToList();
-        if (overflow)
+        int direct = all.Count;
+        double width = ContentCanvas.Width, each = SwitchButtonWidth;
+        if (double.IsFinite(width) && direct > 0)
         {
-            if (_morePages is null)
-            {
-                _morePages = new Button { Content = "⋯", Style = (Style)FindResource("PanelIconButton"), Width = 28, Height = _header.ButtonHeight };
-                _morePages.Click += (_, _) => OpenPagesMenu();
-            }
-            _morePages.ToolTip = Loc.T("更多页面", "More pages"); AutomationProperties.SetName(_morePages, Loc.T("更多页面", "More pages"));
-            _morePages.Foreground = UI.Brush(all.Skip(capacity - 1).Any(p => p.Page.Id == CurrentPageId) ? UI.Primary : UI.Secondary);
-            projected.Add(_morePages);
+            double clock = ClockLabel.Text.Length > 0 ? TextWidth(ClockLabel.Text, 12, FontWeights.Normal) : 34;
+            double pager = PagerWidth();
+            double room = (width - clock) / 2 - ClockGap - _header.Side - (pager > 0 ? pager + PagerGap : 0);
+            each = PageSwitchFit.ButtonWidth(all.Count, room, SwitchButtonWidth, SwitchNarrowWidth, 2 * PanelHeader.SwitchPadding);
+            direct = PageSwitchFit.Direct(all.Count, room, each, SwitchMoreWidth, 2 * PanelHeader.SwitchPadding);
         }
+        _pagesInMenu = all.Skip(direct).Select(p => p.Page).ToList();
+        bool overflow = _pagesInMenu.Count > 0;
+        var projected = all.Take(direct).Select(p => p.Button).ToList();
+        foreach (var button in projected) button.Width = each;
+        PageMoreButton.Visibility = overflow ? Visibility.Visible : Visibility.Collapsed;
+        if (overflow) projected.Add(PageMoreButton);
+        UpdateMoreButton();
         _navigationButtons = projected;
         string currentId = CurrentPageId;
         _navigationSelection = all.FirstOrDefault(p => p.Page.Id == currentId).Button;
-        if (_navigationSelection is null || !projected.Contains(_navigationSelection)) _navigationSelection = overflow ? _morePages : projected.FirstOrDefault();
+        if (_navigationSelection is null || !projected.Contains(_navigationSelection)) _navigationSelection = overflow ? PageMoreButton : projected.FirstOrDefault();
         if (!container.Children.Cast<UIElement>().SequenceEqual(projected))
         {
             container.Children.Clear(); foreach (var button in projected) container.Children.Add(button);
         }
         for (int i = 0; i < projected.Count; i++) projected[i].Margin = new Thickness(i == 0 ? 0 : 1, 0, 0, 0);
-        FitPageButtons(_header); PageSwitchRoom = projected.Count * 29 + 3;
+        FitPageButtons(_header);
+        double switchWidth = PageSwitchFit.Width(direct, overflow, each, SwitchMoreWidth, 2 * PanelHeader.SwitchPadding);
+        ApplicationPages.Margin = new Thickness(_header.Side + switchWidth + (all.Count <= 1 ? 4 : PagerGap), 0, 0, 0);
+        var fit = (direct, overflow, each);
+        bool moved = fit != _switchFit;
+        _switchFit = fit;
+        if (_capsuleOn is { } on && (moved || !ReferenceEquals(on, ActivePageButton))) PlacePageCapsule();
         PageCapsule.Visibility = projected.Count > 0 ? Visibility.Visible : Visibility.Hidden;
     }
     private void OpenPagesMenu()
     {
-        if (_morePages is null) return;
+        if (_pagesInMenu.Count == 0) return;
         if (_modulePageMenu?.IsOpen == true) { _modulePageMenu.IsOpen = false; return; }
         var menu = new ContextMenu { Style = (Style)FindResource("MediaSourceMenu"), Width = 260, MaxHeight = 400,
-            PlacementTarget = _morePages, Placement = PlacementMode.Bottom };
+            PlacementTarget = PageMoreButton, Placement = PlacementMode.Bottom };
         var search = new TextBox { MinWidth = 208, Padding = new Thickness(8, 5, 8, 5), FontFamily = UI.PanelFont };
         AutomationProperties.SetName(search, Loc.T("搜索页面", "Search pages"));
         var searchItem = new MenuItem { Header = search, StaysOpenOnClick = true, Focusable = false };
@@ -101,6 +107,8 @@ public partial class MainWindow
             string title = Loc.T(page.Title, page.TitleEn);
             var item = new MenuItem { Style = (Style)FindResource("ModulePageMenuItem"), Header = title, IsCheckable = true,
                 IsChecked = page.Id == CurrentPageId, IsEnabled = PageDirectory.Shown(page), Tag = title + " " + page.Id };
+            if (page.BuiltIn is { } builtIn)
+                item.Icon = new Viewbox { Width = 14, Height = 14, Child = PageGlyph(builtIn, null) };
             item.Click += (_, _) => { menu.IsOpen = false; if (page.BuiltIn is not null) SelectPage(page.Id); else OpenModulePage(page.Id); };
             menu.Items.Add(item);
         }

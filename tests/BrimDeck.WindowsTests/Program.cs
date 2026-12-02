@@ -13,20 +13,40 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        // No check writes to the user's real log: the monitor's failure notes go nowhere here (SensorGuardChecks looks at them by itself).
+        MonitorLog.Sink = _ => { };
         try
         {
             // "--only power": just the power and battery checks, for a quick look at what this machine reports.
             if (args is ["--only", "power"]) { PowerChecks.Run(Check); return Finish(); }
+            if (args is ["--only", "cpu"]) { CpuProviderChecks.Run(Check); return Finish(); }
             if (args is ["--only", "gpu"]) { CheckGpus(); return Finish(); }
             if (args is ["--only", "capture"]) { CaptureChecks.Run(Check); return Finish(); }
             if (args is ["--only", "frames"]) { FrameRateChecks.Run(Check); return Finish(); }
             if (args is ["--only", "ringletter", ..]) { RingLetterChecks.Run(Check, args.Length > 2 ? args[2] : null); return Finish(); }
             if (args is ["--only", "drawn"]) { DrawnAutomationTests.Run(Check); return Finish(); }
+            if (args is ["--only", "paste"]) { PasteInputChecks.Run(Check); return Finish(); }
+            if (args is ["--only", "notices"]) { NoticePanelTests.Run(Check); NoticeRowBatchTests.Run(Check); return Finish(); }
             if (args is ["--only", "settings"]) { SettingsFocusTests.Run(Check); BrimDeck.MainWindow.CheckPageCapsuleFit(Check); return Finish(); }
+            if (args is ["--only", "maximize"]) { SettingsMaximizeChecks.Run(Check); return Finish(); }
+            if (args is ["--only", "popup"]) { PopupGhostChecks.Run(Check); return Finish(); }
+            if (args is ["--only", "clarity"]) { TextClarityChecks.Run(Check); return Finish(); }
+            if (args is ["--only", "themecards"]) { ThemeCardChecks.Run(Check); return Finish(); }
+            if (args is ["--only", "themelook"]) { ThemeLookChecks.Run(Check); return Finish(); }
+            if (args is ["--only", "hoverowners"]) { HoverOwnerChecks.Run(Check); return Finish(); }
             if (args is ["--only", "fonts"]) { FontFollowTests.Run(Check); return Finish(); }
+            // "--only notices": the notice checks alone. They lay out panels and call Windows; none sends input or captures the screen.
+            if (args is ["--only", "notices"]) { NoticeChecks(); return Finish(); }
+            if (args is ["--only", "inklabel"]) { InkLabelSettleTests.Run(Check); return Finish(); }
+            // "--only sounds": the notice sounds alone. What it plays through the output device is 80 dB down, too quiet to hear.
+            if (args is ["--only", "sounds"]) { NoticeSoundChecks.Run(Check, device: true); return Finish(); }
             // "--hosted": only the checks that hold on a CI runner (a virtual machine with a session but no display output, GPU,
             // battery or devices, and no promise about speed). Everything left out reads this machine's hardware, so its outcome
             // says something about the machine, not the code. Without the flag every check runs.
+            if (args is ["--only", "rightdrag"]) { RightDragChecks.Run(Check); return Finish(); }
+            if (args is ["--only", "droprelay"]) { DropRelayChecks.Run(Check); return Finish(); }
+            // Starts cmd.exe through the shell (hidden) to write a file in the given folder; not part of the full run.
+            if (args is ["--only", "shelllaunch", var folder]) { ShellLaunchChecks.Run(Check, folder); return Finish(); }
             bool hosted = args is ["--hosted"];
             Console.WriteLine($"Windows native smoke tests{(hosted ? " (hosted subset)" : "")}: {Environment.OSVersion.Version}");
             CheckWindowChrome();
@@ -36,33 +56,72 @@ internal static class Program
             if (hosted) Console.WriteLine("EXCLUDED on a hosted runner: window capture (not yet known to work on a virtual display).");
             else CaptureChecks.Run(Check);
             CheckSettledClip();
+            CheckDockedTopRim();
             CheckPageToolTips();
+            NoticeProtectionTests.Run(Check);
+            NoticeFlashWatchTests.Run(Check);
+            NoticeChatRestoreWindowsTests.Run(Check);
+            var bannerRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "BrimDeck-WindowsTests-" + Guid.NewGuid().ToString("N"));
+            try { NoticeBannerRegistryTests.Run(bannerRoot, Check); }
+            finally { if (System.IO.Directory.Exists(bannerRoot)) System.IO.Directory.Delete(bannerRoot, true); }
             LayoutRetryTests.Run(Check);
+            InkLabelSettleTests.Run(Check);
+            RightDragChecks.Run(Check);
+            NoticePanelTests.Run(Check);
+            NoticeRowBatchTests.Run(Check);
+            if (hosted) Console.WriteLine("EXCLUDED on a hosted runner: playing a notice sound (it has no audio output device).");
+            NoticeSoundChecks.Run(Check, device: !hosted);
+            DropRelayChecks.Run(Check);
             DrawnAutomationTests.Run(Check);
             RingLetterChecks.Run(Check);
             SettingsFocusTests.Run(Check);
+            ThemeCardChecks.Run(Check);
+            ThemeLookChecks.Run(Check);
+            HoverOwnerChecks.Run(Check);
+            PopupGhostChecks.Run(Check);
+            TextClarityChecks.Run(Check);
+            PanelKeyboardTests.Run(Check);
             BrimDeck.MainWindow.CheckPageCapsule(Check);
             BrimDeck.MainWindow.CheckPageCapsuleFit(Check);
+            BrimDeck.MainWindow.CheckPageCapsuleStretch(Check);
             BrimDeck.MainWindow.CheckShadowLifetime();
-            if (hosted) Console.WriteLine("EXCLUDED on a hosted runner: GPU, display, frame rate, temperature, device battery and power readings, and the application identity the shell resolves (they read this machine or its shell).");
+            DeviceChecks.PushedNames(Check);
+            if (hosted) Console.WriteLine("EXCLUDED on a hosted runner: GPU, display, maximized settings window, frame rate, temperature, device battery and power readings, and the application identity the shell resolves (they read this machine or its shell).");
             else
             {
                 CheckGpus();
                 var (bounds, work, scale) = WindowsHost.PrimaryScreen();
                 Check("primary display has usable bounds and DPI", bounds.Width > 0 && bounds.Height > 0
                     && work.Width > 0 && work.Height > 0 && scale > 0);
+                SettingsMaximizeChecks.Run(Check);
                 AppIdentityChecks.Run(Check);
+                NoticeFocusChecks.Run(Check);
                 FrameRateChecks.Run(Check);
                 TemperatureChecks.Run(Check);
                 DeviceChecks.Run(Check);
                 PowerChecks.Run(Check);
             }
+            CpuProviderChecks.Run(Check);
             SensorGuardChecks.Run(Check);
             FontFollowTests.Run(Check);
 
             return Finish();
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+    }
+
+    // The notice checks of the whole run, for "--only notices".
+    private static void NoticeChecks()
+    {
+        NoticeProtectionTests.Run(Check);
+        NoticeFlashWatchTests.Run(Check);
+        NoticeChatRestoreWindowsTests.Run(Check);
+        var bannerRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "BrimDeck-WindowsTests-" + Guid.NewGuid().ToString("N"));
+        try { NoticeBannerRegistryTests.Run(bannerRoot, Check); }
+        finally { if (System.IO.Directory.Exists(bannerRoot)) System.IO.Directory.Delete(bannerRoot, true); }
+        NoticePanelTests.Run(Check);
+        NoticeRowBatchTests.Run(Check);
+        NoticeFocusChecks.Run(Check);
     }
 
     private static void CheckWindowChrome()
@@ -124,12 +183,12 @@ internal static class Program
             Check("GPU auto shows a discrete adapter", GpuChoice.Auto(gpus, 0)?.Kind == GpuKind.Discrete);
         // The drivers' own usage: asked twice, as Intel's counters need two readings; an adapter Windows saw idle is not asked.
         var drivers = new GpuDrivers(() => { });
-        drivers.Read(gpus, 0, true, GpuUsageSource.Driver);
+        drivers.Read(gpus, 0, true, GpuUsageSource.Driver, true);
         Thread.Sleep(1000);
-        foreach (var gpu in drivers.Read(gpus, 1, true, GpuUsageSource.Driver))
+        foreach (var gpu in drivers.Read(gpus, 1, true, GpuUsageSource.Driver, true))
             Console.WriteLine($"GPU driver: {gpu.Name ?? "(unnamed)"} usage {gpu.Usage:P0} from {gpu.UsageSource ?? "Windows engines"}, engines {gpu.EngineUsage:P0}"
                 + (gpu.DriverWatts is { } watts ? $", {watts:0.0} W" : "") + (gpu.DriverTemperature is { } heat ? $", {heat:0} °C" : ""));
-        Check("GPU driver usage is a share, and only for an adapter Windows saw working", drivers.Read(gpus, 2, true, GpuUsageSource.Driver).All(gpu => gpu.Usage is >= 0 and <= 1
+        Check("GPU driver usage is a share, and only for an adapter Windows saw working", drivers.Read(gpus, 2, true, GpuUsageSource.Driver, true).All(gpu => gpu.Usage is >= 0 and <= 1
             && (gpu.UsageSource is null || gpu.EngineUsage > 0)));
     }
     private static string Gigabytes(Reading<ulong> bytes) => bytes.TryGet(out var value) ? $"{value / 1e9:0.00} GB" : "?";
@@ -161,6 +220,114 @@ internal static class Program
                 Check($"the {name} at rest draws nothing past its rounded outline at {scale * 100:0}% ({outside} faint edge pixels, strongest alpha {strongest})",
                     strongest <= 64 && outside <= 16);
             }
+    }
+
+    // A surface docked flush to a screen edge (the notch and an expanded panel whose top corners are square) must omit the rim
+    // along y = 0 so transparency does not expose a bright hairline along the screen edge, while keeping its sides, bottom and
+    // floating shapes rimmed as before.
+    private static void CheckDockedTopRim()
+    {
+        static (byte[] Pixels, int Width, int Height) Draw(double w, double h, CornerRadius corners, double shoulder, double scale, bool settled, double pixel = 0, double rimWidth = 1, System.Windows.Media.Brush? bevel = null, double topRimOpacity = double.NaN)
+        {
+            var island = new BrimDeck.IslandBorder
+            {
+                Width = w, Height = h, Background = System.Windows.Media.Brushes.Black, CornerRadius = corners,
+                ShoulderRadius = shoulder, MaterialOpacity = 1, SurfaceOpacity = 0.2, RimWidth = rimWidth,
+                RimBrush = System.Windows.Media.Brushes.White, Pixel = pixel, BevelBrush = bevel,
+                TopRimOpacity = topRimOpacity, ClipToBounds = true, SettledClip = settled
+            };
+            System.Windows.Media.VisualTreeHelper.SetRootDpi(island, new DpiScale(scale, scale));
+            island.Measure(new Size(w, h)); island.Arrange(new Rect(0, 0, w, h)); island.UpdateLayout();
+            int pw = (int)(w * scale), ph = (int)(h * scale);
+            var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(pw, ph, 96 * scale, 96 * scale, System.Windows.Media.PixelFormats.Pbgra32);
+            bitmap.Render(island);
+            var pixels = new byte[pw * ph * 4];
+            bitmap.CopyPixels(pixels, pw * 4, 0);
+            return (pixels, pw, ph);
+        }
+        static (byte R, byte A) At(byte[] pixels, int width, int x, int y)
+        {
+            int i = (y * width + x) * 4;
+            return (pixels[i + 2], pixels[i + 3]);
+        }
+
+        foreach (double scale in new[] { 1d, 1.5 })
+        {
+            string pct = $"{scale * 100:0}%";
+            foreach (bool settled in new[] { false, true })
+            {
+                var (px, pw, ph) = Draw(238, 32, new CornerRadius(0, 0, 12, 12), 16, scale, settled);
+                var top0 = At(px, pw, pw / 2, 0);
+                var top1 = At(px, pw, pw / 2, 1);
+                var bottom = At(px, pw, pw / 2, ph - 1);
+                Check($"notch ({(settled ? "settled" : "animated")}) omits top rim at {pct} (y0={top0.R}/a{top0.A}, y1={top1.R}/a{top1.A}, bottom={bottom.R}/a{bottom.A})",
+                    top0.R == 0 && top0.A == 51 && top1.R == 0 && top1.A == 51 && bottom.R >= 200 && bottom.A == 255);
+            }
+
+            {
+                var (px, pw, ph) = Draw(300, 120, new CornerRadius(0, 0, 24, 24), 0, scale, false);
+                var top0 = At(px, pw, pw / 2, 0);
+                var top1 = At(px, pw, pw / 2, 1);
+                var topLeft = At(px, pw, 0, 0);
+                var topRight = At(px, pw, pw - 1, 0);
+                var bottom = At(px, pw, pw / 2, ph - 1);
+                Check($"docked expanded panel omits top rim while keeping side and bottom rims up to y=0 at {pct}",
+                    top0.R == 0 && top0.A == 51 && top1.R == 0 && top1.A == 51
+                    && topLeft.R >= 200 && topLeft.A == 255 && topRight.R >= 200 && topRight.A == 255
+                    && bottom.R >= 200 && bottom.A == 255);
+            }
+
+            {
+                var (px, pw, ph) = Draw(238, 32, new CornerRadius(0, 0, 12, 12), 16, scale, false, pixel: 2, rimWidth: 2, bevel: System.Windows.Media.Brushes.Gray);
+                var top0 = At(px, pw, pw / 2, 0);
+                var bottom = At(px, pw, pw / 2, ph - 1);
+                Check($"pixel-theme docked notch omits top bevel while keeping bottom bevel at {pct}",
+                    top0.R == 0 && top0.A == 51 && bottom.R >= 100 && bottom.A == 255);
+            }
+
+            foreach (bool settled in new[] { false, true })
+            {
+                var (px, pw, ph) = Draw(238, 32, new CornerRadius(0, 0, 12, 12), 16, scale, settled, pixel: 2, rimWidth: 2, bevel: null);
+                var top0 = At(px, pw, pw / 2, 0);
+                var bottom = At(px, pw, pw / 2, ph - 1);
+                Check($"pixel-theme docked notch without bevel ({(settled ? "settled" : "animated")}) omits top rim at {pct}",
+                    top0.R == 0 && top0.A == 51 && bottom.R >= 200 && bottom.A == 255);
+            }
+
+            foreach (var (label, w, h, radius, settled) in new[]
+            {
+                ("capsule (animated)", 196d, 32d, 16d, false),
+                ("capsule (settled)", 196d, 32d, 16d, true),
+                ("floating expanded panel", 300d, 120d, 24d, false)
+            })
+            {
+                var (px, pw, _) = Draw(w, h, new CornerRadius(radius), 0, scale, settled);
+                var top0 = At(px, pw, pw / 2, 0);
+                Check($"{label} keeps its top rim at {pct}", top0.R >= 200 && top0.A == 255);
+            }
+
+            // Mid-transition from line or capsule to a docked expanded panel: top corners are still > 0 while TopRimOpacity is 0,
+            // so the flat top span must draw no transient rim line while the sides and bottom keep theirs.
+            {
+                var (px, pw, ph) = Draw(300, 120, new CornerRadius(1.5, 1.5, 20, 20), 0, scale, false, topRimOpacity: 0);
+                var top0 = At(px, pw, pw / 2, 0);
+                var top1 = At(px, pw, pw / 2, 1);
+                var side = At(px, pw, 0, ph / 2);
+                var bottom = At(px, pw, pw / 2, ph - 1);
+                Check($"opening transition with TopRimOpacity=0 omits top rim even while top corners are rounding down at {pct}",
+                    top0.R == 0 && top0.A == 51 && top1.R == 0 && top1.A == 51
+                    && side.R >= 200 && side.A == 255 && bottom.R >= 200 && bottom.A == 255);
+            }
+
+            // Mid-fade TopRimOpacity (e.g. capsule detaching/attaching) attenuates only the top edge without dimming the bottom.
+            {
+                var (px, pw, ph) = Draw(200, 40, new CornerRadius(8, 8, 16, 16), 0, scale, false, topRimOpacity: 0.5);
+                var top0 = At(px, pw, pw / 2, 0);
+                var bottom = At(px, pw, pw / 2, ph - 1);
+                Check($"half TopRimOpacity fades only the top edge while keeping the bottom rim full at {pct} (y0={top0.R}/a{top0.A})",
+                    top0.R is >= 110 and <= 145 && bottom.R >= 200 && bottom.A == 255);
+            }
+        }
     }
 
     // A page left without the pointer moving closes the tooltips opened over it, and only those (BrimDeck.PageToolTips).

@@ -1,4 +1,4 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:BrimDeck">
   <PopupAnimation x:Key="{x:Static SystemParameters.ToolTipPopupAnimationKey}">None</PopupAnimation>
   <Style TargetType="ToolTip" BasedOn="{StaticResource BrimDeckToolTip}">
     <!-- The settings follow Windows, not the panel theme: their tooltips keep the rounded corner a pixel theme squares. -->
@@ -49,7 +49,7 @@
     <Setter Property="Padding" Value="10,5"/><Setter Property="FontSize" Value="12"/><Setter Property="Cursor" Value="Hand"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
       <Border x:Name="Chrome" CornerRadius="6" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
-        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" ContentTemplateSelector="{x:Static local:InkCentredLabel.Selector}"/>
       </Border>
       <ControlTemplate.Triggers>
         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SettingsFillHover}"/><Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/></Trigger>
@@ -81,8 +81,7 @@
     <Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="{DynamicResource SettingsAccentFill}"/><Setter Property="FontWeight" Value="SemiBold"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
       <Border x:Name="Chrome" CornerRadius="6" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
-        <!-- Measured on the rendered button, the semibold Chinese label sits 1 unit below centre; this lifts it back. -->
-        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"><ContentPresenter.RenderTransform><TranslateTransform Y="-1"/></ContentPresenter.RenderTransform></ContentPresenter>
+        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" ContentTemplateSelector="{x:Static local:InkCentredLabel.Selector}"/>
       </Border>
       <ControlTemplate.Triggers>
         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SettingsAccentHover}"/></Trigger>
@@ -96,7 +95,7 @@
     <Setter Property="Background" Value="#C42B1C"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
       <Border x:Name="Chrome" CornerRadius="6" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
-        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"><ContentPresenter.RenderTransform><TranslateTransform Y="-1"/></ContentPresenter.RenderTransform></ContentPresenter>
+        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" ContentTemplateSelector="{x:Static local:InkCentredLabel.Selector}"/>
       </Border>
       <ControlTemplate.Triggers>
         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="#D83B2C"/></Trigger>
@@ -117,6 +116,21 @@
       <ControlTemplate.Triggers>
         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Disc" Property="Fill" Value="#C42B1C"/></Trigger>
         <Trigger Property="IsPressed" Value="True"><Setter Property="Opacity" Value="0.8"/></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <!-- One of two or more buttons joined in one outline (the frame is the group's): the input fill, brighter under the pointer.
+       Tag holds the corners, rounded only at the group's ends. -->
+  <Style x:Key="SettingsJoinedButton" TargetType="Button" BasedOn="{StaticResource SettingsButton}">
+    <Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/><Setter Property="Padding" Value="14,6"/><Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+      <Border x:Name="Chrome" CornerRadius="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Background="Transparent" Padding="{TemplateBinding Padding}">
+        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" ContentTemplateSelector="{x:Static local:InkCentredLabel.Selector}"/>
+      </Border>
+      <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SettingsFillHover}"/></Trigger>
+        <Trigger Property="IsPressed" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SettingsFillPressed}"/></Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Chrome" Property="Opacity" Value="0.4"/></Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
@@ -332,7 +346,7 @@
         <Border Height="3" CornerRadius="1.5" Background="{DynamicResource SettingsTrackBrush}" Margin="8,0" VerticalAlignment="Center"/>
         <Track x:Name="PART_Track" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" Value="{TemplateBinding Value}" Orientation="Horizontal">
           <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource SettingsTrack}" Tag="Filled" Background="{DynamicResource SettingsSliderAccent}" Command="Slider.DecreaseLarge"/></Track.DecreaseRepeatButton>
-          <Track.Thumb><Thumb Width="16" Height="24" Cursor="Hand">
+          <Track.Thumb><Thumb Width="16" Height="24" Cursor="Hand" local:SettingsMotion.Knob="True">
             <Thumb.Template><ControlTemplate TargetType="Thumb">
               <Grid Background="Transparent">
                 <Ellipse x:Name="Knob" Width="14" Height="14" Fill="White" Stroke="#B6BCC6" StrokeThickness="0.6" RenderTransformOrigin="0.5,0.5">
@@ -341,15 +355,8 @@
                 </Ellipse>
               </Grid>
               <ControlTemplate.Triggers>
+                <!-- The knob's hover growth is SettingsMotion.Knob's, so it follows the app's animation rule (motion-review F5). -->
                 <Trigger Property="IsDragging" Value="True"><Setter TargetName="Knob" Property="Fill" Value="#ECECF0"/></Trigger>
-                <EventTrigger RoutedEvent="MouseEnter"><BeginStoryboard><Storyboard>
-                  <DoubleAnimation Storyboard.TargetName="KnobScale" Storyboard.TargetProperty="ScaleX" To="1.12" Duration="0:0:0.12"/>
-                  <DoubleAnimation Storyboard.TargetName="KnobScale" Storyboard.TargetProperty="ScaleY" To="1.12" Duration="0:0:0.12"/>
-                </Storyboard></BeginStoryboard></EventTrigger>
-                <EventTrigger RoutedEvent="MouseLeave"><BeginStoryboard><Storyboard>
-                  <DoubleAnimation Storyboard.TargetName="KnobScale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.12"/>
-                  <DoubleAnimation Storyboard.TargetName="KnobScale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.12"/>
-                </Storyboard></BeginStoryboard></EventTrigger>
               </ControlTemplate.Triggers>
             </ControlTemplate></Thumb.Template>
           </Thumb></Track.Thumb>
@@ -373,7 +380,7 @@
         <Border Width="1" Height="9" HorizontalAlignment="Center" VerticalAlignment="Center" Background="{DynamicResource SettingsScrollThumb}" IsHitTestVisible="False"/>
         <Track x:Name="PART_Track" Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" Value="{TemplateBinding Value}" Orientation="Horizontal">
           <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource SettingsTrack}" Background="Transparent" Command="Slider.DecreaseLarge"/></Track.DecreaseRepeatButton>
-          <Track.Thumb><Thumb Width="16" Height="24" Cursor="Hand">
+          <Track.Thumb><Thumb Width="16" Height="24" Cursor="Hand" local:SettingsMotion.Knob="True">
             <Thumb.Template><ControlTemplate TargetType="Thumb">
               <Grid Background="Transparent">
                 <Ellipse x:Name="Knob" Width="14" Height="14" Fill="White" Stroke="#B6BCC6" StrokeThickness="0.6" RenderTransformOrigin="0.5,0.5">
@@ -382,15 +389,8 @@
                 </Ellipse>
               </Grid>
               <ControlTemplate.Triggers>
+                <!-- The knob's hover growth is SettingsMotion.Knob's, so it follows the app's animation rule (motion-review F5). -->
                 <Trigger Property="IsDragging" Value="True"><Setter TargetName="Knob" Property="Fill" Value="#ECECF0"/></Trigger>
-                <EventTrigger RoutedEvent="MouseEnter"><BeginStoryboard><Storyboard>
-                  <DoubleAnimation Storyboard.TargetName="KnobScale" Storyboard.TargetProperty="ScaleX" To="1.12" Duration="0:0:0.12"/>
-                  <DoubleAnimation Storyboard.TargetName="KnobScale" Storyboard.TargetProperty="ScaleY" To="1.12" Duration="0:0:0.12"/>
-                </Storyboard></BeginStoryboard></EventTrigger>
-                <EventTrigger RoutedEvent="MouseLeave"><BeginStoryboard><Storyboard>
-                  <DoubleAnimation Storyboard.TargetName="KnobScale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.12"/>
-                  <DoubleAnimation Storyboard.TargetName="KnobScale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.12"/>
-                </Storyboard></BeginStoryboard></EventTrigger>
               </ControlTemplate.Triggers>
             </ControlTemplate></Thumb.Template>
           </Thumb></Track.Thumb>
@@ -407,24 +407,16 @@
     <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsSwitchFocus}"/>
     <Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/><Setter Property="Cursor" Value="Hand"/>
     <Setter Property="Padding" Value="16,0,0,0"/>
+    <!-- The knob slides in code (SettingsMotion.Switch): placed at once when shown, and only with animations allowed after
+         that (motion-review F5). -->
+    <Setter Property="local:SettingsMotion.Switch" Value="True"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
       <!-- Only the switch takes clicks; the label beside it and the empty row are not a click target. -->
       <DockPanel>
-        <!-- Initial template state is immediate; only later checked-state changes transition. -->
-        <VisualStateManager.VisualStateGroups>
-          <VisualStateGroup x:Name="CheckStates">
-            <VisualStateGroup.Transitions><VisualTransition GeneratedDuration="0:0:0.15"/></VisualStateGroup.Transitions>
-            <!-- The states animate the knob through the ellipse's property path. Named as the target itself, the transform was
-                 not moved by the generated transition, so the knob stood still for its duration and then jumped. -->
-            <VisualState x:Name="Unchecked"><Storyboard><DoubleAnimation Storyboard.TargetName="Knob" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" To="0" Duration="0"/></Storyboard></VisualState>
-            <VisualState x:Name="Checked"><Storyboard><DoubleAnimation Storyboard.TargetName="Knob" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" To="16" Duration="0"/></Storyboard></VisualState>
-            <VisualState x:Name="Indeterminate"><Storyboard><DoubleAnimation Storyboard.TargetName="Knob" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" To="0" Duration="0"/></Storyboard></VisualState>
-          </VisualStateGroup>
-        </VisualStateManager.VisualStateGroups>
         <Grid DockPanel.Dock="Right" Width="38" Height="22" Margin="{TemplateBinding Padding}" Background="Transparent">
           <Border x:Name="Track" CornerRadius="11" Background="{DynamicResource SettingsSwitchOff}" BorderBrush="Transparent" BorderThickness="0"/>
           <Ellipse x:Name="Knob" Width="18" Height="18" Fill="White" HorizontalAlignment="Left" Margin="2,0,0,0">
-            <Ellipse.RenderTransform><TranslateTransform/></Ellipse.RenderTransform>
+            <Ellipse.RenderTransform><TranslateTransform x:Name="KnobShift"/></Ellipse.RenderTransform>
             <Ellipse.Effect><DropShadowEffect BlurRadius="3" ShadowDepth="1" Direction="270" Opacity="0.3"/></Ellipse.Effect>
           </Ellipse>
         </Grid>
@@ -447,6 +439,28 @@
       <ControlTemplate.Triggers>
         <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/></Trigger>
         <Trigger Property="IsChecked" Value="True"><Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/><Setter Property="FontWeight" Value="SemiBold"/></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <!-- One of a few choices listed one under another, each with lines of its own (WeChat's two ways): a round mark beside the
+       content, filled with the accent when chosen. The whole choice takes the click. -->
+  <Style x:Key="SettingsRadio" TargetType="RadioButton">
+    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsFocus}"/>
+    <Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/><Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+      <Grid Background="Transparent">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <Grid Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,1,0,0">
+          <Ellipse x:Name="Ring" Stroke="{DynamicResource SettingsInputBorder}" StrokeThickness="1.5" Fill="{DynamicResource SettingsInput}"/>
+          <Ellipse x:Name="Dot" Width="8" Height="8" Fill="{DynamicResource SettingsAccent}" Visibility="Collapsed"/>
+        </Grid>
+        <ContentPresenter Grid.Column="1"/>
+      </Grid>
+      <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource SettingsTextPrimary}"/></Trigger>
+        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource SettingsAccent}"/><Setter TargetName="Dot" Property="Visibility" Value="Visible"/></Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
@@ -480,6 +494,21 @@
       <ControlTemplate.Triggers>
         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SettingsFillHover}"/><Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/></Trigger>
         <Trigger Property="IsChecked" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SettingsAccentTint}"/><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource SettingsAccentTint}"/><Setter Property="Foreground" Value="{DynamicResource SettingsAccentText}"/></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <!-- A choice among several that may all be on: framed when off, filled with the accent's tint and outlined in the accent when on. -->
+  <Style x:Key="SettingsPickChip" TargetType="ToggleButton">
+    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsFocus}"/>
+    <Setter Property="Foreground" Value="{DynamicResource SettingsTextSecondary}"/><Setter Property="FontSize" Value="12.5"/><Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Height" Value="32"/><Setter Property="Padding" Value="10,0"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
+      <Border x:Name="Chrome" CornerRadius="7" Background="Transparent" BorderBrush="{DynamicResource SettingsInputBorder}" BorderThickness="1" Padding="{TemplateBinding Padding}">
+        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      </Border>
+      <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SettingsFillHover}"/><Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/></Trigger>
+        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SettingsAccentTint}"/><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource SettingsAccentText}"/><Setter Property="Foreground" Value="{DynamicResource SettingsAccentText}"/></Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
@@ -531,7 +560,8 @@
           <!-- Keep the scrollbar in its own column so it never covers a highlighted item. The column stays reserved while
                the pointer leaves the list, preventing the items from shifting when the scrollbar is hidden. -->
           <Border MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" Margin="0,4,0,0" Background="{DynamicResource SettingsInput}" BorderBrush="{DynamicResource SettingsBorder}" BorderThickness="1" CornerRadius="6" Padding="4">
-            <ScrollViewer MaxHeight="{TemplateBinding MaxDropDownHeight}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" PanningMode="VerticalOnly">
+            <!-- Scrolled by pixels: by whole items, the list's end left the room of a part item blank below its last one. -->
+            <ScrollViewer MaxHeight="{TemplateBinding MaxDropDownHeight}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" PanningMode="VerticalOnly" CanContentScroll="False">
               <ScrollViewer.Template><ControlTemplate TargetType="ScrollViewer">
                 <Grid>
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -558,8 +588,35 @@
     </ControlTemplate></Setter.Value></Setter>
     <Setter Property="ItemContainerStyle"><Setter.Value><Style TargetType="ComboBoxItem">
       <Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/><Setter Property="Padding" Value="9,6"/>
+      <!-- Moving onto a partly shown item does not scroll the list under the pointer. -->
+      <Setter Property="local:ComboLists.Steady" Value="True"/>
       <Setter Property="HorizontalContentAlignment" Value="{Binding HorizontalContentAlignment, RelativeSource={RelativeSource AncestorType=ItemsControl}}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem"><Border x:Name="Item" Background="Transparent" CornerRadius="4" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/></Border><ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Item" Property="Background" Value="{DynamicResource SettingsFillHover}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+    </Style></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="SettingsSearchList" TargetType="ListBox">
+    <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/><Setter Property="FontSize" Value="13"/>
+    <Setter Property="ScrollViewer.PanningMode" Value="VerticalOnly"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBox">
+      <ScrollViewer MaxHeight="{TemplateBinding MaxHeight}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" PanningMode="VerticalOnly">
+        <ScrollViewer.Template><ControlTemplate TargetType="ScrollViewer">
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" CanContentScroll="{TemplateBinding CanContentScroll}" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"/>
+            <ScrollBar x:Name="PART_VerticalScrollBar" Grid.Column="1" Style="{DynamicResource SettingsThinScrollBar}" Margin="3,0,0,0" Opacity="0" Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}" Maximum="{TemplateBinding ScrollableHeight}" ViewportSize="{TemplateBinding ViewportHeight}" Value="{Binding VerticalOffset, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"/>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="PART_VerticalScrollBar" Property="Opacity" Value="1"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate></ScrollViewer.Template>
+        <ItemsPresenter/>
+      </ScrollViewer>
+    </ControlTemplate></Setter.Value></Setter>
+    <Setter Property="ItemContainerStyle"><Setter.Value><Style TargetType="ListBoxItem">
+      <Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/><Setter Property="Padding" Value="9,6"/>
+      <Setter Property="HorizontalContentAlignment" Value="Left"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border x:Name="Item" Background="Transparent" CornerRadius="4" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Item" Property="Background" Value="{DynamicResource SettingsFillHover}"/></Trigger><Trigger Property="IsSelected" Value="True"><Setter TargetName="Item" Property="Background" Value="{DynamicResource SettingsFillSelected}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style></Setter.Value></Setter>
   </Style>
   <Style x:Key="SettingsField" TargetType="TextBox">
@@ -570,6 +627,16 @@
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
       <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6"><ScrollViewer x:Name="PART_ContentHost" Style="{x:Null}" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/></Border>
       <ControlTemplate.Triggers><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource SettingsAccent}"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.6"/></Trigger></ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="SettingsPassword" TargetType="PasswordBox">
+    <Setter Property="Height" Value="35"/>
+    <Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/><Setter Property="CaretBrush" Value="{DynamicResource SettingsAccent}"/>
+    <Setter Property="Background" Value="{DynamicResource SettingsInput}"/><Setter Property="BorderBrush" Value="{DynamicResource SettingsInputBorder}"/><Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="FontSize" Value="13"/><Setter Property="Padding" Value="10,7"/><Setter Property="VerticalContentAlignment" Value="Center"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="PasswordBox">
+      <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6"><ScrollViewer x:Name="PART_ContentHost" Style="{x:Null}" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden"/></Border>
+      <ControlTemplate.Triggers><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource SettingsAccent}"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="Chrome" Property="Opacity" Value="0.6"/></Trigger></ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style x:Key="SettingsScrollPage" TargetType="RepeatButton">

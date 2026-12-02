@@ -187,11 +187,11 @@ public sealed partial class SettingsWindow
     }
 
     // The "Add app" button with its chevron, which opens a menu of apps.
-    private Button AddAppButton(string name, Action<Button> open)
+    private Button AddAppButton(string name, Action<Button> open, string? label = null)
     {
         var add = new Button { Style = (Style)FindResource("SettingsOutlineButton"), VerticalAlignment = VerticalAlignment.Center };
         var content = new StackPanel { Orientation = Orientation.Horizontal };
-        content.Children.Add(new TextBlock { Text = Loc.T("添加应用", "Add app"), VerticalAlignment = VerticalAlignment.Center });
+        content.Children.Add(new TextBlock { Text = label ?? Loc.T("添加应用", "Add app"), VerticalAlignment = VerticalAlignment.Center });
         var chevron = Chevron(); chevron.Margin = new Thickness(6, 1, 0, -1); content.Children.Add(chevron);
         add.Content = content;
         AutomationProperties.SetName(add, name);
@@ -242,7 +242,8 @@ public sealed partial class SettingsWindow
     {
         var menu = new ContextMenu { PlacementTarget = anchor, Placement = PlacementMode.Bottom };
         menu.Resources["MenuSurface"] = UI.Brush(_palette.Popup);
-        menu.Resources["MenuInk"] = UI.Brush(_palette.Primary);
+        // The highlighted item keeps the settings ink: the app's own (the dark panel menus') is near white, unreadable on a light hover.
+        menu.Resources["MenuInk"] = menu.Resources["MenuInkHover"] = UI.Brush(_palette.Primary);
         menu.Resources["MenuEdge"] = UI.Brush(_palette.Border);
         menu.Resources["MenuHover"] = UI.Brush(_palette.Dark ? "#25252B" : "#E8E9EF");
         menu.Resources["MenuRule"] = UI.Brush(_palette.Divider);

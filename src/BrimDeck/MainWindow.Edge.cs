@@ -63,7 +63,7 @@ public partial class MainWindow
         MusicIndicator.ClearValue(WidthProperty); MusicIndicator.ClearValue(HeightProperty);
         MusicIndicator.HorizontalAlignment = _frame.Across ? HorizontalAlignment.Center : HorizontalAlignment.Left;
         MusicIndicator.VerticalAlignment = _frame.Across ? VerticalAlignment.Top : VerticalAlignment.Center;
-        _compactRendered = null; _alertRendered = null;
+        _compactRendered = null;
         // The row was built for the other orientation.
         if (turned) { _compactWanted = double.NaN; _compactColumn = double.NaN; }
         return changed;
@@ -84,7 +84,8 @@ public partial class MainWindow
     private DipRect _screenMonitor = FallbackMonitor, _screenWork = FallbackWork;
     private (ScreenEdge Edge, bool OverTaskbar)? CapsuleBottomDock()
     {
-        var surface = CollapsedGeometry.Resolve(Settings, CompactStyle.Capsule, _screenMonitor, _screenWork, _pixelsPerDip, null, 0, _scale).Surface;
+        // The capsule the line opens into is docked from the line's place (MainWindow.Peek.cs).
+        var surface = CapsuleFromLine ? PeekCapsule(null, ShapeAsks.Required).Surface : CollapsedGeometry.Resolve(Settings, CompactStyle.Capsule, _screenMonitor, _screenWork, _pixelsPerDip, null, 0, _scale).Surface;
         if (surface.Y - _screenWork.Y <= CollapsedHover.BridgeMaxGap) return null;
         if (surface.Bottom > _screenWork.Bottom + .5) return (ScreenEdge.Bottom, true);
         return _screenWork.Bottom - surface.Bottom <= CollapsedHover.BridgeMaxGap ? (ScreenEdge.Bottom, false) : null;
@@ -128,7 +129,7 @@ public partial class MainWindow
     {
         // While the surface is dragged the island stays hidden; it is laid out on the edge being dragged to (MainWindow.Move.cs).
         if (_moveOverlay is not null) return;
-        if (_bootWaiting || _bootDot || _poweringOff || !Soft.Enabled || Settings.AnimationDuration <= 0) { if (cleared) SetImmediate(HoverZone, OpacityProperty, 1d); return; }
+        if (_bootWaiting || _bootDot || _poweringOff || !Animates || Settings.AnimationDuration <= 0) { if (cleared) SetImmediate(HoverZone, OpacityProperty, 1d); return; }
         SetImmediate(HoverZone, OpacityProperty, 0d);
         _edgeArriving = true;
         Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>

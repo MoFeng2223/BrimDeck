@@ -12,6 +12,7 @@ internal sealed class ModulePreviewWindow : Window
     internal ModulePreviewWindow(ModuleHost host, Contribution<ModulePage> page, FrameworkElement owner)
     {
         Title = Loc.T("插件局部主题预览", "Plugin local theme preview"); Width = 680; Height = 400; MinWidth = 480; MinHeight = 260;
+        TextClarity.SetClearType(this, true);
         var root = new DockPanel(); Content = root;
         var toolbar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12) }; DockPanel.SetDock(toolbar, Dock.Top); root.Children.Add(toolbar);
         var context = new ModuleViewContext(owner, _ => { }, _ => { }, _ => { });

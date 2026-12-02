@@ -178,7 +178,7 @@ static class StorageTests
                 bool strip = (CompactFigures.Heat(CompactMonitorItems.Cpu, snapshot) is null) == (cpu is null) && (CompactFigures.Heat(CompactMonitorItems.Gpu, snapshot) is null) == (gpu is null);
                 check($"Missing temperatures ({name}, {count} drive(s)): nothing left behind", lines && details && strip);
             }
-        check("Missing temperatures: an empty detail for no reading", Temperatures.Detail(null) == "" && Temperatures.Detail(47.4) == "47 °C");
+        check("Missing temperatures: an empty detail for no reading", Temperatures.Detail(null) == "" && Temperatures.Detail(47.4) == "47°C");
     }
 
     private static void Strip(Action<string, bool> check)
@@ -197,8 +197,8 @@ static class StorageTests
         CompactMonitor.Apply(readings, CompactMonitorMode.Brief);
         check("Compact drive: Brief hides it", !readings.Single(r => r.Item == Storage_).Visible);
         var width = CompactMonitor.Widths(CompactMonitor.Rings, 12, _ => 30, 14, 20, 50, 40);
-        // The machine's power and battery, the devices' battery and the frame rate are left out: they leave before both.
-        var every = CompactMonitor.Every & ~CompactMonitorItems.Power & ~CompactMonitorItems.Charge & ~CompactMonitorItems.Battery & ~CompactMonitorItems.Frames;
+        // The machine's power and battery, the devices' battery, the frame rate and the traffic are left out: they leave before both.
+        var every = CompactMonitor.Every & ~CompactMonitorItems.Power & ~CompactMonitorItems.Charge & ~CompactMonitorItems.Battery & ~CompactMonitorItems.Frames & ~CompactMonitor.Traffic;
         double full = CompactMonitor.Width(every, width, 10);
         check("Compact drive: its own width; it leaves first when the row is short", width(Storage_) == 40 && CompactMonitor.Fit(every, width, 10, full) == every
             && CompactMonitor.Fit(every, width, 10, full - 1) == CompactMonitorItems.All && CompactMonitor.Fit(every, width, 10, full - 55) == (CompactMonitorItems.All & ~CompactMonitorItems.Upload));

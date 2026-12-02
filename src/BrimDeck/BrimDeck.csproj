@@ -2,17 +2,23 @@
 
   <ItemGroup>
     <ProjectReference Include="..\BrimDeck.Core\BrimDeck.Core.csproj" />
+    <ProjectReference Include="..\BrimDeck.Protocol\BrimDeck.Protocol.csproj" />
     <ProjectReference Include="..\BrimDeck.UI\BrimDeck.UI.csproj" />
     <ProjectReference Include="..\BrimDeck.Modules\BrimDeck.Modules.csproj" />
     <ProjectReference Include="..\..\mods\timers\BrimDeck.Timers.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="QRCoder" Version="1.7.0" />
     <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+    <PackageReference Include="System.IO.Ports" Version="10.0.0" />
     <PackageReference Include="System.Management" Version="10.0.0" />
     <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.0" />
     <Resource Include="Assets\Fonts\*.ttf" />
+    <EmbeddedResource Include="Assets\Apps\*.png" LogicalName="BrimDeck.Apps.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Assets\Mail\*.png" LogicalName="BrimDeck.Mail.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Assets\Agents\*.png" LogicalName="BrimDeck.Agents.%(Filename)%(Extension)" />
     <Content Include="ThirdPartyNotices.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
@@ -20,9 +26,13 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <StartupObject>BrimDeck.Program</StartupObject>
-    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <!-- 22621 brings FocusSessionManager; every call to an API newer than 19041 checks the Windows version first. -->
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- DingTalkVfs hands SQLite function pointers into managed code; nothing else uses unsafe code. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <UseWPF>true</UseWPF>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\BrimDeck.ico</ApplicationIcon>
@@ -31,6 +41,8 @@
     <!-- A panel that mostly sits idle: no background collection thread, and a collector that compacts and returns memory rather
          than keeping room to grow into (see App.Memory.cs). -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <!-- The app translates itself (Loc.T); the other satellite folders only hold the framework's own message strings. -->
+    <SatelliteResourceLanguages>en;zh-Hans;zh-Hant</SatelliteResourceLanguages>
   </PropertyGroup>
   <!-- Gen0MaxBudget: the youngest generation is collected after 4 MB of allocation instead of a budget taken from the processor's
        cache (12 MB on a 24 MB cache). What the panel allocates while it sits (readings, players) otherwise refills that room within

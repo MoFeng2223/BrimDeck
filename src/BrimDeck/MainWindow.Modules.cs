@@ -66,7 +66,7 @@ public partial class MainWindow
         _modulePage?.SetPresented(shown && _expanded && IsMiniAppsPage && !controls && _transient is null && ContentCanvas.Visibility == Visibility.Visible);
         _moduleExpandedView?.SetPresented(shown && _expanded && controls && _transient is null);
         _moduleCompactView?.SetPresented(shown && !_expanded && ModuleActivityPresented && EffectiveStyle != CompactStyle.Line
-            && _alert is null && _transientNotice is null && _transient is null && ModuleCompact.Visibility == Visibility.Visible);
+            && !NoticeHoldsWidth && _transientNotice is null && _transient is null && ModuleCompact.Visibility == Visibility.Visible);
     }
     private void ClearModuleWatches()
     {
@@ -308,7 +308,7 @@ public partial class MainWindow
     private void DismissExpandedFromEscape()
     {
         if (_moveArmed) { CancelMove(); return; }
-        if (ShelfEscape()) return;
+        if (ShelfEscape() || AgendaEscape() || NoticeSearchEscape()) return;
         if (IsMiniAppsPage && !ModuleControlsVisible && _modulePage?.CancelAdjustment() == true) return;
         SetExpanded(false, keyboard: true);
     }
@@ -325,10 +325,9 @@ public partial class MainWindow
     {
         // Every other page's container goes, the ones dev added (the clipboard and the devices) included: a page left
         // visible underneath is what the hand-over's picture then captures.
-        UsageContent.Visibility = MusicContent.Visibility = MonitorContent.Visibility = Visibility.Collapsed;
-        ShelfContent.Visibility = DevicesContent.Visibility = Visibility.Collapsed;
-        MiniAppsContent.Visibility = Visibility.Visible; ModelToolbar.Visibility = ApplicationPages.Visibility = Visibility.Collapsed; ClockLabel.Visibility = Visibility.Visible;
-        ApplyHeader(PanelHeader.For(ToolbarFor(ContentCanvas.Height), 20));
+        ShowPageContent(DeckPage.MiniApps);
+        ModelToolbar.Visibility = ApplicationPages.Visibility = Visibility.Collapsed; ClockLabel.Visibility = Visibility.Visible;
+        ApplyPageHeader(PanelHeader.ForPanel(ContentCanvas.Height));
         double bottom = ContentCanvas.Height < 180 ? 8 : 10;
         MiniAppsContent.Margin = new Thickness(_header.Side, 0, _header.Side, bottom);
         var selected = _app.Modules.Registry.List<ModulePage>().FirstOrDefault(e => e.Id == CurrentPageId);
@@ -437,7 +436,7 @@ public partial class MainWindow
     { RefreshModulePresentation(); _moduleExpandedView?.Refresh(); _moduleCompactView?.Refresh(); _modulePage?.Refresh(); RenderModuleIndicator(); }
     private bool RenderModuleIndicator()
     {
-        if (!ModuleActivityPresented || _expanded || EffectiveStyle != CompactStyle.Line || _alert is not null || _transientNotice is not null || _transient is not null) return false;
+        if (!ModuleActivityPresented || _expanded || EffectiveStyle != CompactStyle.Line || NoticeHoldsWidth || _transientNotice is not null || _transient is not null) return false;
         var state = ActivityState; MusicIndicator.Visibility = Visibility.Visible; MusicIndicator.Background = UI.Brush(state.Accent);
         MusicIndicator.Width = Collapsed.Surface.Width * (state.Indeterminate ? 1 : Math.Clamp(state.Progress, 0, 1)); return true;
     }
@@ -445,7 +444,7 @@ public partial class MainWindow
     {
         // This activity takes the whole row, so the built-in readings go — and so do the module readings' parts, which
         // live in a layer of their own above them. A cover page shows the activity alone.
-        CompactRings.Visibility = CompactAlert.Visibility = Visibility.Hidden;
+        CompactRings.Visibility = Visibility.Hidden;
         CompactModuleLayer.Visibility = Visibility.Collapsed;
         _quotaCarousel?.SetRunning(false, false); _stripCarousel?.SetRunning(false, false); _compactClock = null; _compactStrip = null;
         ModuleCompact.Visibility = Visibility.Visible;

@@ -15,7 +15,8 @@ internal static class DashboardUsageTests
         var migrated = JsonSerializer.Deserialize<DeckSettings>(serialized)!;
         migrated.Normalize();
         check("New source settings persist stable identities without the legacy Id field", migrated.Apps[0].InstanceId == oldIdentity
-            && serialized.Contains("\"QuotaSource\"") && serialized.Contains("\"UsageSource\"") && !serialized.Contains("\"Id\""));
+            && serialized.Contains("\"QuotaSource\"") && serialized.Contains("\"UsageSource\"")
+            && !JsonDocument.Parse(serialized).RootElement.GetProperty("Apps").EnumerateArray().Any(app => app.TryGetProperty("Id", out _)));
 
         var mixed = new AppEntry { QuotaSource = ProviderId.Claude, UsageSource = ProviderId.Codex };
         var duplicate = mixed.Copy(); duplicate.InstanceId = Guid.NewGuid(); duplicate.DisplayName = "工作用量"; duplicate.ThemeColor = "#FF0000";
@@ -90,10 +91,18 @@ internal static class DashboardUsageTests
 
         var oversized = new DeckSettings { Apps = Enumerable.Range(1, 9).Select(i => new AppEntry
             { QuotaSource = ProviderId.Claude, UsageSource = ProviderId.Claude, DisplayName = "应用 " + i, Enabled = i != 1 }).ToList() };
-        var retained = oversized.Apps.Take(7).Select(a => a.InstanceId).ToArray();
+        var retained = oversized.Apps.Select(a => a.InstanceId).ToArray();
         oversized.Normalize();
-        check("Application configuration is limited to seven rows including hidden rows", oversized.Apps.Count == 7 && oversized.EnabledApps.Count == 6);
-        check("Oversized configurations preserve the first seven identities and their order", oversized.Apps.Select(a => a.InstanceId).SequenceEqual(retained));
+        check("Any number of applications can be configured", oversized.Apps.Count == 9 && oversized.Apps.Select(a => a.InstanceId).SequenceEqual(retained));
+        check("At most seven applications are shown, the first ones switched on",
+            oversized.EnabledApps.Count == 7 && oversized.EnabledApps.Select(a => a.DisplayName).SequenceEqual(Enumerable.Range(2, 7).Select(i => "应用 " + i))
+            && !oversized.Apps[8].Enabled && oversized.ShownAppsFull);
+        oversized.Apps[3].Enabled = false; oversized.Normalize();
+        check("Switching one application off leaves room to show another", !oversized.ShownAppsFull && oversized.EnabledApps.Count == 6);
+        oversized.SetEnabled(ProviderId.Cursor, true); oversized.Normalize();
+        check("An application added with room left is shown", oversized.Apps[^1] is { QuotaSource: ProviderId.Cursor, Enabled: true } && oversized.ShownAppsFull);
+        oversized.SetEnabled(ProviderId.Antigravity, true);
+        check("An application added past the limit is kept switched off", oversized.Apps[^1] is { QuotaSource: ProviderId.Antigravity, Enabled: false } && oversized.EnabledApps.Count == 7);
 
         var directory = Path.Combine(root, "source-requests");
         var locations = DataLocations.Resolve(Path.Combine(directory, "home"), Path.Combine(directory, "roaming"), Path.Combine(directory, "local"), null, null);
@@ -105,6 +114,31 @@ internal static class DashboardUsageTests
         var snapshots = await service.RefreshAsync(settings);
         check("Mixed duplicate columns fetch both underlying sources only once", snapshots.Count == 2 && handler.Requests.Count == 2
             && handler.Requests.Distinct().Count() == 2 && snapshots.All(s => s.LiveQuota));
+
+        using (var enterpriseHandler = new SourceHandler
+        {
+            CodexResponse = """
+                {
+                  "plan_type": "ent26",
+                  "rate_limit": null,
+                  "spend_control": {"individual_limit": {
+                    "unit": "usd", "limit": "100", "used": "87.25", "remaining": "12.75",
+                    "remaining_percent": 13, "reset_at": 1796083200
+                  }}
+                }
+                """,
+        })
+        using (var enterpriseClient = new HttpClient(enterpriseHandler))
+        using (var enterpriseService = new UsageService(new SourceDesktop(), locations, enterpriseClient))
+        {
+            var enterpriseSettings = new DeckSettings { Apps = [new AppEntry { QuotaSource = ProviderId.Codex, UsageSource = ProviderId.Codex }] };
+            var enterprise = (await enterpriseService.RefreshAsync(enterpriseSettings)).Single();
+            var card = DashboardUsage.Columns(enterpriseSettings, [enterprise]).Single();
+            check("Codex Enterprise displays the personal budget when timed windows are absent",
+                enterprise.LiveQuota && enterprise.Plan == "ent26" && card.Quota.Metrics.SingleOrDefault() is
+                { Kind: MetricKind.Balance, Currency: "USD", Amount: 12.75m, Total: 100m, ValueText: "$12.75", UsedPercent: 87.25 } budget
+                && budget.ResetAt == DateTimeOffset.FromUnixTimeSeconds(1796083200));
+        }
 
         // WSL statistics join the local ones, and a WSL file system that does not answer in time only costs its own share.
         string Line(string id, int input) => JsonSerializer.Serialize(new { timestamp = DateTimeOffset.Now.AddMinutes(-3), type = "assistant", message = new { id, model = "claude-sonnet-4-6", usage = new { input_tokens = input, output_tokens = 0 } } });
@@ -168,6 +202,7 @@ internal static class DashboardUsageTests
     private sealed class SourceHandler : HttpMessageHandler
     {
         public List<string> Requests { get; } = [];
+        public string CodexResponse { get; init; } = """{"rate_limit":{"primary_window":{"used_percent":22,"limit_window_seconds":18000}}}""";
         public int DelayMs { get; set; }
         // While set, the span from the first request's start to the last one's end on this clock (Busy).
         public System.Diagnostics.Stopwatch? Timeline { get; set; }
@@ -192,7 +227,7 @@ internal static class DashboardUsageTests
             var json = destination switch
             {
                 "https://api.anthropic.com/api/oauth/usage" => """{"five_hour":{"utilization":71}}""",
-                "https://chatgpt.com/backend-api/wham/usage" => """{"rate_limit":{"primary_window":{"used_percent":22,"limit_window_seconds":18000}}}""",
+                "https://chatgpt.com/backend-api/wham/usage" => CodexResponse,
                 _ => throw new InvalidOperationException("Unexpected destination")
             };
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json) };

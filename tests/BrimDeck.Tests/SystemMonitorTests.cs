@@ -68,32 +68,84 @@ static class SystemMonitorTests
         check("Monitor memory level normal", memory.Level == MemoryLevel.Normal && memory.UsedFraction == .5);
         check("Monitor memory level elevated by use or commit", (memory with { Used = 85 }).Level == MemoryLevel.Elevated && (memory with { CommitUsed = 82 }).Level == MemoryLevel.Elevated);
         check("Monitor memory level critical", (memory with { Used = 95 }).Level == MemoryLevel.Critical && (memory with { CommitUsed = 95 }).Level == MemoryLevel.Critical);
-        check("Monitor memory without a total reads zero shares", new MemorySample(0, 0, 0, 0) is { UsedFraction: 0, CommitFraction: 0 });
+        check("Monitor memory without a total reads zero shares", new MemorySample(0, 0, 0, 0) is { UsedFraction: 0, CommitFraction: 0, FreeFraction: 0, Free: 0 });
+        check("Monitor memory free is what is not in use, shown when chosen", new MemorySample(100, 70, 0, 0) is { Free: 30 } free
+            && Math.Abs(free.FreeFraction - .3) < 1e-9 && Math.Abs(free.Shown(true) - .3) < 1e-9 && free.Shown(false) == .7);
+        var row = new StorageRow("C:", 400, 300, null, MemoryLevel.Normal, [], false);
+        check("Monitor drive entry shows its space in use or free", row.Shown(false) == 300 && row.Shown(true) == 100
+            && row.ShownFraction(false) == .75 && row.ShownFraction(true) == .25 && new StorageRow("C:", 0, 0, null, MemoryLevel.Normal, [], false).ShownFraction(true) == 0);
         var core = new CoreSample(0, 0, CoreTier.Performance, 1, .5, 2000d, 4000);
         check("Monitor frequency fraction", core.FrequencyFraction == .5 && (core with { FrequencyMhz = Reading<double>.Unavailable("x") }).FrequencyFraction is null
             && (core with { MaxFrequencyMhz = 0 }).FrequencyFraction is null && (core with { FrequencyMhz = 9000d }).FrequencyFraction == 1);
         var cpu = new CpuSample([core, core with { Id = 1, Group = 1, Usage = .1 }, core with { Id = 2, Group = 1, Usage = .3 }], 3000d);
         check("Monitor CPU usage is the cores' mean", Math.Abs(cpu.Usage - .3) < 1e-9 && cpu.GroupCount == 2 && cpu.Groups.Select(g => g.Count).SequenceEqual([1, 2]));
         check("Monitor CPU without cores", new CpuSample([], 0d) is { Usage: 0, GroupCount: 0, Groups.Count: 0 });
+        string previousLanguage = Loc.Language;
+        try
+        {
+            var perfThread = new CoreSample(0, 0, CoreTier.Performance, 1, .47, 3410d, 4700, Thread: 2);
+            var effCore = new CoreSample(12, 1, CoreTier.Efficiency, 3, .18, Reading<double>.Unavailable("x"), null);
+            var logicalCore = new CoreSample(3, 0, CoreTier.Unknown, 4, .25, Reading<double>.Unavailable("x"), null);
+            Loc.Use(Loc.Chinese);
+            bool zh = perfThread.Describe() == "性能核 1 · 线程 2 · 47% · 3.41 GHz"
+                && effCore.Describe() == "能效核 3 · 18%"
+                && logicalCore.Describe() == "逻辑处理器 4 · 25%";
+            Loc.Use(Loc.English);
+            bool en = perfThread.Describe() == "Performance core 1 · thread 2 · 47% · 3.41 GHz"
+                && effCore.Describe() == "Efficiency core 3 · 18%"
+                && logicalCore.Describe() == "Logical processor 4 · 25%";
+            check("Monitor core tooltips distinguish cores and threads", zh && en);
+        }
+        finally { Loc.Use(previousLanguage); }
     }
 
     private static void Folding(Action<string, bool> check)
     {
+        // Engine 0 is the 3D engine: Chrome's three processes are on it at 4 + 12 + 0, and two of them also on other engines.
+        var gpu = new GpuProcessUsage([(1, 0, 4), (2, 0, 12), (2, 1, 3), (3, 0, 40), (4, 0, 1), (5, 2, 2)]);
         ProcessSample[] list =
         [
-            new(1, "Chrome", 10, 300, "chrome.exe"), new(2, "Chrome", 30, 100, "CHROME.EXE"), new(3, "Code", 25, 900, "code.exe"),
-            new(4, "System", 1, 50), new(5, "Chrome", 5, 200, "chrome.exe")
+            new(1, "Chrome", 10, 300, "chrome.exe") { GpuPercent = gpu.Of(1) }, new(2, "Chrome", 30, 100, "CHROME.EXE") { GpuPercent = gpu.Of(2) },
+            new(3, "Code", 25, 900, "code.exe") { GpuPercent = gpu.Of(3) }, new(4, "System", 1, 50) { GpuPercent = gpu.Of(4) },
+            new(5, "Chrome", 5, 200, "chrome.exe") { GpuPercent = gpu.Of(5) }
         ];
-        var byCpu = ProcessSample.Folded(list, ProcessSort.Cpu);
-        check("Monitor folding sums an app's processes", byCpu[0] is { Pid: 2, CpuPercent: 45, MemoryBytes: 600, Members.Count: 3 });
+        var byCpu = ProcessSample.Folded(list, ProcessSort.Cpu, gpu);
+        // GPU 16 is the 3D engine with Chrome's shares summed; adding each process's busiest engine would give 18.
+        check("Monitor folding sums an app's processes", byCpu[0] is { Pid: 2, CpuPercent: 45, MemoryBytes: 600, GpuPercent: 16, Members.Count: 3 });
+        check("Monitor folding leaves an app's GPU unknown without the engines", ProcessSample.Folded(list, ProcessSort.Cpu)[0].GpuPercent is null
+            && ProcessSample.Folded(list, ProcessSort.Cpu)[1].GpuPercent == 40);
         check("Monitor folding ranks by CPU", byCpu.Select(p => p.Pid).SequenceEqual([2, 3, 4]));
         check("Monitor folded members are heaviest first", byCpu[0].Members.Select(m => m.CpuPercent).SequenceEqual([30d, 10, 5]));
         check("Monitor a lone process keeps no members", byCpu[1].Members.Count == 0 && byCpu[2].Id == "pid 4");
-        var byMemory = ProcessSample.Folded(list, ProcessSort.Memory);
+        var byMemory = ProcessSample.Folded(list, ProcessSort.Memory, gpu);
         check("Monitor folding ranks by memory", byMemory.Select(p => p.Pid).SequenceEqual([3, 1, 4]) && byMemory[1].MemoryBytes == 600);
+        var byGpu = ProcessSample.Folded(list, ProcessSort.Gpu, gpu);
+        check("Monitor folding ranks by GPU", byGpu.Select(p => p.Pid).SequenceEqual([3, 2, 4]) && byGpu[1].GpuPercent == 16);
         check("Monitor folding an empty list", ProcessSample.Folded([], ProcessSort.Cpu).Count == 0);
-        var lists = new ProcessList(byCpu, byMemory);
-        check("Monitor process list picks the ranking", lists.Ranked(ProcessSort.Memory) == byMemory && lists.Ranked(ProcessSort.Cpu) == byCpu);
+        var lists = new ProcessList(byCpu, byMemory, byGpu);
+        check("Monitor process list picks the ranking", lists.Ranked(ProcessSort.Memory) == byMemory && lists.Ranked(ProcessSort.Cpu) == byCpu
+            && lists.Ranked(ProcessSort.Gpu) == byGpu);
+        check("Monitor process list shows the chosen sort", lists.GpuReadable && lists.Shown(ProcessSort.Gpu) == ProcessSort.Gpu);
+        var unreadable = lists with { GpuReadable = false };
+        check("Monitor process list shows a GPU sort it cannot read as CPU", unreadable.Shown(ProcessSort.Gpu) == ProcessSort.Cpu
+            && unreadable.Shown(ProcessSort.Memory) == ProcessSort.Memory);
+        ProcessSample[] crowded =
+        [
+            new(1, "a", 60, 1, "app.exe") { GpuPercent = 1 }, new(2, "b", 50, 1, "app.exe") { GpuPercent = 2 },
+            new(3, "c", 40, 1, "app.exe") { GpuPercent = 3 }, new(4, "d", 30, 1, "app.exe") { GpuPercent = 4 },
+            new(5, "e", 20, 1, "app.exe") { GpuPercent = 5 }, new(6, "f", 10, 1, "app.exe") { GpuPercent = 90 }
+        ];
+        var cpuCrowd = ProcessSample.Folded(crowded, ProcessSort.Cpu);
+        var gpuCrowd = ProcessSample.Folded(crowded, ProcessSort.Gpu);
+        var memCrowd = ProcessSample.Folded(crowded, ProcessSort.Memory);
+        var crowdedList = new ProcessList(cpuCrowd, memCrowd, gpuCrowd);
+        check("Monitor a card prefers the current sort's members",
+            crowdedList.For("app.exe", ProcessSort.Gpu)!.Members.Take(5).Any(m => m.GpuPercent == 90)
+            && !crowdedList.For("app.exe", ProcessSort.Cpu)!.Members.Take(5).Any(m => m.GpuPercent == 90)
+            && ReferenceEquals(crowdedList.For("app.exe", ProcessSort.Gpu), gpuCrowd[0]));
+        var onlyGpu = new ProcessList([], [], [new ProcessSample(9, "Rare", 1, 1, "rare.exe") { GpuPercent = 50 }]);
+        check("Monitor a card falls back to another ranking", onlyGpu.For("rare.exe", ProcessSort.Cpu) is { GpuPercent: 50 });
+        check("Monitor a card is gone when it leaves every ranking", onlyGpu.For("missing", ProcessSort.Gpu) is null);
     }
 
     private static void Ranking(Action<string, bool> check)
@@ -149,6 +201,8 @@ static class SystemMonitorTests
         check("Monitor percent", MonitorFormat.Percent(.374) == "37" && MonitorFormat.Percent(1.4) == "100" && MonitorFormat.Percent(double.NaN) == "0");
         check("Monitor process share", MonitorFormat.ProcessShare(250, 10) == "25" && MonitorFormat.ProcessShare(12, 8) == "1.5"
             && MonitorFormat.ProcessShare(5000, 8) == "100" && MonitorFormat.ProcessShare(5, 0) == "5.0");
+        check("Monitor process GPU", MonitorFormat.ProcessGpu(4.3) == "4.3%" && MonitorFormat.ProcessGpu(12) == "12%"
+            && MonitorFormat.ProcessGpu(150) == "100%" && MonitorFormat.ProcessGpu(double.NaN) == "0.0%" && MonitorFormat.ProcessGpu(null) == "—");
         check("Monitor rates", MonitorFormat.Rate(84_200) == new MonitorFormat.Quantity("84", "KB/s") && MonitorFormat.Rate(1_240_000) == new MonitorFormat.Quantity("1.2", "MB/s")
             && MonitorFormat.Rate(2_500_000_000) == new MonitorFormat.Quantity("2.5", "GB/s") && MonitorFormat.Rate(999_600).Unit == "MB/s" && MonitorFormat.Rate(-5).Number == "0");
         check("Monitor gigabytes", MonitorFormat.Gigabytes(13_314_398_618) == "12.4" && MonitorFormat.GigabytesCompact(34_359_738_368) == "32"
@@ -225,9 +279,9 @@ static class SystemMonitorTests
         var withRings = CompactMusicLayout.Calculate(300, 1, false, 2, false, 0, 120);
         check("Compact row: readings after the rings, with a gap", withRings is { MonitorAlone: false, MonitorWidth: 128 } && withRings.MiddleWidth == 172);
         var tight = CompactMusicLayout.Calculate(100, 1, false, 2, true, 0, 400);
-        // The readings keep half of the middle; one ring and the shortest lyric (38 DIP) stay in any case.
+        // The readings keep half of the middle; one 16 DIP ring and the shortest lyric (34 DIP) stay in any case.
         check("Compact row: one ring and the shortest lyric stay", tight.MonitorWidth == 50 && tight.MiddleWidth == 50
-            && CompactMusicLayout.Calculate(40, 1, false, 2, true, 0, 400) is { MonitorWidth: 2, MiddleWidth: 38 });
+            && CompactMusicLayout.Calculate(40, 1, false, 2, true, 0, 400) is { MonitorWidth: 6, MiddleWidth: 34 });
         check("Compact row: no readings, no region", CompactMusicLayout.Calculate(300, 1, true, 2, true, 40).MonitorWidth == 0);
         bool steady = true;
         for (double width = 60; width < 400; width++)
@@ -294,7 +348,7 @@ static class SystemMonitorTests
     private static void Pages(Action<string, bool> check)
     {
         var settings = new DeckSettings();
-        check("Pages: monitor comes after usage and music, the clipboard after it, then the devices page, the module fallback last", DeckPages.Visible(settings).SequenceEqual([DeckPage.Usage, DeckPage.Music, DeckPage.Monitor, DeckPage.Clipboard, DeckPage.Devices, DeckPage.MiniApps]));
+        check("Pages: monitor comes after usage and music, the clipboard after it, then the devices and weather pages, the notices and planner", DeckPages.Visible(settings).SequenceEqual([DeckPage.Usage, DeckPage.Music, DeckPage.Monitor, DeckPage.Clipboard, DeckPage.Devices, DeckPage.Weather, DeckPage.Notices, DeckPage.Agenda, DeckPage.MiniApps]));
         var sized = new DeckSettings();
         DeckPages.SetSize(sized, DeckPage.Music, 700, 300); DeckPages.SetSize(sized, DeckPage.Monitor, 800, 320); DeckPages.SetSize(sized, DeckPage.Usage, 900, 260);
         check("Pages: a drag sets the size of the page it is on and of no other",
@@ -314,20 +368,20 @@ static class SystemMonitorTests
         check("Pages: a hidden page falls back to the first shown one", DeckPages.Resolve(settings, DeckPage.Usage) == DeckPage.Music);
         settings.MonitorPage = false;
         check("Pages: the music page alone", DeckPages.Resolve(settings, DeckPage.Monitor) == DeckPage.Music);
-        settings.MusicPage = false; settings.ClipboardPage = false; settings.DevicesPage = false; settings.MiniApps.Enabled = false;
+        settings.MusicPage = false; settings.ClipboardPage = false; settings.DevicesPage = false; settings.WeatherPage = false; settings.NoticesPage = false; settings.AgendaPage = false; settings.MiniApps.Enabled = false;
         check("Pages: with every page off the usage page says so", DeckPages.Resolve(settings, DeckPage.Music) == DeckPage.Usage && DeckPages.Visible(settings).Count == 0);
-        var ordered = new DeckSettings { PageOrder = [DeckPage.Devices, DeckPage.Monitor, DeckPage.Usage, DeckPage.Music], ClipboardPage = false, };
+        var ordered = new DeckSettings { PageOrder = [DeckPage.Devices, DeckPage.Monitor, DeckPage.Usage, DeckPage.Music], ClipboardPage = false, NoticesPage = false, AgendaPage = false };
         ordered.MiniApps.Enabled = false;
-        check("Pages: the switch follows the chosen order", DeckPages.Visible(ordered).SequenceEqual([DeckPage.Devices, DeckPage.Monitor, DeckPage.Usage, DeckPage.Music]));
+        check("Pages: the switch follows the chosen order", DeckPages.Visible(ordered).SequenceEqual([DeckPage.Devices, DeckPage.Monitor, DeckPage.Usage, DeckPage.Music, DeckPage.Weather]));
         ordered.MonitorPage = false;
-        check("Pages: a hidden page falls back to the first shown one in the chosen order", DeckPages.Resolve(ordered, DeckPage.Monitor) == DeckPage.Devices && DeckPages.Visible(ordered).SequenceEqual([DeckPage.Devices, DeckPage.Usage, DeckPage.Music]));
+        check("Pages: a hidden page falls back to the first shown one in the chosen order", DeckPages.Resolve(ordered, DeckPage.Monitor) == DeckPage.Devices && DeckPages.Visible(ordered).SequenceEqual([DeckPage.Devices, DeckPage.Usage, DeckPage.Music, DeckPage.Weather]));
         ordered.DevicesPage = false;
         check("Pages: the devices page leaves the switch with its page off, in whatever place it stands", DeckPages.Resolve(ordered, DeckPage.Devices) == DeckPage.Usage);
         var odd = System.Text.Json.JsonSerializer.Deserialize<DeckSettings>("""{"PageOrder":[2,9,2]}""")!;
-        check("Pages: unknown and repeated pages are dropped and missing ones added", odd.PageOrder.SequenceEqual([DeckPage.Monitor, DeckPage.Usage, DeckPage.Music, DeckPage.Clipboard, DeckPage.Devices, DeckPage.MiniApps]));
+        check("Pages: unknown and repeated pages are dropped and missing ones added", odd.PageOrder.SequenceEqual([DeckPage.Monitor, DeckPage.Usage, DeckPage.Music, DeckPage.Clipboard, DeckPage.Devices, DeckPage.Weather, DeckPage.Notices, DeckPage.Agenda, DeckPage.MiniApps]));
         var copy = ordered.Copy(); copy.PageOrder = [.. DeckPages.Order];
         var orderRead = System.Text.Json.JsonSerializer.Deserialize<DeckSettings>(System.Text.Json.JsonSerializer.Serialize(ordered))!;
-        check("Pages: the order is copied deeply and survives saving and reading", ordered.PageOrder[0] == DeckPage.Devices && orderRead.PageOrder.SequenceEqual([DeckPage.Devices, DeckPage.Monitor, DeckPage.Usage, DeckPage.Music, DeckPage.Clipboard, DeckPage.MiniApps])
+        check("Pages: the order is copied deeply and survives saving and reading", ordered.PageOrder[0] == DeckPage.Devices && orderRead.PageOrder.SequenceEqual([DeckPage.Devices, DeckPage.Monitor, DeckPage.Usage, DeckPage.Music, DeckPage.Clipboard, DeckPage.Weather, DeckPage.Notices, DeckPage.Agenda, DeckPage.MiniApps])
             && new DeckSettings().PageOrder.SequenceEqual(DeckPages.Order));
         var wheelOff = System.Text.Json.JsonSerializer.Deserialize<DeckSettings>("""{"MouseWheelPages":false}""")!; wheelOff.Normalize();
         var wheelOn = System.Text.Json.JsonSerializer.Deserialize<DeckSettings>("""{"MouseWheelPages":true}""")!; wheelOn.Normalize();
@@ -336,11 +390,11 @@ static class SystemMonitorTests
             && !System.Text.Json.JsonSerializer.Serialize(wheelOff).Contains("MouseWheelPages"));
         check("The wheel: enum values stay saved as before", (int)MouseWheelAction.None == 0 && (int)MouseWheelAction.Pages == 1 && (int)MouseWheelAction.Volume == 2);
         check("Pages: opening choices", DeckPages.Opening(DefaultDeckPage.Monitor) == DeckPage.Monitor && DeckPages.Opening(DefaultDeckPage.Last) is null
-            && DeckPages.Opening(DefaultDeckPage.Usage) == DeckPage.Usage && DeckPages.Opening(DefaultDeckPage.Music) == DeckPage.Music);
-        var sizes = new DeckSettings { Width = 500, Height = 150, MusicWidth = 700, MusicHeight = 180, MonitorWidth = 600, MonitorHeight = 300, ClipboardWidth = 480, ClipboardHeight = 160 };
-        // The module fallback page is on by default (520 x 320), so it is the tallest page here.
+            && DeckPages.Opening(DefaultDeckPage.Usage) == DeckPage.Usage && DeckPages.Opening(DefaultDeckPage.Music) == DeckPage.Music
+            && DeckPages.Opening(DefaultDeckPage.Hover) is null && (int)DefaultDeckPage.Hover == 6);
+        var sizes = new DeckSettings { Width = 500, Height = 150, MusicWidth = 700, MusicHeight = 180, MonitorWidth = 600, MonitorHeight = 300, ClipboardWidth = 480, ClipboardHeight = 160, AgendaWidth = 640, AgendaHeight = 260, WeatherPage = false };
         check("Pages: the window holds the largest shown page", DeckPages.Largest(sizes) == (700, 320));
-        sizes.MusicPage = false; sizes.MonitorPage = false; sizes.ClipboardPage = false; sizes.DevicesPage = false; sizes.MiniApps.Enabled = false;
+        sizes.MusicPage = false; sizes.MonitorPage = false; sizes.ClipboardPage = false; sizes.DevicesPage = false; sizes.NoticesPage = false; sizes.AgendaPage = false; sizes.WeatherPage = false; sizes.MiniApps.Enabled = false;
         check("Pages: only shown pages size the window", DeckPages.Largest(sizes) == (Math.Max(500, sizes.MinimumWidth), 150));
         var saved = new DeckSettings { MonitorWidth = 5000, MonitorHeight = double.NaN, MonitorInterval = 9, MonitorPalette = (MonitorPalette)42, MonitorSort = (ProcessSort)7, LastPage = (DeckPage)9 };
         saved.Normalize();

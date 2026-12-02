@@ -26,7 +26,8 @@ internal static class PopupMotion
 {
     private static readonly ConditionalWeakTable<object, Placed> Places = new();
     // The waiting picture's pop-up for the opening under way, null between openings.
-    private sealed class Placed { public Popup? Ghost; public Image? Picture; public Window? Window; public DispatcherTimer? Refresh; public Action? Unhook; }
+    // Leaving: the picture still fading out from the last closing, and how to take it away at once.
+    private sealed class Placed { public Popup? Ghost; public Image? Picture; public Window? Window; public DispatcherTimer? Refresh; public Action? Unhook; public Image? Leaving; public Action? StopLeaving; }
 
     public static void Attach(Popup popup)
     {
@@ -35,7 +36,18 @@ internal static class PopupMotion
         Places.Add(popup, placed);
         popup.Opened += (_, _) =>
         {
-            Soft.Enter(popup.Child);
+            // Opened again while its last picture still leaves (quick clicks on what opens it): the content comes in from where that
+            // picture is, and the picture stays where it is until the content's first frame is drawn over it, then goes. Started
+            // from nothing each time, the two crossed every click and the list flickered.
+            if (placed.Leaving is { } leaving && placed.StopLeaving is { } stop)
+            {
+                double opacity = leaving.Opacity, y = leaving.RenderTransform is TranslateTransform shift ? shift.Y : 0;
+                placed.Leaving = null; placed.StopLeaving = null;
+                leaving.Opacity = opacity; leaving.BeginAnimation(UIElement.OpacityProperty, null);
+                Soft.Enter(popup.Child, opacity, y);
+                popup.Dispatcher.BeginInvoke(DispatcherPriority.Background, stop);
+            }
+            else Soft.Enter(popup.Child);
             Prepare(placed, () => popup.IsOpen ? popup.Child : null, () => Anchor(popup));
         };
         popup.Closed += (_, _) => Leave(popup.Child as FrameworkElement, placed);
@@ -65,15 +77,13 @@ internal static class PopupMotion
         Close(placed);
         Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
-            if (!Soft.Enabled || placed.Ghost is not null || content() is not FrameworkElement element || anchor() is not { } source || Window.GetWindow(source) is not { } window) return;
+            if (placed.Ghost is not null || content() is not FrameworkElement element || anchor() is not { } source || Window.GetWindow(source) is not { } window || !Soft.At(window)) return;
             var root = VisualTreeHelper.GetParent(element) as Visual ?? element;
             if (PresentationSource.FromVisual(root) is not HwndSource real || PresentationSource.FromVisual(window) is null) return;
             var offset = root == element ? new Vector() : VisualTreeHelper.GetOffset(element);
-            var at = window.PointFromScreen(root.PointToScreen(new Point(offset.X, offset.Y)));
             var picture = new Image { Stretch = Stretch.Fill, IsHitTestVisible = false };
             placed.Picture = picture; placed.Window = window;
-            var ghost = placed.Ghost = new Popup { PlacementTarget = window, Placement = PlacementMode.Relative, HorizontalOffset = at.X, VerticalOffset = at.Y,
-                AllowsTransparency = true, StaysOpen = true, IsHitTestVisible = false, Focusable = false, Child = picture, IsOpen = true };
+            var ghost = placed.Ghost = OpenGhost(window, root.PointToScreen(new Point(offset.X, offset.Y)), picture);
             if (PresentationSource.FromVisual(picture) is HwndSource own) Native.WindowsHost.PlaceBelow(own.Handle, real.Handle);
             // First once the content has entered, then again only after something that can change it. After a change it is taken
             // again once a hover's fade (Soft.Hover, Feedback) has had time to settle.
@@ -124,6 +134,26 @@ internal static class PopupMotion
         });
     }
 
+    // The picture's pop-up, opened with its top-left corner at a place on screen in physical pixels. It is placed by the screen,
+    // not against the window: when Windows opens menus right-aligned (SystemParameters.MenuDropAlignment, the left-handed pen
+    // setting), a pop-up placed relative to a window hangs from that place by its right edge, and the picture lay one list's
+    // width to the left of the list, which showed twice side by side. An absolute place is not turned round that way.
+    internal static Popup OpenGhost(Window window, Point screen, UIElement picture)
+    {
+        var ghost = new Popup { PlacementTarget = window, Placement = PlacementMode.Absolute,
+            AllowsTransparency = true, StaysOpen = true, IsHitTestVisible = false, Focusable = false, Child = picture, IsOpen = true };
+        // Absolute offsets are converted back to pixels by the popup's own composition target. Its DPI can differ from
+        // the owner's when the window straddles monitors, so wait until the popup has a source and use that same target.
+        if (PresentationSource.FromVisual(picture)?.CompositionTarget is { } target)
+        {
+            var at = target.TransformFromDevice.Transform(screen);
+            ghost.HorizontalOffset = at.X;
+            ghost.VerticalOffset = at.Y;
+        }
+        else ghost.IsOpen = false;
+        return ghost;
+    }
+
     // The content as it is drawn now (PageHandover.Snapshot).
     private static void Take(FrameworkElement content, Image image)
     {
@@ -150,13 +180,19 @@ internal static class PopupMotion
         placed.Ghost = null; placed.Picture = null; placed.Window = null; placed.Refresh = null; placed.Unhook = null;
         if (ghost is null || image is null) return;
         // A pop-up closed with its window (the settings window closed or hidden) goes with it, without a picture left behind.
-        if (!Soft.Enabled || content is null || window is not { IsVisible: true } || PresentationSource.FromVisual(image) is null) { ghost.IsOpen = false; return; }
+        if (!Soft.At(window) || content is null || window is not { IsVisible: true } || PresentationSource.FromVisual(image) is null) { ghost.IsOpen = false; return; }
         // The picture taken while it was open is the one beneath it already: taken now, the hovered option has lost its mark.
         // Closed before it had entered, it has none yet and is taken now.
         if (image.Source is null) Take(content, image);
         if (image.Source is null) { ghost.IsOpen = false; return; }
         DependencyPropertyChangedEventHandler hidden = (_, _) => ghost.IsOpen = false;
         window.IsVisibleChanged += hidden;
-        Soft.Leave(image, () => { window.IsVisibleChanged -= hidden; ghost.IsOpen = false; });
+        void Gone()
+        {
+            window.IsVisibleChanged -= hidden; ghost.IsOpen = false;
+            if (ReferenceEquals(placed.Leaving, image)) { placed.Leaving = null; placed.StopLeaving = null; }
+        }
+        placed.Leaving = image; placed.StopLeaving = Gone;
+        Soft.Leave(image, Gone);
     }
 }

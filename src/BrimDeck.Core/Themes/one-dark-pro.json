@@ -13,10 +13,14 @@
     "surface": "#21252B",
     "textPrimary": "#D7DAE0",
     "textSecondary": "#ABB2BF",
-    "textTertiary": "#8E939B",
+    "textTertiary": "#9398A0",
     "accent": "#61AFEF",
     "onAccent": "#21252B",
     "danger": "#E2727B",
+    "success": "#98C379",
+    "caution": "#E5C07B",
+    "working": "#61AFEF",
+    "reminder": "#61AFEF",
     "liked": "#E06C75",
     "clock": "#D7DAE0",
     "equalizer": "#61AFEF",
@@ -51,7 +55,7 @@
   },
   "apps": {
     "claude": "#D19A66", "codex": "#98C379", "antigravity": "#61AFEF", "cursor": "#ABB2BF", "zcode": "#56B6C2",
-    "dsh": "#528BFF", "grokBot": "#ABB2BF", "kimi": "#9ADCEB", "opencode": "#7F848E", "codeagent": "#22D3C5", "commandcode": "#B1BAF9", "manual": "#C678DD", "other": "#ABB2BF", "warning": "#E5C07B", "critical": "#E06C75"
+    "dsh": "#528BFF", "grokBot": "#ABB2BF", "kimi": "#9ADCEB", "opencode": "#7F848E", "codeagent": "#22D3C5", "commandcode": "#7A60E3", "workbuddy": "#98C379", "mimo": "#FF6900", "qoder": "#27BD51", "qwenwork": "#1DCA63", "trae": "#32F08C", "doubao": "#5BA4FF", "volcengine": "#4F8CFF", "manual": "#C678DD", "other": "#ABB2BF", "warning": "#E5C07B", "critical": "#E06C75"
   },
   "clock": {
     "style": "wide", "color": "custom", "custom": "#61AFEF",

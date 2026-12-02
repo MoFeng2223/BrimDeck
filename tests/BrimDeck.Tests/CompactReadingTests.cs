@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using BrimDeck.Core;
 
 // The collapsed readings' table: migration from the old modes, presets, order, drop priority, widths and copies.
@@ -48,9 +48,9 @@ internal static class CompactReadingTests
         check("Compact readings: defaults show every usage reading", CompactMonitor.Visible(defaults.CompactReadings) == All && CompactMonitor.Values(defaults.CompactReadings) == CompactMonitor.Rings
             && Same(defaults.CompactReadings, [.. CompactMonitor.Order]));
 
-        var odd = Read("""{"AppVersion":"0.1.0","CompactMonitor":0,"CompactReadings":[{"Item":4096,"Visible":true},null,{"Item":16,"Visible":true,"ShowValue":false,"Color":"#12ab3c"},{"Item":2,"Visible":false,"Color":"red"},{"Item":16,"Visible":false}]}""");
+        var odd = Read("""{"AppVersion":"0.1.0","CompactMonitor":0,"CompactReadings":[{"Item":65536,"Visible":true},null,{"Item":16,"Visible":true,"ShowValue":false,"Color":"#12ab3c"},{"Item":2,"Visible":false,"Color":"red"},{"Item":16,"Visible":false}]}""");
         check("Compact readings: unknown and repeated readings are dropped, missing ones join hidden",
-            Same(odd.CompactReadings, Download, Cpu, Columns, Memory, Gpu, Upload, CompactMonitorItems.Storage, CompactMonitorItems.Power, CompactMonitorItems.Charge, CompactMonitorItems.Frames) && odd.CompactReadings[0].Visible && !odd.CompactReadings[1].Visible
+            Same(odd.CompactReadings, Download, CompactMonitorItems.DownloadTotal, Cpu, Columns, Memory, Gpu, Upload, CompactMonitorItems.UploadTotal, CompactMonitorItems.Storage, CompactMonitorItems.Power, CompactMonitorItems.Charge, CompactMonitorItems.Frames) && odd.CompactReadings[0].Visible && !odd.CompactReadings[1].Visible
             && odd.CompactReadings.Skip(2).All(r => !r.Visible) && odd.CompactMonitorItems == Download && odd.CompactMonitor == CompactMonitorMode.Custom);
         check("Compact readings: an older own color moves into the custom scheme, normalized", odd.MonitorPalette == MonitorPalette.Custom
             && odd.MonitorCustomColors is { Base: MonitorPalette.Theme, Download: "#12AB3C", Cpu: null } && odd.CompactReadings.All(r => !r.HasOwnColors));
@@ -69,12 +69,12 @@ internal static class CompactReadingTests
         check("Compact readings: a reordered, partly chosen table matches no preset", CompactMonitor.Preset(readings) is null);
         CompactMonitor.Apply(readings, CompactMonitorMode.Brief);
         check("Compact readings: Brief keeps the order and the colors", readings.Select(r => r.Item).SequenceEqual(order)
-            && readings[0].Color == "#112233" && readings[5].Color == "#445566");
+            && readings[0].Color == "#112233" && readings.First(r => r.Item == Memory).Color == "#445566");
         check("Compact readings: Brief shows the rings without figures", CompactMonitor.Preset(readings) == CompactMonitorMode.Brief
             && CompactMonitor.Visible(readings) == CompactMonitor.Rings && CompactMonitor.Values(readings) == CompactMonitorItems.None);
         CompactMonitor.Apply(readings, CompactMonitorMode.Full);
         check("Compact readings: Full keeps the order and the colors", readings.Select(r => r.Item).SequenceEqual(order) && readings[0].Color == "#112233");
-        check("Compact readings: Full shows everything with figures", CompactMonitor.Preset(readings) == CompactMonitorMode.Full && CompactMonitor.Visible(readings) == CompactMonitor.Every
+        check("Compact readings: Full shows everything with figures", CompactMonitor.Preset(readings) == CompactMonitorMode.Full && CompactMonitor.Visible(readings) == (CompactMonitor.Every & ~CompactMonitor.Traffic)
             && CompactMonitor.Values(readings) == CompactMonitor.Rings && readings.Where(r => CompactFigures.Has(r.Item)).All(r => CompactFigures.Of(r).SequenceEqual([CompactFigures.Usage, CompactFigures.Temperature])));
         var before = readings.Select(r => (r.Item, r.Visible, r.ShowValue, r.Color)).ToArray();
         CompactMonitor.Apply(readings, CompactMonitorMode.Custom);
@@ -224,7 +224,7 @@ internal static class CompactReadingTests
             && Read("""{"AppVersion":"0.1.0","CompactSmoothing":30}""").CompactSmoothing == CompactSmoothing.Thirty
             && Read("""{"AppVersion":"0.1.0","CompactSmoothing":0}""").CompactSmoothing == CompactSmoothing.Off);
         check("Older colors: they leave the readings, which keep the rest", read.CompactReadings.All(r => !r.HasOwnColors)
-            && !read.CompactReadings.First(r => r.Item == Columns).Visible && Same(read.CompactReadings, Memory, Cpu, Columns, Download, Gpu, Upload, CompactMonitorItems.Storage, CompactMonitorItems.Power, CompactMonitorItems.Charge, CompactMonitorItems.Frames));
+            && !read.CompactReadings.First(r => r.Item == Columns).Visible && Same(read.CompactReadings, Memory, Cpu, Columns, Download, CompactMonitorItems.DownloadTotal, Gpu, Upload, CompactMonitorItems.UploadTotal, CompactMonitorItems.Storage, CompactMonitorItems.Power, CompactMonitorItems.Charge, CompactMonitorItems.Frames));
         var plain = Read("""{"AppVersion":"0.1.0","MonitorPalette":1,"CompactReadings":[{"Item":4}]}""");
         check("Older colors: without own colors the scheme stays", plain.MonitorPalette == MonitorPalette.Graphite && !plain.MonitorCustomColors.Changed);
         var readings = JsonSerializer.Serialize(read.CompactReadings);
@@ -264,7 +264,7 @@ internal static class CompactReadingTests
         var settings = new DeckSettings { CompactReadings = readings }; settings.Normalize();
         check("Compact readings: no preset is saved as Custom in the old key", settings.CompactMonitor == CompactMonitorMode.Custom);
         CompactMonitor.Apply(settings.CompactReadings, CompactMonitorMode.Full); settings.Normalize();
-        check("Compact readings: Full is saved as Full in the old key", settings.CompactMonitor == CompactMonitorMode.Full && settings.CompactMonitorItems == CompactMonitor.Every);
+        check("Compact readings: Full is saved as Full in the old key", settings.CompactMonitor == CompactMonitorMode.Full && settings.CompactMonitorItems == (CompactMonitor.Every & ~CompactMonitor.Traffic));
     }
 
     private static void Copies(Action<string, bool> check)
@@ -287,18 +287,23 @@ internal static class CompactReadingTests
     // are a part of their own, joined to the order from the modules that offer them.
     private static void PartOrder(Action<string, bool> check)
     {
-        CompactRowPart[] standard = [CompactRowPart.Of(CompactPart.Rings), CompactRowPart.Of(CompactPart.Music), CompactRowPart.Of(CompactPart.Monitor), CompactRowPart.Of(CompactPart.Transfer), CompactRowPart.Of(CompactPart.Devices), CompactRowPart.Of(CompactPart.Equalizer), CompactRowPart.Of(CompactPart.Clock)];
-        check("Compact order: by default the equalizer and the clock come last", new DeckSettings().NotchOrder.SequenceEqual(standard)
-            && CompactParts.Default.SequenceEqual(standard));
-        var odd = Read("""{"AppVersion":"0.1.0","NotchOrder":[2,9,2,0]}""");
-        check("Compact order: unknown and repeated parts are dropped and missing ones added", odd.NotchOrder.SequenceEqual([CompactRowPart.Of(CompactPart.Monitor), CompactRowPart.Of(CompactPart.Rings), CompactRowPart.Of(CompactPart.Music), CompactRowPart.Of(CompactPart.Equalizer), CompactRowPart.Of(CompactPart.Clock), CompactRowPart.Of(CompactPart.Transfer), CompactRowPart.Of(CompactPart.Devices)])
+        CompactRowPart[] standard = [CompactRowPart.Of(CompactPart.Rings), CompactRowPart.Of(CompactPart.Music), CompactRowPart.Of(CompactPart.Monitor), CompactRowPart.Of(CompactPart.Transfer), CompactRowPart.Of(CompactPart.Devices), CompactRowPart.Of(CompactPart.Notices), CompactRowPart.Of(CompactPart.Agenda), CompactRowPart.Of(CompactPart.Weather), CompactRowPart.Of(CompactPart.Equalizer), CompactRowPart.Of(CompactPart.Clock)];
+        check("Compact order: by default the weather follows the planner, and the equalizer and the clock come last, the clock at the very end", new DeckSettings().NotchOrder.SequenceEqual(standard)
+            && new DeckSettings().CapsuleOrder.SequenceEqual(standard) && CompactParts.Default.SequenceEqual(standard) && standard[^3] == CompactRowPart.Of(CompactPart.Weather) && standard[^2] == CompactRowPart.Of(CompactPart.Equalizer) && standard[^1] == CompactRowPart.Of(CompactPart.Clock));
+        var fresh = new DeckSettings();
+        check("Compact parts: by default the notch and the capsule show the rings, the music, the weather, the equalizer and the clock, and nothing else",
+            new[] { CompactStyle.Notch, CompactStyle.Capsule }.All(style => (fresh.NotchSummary, fresh.CapsuleSummary, fresh.NotchMusic, fresh.CapsuleMusic) == (true, true, true, true)
+                && fresh.ShowsWeather(style) && fresh.ShowsEqualizer(style) && fresh.ShowsClock(style) && !fresh.ShowsMonitor(style) && !fresh.ShowsDevices(style)
+                && (style == CompactStyle.Notch ? (fresh.NotchTransfer, fresh.NotchNotices, fresh.NotchAgenda) : (fresh.CapsuleTransfer, fresh.CapsuleNotices, fresh.CapsuleAgenda)) == (false, false, false)));
+        var odd = Read("""{"AppVersion":"0.1.0","NotchOrder":[2,99,2,0]}""");
+        check("Compact order: unknown and repeated parts are dropped and missing ones added", odd.NotchOrder.SequenceEqual([CompactRowPart.Of(CompactPart.Monitor), CompactRowPart.Of(CompactPart.Rings), CompactRowPart.Of(CompactPart.Music), CompactRowPart.Of(CompactPart.Equalizer), CompactRowPart.Of(CompactPart.Clock), CompactRowPart.Of(CompactPart.Transfer), CompactRowPart.Of(CompactPart.Devices), CompactRowPart.Of(CompactPart.Notices), CompactRowPart.Of(CompactPart.Agenda), CompactRowPart.Of(CompactPart.Weather)])
             && odd.CapsuleOrder.SequenceEqual(standard));
         var older = Read("""{"AppVersion":"1.2.2","NotchOrder":[1,2,0]}""");
         check("Compact order: an order saved before the equalizer and the clock had a place puts the equalizer before the clock, at the end",
-            older.NotchOrder.SequenceEqual([CompactRowPart.Of(CompactPart.Music), CompactRowPart.Of(CompactPart.Monitor), CompactRowPart.Of(CompactPart.Rings), CompactRowPart.Of(CompactPart.Equalizer), CompactRowPart.Of(CompactPart.Clock), CompactRowPart.Of(CompactPart.Transfer), CompactRowPart.Of(CompactPart.Devices)]));
+            older.NotchOrder.SequenceEqual([CompactRowPart.Of(CompactPart.Music), CompactRowPart.Of(CompactPart.Monitor), CompactRowPart.Of(CompactPart.Rings), CompactRowPart.Of(CompactPart.Equalizer), CompactRowPart.Of(CompactPart.Clock), CompactRowPart.Of(CompactPart.Transfer), CompactRowPart.Of(CompactPart.Devices), CompactRowPart.Of(CompactPart.Notices), CompactRowPart.Of(CompactPart.Agenda), CompactRowPart.Of(CompactPart.Weather)]));
         var moved = Read("""{"AppVersion":"1.2.3","NotchOrder":[4,0,3,1,2]}""");
         check("Compact order: the equalizer and the clock keep a place chosen for them",
-            moved.NotchOrder.SequenceEqual([CompactRowPart.Of(CompactPart.Clock), CompactRowPart.Of(CompactPart.Rings), CompactRowPart.Of(CompactPart.Equalizer), CompactRowPart.Of(CompactPart.Music), CompactRowPart.Of(CompactPart.Monitor), CompactRowPart.Of(CompactPart.Transfer), CompactRowPart.Of(CompactPart.Devices)]));
+            moved.NotchOrder.SequenceEqual([CompactRowPart.Of(CompactPart.Clock), CompactRowPart.Of(CompactPart.Rings), CompactRowPart.Of(CompactPart.Equalizer), CompactRowPart.Of(CompactPart.Music), CompactRowPart.Of(CompactPart.Monitor), CompactRowPart.Of(CompactPart.Transfer), CompactRowPart.Of(CompactPart.Devices), CompactRowPart.Of(CompactPart.Notices), CompactRowPart.Of(CompactPart.Agenda), CompactRowPart.Of(CompactPart.Weather)]));
         // A module's part joins right after the system readings, in the caller's order; uninstalling it keeps its place.
         var withModule = Read("""{"AppVersion":"0.1.0"}""");
         var joined = CompactParts.Normalize(withModule.NotchOrder, ["sample-reading-progress", "net"]);
@@ -327,7 +332,7 @@ internal static class CompactReadingTests
         check("Compact order: each style keeps its own and Copy is deep", settings.CompactOrder(CompactStyle.Capsule)[0] == CompactRowPart.Of(CompactPart.Music)
             && settings.CompactOrder(CompactStyle.Notch).SequenceEqual(standard));
         var read = SettingsMigrations.Read(JsonSerializer.Serialize(settings));
-        check("Compact order: survives saving and reading", read.CapsuleOrder.SequenceEqual([CompactRowPart.Of(CompactPart.Music), CompactRowPart.Of(CompactPart.Monitor), CompactRowPart.Of(CompactPart.Rings), CompactRowPart.Of(CompactPart.Equalizer), CompactRowPart.Of(CompactPart.Clock), CompactRowPart.Of(CompactPart.Transfer), CompactRowPart.Of(CompactPart.Devices)]));
+        check("Compact order: survives saving and reading", read.CapsuleOrder.SequenceEqual([CompactRowPart.Of(CompactPart.Music), CompactRowPart.Of(CompactPart.Monitor), CompactRowPart.Of(CompactPart.Rings), CompactRowPart.Of(CompactPart.Equalizer), CompactRowPart.Of(CompactPart.Clock), CompactRowPart.Of(CompactPart.Transfer), CompactRowPart.Of(CompactPart.Devices), CompactRowPart.Of(CompactPart.Notices), CompactRowPart.Of(CompactPart.Agenda), CompactRowPart.Of(CompactPart.Weather)]));
         // A saved module part survives saving and reading, and its switch is kept separately.
         settings.SetCompactOrder(CompactStyle.Notch, [CompactRowPart.Module("sample-reading-progress"), .. standard]);
         settings.SetModulePartEnabled(CompactStyle.Notch, "sample-reading-progress", false);

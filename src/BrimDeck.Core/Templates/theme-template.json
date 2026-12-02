@@ -16,6 +16,15 @@
   "homepage": "",
   "base": "dark",                   // Any built-in theme: dark, light, one-dark-pro, github-dark, github-light, dracula, night-owl,
                                     // island-holiday, island-holiday-2, pixel-blocks, cyberpunk-edgerunners (a base's night look is not inherited)
+  // A theme can change its look through the day: add "daylight", a "night" look and, if you like, a "dusk" look after "clock"
+  // at the end of the file ("New from current theme" writes them for a theme that has them). night and dusk take "colors",
+  // "apps", "effects" and "clock", laid over everything above. For example:
+  //   "daylight": { "mode": "clock", "day": "06:30", "night": "18:30", "duskMinutes": 60 },
+  //   "night": { "colors": { ... }, "effects": { ... } },
+  //   "dusk": { "colors": { ... } }
+  // mode: clock (the default: the day look from "day" to "night", the night look the rest of the time) or system (the night
+  // look while Windows apps use dark mode, the day look in light mode; no dusk). duskMinutes: 15 to 180, how long the dusk look
+  // shows before the night begins (60 when left out); clock mode only.
 
   "colors": {
     "surface": "#000000",           // The notch, capsule and panel. Always drawn opaque.
@@ -24,7 +33,11 @@
     "textTertiary": "#8CEBEBF5",    // Reset times, notes and other small text. At least 4.5:1.
     "accent": "#0A84FF",            // Keyboard focus and chosen dates. At least 3:1.
     "onAccent": "#000000",          // Text on the accent (a chosen date, a notice's main button). At least 4.5:1 against the accent.
-    "danger": "#F2777F",            // Errors and the paused sync button. At least 4.5:1.
+    "danger": "#EC7B7B",            // Errors and the paused sync button. At least 4.5:1.
+    "success": "#6CC892",           // The notices page: an incoming call and a success. At least 4.5:1.
+    "caution": "#E2BD6E",           // The notices page: a warning. At least 4.5:1.
+    "working": "#6FA0F2",           // A coding agent at work, on the notices page and the collapsed panel. At least 4.5:1.
+    "reminder": "#6FA0F2",          // Reminders and countdowns: an event under way or about to start, a timer's time. At least 4.5:1.
     "liked": "#EC4141",             // The heart of a liked song. At least 3:1.
     "clock": "#F5F5F7",             // The clock when its color is "Theme default" ("default" below). At least 4.5:1.
     "equalizer": "#9EEBEBF5",       // The equalizer when it does not follow the cover. At least 3:1.
@@ -63,11 +76,11 @@
   // by hand; "other" anything not listed.
   "apps": {
     "claude": "#E5A385", "codex": "#98DBB0", "antigravity": "#9CB9FF", "cursor": "#D4D5DF", "zcode": "#4A64A6",
-    "dsh": "#6081DA", "grokBot": "#D4D5DF", "kimi": "#68CDEB", "opencode": "#8E8E93", "codeagent": "#22D3C5", "commandcode": "#B1BAF9", "manual": "#CC9EED", "other": "#D4D5DF", "warning": "#E5C890", "critical": "#E78284"
+    "dsh": "#6081DA", "grokBot": "#D4D5DF", "kimi": "#68CDEB", "opencode": "#8E8E93", "codeagent": "#22D3C5", "commandcode": "#7A60E3", "workbuddy": "#98DBB0", "mimo": "#FF6900", "qoder": "#27BD51", "qwenwork": "#1DCA63", "trae": "#32F08C", "doubao": "#5BA4FF", "volcengine": "#4F8CFF", "manual": "#CC9EED", "other": "#D4D5DF", "warning": "#E5C890", "critical": "#E78284"
   },
 
   // The clock that suits the theme. Choosing the theme in settings switches the clock to it; the clock can still be changed after.
-  // style: minimal, stacked, digits, dots, segment, neon, serif, wide, condensed, pixel, rounded
+  // style: minimal, digits, dots, segment, neon, serif, wide, condensed, pixel, rounded
   // color: default (the "clock" color above), amber, cyan, pink, lime, custom, gradient, cover (the playing song's cover)
   // custom is used when color is "custom"; gradient, exactly three colors, when color is "gradient".
   // palette: the colors of the amber, cyan, pink and lime swatches in this theme. At least 4.5:1 against the surface.
@@ -87,6 +100,15 @@
   // The twelve preset colors of the color picker in settings. Not inherited: without this line the picker offers this theme's
   // app, warning, critical and clock colors. Remove the "//" to set your own, at most twelve.
   // "swatches": ["#E5A385", "#F0B37E", "#E5C890", "#98DBB0", "#7FD1C4", "#9CB9FF", "#B9A8FF", "#E7A0D0", "#E78284", "#D4D5DF", "#8E8E93", "#F5F5F7"],
+
+  // How the theme answers the pointer: a mark on the control it is over. Off unless a theme turns it on: no built-in theme
+  // has one. Remove the "//" to use it. Controls that already show their own hover (the panel's buttons and the music
+  // controls among them) never get a mark. Each value is inherited on its own and held to a limit.
+  // hover: none, reveal (a faint fill and a lit edge), lift (a soft shadow, for light themes), underline (a fill and a 2 px bar)
+  // hoverStrength: 0 to 0.3; pace: 0.6 to 1.6, scales how long the mark takes; color and secondary: a color key above or "#RRGGBB"
+  // The marks follow the "animation effects" settings of BrimDeck and Windows, and are not drawn in high contrast. A value that
+  // cannot be used is ignored (the base's is kept) and shown as a warning on the settings page; the rest of the theme still loads.
+  // "motion": { "hover": "underline", "hoverStrength": 0.22, "pace": 0.75, "color": "accent", "secondary": "#6E7781" },
 
   "effects": {
     "surfaceGradient": [],          // Two or more colors over the surface, top to bottom, e.g. ["#0A0613", "#1C0B30"]

@@ -26,7 +26,7 @@ public sealed partial class SettingsWindow
     private static (string Chinese, string English, string[] Keys)[] TokenGroups =>
     [
         ("文字", "Text", ["textPrimary", "textSecondary", "textTertiary", "menuDetail"]),
-        ("强调与状态", "Accent and states", ["accent", "onAccent", "danger", "liked", "rangeFill"]),
+        ("强调与状态", "Accent and states", ["accent", "onAccent", "danger", "success", "caution", "working", "reminder", "liked", "rangeFill"]),
         ("时间与律动条", "Clock and equalizer", ["clock", "equalizer"]),
         ("面板与收起形态", "Panel and collapsed view", ["surface", "rim", "shadow", "indicator", "indicatorProgress", "coverPlaceholder", "coverOutline"]),
         ("控件", "Controls", ["hairline", "track", "ringTrack", "fill", "fillSelected", "hover", "pressed", "outline", "input", "scrollThumb", "switchFill", "seekRail", "rowDivider", "rowHover"]),
@@ -36,7 +36,7 @@ public sealed partial class SettingsWindow
     private static string AppColorName(string key) => key switch
     {
         "claude" => "Claude", "codex" => "Codex", "antigravity" => "Antigravity", "cursor" => "Cursor", "zcode" => "ZCode", "dsh" => "DeepSeek Harness",
-        "grokBot" => "Grok Bot", "kimi" => "Kimi Code", "opencode" => "OpenCode", "codeagent" => "CodeAgent", "commandcode" => "Command Code", "manual" => Loc.T("手动填写的来源", "Sources entered by hand"), "other" => Loc.T("其他应用", "Other apps"),
+        "grokBot" => "Grok Bot", "kimi" => "Kimi Code", "opencode" => "OpenCode", "codeagent" => "CodeAgent", "commandcode" => "Command Code", "workbuddy" => "WorkBuddy", "qoder" => "Qoder", "qwenwork" => Loc.T("千问办公与 QwenWork", "QwenWork CN and QwenWork"), "trae" => "TRAE", "doubao" => Loc.T("豆包与 Dola", "Doubao and Dola"), "volcengine" => Loc.T("火山方舟与 BytePlus", "Volcengine Ark and BytePlus"), "manual" => Loc.T("手动填写的来源", "Sources entered by hand"), "other" => Loc.T("其他应用", "Other apps"),
         "warning" => Loc.T("预警", "Warning"), "critical" => Loc.T("告警", "Critical"), _ => key
     };
 
@@ -271,7 +271,7 @@ public sealed partial class SettingsWindow
     }
     private string OverwriteColor => CautionColor;
     // Amber, for what asks for care: overwriting a theme, a reading that was stopped.
-    private string CautionColor => _palette.Dark ? "#E8B04B" : "#B7791F";
+    private string CautionColor => _palette.Caution;
 
     // The chosen theme of the user's while it has unsaved changes. Its frame stays the chosen card's color, so it is still seen as
     // the theme in use.
@@ -319,7 +319,7 @@ public sealed partial class SettingsWindow
     private void ShowSavedTheme(bool reload)
     {
         _themesFresh = !reload; ShowPage(ThemePage);
-        _preview = true; _app.Deck.Preview(true);
+        _preview = true; _app.PreviewDeck.Preview(true);
     }
 
     // Chooses a theme file just written to the folder (read again by the caller), keeping what was changed under the theme being left.

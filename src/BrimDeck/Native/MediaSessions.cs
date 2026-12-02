@@ -42,8 +42,12 @@ internal sealed class MediaSessions : IDisposable
         // The artwork on screen before a song change stays there while the new song's cover downloads.
         public BitmapSource? Previous;
         public string CoverKey = "";
+        // The song part of CoverKey, so another address for the same song is not downloaded again.
+        public string CoverSong = "";
         public byte[]? CoverBytes;
         public CancellationTokenSource? CoverCancellation;
+        // Every address under CoverKey was tried and none gave a picture; NetEase's song/detail may then have another.
+        public bool CoverFailed;
     }
     private sealed record Route(string Id, string ProcessName, SystemSource? System, IMediaPlayerConnection? Connection = null, bool Supplement = false, bool Departed = false);
 
@@ -55,7 +59,10 @@ internal sealed class MediaSessions : IDisposable
     private readonly AudioLevelMeter _meter = new();
     private readonly IMediaPlayerConnection[] _connections;
     private readonly AppleMusicControls _appleMusic;
-    private readonly HttpClient _coverHttp = new() { Timeout = TimeSpan.FromSeconds(6) };
+    // Each attempt bounds itself (CoverAttempt); this only has to outlast one.
+    private readonly HttpClient _coverHttp = new() { Timeout = TimeSpan.FromSeconds(10) };
+    // NetEase's song/detail fills the artwork and artist a log or CDP may leave out, keyed by the id they already report.
+    private readonly NeteaseSongDetailService _songDetails = new();
     private readonly Dictionary<Session, SystemSource> _sessions = new();
     private readonly Dictionary<string, CoverCache> _covers = new();
     // Downloaded artwork of recent songs, so switching back to one shows its cover at once.
@@ -385,20 +392,54 @@ internal sealed class MediaSessions : IDisposable
                                 track = fallback with { Id = route.Id, IsNeteaseLog = true, CanSeek = false, CanShuffle = false, CanRepeat = false };
                             if (route.Supplement) track = MediaRouting.Merge(track, route.System?.Track);
                         }
+                        // A NetEase id lets song/detail supply the artwork and the full artist list a log or CDP may omit. A known
+                        // detail is used at once. The track keeps its live title/position/state: FillDetails fills only an empty
+                        // artist or album.
+                        NeteaseSongDetails? details = null;
+                        string? neteaseId = track.SongId.StartsWith("netease:", StringComparison.Ordinal) ? track.SongId[8..] : null;
+                        if (neteaseId is not null)
+                        {
+                            details = _songDetails.Known(neteaseId);
+                            track = MediaRouting.FillDetails(track, details);
+                        }
+                        // Artwork candidates, in priority order: the player's own URL first, the song/detail URL as a
+                        // fallback. A local URL can be stale or blocked; trying the next one keeps the cover from going
+                        // blank when another source has a working copy. Distinct keeps a duplicate URL from being fetched twice.
+                        string[] coverUrls = [.. new[] { native.CoverUrl, details?.CoverUrl }
+                            .Where(u => !string.IsNullOrWhiteSpace(u)).Select(u => u!).Distinct(StringComparer.Ordinal)];
                         if (!_covers.TryGetValue(route.Id, out var cache)) _covers[route.Id] = cache = new();
                         // Not SongKey: it includes the duration, which QQ's pipe reports about a second after the song.
-                        string key = (native.SongId ?? $"{track.Title}\n{track.Artist}\n{track.Album}") + "|" + native.CoverUrl;
+                        // Every candidate is in the key so that a detail arriving later (adding a new URL) retries the cover.
+                        string coverSong = native.SongId ?? $"{track.Title}\n{track.Artist}\n{track.Album}";
+                        string key = coverSong + "|" + string.Join("|", coverUrls);
                         bool bytesChanged = native.Cover is { } bytes && (cache.CoverBytes is null || !bytes.AsSpan().SequenceEqual(cache.CoverBytes));
                         if (cache.CoverKey != key || bytesChanged)
                         {
-                            cache.CoverCancellation?.Cancel(); cache.CoverKey = key; cache.CoverBytes = native.Cover;
-                            var shown = cache.Cover ?? cache.Previous;
-                            cache.Cover = DecodeCover(native.Cover ?? RecentCover(native.CoverUrl));
-                            cache.Previous = null;
-                            if (cache.Cover is null && native.CoverUrl is not null) { cache.Previous = shown; _ = ReadCoverAsync(cache, key, native.CoverUrl); }
+                            cache.CoverCancellation?.Cancel(); cache.CoverKey = key; cache.CoverBytes = native.Cover; cache.CoverFailed = false;
+                            // Another address for the same song (the player's resource URL, then the album's, or a detail that
+                            // arrived later) is the same picture: downloading it again would make the cover arrive a beat late.
+                            // A song change, or a failed earlier read, starts the download as before.
+                            bool sameCoverSong = cache.CoverSong == coverSong;
+                            if (bytesChanged || !sameCoverSong || cache.Cover is null)
+                            {
+                                // The artwork already on screen stays while the new song's cover downloads, and the page fades
+                                // the new one in when it arrives; replacing it with an empty cover first left the panel blank
+                                // for as long as the download took.
+                                var shown = cache.Cover ?? cache.Previous;
+                                cache.Cover = DecodeCover(native.Cover ?? RecentCover(coverUrls));
+                                cache.Previous = null;
+                                if (cache.Cover is null && coverUrls.Length > 0) { cache.Previous = shown; _ = ReadCoverAsync(cache, key, coverUrls); }
+                            }
+                            cache.CoverSong = coverSong;
                         }
+                        // The details are asked for only when the player left something out: the artist, the album, or artwork it
+                        // gave no picture or working address for. They are fetched once in the background and schedule a refresh.
+                        if (neteaseId is not null && details is null && (string.IsNullOrWhiteSpace(track.Artist) || string.IsNullOrWhiteSpace(track.Album)
+                            || native.Cover is null && (coverUrls.Length == 0 || cache.CoverFailed)))
+                            _ = FetchDetailsAsync(neteaseId, track.SongId);
                         // The log's cover is the full-size album picture, so it is used once the log has reached the session's song.
-                        // Until then the session's thumbnail stands in; neither borrows another player's artwork.
+                        // Until then the session's thumbnail stands in; while the session has none yet, the picture on screen stays
+                        // until it comes, and the page fades the new one in over it.
                         if (leading is not null)
                             artwork = MediaRouting.LogMatchesSession(log, leading) && cache.Cover is { } logCover ? logCover : route.System!.Cover ?? cache.Cover ?? cache.Previous;
                         else artwork = native.IsNeteaseLog && native.Title.Length == 0 ? route.System?.Cover : cache.Cover ?? cache.Previous;
@@ -469,8 +510,6 @@ internal sealed class MediaSessions : IDisposable
             source.Dirty = source.MetadataDirty = true; Schedule();
         }
     }
-    private static bool AppMatches(SystemSource source, string executable) =>
-        string.Equals(Path.GetFileName(source.Session.SourceAppUserModelId), executable, StringComparison.OrdinalIgnoreCase);
     // Applications whose playback is left out (DeckSettings.IgnoredMediaApps).
     private IReadOnlyList<IgnoredMediaApp> _ignored = [];
     public IReadOnlyList<IgnoredMediaApp> Ignored
@@ -498,9 +537,7 @@ internal sealed class MediaSessions : IDisposable
             if (connection.ProcessId is not { } pid || connection.Snapshot is not { } snapshot) continue;
             bool netease = connection is NeteaseSource;
             string name = connection switch { NeteaseSource => "cloudmusic", KugouCdpConnection => "kugou", _ => "QQMusic" };
-            // KuGou's session is named "kugou", the others by their executable.
-            var systems = _sessions.Values.Where(s => connection is KugouCdpConnection
-                ? string.Equals(s.App, name, StringComparison.OrdinalIgnoreCase) : AppMatches(s, name + ".exe")).ToArray();
+            var systems = _sessions.Values.Where(s => MediaAppTarget.SessionOf(s.App, name)).ToArray();
             var system = systems.FirstOrDefault(s => s.Session == current) ?? systems.FirstOrDefault();
             // A disconnected QQ pipe falls back as a whole to GSMTC. Retain its last
             // song without capabilities only when there is no system replacement.
@@ -515,51 +552,100 @@ internal sealed class MediaSessions : IDisposable
         return routes;
     }
 
-    private async Task ReadCoverAsync(CoverCache cache, string key, string url)
+    // Fetch a song's details once, then refresh so the cached artwork and artist are read on the next pass. The id is
+    // checked against the current song again on arrival: a slow reply from a skipped song must not relabel the new one.
+    private async Task FetchDetailsAsync(string songId, string trackId)
     {
-        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+        var details = await _songDetails.GetAsync(songId);
+        if (details is null || _disposed) return;
+        bool stillCurrent = Tracks.Any(t => t.Id == trackId && t.SongId == "netease:" + songId)
+            || _routes.Values.Any(r => r.Connection?.Snapshot?.SongId == "netease:" + songId);
+        if (stillCurrent) Schedule();
+    }
+
+    private async Task ReadCoverAsync(CoverCache cache, string key, IReadOnlyList<string> urls)
+    {
+        // The outer token means "this read is obsolete" — a different song or disposal. A separate per-attempt
+        // timeout lets a slow or stalled read give up without cancelling the rest; a single shared token would
+        // leave the later reads already cancelled once the first one ran past its time.
+        using var cancellation = new CancellationTokenSource();
         cache.CoverCancellation = cancellation;
-        var token = cancellation.Token;
+        bool stale() => _disposed || cache.CoverKey != key || cancellation.IsCancellationRequested;
         try
         {
-            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http")) return;
-            // Netease originals reach 3000 px and more than the size limit below. Its image CDN returns
-            // the size DecodeCover keeps anyway when asked with its own resize parameter.
-            if (uri.Query.Length == 0 && uri.Host.EndsWith(".music.126.net", StringComparison.OrdinalIgnoreCase))
-                uri = new Uri(uri.AbsoluteUri + $"?param={CoverPixels}y{CoverPixels}");
-            using var response = await _coverHttp.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, token);
-            response.EnsureSuccessStatusCode();
-            if (response.Content.Headers.ContentLength > 8_388_608) return;
-            await using var stream = await response.Content.ReadAsStreamAsync(token);
-            using var buffer = new MemoryStream();
-            var bytes = new byte[16_384];
-            int length;
-            while ((length = await stream.ReadAsync(bytes, token)) > 0)
+            foreach (var url in urls)
             {
-                if (buffer.Length + length > 8_388_608) return;
-                buffer.Write(bytes, 0, length);
+                if (stale()) return;
+                if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http")) continue;
+                if (Resizable(uri))
+                {
+                    // NetEase's originals reach 3000 px and several megabytes (measured: 4 MB taking a minute on a slow
+                    // CDN node), which the attempt below gives up on. Its image CDN returns a resized copy for the
+                    // parameter below; one copy is asked for, since a second size would replace the first on screen.
+                    if (await ReadCoverSizeAsync(cache, key, ResizedCover(uri), CoverAttempt, cancellation.Token)) return;
+                }
+                else if (await ReadCoverSizeAsync(cache, key, uri, CoverAttempt, cancellation.Token)) return;
             }
-            var downloaded = buffer.ToArray();
-            if (_disposed) return;
-            RememberCover(url, downloaded);
-            if (cache.CoverKey != key) return;
-            var decoded = await Task.Run(() => DecodeCover(downloaded));
-            if (_disposed || cache.CoverKey != key) return;
-            cache.Cover = decoded; cache.Previous = null; Schedule();
         }
         catch { /* A cover request cannot block playback state or controls. */ }
         finally
         {
             if (ReferenceEquals(cache.CoverCancellation, cancellation)) cache.CoverCancellation = null;
-            // A failed download stops holding the previous song's artwork; the placeholder replaces it.
-            if (!_disposed && cache.CoverKey == key && cache.Previous is not null) { cache.Previous = null; Schedule(); }
+            // A failed download stops holding the previous song's artwork; the placeholder replaces it. The refresh it
+            // schedules may ask song/detail for another address (CoverFailed).
+            if (!_disposed && cache.CoverKey == key && cache.Cover is null) { cache.CoverFailed = true; cache.Previous = null; Schedule(); }
         }
     }
+    // One look for the picture, at the one size asked for. Only a copy that decodes is remembered, under the address it
+    // was requested with.
+    private async Task<bool> ReadCoverSizeAsync(CoverCache cache, string key, Uri uri, TimeSpan timeout, CancellationToken token)
+    {
+        try
+        {
+            using var attempt = CancellationTokenSource.CreateLinkedTokenSource(token);
+            attempt.CancelAfter(timeout);
+            var local = attempt.Token;
+            using var response = await _coverHttp.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, local);
+            response.EnsureSuccessStatusCode();
+            if (response.Content.Headers.ContentLength > 8_388_608) return false;
+            await using var stream = await response.Content.ReadAsStreamAsync(local);
+            using var buffer = new MemoryStream();
+            var bytes = new byte[16_384];
+            int length;
+            while ((length = await stream.ReadAsync(bytes, local)) > 0)
+            {
+                if (buffer.Length + length > 8_388_608) return false;
+                buffer.Write(bytes, 0, length);
+            }
+            if (buffer.Length == 0) return false;
+            var downloaded = buffer.ToArray();
+            var decoded = await Task.Run(() => DecodeCover(downloaded));
+            if (_disposed || cache.CoverKey != key || token.IsCancellationRequested || decoded is null) return false;
+            RememberCover(uri.AbsoluteUri, downloaded);
+            cache.Cover = decoded; cache.Previous = null; Schedule();
+            return true;
+        }
+        catch { return false; }
+    }
+    // NetEase's image CDN accepts its own resize parameter; the log and song/detail give the original address without one.
+    private static bool Resizable(Uri uri) =>
+        uri.Query.Length == 0 && uri.Host.EndsWith(".music.126.net", StringComparison.OrdinalIgnoreCase);
+    private static Uri ResizedCover(Uri uri) => new(uri.AbsoluteUri + $"?param={CoverPixels}y{CoverPixels}");
+    private static string? ResizedCoverUrl(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && Resizable(uri) ? ResizedCover(uri).AbsoluteUri : null;
     private byte[]? RecentCover(string? url)
     {
         if (url is null) return null;
         for (var node = _recentCovers.First; node is not null; node = node.Next)
             if (node.Value.Url == url) { _recentCovers.Remove(node); _recentCovers.AddFirst(node); return node.Value.Bytes; }
+        return null;
+    }
+    // A cover previously downloaded from any candidate can be reused at once. A resized copy is asked for under the
+    // address it was cached with.
+    private byte[]? RecentCover(IReadOnlyList<string> urls)
+    {
+        foreach (var url in urls) if (ResizedCoverUrl(url) is { } resized && RecentCover(resized) is { } bytes) return bytes;
+        foreach (var url in urls) if (RecentCover(url) is { } bytes) return bytes;
         return null;
     }
     private void RememberCover(string url, byte[] bytes)
@@ -673,7 +759,10 @@ internal sealed class MediaSessions : IDisposable
         CanShuffle = snapshot.CanShuffle, CanRepeat = snapshot.CanRepeat, Shuffle = snapshot.Shuffle == true, Repeat = snapshot.Repeat ?? MediaRepeat.None,
         CanLike = snapshot.CanLike, Liked = snapshot.CanLike && snapshot.Liked
     };
+    // The size every cover is decoded at, and asked for from NetEase's image CDN. It also caps the artwork of the other
+    // players and of SMTC sessions, so it stays large enough for the music page's biggest cover at the common scales.
     private const int CoverPixels = 512;
+    private static readonly TimeSpan CoverAttempt = TimeSpan.FromSeconds(6);
     internal static BitmapSource? DecodeCover(byte[]? bytes)
     {
         if (bytes is null) return null;
@@ -800,11 +889,15 @@ internal sealed class MediaSessions : IDisposable
     public TimeSpan MeterLinger { set => _meter.Linger = value; }
     // The bars' levels from the player's captured audio, flowing along the bars or as the spectrum, one band for each of the levels.Length bars; false when only the peak meter is available.
     public bool FlowLevels(Span<double> levels, EqualizerMode mode) => _meter.TryFill(levels, mode);
+    // Bars shown at all times are chosen (DeckSettings.EqualizerAlwaysShown): they are to move with whatever sounds, so the
+    // whole system's sound stands in for a playing player whose own sound is not found.
+    public bool SystemStandIn { set { if (_standIn == value) return; _standIn = value; UpdateMeter(); } }
+    private bool _standIn;
     // The playing player's sound while its bars are seen; otherwise the whole system's, while bars shown at all times ask for it.
     private void UpdateMeter()
     {
         bool player = _visible && Current?.State == MediaState.Playing;
-        _meter.SetSource(CurrentOwner, player, !player && _systemVisible);
+        _meter.SetSource(CurrentOwner, player, !player && _systemVisible, _standIn);
     }
 
     // The application playing the current song, for bringing its window forward and for the bars' sound.
@@ -820,6 +913,7 @@ internal sealed class MediaSessions : IDisposable
         _sessions.Clear(); _covers.Clear(); _routes.Clear(); _departed.Clear();
         foreach (var connection in _connections) { connection.Changed -= Schedule; connection.Dispose(); }
         _coverHttp.Dispose();
+        _songDetails.Dispose();
         _meter.Dispose();
     }
 }

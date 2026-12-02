@@ -9,7 +9,9 @@ static class DevicesTests
         Kinds(check);
         Ids(check);
         Roster(check);
+        Earlier(check);
         Levels(check);
+        Pace(check);
     }
 
     private static void Kinds(Action<string, bool> check)
@@ -23,6 +25,9 @@ static class DevicesTests
         check("Devices: the LE appearance gives the kind", Devices.Kind(null, 0x03C2, "x") == DeviceKind.Mouse && Devices.Kind(null, 0x03C1, "x") == DeviceKind.Keyboard
             && Devices.Kind(null, 0x03C4, "x") == DeviceKind.Controller && Devices.Kind(null, 0x03C7, "x") == DeviceKind.Pen && Devices.Kind(null, 0x0941, "x") == DeviceKind.Earbuds
             && Devices.Kind(null, 0x0943, "x") == DeviceKind.Headphones);
+        check("Devices: a phone is a phone, a headphone is not", Devices.Kind("Communication.Phone", null, "Pixel 8") == DeviceKind.Phone
+            && Devices.Kind(null, 0x0040, "iPhone") == DeviceKind.Phone && Devices.Kind("Audio.Headphone", null, "x") == DeviceKind.Headphones
+            && Devices.KindName(DeviceKind.Phone) != Devices.KindName(DeviceKind.Other) && Devices.Rank(DeviceKind.Phone) < Devices.Rank(DeviceKind.Other));
         check("Devices: names give the kind in Chinese and English", Devices.Named("罗技无线鼠标") == DeviceKind.Mouse && Devices.Named("Logitech MX Keys") == DeviceKind.Keyboard
             && Devices.Named("Surface Pen") == DeviceKind.Pen && Devices.Named("DualSense Wireless Controller") == DeviceKind.Controller && Devices.Named("Bose QC45") == DeviceKind.Headphones);
         check("Devices: a word inside another word is not a kind", Devices.Named("OpenRGB hub") is null && Devices.Named("联想笔记本") is null && Devices.Kind(null, null, "F99 MAX Dongle") == DeviceKind.Other);
@@ -83,11 +88,109 @@ static class DevicesTests
         check("Devices: a device that reports nothing has no lowest", Bt("EE", null).Lowest is null);
     }
 
+    // The last time's readings while the devices are read again (DeviceRoster.WithEarlier).
+    private static void Earlier(Action<string, bool> check)
+    {
+        var earlier = new List<DeviceBattery> { Bt("AA", 60), Bt("BB", 40, "Buds", DeviceKind.Earbuds), Bt("CC", null, "Pad", DeviceKind.Controller) };
+        var shown = DeviceRoster.WithEarlier([], earlier);
+        check("Devices: before any reading, the last time's readings show, marked", shown.Count == 2 && shown.All(d => d.Earlier)
+            && shown.Select(d => d.Key).SequenceEqual(["bt:AA", "bt:BB"]));
+        shown = DeviceRoster.WithEarlier([Bt("AA", 58), Bt("BB", null, "Buds", DeviceKind.Earbuds)], earlier);
+        check("Devices: a reading now replaces the last time's; a device listed without one keeps the last time's",
+            shown.Count == 2 && shown.Single(d => d.Key == "bt:AA") is { Percent: 58, Earlier: false } && shown.Single(d => d.Key == "bt:BB") is { Percent: 40, Earlier: true });
+        shown = DeviceRoster.WithEarlier([Bt("DD", 90, "Keys", DeviceKind.Keyboard)], earlier);
+        check("Devices: the last time's readings take their places in the order", shown.Select(d => d.Kind).SequenceEqual([DeviceKind.Mouse, DeviceKind.Keyboard, DeviceKind.Earbuds]));
+        IReadOnlyList<DeviceBattery> now = [Bt("AA", 58)];
+        check("Devices: with nothing from the last time, the readings now are shown as they are", ReferenceEquals(DeviceRoster.WithEarlier(now, []), now));
+        check("Devices: a marked reading is a change to the page", !Bt("AA", 60).Same(Bt("AA", 60) with { Earlier = true }));
+    }
+
     private static void Levels(Action<string, bool> check)
     {
         check("Devices: levels at the low and the warning thresholds", Devices.Level(15, false, 25, 15) == MemoryLevel.Critical && Devices.Level(16, false, 25, 15) == MemoryLevel.Elevated
             && Devices.Level(25, false, 25, 15) == MemoryLevel.Elevated && Devices.Level(26, false, 25, 15) == MemoryLevel.Normal);
         check("Devices: a charging or unreported battery is never low", Devices.Level(3, true, 25, 15) == MemoryLevel.Normal && Devices.Level(null, false, 25, 15) == MemoryLevel.Normal);
         check("Devices: figures", Devices.Figure(42) == "42%" && Devices.Figure(null) == "—" && Devices.Figure(130) == "100%");
+    }
+    private static void Pace(Action<string, bool> check)
+    {
+        var pace = new DeviceBatteryPace();
+        var start = new DateTimeOffset(2026, 3, 1, 12, 0, 0, TimeSpan.Zero);
+        var mouse = Bt("AA", 80);
+        pace.Observe([mouse], start);
+        check("Devices pace: one reading alone has no estimate", pace.Of(mouse, start) is { TimeLeft: null, TimeToFull: null });
+        check("Devices pace: while collecting, the page says so",
+            pace.Status(mouse, start) == Loc.T("正在收集电量数据…", "Collecting battery data…"));
+        pace.Observe([mouse with { Percent = 70 }], start.AddMinutes(2));
+        check("Devices pace: a short discharge span is not enough", pace.Of(mouse with { Percent = 70 }, start.AddMinutes(2)).TimeLeft is null
+            && pace.Status(mouse with { Percent = 70 }, start.AddMinutes(2)) == Loc.T("正在收集电量数据…", "Collecting battery data…"));
+        pace.Observe([mouse with { Percent = 60 }], start.AddMinutes(10));
+        var left = pace.Of(mouse with { Percent = 60 }, start.AddMinutes(10));
+        // 20 % in 10 minutes → 120 %/h → 60 / 120 = 0.5 h.
+        check("Devices pace: a discharge slope gives time left", left.TimeLeft == TimeSpan.FromMinutes(30) && left.TimeToFull is null
+            && pace.Status(mouse with { Percent = 60 }, start.AddMinutes(10)) is { } status && status.Contains("30", StringComparison.Ordinal));
+        var charging = mouse with { Percent = 40, Charging = true };
+        pace.Observe([charging], start.AddHours(1));
+        check("Devices pace: a fresh charge mode collects again",
+            pace.Status(charging, start.AddHours(1)) == Loc.T("正在收集电量数据…", "Collecting battery data…"));
+        pace.Observe([charging with { Percent = 70 }], start.AddHours(1).AddMinutes(6));
+        var full = pace.Of(charging with { Percent = 70 }, start.AddHours(1).AddMinutes(6));
+        // 30 % in 6 minutes → 300 %/h → 30 / 300 = 0.1 h.
+        check("Devices pace: a charge slope gives time to full", full.TimeToFull == TimeSpan.FromMinutes(6) && full.TimeLeft is null);
+        check("Devices pace: a stepped reading is never estimated",
+            pace.Of(mouse with { Percent = 50, Accuracy = BatteryAccuracy.Steps }, start.AddHours(2)) is { TimeLeft: null, TimeToFull: null }
+            && pace.Status(mouse with { Percent = 50, Accuracy = BatteryAccuracy.Steps }, start.AddHours(2)) is null);
+        pace.Clear();
+        check("Devices pace: cleared readings leave no estimate", pace.Of(mouse with { Percent = 60 }, start.AddMinutes(10)).TimeLeft is null
+            && pace.Status(mouse with { Percent = 60 }, start.AddMinutes(10)) == Loc.T("正在收集电量数据…", "Collecting battery data…"));
+        var kept = new DeviceBatteryPace();
+        kept.Observe([mouse], start);
+        kept.Observe([mouse with { Percent = 60 }], start.AddMinutes(10));
+        var roundTrip = DeviceBatteryPace.FromFile(kept.Serialize(), start.AddMinutes(10));
+        check("Devices pace: readings survive a file round trip",
+            roundTrip.Of(mouse with { Percent = 60 }, start.AddMinutes(10)).TimeLeft == TimeSpan.FromMinutes(30)
+            && !roundTrip.Dirty);
+        check("Devices settings: time estimates are off by default", !new DeckSettings().DeviceBatteryEstimates);
+
+        // Earbuds put back in their case at 70 %, taken out again at 95 %: the charge in the case was never seen, so the slope
+        // starts again at 95 %. 5 % in 30 minutes → 10 %/h → 90 / 10 = 9 h.
+        var buds = new DeviceBatteryPace();
+        var earbuds = Bt("BB", 70, "Buds", DeviceKind.Earbuds);
+        buds.Observe([earbuds], start);
+        buds.Observe([earbuds with { Percent = 95 }], start.AddHours(3));
+        buds.Observe([earbuds with { Percent = 90 }], start.AddHours(3.5));
+        check("Devices pace: a rise while not charging starts the slope again",
+            buds.Of(earbuds with { Percent = 90 }, start.AddHours(3.5)).TimeLeft == TimeSpan.FromHours(9));
+
+        // A mouse whose source reports no charging state, charged on its cable from 20 % to 100 %, then 5 % in an hour → 19 h.
+        var cable = new DeviceBatteryPace();
+        cable.Observe([mouse with { Percent = 20 }], start);
+        cable.Observe([mouse with { Percent = 100 }], start.AddHours(1));
+        cable.Observe([mouse with { Percent = 95 }], start.AddHours(2));
+        check("Devices pace: a charge without a charging state does not stop estimates",
+            cable.Of(mouse with { Percent = 95 }, start.AddHours(2)).TimeLeft == TimeSpan.FromHours(19));
+
+        // A keyboard that loses 1 % every 2 hours: 70 / 0.5 = 140 h, shown in days.
+        var keyboard = new DeviceBatteryPace();
+        for (int i = 0; i <= 10; i++) keyboard.Observe([mouse with { Percent = 80 - i }], start.AddHours(2 * i));
+        var week = keyboard.Of(mouse with { Percent = 70 }, start.AddHours(20));
+        check("Devices pace: a device that lasts for days is estimated", week.TimeLeft == TimeSpan.FromHours(140)
+            && keyboard.Status(mouse with { Percent = 70 }, start.AddHours(20)) == Loc.T("约 5 天 20 小时 可用", "~5 d 20 h left"));
+
+        var plugged = new DeviceBatteryPace();
+        var full100 = mouse with { Percent = 100, Charging = true };
+        plugged.Observe([full100], start);
+        check("Devices pace: a full battery on its charger is not collecting", plugged.Status(full100, start.AddHours(1)) is null);
+        check("Devices pace: a device not seen yet is collecting",
+            new DeviceBatteryPace().Status(mouse with { Percent = 50 }, start) == Loc.T("正在收集电量数据…", "Collecting battery data…"));
+        // 1 % in 30 hours is slower than any estimate (over 60 days).
+        var slow = new DeviceBatteryPace();
+        slow.Observe([mouse with { Percent = 51 }], start);
+        slow.Observe([mouse with { Percent = 50 }], start.AddHours(30));
+        check("Devices pace: a slope too slow to estimate is not collecting either", slow.Status(mouse with { Percent = 50 }, start.AddHours(30)) is null);
+
+        var nulls = DeviceBatteryPace.FromFile("[null, {\"key\":\"bt:AA\",\"samples\":[null,{\"at\":\"2026-03-01T12:00:00+00:00\",\"percent\":80,\"charging\":false}]}]", start);
+        check("Devices pace: null samples in the file are skipped", nulls.Serialize().Contains("\"percent\": 80", StringComparison.Ordinal)
+            && nulls.Status(mouse, start) == Loc.T("正在收集电量数据…", "Collecting battery data…"));
     }
 }

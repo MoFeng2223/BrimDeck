@@ -16,16 +16,25 @@ public sealed class App : Application
 public partial class MainWindow
 {
     private DeckSettings Settings { get; } = new();
+    // As the real panel: its own profile decides whether it animates (Soft.For, Soft.At).
+    internal DeckSettings PanelSettings => Settings;
+    private bool Animates => Soft.For(Settings);
     private DeckPage CurrentPage { get; set; }
     private readonly Button AIUsageButton = new() { Content = "Usage", Width = 60, Height = 24 };
     private readonly Button MusicPageButton = new() { Content = "Music", Width = 60, Height = 24 };
     private readonly Button MonitorPageButton = new() { Content = "Monitor", Width = 60, Height = 24 };
     private readonly Button ShelfPageButton = new() { Content = "Clipboard", Width = 60, Height = 24 };
+    private readonly Button WeatherPageButton = new() { Content = "Weather", Width = 60, Height = 24 };
     private readonly Button DevicesPageButton = new() { Content = "Devices", Width = 60, Height = 24 };
+    private readonly Button NoticesPageButton = new() { Content = "Notices", Width = 60, Height = 24 };
+    private readonly Button AgendaPageButton = new() { Content = "Planner", Width = 60, Height = 24 };
+    // Collapsed as in MainWindow.xaml: it shows only while some pages do not fit (MainWindow.PageMore.cs, not linked here).
+    private readonly Button PageMoreButton = new() { Content = "More", Width = 40, Height = 24, Visibility = Visibility.Collapsed };
     private readonly Button MiniAppsPageButton = new() { Content = "Mini apps", Width = 60, Height = 24 };
     private readonly Grid PageSwitch = new();
     private readonly Border PageCapsule = new() { Width = 60, Height = 24 };
     private readonly TranslateTransform PageCapsuleShift = new();
+    private readonly ScaleTransform PageCapsuleStretch = new();
     private bool _expanded = true, _preview = false;
 
     // Links the actual production method, including its retry branch and button reorder, rather than testing the helper alone.
@@ -34,8 +43,9 @@ public partial class MainWindow
         var window = new MainWindow { Width = 260, Height = 100, Left = -20000, Top = -20000,
             ShowActivated = false, WindowStyle = WindowStyle.None };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal };
-        buttons.Children.Add(window.AIUsageButton); buttons.Children.Add(window.MonitorPageButton); buttons.Children.Add(window.MusicPageButton); buttons.Children.Add(window.ShelfPageButton); buttons.Children.Add(window.MiniAppsPageButton);
-        window.PageCapsule.RenderTransform = window.PageCapsuleShift;
+        buttons.Children.Add(window.AIUsageButton); buttons.Children.Add(window.MonitorPageButton); buttons.Children.Add(window.MusicPageButton); buttons.Children.Add(window.ShelfPageButton);
+        buttons.Children.Add(window.NoticesPageButton); buttons.Children.Add(window.MiniAppsPageButton);
+        window.PageCapsule.RenderTransform = new TransformGroup { Children = { window.PageCapsuleStretch, window.PageCapsuleShift } };
         window.PageSwitch.Children.Add(window.PageCapsule); window.PageSwitch.Children.Add(buttons);
         window.Content = window.PageSwitch;
         try
@@ -67,8 +77,8 @@ public partial class MainWindow
             PumpCapsule(() => window.PlacePageCapsule(), check);
             var miniAt = window.MiniAppsPageButton.TranslatePoint(new Point(), window.PageSwitch).X;
             // OrderPageButtons rebuilds the row from Settings.PageOrder, which Normalize fills out with every page the file
-            // does not name: the four set above plus the clipboard, the devices and the plugin branch's mini apps page.
-            check("mini apps use their own page capsule and reorder without duplicate buttons", buttons.Children.Count == 6 && ReferenceEquals(buttons.Children[0], window.MiniAppsPageButton)
+            // does not name, including the newly added built-in pages.
+            check("mini apps use their own page capsule and reorder without duplicate buttons", buttons.Children.Count == DeckPages.Order.Count && ReferenceEquals(buttons.Children[0], window.MiniAppsPageButton)
                 && Math.Abs((double)window.PageCapsuleShift.GetAnimationBaseValue(TranslateTransform.XProperty) - miniAt) < .5);
             var pluginButton = new Button { Content = "Plugin", Width = 45, Height = 24 };
             var moreButton = new Button { Content = "More", Width = 36, Height = 24 };
@@ -88,13 +98,40 @@ public partial class MainWindow
         finally { window.Close(); }
     }
 
+    // motion-review F8: moving the capsule to a button of another width sets the width at once and draws the change by stretching
+    // the capsule from its left edge (the real PlacePageCapsule), so the glide lays nothing out again. Skipped where animations are
+    // off (Windows' effects off, high contrast), since nothing glides then.
+    internal static void CheckPageCapsuleStretch(Action<string, bool> check)
+    {
+        var window = new MainWindow { Width = 400, Height = 100, Left = -20000, Top = -20000, ShowActivated = false, WindowStyle = WindowStyle.None };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal };
+        buttons.Children.Add(window.AIUsageButton); buttons.Children.Add(window.MonitorPageButton); buttons.Children.Add(window.MusicPageButton); buttons.Children.Add(window.ShelfPageButton);
+        window.PageCapsule.RenderTransform = new TransformGroup { Children = { window.PageCapsuleStretch, window.PageCapsuleShift } };
+        window.PageSwitch.Children.Add(window.PageCapsule); window.PageSwitch.Children.Add(buttons);
+        window.Content = window.PageSwitch;
+        try
+        {
+            window.Show();
+            window.MonitorPageButton.Width = 90;
+            window.CurrentPage = DeckPage.Usage; window.UpdateLayout(); window.PlacePageCapsule();
+            window.CurrentPage = DeckPage.Monitor; window.PlacePageCapsule();
+            check("the capsule's width is the new button's at once", window.PageCapsule.Width == window.MonitorPageButton.ActualWidth && window.MonitorPageButton.ActualWidth == 90);
+            if (!BrimDeck.Soft.Enabled) { check("animations are off here: the stretch check is skipped", true); return; }
+            check("the capsule's width is not what glides", !window.PageCapsule.HasAnimatedProperties);
+            check("the change of width is drawn by stretching the capsule from the left", window.PageCapsuleStretch.HasAnimatedProperties);
+            window.CurrentPage = DeckPage.Monitor; window.PlacePageCapsule();
+            check("a placement without a change of width starts no stretch", !window.PageCapsuleStretch.HasAnimatedProperties && window.PageCapsuleStretch.ScaleX == 1);
+        }
+        finally { window.Close(); }
+    }
+
     // The header changes size tier: the capsule follows the buttons' new drawn height at once (ApplyHeader), not at the next refresh.
     internal static void CheckPageCapsuleFit(Action<string, bool> check)
     {
         var window = new MainWindow { Width = 260, Height = 100, Left = -20000, Top = -20000, ShowActivated = false, WindowStyle = WindowStyle.None };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal };
         buttons.Children.Add(window.AIUsageButton); buttons.Children.Add(window.MonitorPageButton); buttons.Children.Add(window.MusicPageButton); buttons.Children.Add(window.ShelfPageButton); buttons.Children.Add(window.MiniAppsPageButton);
-        window.PageCapsule.RenderTransform = window.PageCapsuleShift;
+        window.PageCapsule.RenderTransform = new TransformGroup { Children = { window.PageCapsuleStretch, window.PageCapsuleShift } };
         window.PageSwitch.Children.Add(window.PageCapsule); window.PageSwitch.Children.Add(buttons);
         window.Content = window.PageSwitch;
         try

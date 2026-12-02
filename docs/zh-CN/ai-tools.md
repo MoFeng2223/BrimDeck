@@ -14,16 +14,30 @@ AI 用量页的每一列可以在"设置 › 配额与统计"中分别配置：
 | Codex | ✓ | ✓ | 在本机登录 Codex |
 | Cursor | ✓ | ✓ | 在本机登录 Cursor |
 | Grok Bot | ✓ | | 在本机登录 Grok Bot 桌面版 |
-| Antigravity | ✓ | ✓ | 读取配额时需要 Antigravity 桌面版正在运行 |
+| Antigravity | ✓ | ✓ | 优先从正在运行的 Antigravity 桌面版或 Antigravity IDE 读取，上次读数最多保留 24 小时，已重置的额度窗口会移除；未发现可访问的本地服务端点时，如果已开启“通过 CLI 读取”，在后台用已登录的 Antigravity CLI（`agy -p /usage`）读取，每次同步读取一次。该开关默认关闭，展开该行可以开启 |
 | ZCode | ✓ | ✓ | 在本机登录 ZCode |
 | DeepSeek Harness | ✓ | ✓ | 在 DeepSeek Harness 桌面版或本地 Web 版中登录 DeepSeek 账户，或在其中保存 API 密钥 |
 | Kimi Code | ✓ | ✓ | 在本机登录 Kimi Code（CLI、桌面版或 VS Code 扩展） |
 | Pi | | ✓ | 在本机使用 Pi Coding Agent（读取会话 Token 与费用统计） |
+| Hermes | | ✓ | 在本机使用 Hermes Agent（读取会话 Token 与费用统计） |
 | OpenCode | ✓ | ✓ | 配额：在本机的 OpenCode（CLI 或桌面版）中登录 OpenCode Console，且工作区订阅了 OpenCode Go。用量统计只需在本机使用 OpenCode |
 | Command Code | ✓ | ✓ | 在本机登录 Command Code（CLI 或桌面版） |
+| WorkBuddy | ✓ | ✓ | 配额：在设置中通过浏览器登录 WorkBuddy 官网。用量统计只需在本机使用 WorkBuddy 国内版桌面应用 |
+| WorkBuddy AI | ✓ | ✓ | 配额：在设置中通过浏览器登录 WorkBuddy 国际版官网。用量统计只需在本机使用 WorkBuddy AI 桌面应用 |
+| Xiaomi MiMo 桌面订阅 | ✓ | ✓ | 配额：在设置中通过浏览器登录小米账号。用量统计只需在本机使用 MiMo Code CLI 或 Xiaomi MiMo 桌面版 |
+| Xiaomi MiMo | ✓ | | 在 Xiaomi MiMo 桌面版或 MiMo Code CLI 中关联开放平台 API 密钥或 Token Plan |
+| 千问、QwenCloud | ✓ | | 在设置中通过浏览器登录千问 AI 平台或 QwenCloud 账户 |
+| 千问办公、QwenWork | ✓ | ✓ | 在本机登录千问办公或 QwenWork 桌面版 |
+| TRAE、TRAE CN | ✓ | ✓ | 在本机登录 TRAE（含 TRAE SOLO）或 TRAE CN（含 TRAE SOLO CN） |
+| 豆包、Dola | ✓ | | 在设置中通过浏览器登录豆包（含豆包工作）或 Dola 账号 |
+| Qoder、Qoder CN | ✓ | ✓ | 在本机登录 Qoder CLI 或 Qoder 桌面版，或打开已登录的 Qoder IDE（Qoder CN 同理）。CLI 与桌面版的 Token 统计需要在设置中开启 |
 | 智谱 GLM、Z.ai GLM | ✓ | | 在设置中填写 API 密钥 |
+| 火山方舟、BytePlus ModelArk | ✓ | | 在设置中填写 AccessKey ID 和 Secret Access Key，或通过浏览器登录火山引擎或 BytePlus 账号 |
+| Xiaomi MiMo API | ✓ | | 在设置中填写小米 MiMo 开放平台按量计费 API 密钥 |
+| Xiaomi MiMo Token Plan | ✓ | | 在设置中填写小米 MiMo Token Plan 密钥 |
 | DeepSeek | ✓ | | 在设置中填写 API 密钥 |
 | Kimi Code API | ✓ | | 在设置中填写 Kimi Code API 密钥 |
+| Kimi 开放平台 | ✓ | | 在设置中填写 Kimi 开放平台 API 密钥 |
 | OpenCode Go | ✓ | | 在设置中填写 OpenCode Console API 密钥 |
 | Command Code API | ✓ | | 在设置中填写 Command Code API 密钥 |
 | OpenRouter | ✓ | | 在设置中填写 OpenRouter API 密钥 |
@@ -37,6 +51,10 @@ AI 用量页的每一列可以在"设置 › 配额与统计"中分别配置：
 记录本身带有金额时（例如 Cursor、OpenCode 与 Command Code），直接使用该金额。其他记录按 OpenRouter 模型目录中的单价估算。
 
 目录中的单价通常取自最便宜的服务商，可能与模型厂商的官方价格不同。例如 GLM-5.3 在目录中的输入与输出单价为每百万 Token 0.07 与 1.4 美元，Z.AI 官方为 1.4 与 4.4 美元。因此，对记录中用到的每个模型，BrimDeck 会查询 OpenRouter 上该模型厂商自己的渠道，并改用该渠道的单价；厂商没有渠道的模型，沿用目录单价。厂商渠道的单价每个模型每天查询一次，并保存在本机；查询失败时沿用上次保存的单价。手动添加的单价优先。
+
+DeepSeek 的记录（`deepseek-flash`、`deepseek-v4.1-flash`、`deepseek-v4-flash` 与 `deepseek-v4-pro`，包括经 MaaS 网关调用的记录）按 DeepSeek 官方的美元单价估算，并按每条记录的请求时间区分高峰与低峰时段：北京时间工作日 9:00–12:00、14:00–18:00 为高峰时段，其余为低峰时段，单价减半。法定节假日不在判断范围内，节假日的白天按高峰价估算。
+
+OpenRouter 目录中没有的两个字节跳动 Seed 模型使用内置单价：Seed 2.0 Code 按 BytePlus ModelArk 官方的美元单价估算；Seed 2.1 Pro 没有官方美元单价，它在火山方舟的人民币单价是 Seed 2.1 Turbo 的两倍，因此按 Seed 2.1 Turbo 官方美元单价的两倍估算。
 
 ## 配额环与低峰时间
 
@@ -93,6 +111,15 @@ Kimi Code CLI、桌面版与 VS Code 扩展共用同一个数据目录与登录�
 - **Token 用量与费用**：读取 `~/.pi/agent/sessions` 中的会话记录，统计各模型的今日与七日 Token 用量；费用采用 Pi 记录的数值，不代表订阅账单。
 - **会话路径**：`PI_CODING_AGENT_SESSION_DIR` 优先；未设置时读取 `PI_CODING_AGENT_DIR` 下的 `sessions`，两者均未设置时使用默认目录。Pi 专用解析支持 `~`、`~/...`、相对路径和本地 `file://` URL；Windows 下也支持 `~\...` 与 Git Bash/MSYS/Cygwin/WSL 的盘符路径。相对路径以 BrimDeck 进程的工作目录为基准，不保证与另一个终端中 Pi 的工作目录相同。只读取所选目录，不自动扫描所有 Pi 配置。
 
+## Hermes
+
+支持读取 Hermes Agent（Nous Research）在本机的会话用量与费用统计，CLI 与桌面版的记录都包括在内。
+
+- **统计应用**：在“统计应用”中选择 Hermes，可与现有配额来源搭配使用；“配额来源”中不提供 Hermes。Hermes 没有可查询的账户额度，也不读取登录。
+- **读取位置**：默认 profile 的记录在 `%LOCALAPPDATA%\hermes\state.db`，其他 profile 在 `%LOCALAPPDATA%\hermes\profiles\<名称>\state.db`，全部合并统计；已删除的 profile 不读取。设置了 `HERMES_HOME` 时按 Hermes 的规则从对应目录读取。数据库以只读方式打开，Hermes 运行时也可以读取。
+- **按天统计**：Hermes 只保存每个会话在每个模型上的累计用量和最后使用时间，没有逐次请求的记录。因此一个会话的全部用量计入它最后使用的那一天；会话跨天继续使用时，“今日”会包含之前几天的用量。
+- **费用**：Hermes 记录了实际费用时使用实际费用，记录了估算费用时使用它的估算；订阅已包含或免费的用量记为 0；Hermes 没有单价的模型按 BrimDeck 的单价表估算，单价表中也没有的模型只统计 Token。模型名称按 Hermes 记录的原样显示。
+
 ## OpenCode
 
 OpenCode CLI 与桌面版共用同一个数据目录（`%USERPROFILE%\.local\share\opencode`），登录与会话记录都保存在其中的 `opencode.db`，任选其一登录即可。OpenCode 1.x 与 2.x 也使用这个目录。
@@ -109,11 +136,94 @@ Command Code CLI 与桌面版共用同一个数据目录（`%USERPROFILE%\.comma
 
 - **配额**：显示 Command Code 登录账户的套餐额度，包括 5 小时、每周与每月额度的已用比例和重置时间。每月额度按本账期计算，在账期结束时重置。悬停时显示已用金额与上限（美元）。购买或获赠的额外积分不受这些额度限制，有余额时另外显示。名称旁显示套餐名称（例如 Go、Pro）。用完 5 小时或每周额度时，状态中会提示。
 - **登录**：使用 Command Code 保存的登录密钥（`auth.json`）。该密钥没有有效期，不需要续期。Command Code 拒绝该密钥时（例如已退出登录或删除了密钥），状态显示“登录已失效”，在 Command Code 中重新登录即可。
-- **Token 用量与费用**：读取本机 Command Code 的会话记录（`projects` 目录），包含 CLI 与桌面版。费用使用 Command Code 记录的金额，即按 Command Code 标价计算的金额。同一条消息出现在多个会话中（例如分叉的会话）时只计一次。Command Code 为会话生成标题等不写入会话记录的请求不计入，因此统计可能略少于 Command Code 账户中的用量。
+- **Token 用量与费用**：读取本机 Command Code 的会话记录（`projects` 目录），包含 CLI 与桌面版。费用使用 Command Code 记录的金额，即按 Command Code 标价计算的金额。模型明细中的单价取自 Command Code 在本机缓存的模型目录（`cache\model-catalog`），即 Command Code 计算这些金额所用的单价。同一条消息出现在多个会话中（例如分叉的会话）时只计一次。Command Code 为会话生成标题等不写入会话记录的请求不计入，因此统计可能略少于 Command Code 账户中的用量。
+
+## WorkBuddy
+
+支持 WorkBuddy 国内版（www.workbuddy.cn）。WorkBuddy 桌面版把自己的登录加密保存，BrimDeck 不读取它，而是通过 WorkBuddy 官网单独登录一次。
+
+- **配额**：显示 WorkBuddy 账户的积分余额，按套餐积分、套餐赠送积分、购买积分与奖励积分分别显示，没有的种类不显示。名称旁显示套餐名称（例如体验版）。时间与 WorkBuddy 客户端的显示方式一致：套餐积分与套餐赠送积分显示本周期结束后的刷新时间；购买积分与奖励积分不按周期刷新，显示尚未过期的包中最早的过期时间，已过期的包不计入。国内版 WorkBuddy 与 CodeBuddy 同一账号的积分共享，所以这里的余额也包含在 CodeBuddy 中的消耗。
+- **登录**：在设置中展开 WorkBuddy 行，点击“在浏览器中登录”，在打开的 WorkBuddy 官网页面登录并授权即可，需在 10 分钟内完成。BrimDeck 获得自己的登录凭据，加密保存在本机，只发往 www.workbuddy.cn；过期时自动续期，续期失败时状态显示“登录已失效”，重新登录即可。点击“退出登录”删除本机保存的凭据。只支持个人账号。
+- **Token 用量与费用**：读取本机 WorkBuddy 国内版桌面应用的会话记录（`%USERPROFILE%\.workbuddy\projects`），统计每次模型回复的输入、缓存读取、缓存写入与输出 Token。费用按模型公开单价估算，不是 WorkBuddy 扣除的积分。WorkBuddy 记录的模型名带有通道后缀（例如 `hy4-free`），统计中按原样显示，查单价时使用记录中的模型名称（例如 Hy4，对应单价表中的 `tencent/hy4`）；单价表中没有的模型只统计 Token。同一次回复出现在多个会话中时只计一次。
+- WorkBuddy 的套餐积分只能在 WorkBuddy 与 CodeBuddy 中使用，没有可在其他工具中消耗积分的 API 密钥。
+- **国际版**：WorkBuddy 国际版（www.workbuddy.ai，桌面应用名为 WorkBuddy AI）是独立的账号体系，在“配额来源”与“统计应用”中单独选择 WorkBuddy AI，与国内版分别登录、分别显示。读取方式与国内版相同，会话记录读取 `%USERPROFILE%\.workbuddy-ai\projects`；凭据只发往 www.workbuddy.ai。积分归类与 WorkBuddy AI 客户端一致，例如体验类积分在国际版中计为奖励积分。默认颜色与国内版相同。
+
+## Xiaomi MiMo 桌面订阅
+
+MiMo Code CLI 与 Xiaomi MiMo 桌面版共用同一个数据库（`%USERPROFILE%\.local\share\mimocode\mimocode.db`），两者的对话记录一起统计。
+
+- **配额**：显示 Xiaomi MiMo 桌面版会员的每周额度的已用比例与重置时间，名称旁显示会员档位（入门、进阶、高阶或尊享）。桌面版会员与 Token Plan 是两套独立的订阅，这里不显示 Token Plan 的额度。
+- **登录**：桌面版会员没有 API 密钥，需要在 BrimDeck 中单独登录小米账号。在设置中展开 Xiaomi MiMo 桌面订阅行，点击“登录”，BrimDeck 会用默认浏览器（不是 Chrome、Edge 等 Chromium 浏览器时改用 Edge）在一个独立的新窗口中打开小米账号的官方登录页，可用密码、手机号、微信、支付宝等方式登录，需在 10 分钟内完成。登录后 BrimDeck 关闭这个窗口，只保存查询额度所需的登录信息，加密保存在本机；你平时使用的浏览器与它的登录状态不受影响。登录过期时自动续期，续期失败时状态显示“登录已失效”，重新登录即可。点击“退出登录”删除本机保存的登录信息。
+- **Token 用量与费用**：读取本机 MiMo 数据库中每次模型回复的输入、缓存读取、缓存写入与输出 Token。桌面版会员的请求在记录中金额为 0，按模型公开单价估算；使用开放平台密钥的请求使用 MiMo 记录的金额。
+
+## Xiaomi MiMo
+
+自动读取 Xiaomi MiMo 桌面版与 MiMo Code CLI 已关联的开放平台 API 密钥或 Token Plan（与数据库同目录的 `auth.json`），不需要在 BrimDeck 中填写。
+
+- 关联了 Token Plan 时显示套餐名称与 Credits 额度；关联了按量计费 API 密钥时显示账户余额、充值余额、赠送余额与本月扣费。两者都关联时，在同一列中一起显示。
+- 每次刷新都重新读取这个文件。桌面版关联和 CLI 登录都会改写它，例如在 CLI 中重新登录后，桌面版关联的 Token Plan 会从文件中消失，这里也随之不再显示。
+- 用量统计使用 Xiaomi MiMo 的本机记录。
+
+## Qoder
+
+Qoder（qoder.com）与 Qoder CN（qoder.com.cn）是两套独立的账号，在“配额来源”中分别选择。同一版本的 CLI、桌面版与 IDE 共用一份积分。
+
+- **配额**：按套餐积分、加购积分、组织资源包与专属积分（例如“SOTA 专属积分”）分别显示，并显示到期时间与套餐名称。
+- **读取方式**：BrimDeck 依次尝试三种方式，前一种可用就不再尝试后面的：用 Qoder 桌面版的登录直接向 Qoder 查询，通常一两秒完成；请本机的 Qoder CLI 读取，每次约需 20 秒，在后台进行，不影响其他列；向正在运行的 Qoder IDE 查询。个人账户与团队（Teams）账户都可读取。企业版账户的积分暂时无法通过桌面版的登录读取。
+- **Token 用量**：读取 Qoder IDE 与 CLI、桌面版的本机记录。CLI 与桌面版默认不记录 Token 数：在设置中把统计应用选为 Qoder 后，展开这一列，点击“CLI 与桌面版 Token”一行的“开启”，再重新打开 Qoder CLI 与桌面版，新的对话开始记录。这一操作为当前用户设置环境变量 `QODER_EXPOSE_TOKEN_USAGE=1`（Qoder CN 为 `QODERCN_EXPOSE_TOKEN_USAGE=1`），“关闭”时删除。Auto、极致、快速、经济是档位，统计中按档位显示。
+
+## 千问办公与 QwenWork
+
+千问办公（qwenwork.cn）与它的国际版 QwenWork（qwenwork.ai）是钉钉发布的桌面应用，两套独立的账号，在“配额来源”中分别选择。它们与千问 AI 平台的账号无关。
+
+- **配额**：显示账户的全部积分，即还剩多少积分。千问办公的积分分为不同类型时，再分别显示每月积分（订阅套餐的积分与每月赠送的积分，显示套餐的续期时间）、长期积分与每日积分，以及即将到期的积分；QwenWork 不提供这一划分，只显示全部积分。名称旁显示套餐名称，例如“个人基础版”。
+- **为什么没有使用率**：个人账户的账户接口只返回剩余积分，不返回每月或套餐的积分总额，千问办公自己的用量界面也只显示剩余量。所以这些项目显示剩余的积分数，不显示百分比；需要百分比时，可以为这一列设置目标积分。
+- **登录**：使用桌面版保存的登录，不需要在 BrimDeck 中另外登录。登录约 7 天过期，桌面版运行时会自动续期，BrimDeck 不续期；过期后状态显示“登录已失效”，打开对应的桌面版即可。
+- **团队版与企业专属部署**：团队版账户显示成员积分与企业积分，按桌面版的读取方式实现，尚未用团队版账户验证。企业专属部署的登录暂不支持。
+- **Token 用量**：读取桌面版对话引擎的本机记录，每次模型回复计一次。千问办公中按档位选择的模型显示档位名称，例如“标准”“高级”；其他模型显示原名。费用为按公开单价的估算，两个版本实际都按积分扣费。
+- **安装位置**：装在哪个文件夹都可以，BrimDeck 只读取当前用户目录下的数据。
+
+## TRAE 与 TRAE CN
+
+TRAE（国际版，trae.ai）与 TRAE CN（国内版，trae.com.cn）账号与数据各自独立，在“配额来源”与“统计应用”中分别选择。
+
+- **配额**：
+  - **TRAE（国际版）**：显示当前套餐（Free、Lite、Pro、Pro+、Ultra）的美元套餐额度、赠送额度（有赠送时）、加油包以及按量计费（On-Demand Usage）消费，并显示账期重置时间。
+  - **TRAE CN（国内版）**：显示账户的全部积分（已用与总额）及重置时间；账户同时包含多个积分来源（例如套餐积分、每月登录积分、每日签到、用户福利、加购积分）时，按类别分别显示各自的已用量、总额与到期时间。
+- **登录**：直接读取 TRAE / TRAE SOLO（或 TRAE CN / TRAE SOLO CN）保存在用户目录的登录，不需要在 BrimDeck 中另外登录。BrimDeck 不续期登录，也不修改客户端文件；登录过期后状态显示“登录已失效”，打开对应的客户端即可续期。
+- **团队版与企业版**：使用 SaaS 团队或企业账号登录的客户端没有提供个人用量余额接口，暂不支持读取其配额。
+- **Token 用量**：以只读方式在内存中解密读取本机对话数据库中的每次模型请求与 Token 数量，不向磁盘写入任何解密后的数据库文件。模型名称为实际调用的模型（例如 `Dola-Seed-2.0-Code`），可能与 TRAE 界面上显示的名称不同。费用为按公开单价的估算。
+
+## 千问与 QwenCloud
+
+千问 AI 平台（platform.qianwenai.com）与它的国际版 QwenCloud（www.qwencloud.com）是两套独立的账号，在“配额来源”中分别选择，分别登录。
+
+- **为什么需要登录**：两个平台的 API 密钥只能调用模型，不能查询余额或 Token Plan 额度，所以这里不填写密钥，而是登录账户。
+- **配额**：同一列中依次显示个人版 Token Plan 的额度（Credits 已用量与重置时间）、团队版 Token Plan 所有席位合计的额度、团队加油包、账户余额与本月扣费，没有的项目不显示。名称旁显示套餐名称，例如“Lite · 团队版 标准席位”。个人版额度的周期以平台返回为准，目前为每月一次，在订阅日重置。
+- **团队版**：千问的文档说明团队用量只有团队的所有者与管理员可以查看，以成员身份登录时可能读不到团队版的额度。
+- **QwenCloud**：没有账户余额，只显示 Token Plan 与本月扣费，金额以美元计。
+- **本月扣费**：本月按量计费的消费，与两个平台的官方 CLI 一样按 UTC 的自然月统计，可能与控制台中按北京时间的账单月略有差异。
+- **登录**：在设置中展开千问或 QwenCloud 行，点击“在浏览器中登录”，在打开的授权页登录并确认授权，需在 5 分钟内完成。授权页显示的应用为 QianWen CLI 或 QwenCloud CLI，这是平台账户接口唯一提供的登录方式。BrimDeck 获得自己的登录凭据，加密保存在本机。凭据不能续期，过期后状态显示“登录已失效”，重新登录即可。点击“退出登录”删除本机保存的凭据。
+
+## 豆包与 Dola
+
+豆包与豆包工作共用同一账号、订阅与额度体系（www.doubao.com），在“配额来源”中合并为“豆包”。海外版 Dola（www.dola.com）使用独立账号，在“配额来源”中单独选择。两者均只提供配额，不提供 Token 统计。
+
+- **配额**：同时展示该账号下所有生效中的订阅与额度，包括个人订阅窗口（5 小时、7 日、每月等）、团队版与企业版订阅额度（含企业多分组明细）、创作额度包与活动奖励；账号同时拥有个人订阅与团队/企业订阅时一并显示。
+- **登录**：在设置中展开豆包或 Dola 行，点击“在浏览器中登录”。BrimDeck 会以独立的临时配置目录打开浏览器窗口，不触碰日常浏览器。豆包登录完成后自动捕获会话并关闭窗口；Dola 需要在登录完成后自行关闭窗口，BrimDeck 随后读取会话（这样 Dola 也能使用 Google 账号登录）。读取后删除临时目录。登录凭据按当前 Windows 用户加密保存在本机。
+
+## 火山方舟与 BytePlus ModelArk
+
+火山方舟（中国站）与 BytePlus ModelArk（国际站）只提供配额。在“配额来源”中选择后，该行会展开，可以填写 AK/SK，也可以通过浏览器登录，填写其中一种即可。两种都填写时，先使用 AK/SK；AK/SK 被拒绝时改用登录读取。
+
+- **为什么不能用模型 API 密钥**：方舟推理 API Key 仅用于调用模型，无法查询 Coding Plan、Agent Plan 用量或账户余额。
+- **自动识别多种套餐**：无论是浏览器登录还是 AK/SK，都会在同一列中自动探测并同时显示当前账号下全部生效的项目，包括个人 Coding Plan（5 小时、每周、每月）、个人 Agent Plan（AFP 5 小时、每周、每月）、团队/企业 Coding Plan 席位、团队/企业 Agent Plan 席位，以及账户余额（中国站为人民币，国际站为美元）。未开通或无权限的部分会自动跳过，不影响其他套餐显示。
+- **AK/SK**：填写火山引擎或 BytePlus 访问控制（IAM）的 AccessKey ID 与 Secret Access Key，加密保存在本机。AK/SK 在控制台的 API 访问密钥页面创建（火山引擎：<https://console.volcengine.com/iam/keymanage>；BytePlus：<https://console.byteplus.com/iam/keymanage>），不是调用模型用的 API Key。主账号的密钥权限较大，建议新建子用户，只授予方舟与费用中心的只读权限，再使用子用户的密钥。
+- **浏览器登录**：点击“在浏览器中登录”，在默认浏览器中完成火山引擎或 BytePlus 账号授权。BrimDeck 获取可自动续期的临时凭据并加密保存在本机。同一版本（火山方舟或 BytePlus ModelArk）的各列共用这个登录。
 
 ## 手动填写的来源
 
-在"配额来源"中选择智谱 GLM、Z.ai GLM、DeepSeek、Kimi Code API、OpenCode Go、Command Code API、OpenRouter、New API、Sub2API 或自定义后，该行会展开，填写所需内容即可。
+在"配额来源"中选择智谱 GLM、Z.ai GLM、Xiaomi MiMo API、Xiaomi MiMo Token Plan、DeepSeek、Kimi Code API、Kimi 开放平台、OpenCode Go、Command Code API、OpenRouter、New API、Sub2API 或自定义后，该行会展开，填写所需内容即可。
 
 - **密钥**：使用 Windows 的加密功能保存在本机，不写入设置文件。删除该列或更换配额来源时，密钥一并删除。
 - **站点地址**：填写站点首页地址即可。末尾的 `/v1`，以及直接粘贴的控制台页面路径，会自动去掉。请求会带上 API 密钥，所以站点地址须使用 HTTPS；HTTP 仅限本机地址（`localhost`、`127.0.0.1`、`[::1]`）。
@@ -125,13 +235,27 @@ Command Code CLI 与桌面版共用同一个数据目录（`%USERPROFILE%\.comma
 
 填写 GLM Coding Plan 的 API 密钥。显示 5 小时与每周额度，以及工具调用次数；积分制套餐显示已用积分与总积分。不返回额度的团队套餐暂不支持。
 
+### Xiaomi MiMo API
+
+填写在小米 MiMo 开放平台（platform.xiaomimimo.com）创建的按量计费 API 密钥（`sk-` 开头）。显示账户余额、充值余额、赠送余额（有冻结金额时也显示），以及本月扣费。本月按 UTC 自然月计算。可以设置目标余额。
+
+Xiaomi MiMo 桌面版会员不提供 API 密钥，它的额度请使用"Xiaomi MiMo 桌面订阅"。
+
+### Xiaomi MiMo Token Plan
+
+填写 Token Plan 页面上的专属 API 密钥（`tp-` 或 `ttp-` 开头）。显示套餐名称（例如 Lite）与 Credits 额度的已用量，以及当前周期的结束时间。BrimDeck 依次在中国、新加坡、欧洲集群查询，直到找到密钥所属的集群。Token Plan 额度由使用这个套餐的所有工具共用。
+
 ### DeepSeek
 
 填写在 DeepSeek 开放平台创建的 API 密钥。显示账户余额与其中的赠送余额，金额按账户的货币（人民币或美元）显示。余额不足以调用 API 时，状态中会提示。
 
 ### Kimi Code API
 
-填写在 Kimi Code 控制台创建的 API 密钥（`sk-kimi-` 开头），无需在本机登录 Kimi Code。显示的额度与自动读取的 Kimi Code 相同：5 小时与每月额度，旧版套餐另有每周额度，购买了加油包时显示加油包余额；名称旁显示会员等级。国内版（kimi.com）与海外版（kimi.ai）的密钥都可以使用：先向 api.kimi.com 查询，密钥被拒绝时改向 api.kimi.ai 查询，来源按账户所属站点显示为“Kimi Code API · kimi.com 账户”或“Kimi Code API · kimi.ai 账户”。此密钥不能用于 Moonshot 开放平台，因此不显示开放平台余额，也不统计 Token 用量。
+填写在 Kimi Code 控制台创建的 API 密钥（`sk-kimi-` 开头），无需在本机登录 Kimi Code。显示的额度与自动读取的 Kimi Code 相同：5 小时与每月额度，旧版套餐另有每周额度，购买了加油包时显示加油包余额；名称旁显示会员等级。国内版（kimi.com）与海外版（kimi.ai）的密钥都可以使用：先向 api.kimi.com 查询，密钥被拒绝时改向 api.kimi.ai 查询，来源按账户所属站点显示为“Kimi Code API · kimi.com 账户”或“Kimi Code API · kimi.ai 账户”。此密钥不能用于 Kimi 开放平台，因此不显示开放平台余额，也不统计 Token 用量；开放平台余额请使用“Kimi 开放平台”。
+
+### Kimi 开放平台
+
+填写在 Kimi 开放平台（platform.kimi.com 或 platform.kimi.ai）创建的 API 密钥。开放平台按量计费，与 Kimi 会员和 Kimi Code 的套餐额度分开计算。显示账户余额（现金余额与代金券余额之和），以及现金余额与代金券余额；欠费时现金余额为负数。账户余额不足、无法调用时，状态中会注明。可以设置目标余额。国内版与海外版的密钥都可以使用：先向 api.moonshot.cn 查询，密钥被拒绝时改向 api.moonshot.ai 查询；国内版以人民币显示，海外版以美元显示，来源显示为“Kimi 开放平台 · kimi.com 账户”或“Kimi 开放平台 · kimi.ai 账户”。Kimi Code 控制台的密钥（`sk-kimi-` 开头）不能在这里使用，请选择 Kimi Code API。
 
 ### OpenCode Go
 
