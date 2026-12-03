@@ -112,6 +112,8 @@ public static class Profiles
         {
             foreach (var (key, value) in Defaults.Value)
                 if (!values.ContainsKey(key)) all[key] = value?.DeepClone();
+            // The retired switcher's default is omitted from JSON, so a profile without it clears the active value.
+            if (!values.ContainsKey(DeckSettings.LegacyInputMethodsKey)) all.Remove(DeckSettings.LegacyInputMethodsKey);
             foreach (var (key, value) in values)
                 if (IsProfileKey(key)) all[key] = value?.DeepClone();
         }

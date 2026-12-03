@@ -35,7 +35,7 @@ public partial class MainWindow
     {
         if (page is { } requested)
         {
-            if (_transient is not null || _moduleOpening || _preview && _previewExpanded) return;
+            if (_moduleOpening || _preview && _previewExpanded) return;
             if (_expanded && !ModuleControlsVisible && CurrentPageId == requested) { CollapseFromHotkey(); return; }
             if (!CanOpenExplicitPage(requested)) return;
             if (_expanded) { SelectPage(requested); return; }

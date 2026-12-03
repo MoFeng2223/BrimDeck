@@ -646,7 +646,10 @@ public sealed class DeckSettings
     // indicator's place, read-only, whose click opens the panel (IndicatorPeek). Either shows what its own style is set to show, at its
     // size. It applies to every indicator, the chosen style and the one a window rule shows.
     public IndicatorOpens LineOpens { get; set; }
-    public InputMethodSettings InputMethods { get; set; } = new();
+    // Round-trip preferences from builds with the experimental input switcher.
+    internal const string LegacyInputMethodsKey = "InputMethods";
+    [JsonPropertyName(LegacyInputMethodsKey), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonElement? LegacyInputMethods { get; set; }
     public MiniAppsSettings MiniApps { get; set; } = new();
     public DeckPagePreferences Pages { get; set; } = new();
     public ModuleSettings Modules { get; set; } = new();
@@ -1407,8 +1410,6 @@ public sealed class DeckSettings
         copy.Modules = Modules?.Copy() ?? new();
         // Command bindings are plain strings, but the dictionary must not be shared: the settings window edits a copy.
         copy.ModuleHotkeys = new(ModuleHotkeys ?? [], StringComparer.Ordinal);
-        copy.InputMethods = new() { Enabled = InputMethods?.Enabled == true, Mode = InputMethods?.Mode ?? InputMethodMode.Control, Shortcut = InputMethods?.Shortcut ?? "Win+Space",
-            Profiles = (InputMethods?.Profiles ?? []).Select(p => new InputMethodChoice { Id = p.Id, Name = p.Name, Enabled = p.Enabled }).ToList() };
         copy.IgnoredMediaApps = [.. IgnoredMediaApps ?? []];
         copy.DeviceChoices = [.. (DeviceChoices ?? []).Select(device => device.Copy())];
         copy.WeatherCities = [.. (WeatherCities ?? []).Select(city => city with { })];
@@ -1555,8 +1556,6 @@ public sealed class DeckSettings
         OpenDelay = Math.Clamp(OpenDelay, 0, 2000);
         CloseDelay = Math.Clamp(CloseDelay, 0, 2000);
         AnimationDuration = Math.Clamp(AnimationDuration, 100, 1000);
-        InputMethods ??= new();
-        InputMethods.Normalize();
         MiniApps ??= new(); MiniApps.Normalize();
         Pages ??= new(); Pages.Normalize(this);
         Modules ??= new(); Modules.Normalize();
@@ -1780,6 +1779,7 @@ public sealed class SettingsStore(string directory, string? appVersion = null)
             if (saved == running)
             {
                 var known = JsonSerializer.SerializeToNode(new DeckSettings())!.AsObject();
+                known[DeckSettings.LegacyInputMethodsKey] = null;
                 _unknown = new JsonObject(root.Where(pair => !known.ContainsKey(pair.Key)).Select(pair => KeyValuePair.Create(pair.Key, pair.Value?.DeepClone())));
             }
             return settings;

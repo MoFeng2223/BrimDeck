@@ -74,12 +74,6 @@ BrimDeck sits at the top center of the screen and comes in three styles: Notch (
 
 - It stays above other windows by default. It can instead be covered by other windows like any window, coming to the front when it expands (Settings › General › Window behavior).
 
-### Input-method switching
-
-Enable the module under **Settings → Input methods** and choose **Notify only** or **Control switching**. Notify only keeps Windows shortcuts and briefly reports verified changes. Control mode supports a recorded shortcut, participants and order; by default, hold **Win**, tap **Space** to preview and release to apply. The original content returns after feedback. Excluded input methods remain installed in Windows.
-
-The module is off by default. This first version supports standard 64-bit applications; Windows handles unsupported windows. See the [input-method guide](docs/en-US/input-methods.md).
-
 ### AI usage
 
 <img src="docs/en-US/images/usage.png" width="100%" alt="AI usage page: quotas of Claude, Codex, Cursor and Antigravity in four columns">
@@ -222,8 +216,6 @@ BrimDeck's animations and equalizer bars need two settings turned on: BrimDeck's
 QQ group: 1132738200
 
 ## Contributing
-
-Building the native input-method adapter also requires Visual Studio 2022's **Desktop development with C++** workload and a Windows SDK. The regular .NET build compiles and copies the adapter automatically.
 
 You are welcome to report problems, suggest features or ask for more tools, players and devices in [Issues](https://github.com/MoFeng2223/BrimDeck/issues), and to contribute through pull requests.
 

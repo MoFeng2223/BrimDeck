@@ -20,13 +20,6 @@
     <Compile Include="..\..\src\BrimDeck\Native\SensorGuard.cs" Link="SensorGuard.cs" />
     <Compile Include="..\..\src\BrimDeck\Native\SettingsChrome.cs" Link="SettingsChrome.cs" />
     <Compile Include="..\..\src\BrimDeck\Native\WindowsHost.cs" Link="WindowsHost.cs" />
-    <Compile Include="..\..\src\BrimDeck\Native\InputMethodProfiles.cs" Link="InputMethodProfiles.cs" />
-    <Compile Include="..\..\src\BrimDeck\Native\TargetInputMethod.cs" Link="TargetInputMethod.cs" />
-    <Compile Include="..\..\src\BrimDeck\Native\InputMethodShortcut.cs" Link="InputMethodShortcut.cs" />
-    <Compile Include="..\..\src\BrimDeck\InputMethodGesture.cs" Link="InputMethodGesture.cs" />
-    <Compile Include="..\..\src\BrimDeck\HotkeyGesture.cs" Link="HotkeyGesture.cs" />
-    <Compile Include="..\..\src\BrimDeck\InputMethodController.cs" Link="InputMethodController.cs" />
-    <Compile Include="..\..\src\BrimDeck\InputMethodController.Notifications.cs" Link="InputMethodController.Notifications.cs" />
     <Compile Include="..\..\src\BrimDeck\Native\PasteInput.cs" Link="PasteInput.cs" />
     <Compile Include="..\..\src\BrimDeck\Native\RightFileDrag.cs" Link="RightFileDrag.cs" />
     <Compile Include="..\..\src\BrimDeck\Native\DropRelay.cs" Link="DropRelay.cs" />
@@ -95,5 +88,4 @@
     <!-- The notices' sounds: how a clip and a file are read, and on a machine with an output device, that one plays. -->
     <Compile Include="..\..\src\BrimDeck\Native\NoticeSoundPlayer.cs" Link="NoticeSoundPlayer.cs" />
   </ItemGroup>
-  <Import Project="..\..\src\BrimDeck\InputMethods.Native.targets" />
 </Project>

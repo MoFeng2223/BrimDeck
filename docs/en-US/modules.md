@@ -72,7 +72,7 @@ Data lives under `modules-data/<id>/` in the application data directory. Scoped 
 
 The timer module preserves existing preferences and imports the old `timer-session.json` once. State transitions and shutdown save snapshots; display ticks do not write every second. Sleep, shutdown and restart leave a session paused for manual resume. Disabling the entire module system saves paused progress; disabling the active timer widget ends the session. Manage component switches and order in the timer plugin details.
 
-Existing page enum values remain unchanged. New preferences support defaults, normalization and deep copying. Music and input methods remain on their existing services in this release.
+Existing page enum values remain unchanged. New preferences support defaults, normalization and deep copying. Music remains on its existing service.
 
 See the [external sample](../../mods/notes/README.md), [detailed Chinese guide](../zh-CN/modules.md) and `tests/BrimDeck.ModuleTests` for executable examples and lifecycle checks.
 

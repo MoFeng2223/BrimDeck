@@ -54,7 +54,6 @@
 
   <Import Project="ReleaseVersion.targets" />
   <ItemGroup><InternalsVisibleTo Include="BrimDeck.ModuleTests" /></ItemGroup>
-  <Import Project="InputMethods.Native.targets" />
 
   <ItemGroup><BundledModuleProject Include="../../mods/timers/BrimDeck.Timers.csproj" /></ItemGroup>
   <Target Name="CopyBundledModules" AfterTargets="Build">

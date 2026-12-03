@@ -175,7 +175,6 @@ internal static partial class Program
         Set("Exiting", true); Set("Store", new SettingsStore(root)); Set("Modules", host);
         Set("ModuleFiles", new ModuleFiles(root)); Set("ModuleCatalog", new ModuleCatalog(Path.Combine(root, "mods"), Path.Combine(root, "modules-cache"), []));
         using var prices = new Pricing(root); Set("Prices", prices); Set("Updates", new AppUpdates(new OfflineUpdates(), root));
-        using var inputs = new InputMethodController(action => action(), _ => false); Set("InputMethods", inputs);
         using var lyrics = new LyricsService(appleCacheRoots: () => []); Set("Lyrics", lyrics);
         // The window builds the clipboard page in its constructor (InitializeShelf), so the service has to be there first.
         var shelf = new ShelfService(root, System.Windows.Threading.Dispatcher.CurrentDispatcher); Set("Shelf", shelf);
@@ -200,6 +199,12 @@ internal static partial class Program
         {
             window = new SettingsWindow(app, SettingsWindow.ModulesPage); window.Show(); Pump();
             Check("production management page renders installed plugin search", Descendants(window).OfType<TextBox>().Any(t => AutomationProperties.GetName(t) == "搜索插件"));
+            Check("settings navigation omits the retired input switcher",
+                !Descendants(window).OfType<Button>().Any(b => AutomationProperties.GetAutomationId(b) == "settings-page-10"));
+            window.ShowPage(10); Pump();
+            Check("a saved input-switcher settings link opens General",
+                (int)typeof(SettingsWindow).GetField("_page", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window)! == 0);
+            window.ShowPage(SettingsWindow.ModulesPage); Pump();
             Check("settings sidebar omits the retired mini-app entry", !Descendants(window).OfType<Button>().Any(b => AutomationProperties.GetAutomationId(b) == "settings-page-11"));
             window.ShowModuleSettings("window-test"); Pump();
             CheckBox[] ComponentSwitches() => Descendants(window).OfType<CheckBox>()

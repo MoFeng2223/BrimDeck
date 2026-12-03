@@ -38,7 +38,7 @@ public partial class MainWindow
     // content is suppressed asks this, not ModuleActivityPresented: a row part stands beside the readings, it does not
     // replace them.
     internal bool ModuleActivityTakesRow => ModuleActivityPresented && !ActivityState.Passive;
-    private bool ModuleControlsVisible => _transient is null && (_moduleClosing || _moduleControls && ModuleActivityPresented);
+    private bool ModuleControlsVisible => _moduleClosing || _moduleControls && ModuleActivityPresented;
     private ModuleViewContext ModuleContext => new(this, OpenModulePage, _app.OpenModuleSettings, ShowModuleActivity);
     private void ShowModuleActivity(string id)
     {
@@ -63,10 +63,10 @@ public partial class MainWindow
     {
         bool shown = IsVisible && WindowState != WindowState.Minimized && !IsSuppressed && !_preview && !_poweringOff;
         bool controls = ModuleControlsVisible && ModuleActivityPresented;
-        _modulePage?.SetPresented(shown && _expanded && IsMiniAppsPage && !controls && _transient is null && ContentCanvas.Visibility == Visibility.Visible);
-        _moduleExpandedView?.SetPresented(shown && _expanded && controls && _transient is null);
+        _modulePage?.SetPresented(shown && _expanded && IsMiniAppsPage && !controls && ContentCanvas.Visibility == Visibility.Visible);
+        _moduleExpandedView?.SetPresented(shown && _expanded && controls);
         _moduleCompactView?.SetPresented(shown && !_expanded && ModuleActivityPresented && EffectiveStyle != CompactStyle.Line
-            && !NoticeHoldsWidth && _transientNotice is null && _transient is null && ModuleCompact.Visibility == Visibility.Visible);
+            && !NoticeHoldsWidth && ModuleCompact.Visibility == Visibility.Visible);
     }
     private void ClearModuleWatches()
     {
@@ -354,7 +354,7 @@ public partial class MainWindow
     }
     internal void ShowModuleControls()
     {
-        if (!ModuleActivityPresented || IsSuppressed || _transient is not null) return;
+        if (!ModuleActivityPresented || IsSuppressed) return;
         if (_moduleActivity is not { } requested) return;
         if (!AllowModuleOpening(new ModuleActivityOpening(requested.Id)) || !ModuleActivityPresented || !ReferenceEquals(requested, _moduleActivity)
             || !_app.Modules.Registry.List<IModuleActivity>().Any(e => ReferenceEquals(e, requested))) return;
@@ -396,7 +396,7 @@ public partial class MainWindow
         {
             _moduleCompletion = state.Completion;
             if (ModuleControlsVisible) ModuleActivityArrival();
-            else if (!_expanded && _transient is null && _transientNotice is null) PageHandover.Appear(ModuleCompact);
+            else if (!_expanded) PageHandover.Appear(ModuleCompact);
             _moduleCompletionTimer ??= new(Dispatcher, () => { _moduleCompletionTimer?.Stop(); UpdateModuleDisplays(); }) { Interval = TimeSpan.FromMilliseconds(920) }; _moduleCompletionTimer.Start();
         }
         UpdateModuleDisplays();
@@ -413,14 +413,15 @@ public partial class MainWindow
         bool controls = ModuleControlsVisible; if (controls) BuildModuleControls();
         ModuleControlHost.Visibility = controls ? Visibility.Visible : Visibility.Collapsed;
         _moduleExpandedView?.SetViewport(new ModuleViewport(320, 76) { DeviceScale = _pixelsPerDip, HorizontalInset = Settings.Style == CompactStyle.Notch ? 30 : 18, CornerRadius = Settings.Style == CompactStyle.Notch ? 18 : 38 });
-        if (_transient is null) { ContentCanvas.Visibility = controls ? Visibility.Hidden : Visibility.Visible; Toolbar.Visibility = controls ? Visibility.Hidden : Visibility.Visible; }
+        ContentCanvas.Visibility = controls ? Visibility.Hidden : Visibility.Visible;
+        Toolbar.Visibility = controls ? Visibility.Hidden : Visibility.Visible;
         RefreshModulePresentation();
     }
     private void UpdateModuleDisplays()
     { RefreshModulePresentation(); _moduleExpandedView?.Refresh(); _moduleCompactView?.Refresh(); _modulePage?.Refresh(); RenderModuleIndicator(); }
     private bool RenderModuleIndicator()
     {
-        if (!ModuleActivityPresented || _expanded || EffectiveStyle != CompactStyle.Line || NoticeHoldsWidth || _transientNotice is not null || _transient is not null) return false;
+        if (!ModuleActivityPresented || _expanded || EffectiveStyle != CompactStyle.Line || NoticeHoldsWidth) return false;
         var state = ActivityState; MusicIndicator.Visibility = Visibility.Visible; MusicIndicator.Background = UI.Brush(state.Accent);
         MusicIndicator.Width = Collapsed.Surface.Width * (state.Indeterminate ? 1 : Math.Clamp(state.Progress, 0, 1)); return true;
     }

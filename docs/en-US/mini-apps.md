@@ -18,7 +18,7 @@ Only one session runs at a time. End it before starting another mode.
 
 Start morphs the configuration panel into an expanded control strip. The circular button pauses or resumes, the phase label and time form one entry into settings and laps. End the session from that page. The strip follows the notch or capsule shape and has no close button. The strip stays open until the pointer first enters it; leaving then uses the normal closing delay. Esc collapses it without stopping the timer.
 
-The compact island shows time, status and progress. Hover to reopen controls; select the phase label to return to Timers and browse the other pages. Temporary input-method notifications restore the timer when finished. Full-screen visibility rules, line mode, themes and reduced motion remain effective.
+The compact island shows time, status and progress. Hover to reopen controls and select the phase label to return to Timers. The timer returns after an island notice closes. Full-screen visibility rules, line mode, themes and reduced motion remain effective.
 
 ## Adaptive panel
 

@@ -47,9 +47,7 @@
               <!-- Plugin views stay mounted when the built-in row is rebuilt. The row only moves and sizes their layer. -->
               <Canvas x:Name="CompactModuleLayer" HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="Collapsed"/>
             </Grid>
-            <TextBlock x:Name="TransientFeedback" FontSize="12" FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI" Foreground="{DynamicResource PanelPrimary}" TextAlignment="Center" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" HorizontalAlignment="Stretch" Visibility="Collapsed" IsHitTestVisible="False"/>
             <Grid x:Name="ModuleCompact" Visibility="Collapsed" IsHitTestVisible="False"/>
-            <Grid x:Name="TransientLeavingContent" IsHitTestVisible="False"/>
           </Grid>
           <!-- Pinned to the top. Its width follows the island's, before the panel's scale (MainWindow.Scale.cs). It only fades: it has no
                render transform, because text under a transform that is not exactly the identity is drawn unhinted and off the pixel
@@ -226,7 +224,6 @@
                 </Grid>
               </Grid>
             <Grid x:Name="ModuleControlHost" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Top" Width="320" Height="76"/>
-            <Grid x:Name="TransientContent" Visibility="Collapsed" Focusable="False" HorizontalAlignment="Center" VerticalAlignment="Top"/>
           </Grid>
         </Grid>
       </ui:IslandBorder>

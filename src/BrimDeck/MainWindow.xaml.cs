@@ -225,7 +225,7 @@ public partial class MainWindow : Window
             if (_lead is null) { _app.AssignDisplays(); RestoreLastSeen(); await RefreshAutomaticallyAsync(); }
         };
         Closing += (_, e) => { if (!_app.Exiting && !_retiring) { e.Cancel = true; SetExpanded(false); } };
-        Closed += (_, _) => { StopTransientTimer(); CancelMove(); _escapeDismissal?.Dispose(); _virtualDesktops?.Dispose(); _host.Dispose(); _taskbarMirror.Dispose(); _hover.Stop(); _leave.Stop(); _pointerTrack.Stop(); _pageSwitchHold.Stop(); _clock.Stop(); _seconds.Stop(); _refresh.Stop(); _clipSettle?.Stop(); };
+        Closed += (_, _) => { CancelMove(); _escapeDismissal?.Dispose(); _virtualDesktops?.Dispose(); _host.Dispose(); _taskbarMirror.Dispose(); _hover.Stop(); _leave.Stop(); _pointerTrack.Stop(); _pageSwitchHold.Stop(); _clock.Stop(); _seconds.Stop(); _refresh.Stop(); _clipSettle?.Stop(); };
         StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) { WindowState = WindowState.Normal; SetExpanded(false); } };
         // The collapsed island opens on hover, so a right click there does nothing, except leave move mode.
         MouseWheel += PanelWheel;
@@ -459,7 +459,7 @@ public partial class MainWindow : Window
         // monitor, with room on either side for the resize grips just outside them (ResizeGrips). The notch and the capsule may be
         // as wide as the monitor, so the window is as wide as the monitor too. Only Island animates.
         var largest = LargestPageSize();
-        largest = (Math.Max(Math.Max(largest.Width, PageMaxWidth), _transient?.Width ?? 0), Math.Max(Math.Max(largest.Height, DeckPages.MaxHeight), _transient?.Height ?? 0));
+        largest = (Math.Max(largest.Width, PageMaxWidth), Math.Max(largest.Height, DeckPages.MaxHeight));
         double widestSurface = Enum.GetValues<CompactStyle>().Max(style => CollapsedGeometry.WidthRange(style, MonitorBoundsDip, WorkDip, _scale).Max);
         // In the edge's frame: on a side edge a page's height runs along the edge and its width away from it.
         // The window starts at the monitor top (the frame's edge). A capsule's panel can start lower (at the top of a top taskbar's work area, or
@@ -481,8 +481,6 @@ public partial class MainWindow : Window
         if (Opacity < 1) { BeginAnimation(OpacityProperty, null); Opacity = 1; }
         if (IsSuppressed)
         {
-            _app.InputMethods?.Suspend();
-            if (_transient is not null || _transientNotice is not null) ClearTransientPresentation();
             _hover.Stop(); _leave.Stop(); _pointerInside = false;
             // Nothing briefly shows on a hidden panel; what shows ends now, and arriving notices wait in the recent notices.
             _app.Notices?.DeckHidden(this);
@@ -583,7 +581,6 @@ public partial class MainWindow : Window
     }
     private CollapsedShape ShapeFor(CompactStyle style)
     {
-        if (_transientCompactShape is { } transient && transient.Style == style) return transient;
         var asks = ShapeAsks;
         double? wanted = Settings.CompactAutoWidth(style) && !double.IsNaN(asks.Wanted) ? asks.Wanted : null;
         if (!NoticeHoldsWidth && ModuleActivityTakesRow && Settings.CompactAutoWidth(style))
@@ -634,7 +631,6 @@ public partial class MainWindow : Window
     {
         if (NoticeHoldsWidth) { _fitAfterNotice = true; return; }
         _fitAfterNotice = false;
-        if (_transientCompactShape is not null) return;
         var before = Collapsed;
         UpdateCollapsedGeometry();
         if (Equals(Collapsed.Surface, before.Surface)) return;
@@ -840,21 +836,6 @@ public partial class MainWindow : Window
     private void RenderCompactCore()
     {
         ModuleCompact.Visibility = Visibility.Collapsed;
-        if (_transientNotice is not null)
-        {
-            TransientFeedback.Text = Collapsed.ContentWidth < 116 && _transientNotice.Success ? "✓" : (_transientNotice.Success ? "✓  " : "!  ") + _transientNotice.Text;
-            CompactRings.Visibility = Visibility.Hidden;
-            HideModuleParts();
-            TransientFeedback.Visibility = Visibility.Visible;
-            ApplyCollapsedLayout(); return;
-        }
-        TransientFeedback.Visibility = Visibility.Collapsed;
-        if (_transient is not null)
-        {
-            CompactRings.Visibility = Visibility.Hidden;
-            HideModuleParts();
-            ApplyCollapsedLayout(); return;
-        }
         // A passive activity whose view offers a width is one part of the normal row (RenderCompactMusic); only an
         // activity that takes the whole row — a running task's readings — replaces it.
         if (ModuleActivityTakesRow) { RenderModuleCompact(); ApplyCollapsedLayout(); return; }
@@ -889,8 +870,7 @@ public partial class MainWindow : Window
     }
 
     // The capsule while the line has opened into it (MainWindow.Peek.cs).
-    private CompactStyle EffectiveStyle => _transientCompactShape?.Style ?? NormalEffectiveStyle;
-    private CompactStyle NormalEffectiveStyle => IslandFromLine && LineIsland is { } island ? island : RestStyle;
+    private CompactStyle EffectiveStyle => IslandFromLine && LineIsland is { } island ? island : RestStyle;
     // One animated track: where it starts and ends, as fractions of the configured duration.
     private readonly record struct Track(double Start, double End);
     // The collapsed island at rest clips its content to a rectangle (IslandBorder.SettledClip): the content keeps clear of its
@@ -956,16 +936,14 @@ public partial class MainWindow : Window
     // The panel's last opening or closing, so that one turned back part way can tell (motion-review F1, F2).
     private readonly MoveTurn _turn = new();
     // keyboard: a hotkey or Escape asked for it (motion-review C4), so the move is quicker and has no give.
-    // transientRequest: the module layer asking for a notice to open the panel; an ordinary request is ignored meanwhile.
-    public void SetExpanded(bool expanded, bool instant = false, bool keyboard = false, bool transientRequest = false, bool moduleActivityRequest = false)
+    public void SetExpanded(bool expanded, bool instant = false, bool keyboard = false, bool moduleActivityRequest = false)
     {
-        if (_transient is not null && !transientRequest) return;
         if (expanded && IsSuppressed || _poweringOff) return;
         if (expanded && !_expanded) EndBoot();
         // Only the panel under the pointer is open; the others close at once and give up the Escape key.
         if (expanded && !_preview)
             foreach (var other in _app.Decks.Where(deck => deck != this && deck._expanded && !deck._preview).ToList()) other.SetExpanded(false);
-        if (expanded && !_expanded && !_preview && _transient is null && !moduleActivityRequest)
+        if (expanded && !_expanded && !_preview && !moduleActivityRequest)
         {
             ApplyDefaultMusicPage();
             if (IsMiniAppsPage && !ModuleControlsVisible) _modulePage?.Refresh();
@@ -1004,8 +982,8 @@ public partial class MainWindow : Window
         _laidOutIndicator = indicator;
         bool timerControls = ModuleControlsVisible;
         bool timerNotch = timerControls && Settings.Style == CompactStyle.Notch;
-        double wantedHeight = _transient?.Height ?? (timerControls ? 76 : PageDirectory.Size(PageDirectory.Resolve(CurrentPageId)).Height);
-        double contentWidth = _transient?.Width ?? (timerControls ? Math.Min(320, WorkDip.Width / _scale - 24) : _pageWidth);
+        double wantedHeight = timerControls ? 76 : PageDirectory.Size(PageDirectory.Resolve(CurrentPageId)).Height;
+        double contentWidth = timerControls ? Math.Min(320, WorkDip.Width / _scale - 24) : _pageWidth;
         var panel = PanelFor(wantedHeight);
         double panelTop = timerControls ? timerNotch ? 0 : Math.Clamp(shape.Surface.Y, 0, Math.Max(0, PanelBottom - 76 * _scale)) : panel.Top;
         double headerExtra = timerControls ? 0 : panel.HeaderExtra;
@@ -1054,7 +1032,7 @@ public partial class MainWindow : Window
             try { ShowNoticesOnOpening(); }
             finally { _noticesRenderQueued = queued; }
         }
-        if (_transient is null) { ContentCanvas.Width = contentWidth; ContentCanvas.Height = pageHeight; }
+        ContentCanvas.Width = contentWidth; ContentCanvas.Height = pageHeight;
         // motion-review C1, C4: closing takes three quarters of the set time; a move the keyboard asked for takes 0.6 of it. The
         // open panel changing size in place (a page switch) keeps its own length whatever the setting (PanelMotion.Reshape).
         bool turning = wasExpanded != expanded;
@@ -1150,7 +1128,7 @@ public partial class MainWindow : Window
         // Booting does not use that give: Bounce on Margin and Height would bob the whole capsule or line after the round
         // dot has already finished its jumps (the notch sits at the top edge, so the same overshoot is barely seen).
         // A move the keyboard asked for lands without the give (motion-review C4).
-        bool bounce = _transient is null && !booting && expanded && !reshaping && !keyboard && duration > 0 && HasRoomToBounce(width, height, left, gap);
+        bool bounce = !booting && expanded && !reshaping && !keyboard && duration > 0 && HasRoomToBounce(width, height, left, gap);
         IEasingFunction easeOut = Soft.Out, easeInOut = Soft.InOut, corners = morphing ? Soft.Follow : reshaping ? Soft.InOut : expanded || booting ? Soft.Out
             : resizing ? resizeUnderWay ? Soft.Out : Soft.InOut : Soft.Drawer;
         IEasingFunction settle = bounce ? Soft.Bounce : corners;
@@ -1226,7 +1204,7 @@ public partial class MainWindow : Window
         // half way open within a few frames, and a tint still under way showed for those frames as a large block in the
         // indicator's color. The line turning into the capsule or the notch without a morph (a window rule letting go of it, the
         // line opening into either) does the same: on the closing's track the tint came late, after the surface had grown.
-        if (duration == 0 || expanded && (line || NormalEffectiveStyle == CompactStyle.Line) && !wasExpanded || fromIndicator && !morphing) SetImmediate(_surface, SolidColorBrush.ColorProperty, tone);
+        if (duration == 0 || expanded && (line || EffectiveStyle == CompactStyle.Line) && !wasExpanded || fromIndicator && !morphing) SetImmediate(_surface, SolidColorBrush.ColorProperty, tone);
         else _surface.BeginAnimation(SolidColorBrush.ColorProperty, Timed(new ColorAnimation { To = tone, EasingFunction = easeInOut }, duration, tint), HandoffBehavior.SnapshotAndReplace);
         // The panel is rebuilt when data or settings change, never here: a rebuild on the first frame reads as a stall.
         AnimateModuleContents(expanded, duration, content, compact);
@@ -1381,8 +1359,6 @@ public partial class MainWindow : Window
         // A pointer on the island means the display is on, whatever Windows last reported (DisplayPower).
         if (inside) DisplayPower.InputSeen();
         _pointerInside = inside; UpdateQuotaCarousel();
-        if (_transient is not null) { _hover.Stop(); _leave.Stop(); return; }
-        if (inside && _transientNotice is not null) DismissInputMethodResult();
         if (inside) { ReleaseHotkeyPin(); ReplayCompactTitle(); }
         if (inside)
         {

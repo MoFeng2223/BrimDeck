@@ -7,7 +7,7 @@ public partial class MainWindow
     // A handler may cancel the request, unregister its page or replace it with another contribution of the same ID.
     private bool CanOpenExplicitPage(string id)
     {
-        if (_transient is not null || _moduleOpening) return false;
+        if (_moduleOpening) return false;
         var directory = PageDirectory;
         if (directory.Find(id) is not { } page || !directory.Shown(page)) return false;
         if (page.BuiltIn is not null) return true;
