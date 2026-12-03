@@ -37,7 +37,7 @@ internal sealed class ModuleViewHost : Grid, IDisposable
     private bool Live => !_disposed && !_context.Lifetime.IsCancellationRequested && _lease?.Current == true;
 
     internal ModuleViewHost(ModuleHost host, string owner, ModuleViewContext context, Func<ModuleViewContext, IModuleView> create,
-        Func<ModuleViewContext, ValueTask<IModuleView>>? createAsync = null, PanelPalette? palette = null, bool preview = false)
+        Func<ModuleViewContext, ValueTask<IModuleView>>? createAsync = null, PanelPalette? palette = null, bool preview = false, bool compact = false)
     {
         _host = host; _owner = owner; _context = context; _lease = host.CaptureView(owner); _preview = preview; _localPalette = palette;
         _handover = new(_leaving); Children.Add(_content); Children.Add(_leaving);
@@ -51,7 +51,9 @@ internal sealed class ModuleViewHost : Grid, IDisposable
         // A row part is given a fixed room by the host; content that overruns it is cut at the part's own edge rather than
         // growing the island or covering what stands beside it (the plan's rule for over-budget content).
         ClipToBounds = true;
-        SetResourceReference(BackgroundProperty, "PanelSurface");
+        // Compact views share the island's backdrop, including its gradients and translucency.
+        if (compact) Background = Brushes.Transparent;
+        else SetResourceReference(BackgroundProperty, "PanelSurface");
         TextElement.SetFontFamily(this, UI.PanelFont);
         context.Attach(this, owner); context.BindLifetime(_lease.Lifetime);
         UpdateAppearance();
