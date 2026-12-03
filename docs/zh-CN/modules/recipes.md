@@ -98,7 +98,7 @@ registry.Register("second", new ModuleWidget("组件二", "Second", settingsId, 
 
 ## 用量达到阈值后提示
 
-复用[用量提醒示例](../../../mods/usage-alerts/README.md)。它通过 `IModuleUsage` 读取快照，以配额周期去重，通过 `IModuleNotifications` 提示，不读取密钥或接管窗口。只对可用且未过期的数据判定阈值，限流后允许重试；模组停用后撤销订阅和未展示通知。
+参考仓库内的[用量提醒示例](https://github.com/MoFeng2223/BrimDeck/blob/feat/plugins/mods/usage-alerts/README.md)。它通过 `IModuleUsage` 读取快照，以配额周期去重，通过 `IModuleNotifications` 提示，不读取密钥或接管窗口。只对可用且未过期的数据判定阈值，限流后允许重试；模组停用后撤销订阅和未展示通知。
 
 提醒判定归模组级，页面显示刷新归视图级。不要把用量告警放进 `EveryVisible`，否则收起页面会停止告警；也不要为每个显示器分别发一次业务通知。
 

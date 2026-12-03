@@ -89,7 +89,7 @@ mods/
 
 `IModuleActivity` 提供收起态与展开态视图，以及活动状态、进度、强调色和完成序号。宿主管理展开、收起、位置、通知优先级和内容交接；模组管理内部内容。外壳同时呈现一个活动，优先显式选择的活跃 ID，否则首个活跃项；展开视图使用结构化 `ModuleViewport`，可用尺寸为 320 × 76 DIP。临时通知结束后恢复持续活动。
 
-模组可以通过权限受控的 `IModuleUsage`、`IModuleMedia`、`IModuleSystem` 读取本体只读快照，并用 `IModuleNotifications` 显示短时动画提示。完整示例见[用量提醒](../../mods/usage-alerts/README.md)，包括 Codex 自定义阈值和周期去重；具体能力和限制见[API 参考](modules/api.md#9-本体数据与岛内提醒)。
+模组可以通过权限受控的 `IModuleUsage`、`IModuleMedia`、`IModuleSystem` 读取本体只读快照，并用 `IModuleNotifications` 显示短时动画提示。仓库内的[用量提醒示例](https://github.com/MoFeng2223/BrimDeck/blob/feat/plugins/mods/usage-alerts/README.md)演示 Codex 自定义阈值和周期去重，暂不随 SDK 分发。能力和限制见[API 参考](modules/api.md#9-本体数据与岛内提醒)。
 
 `ModuleWidget` 提供组件开关；模组决定切换时注册或撤销哪些页面。`IModuleSettings.Visible` 控制设置页是否出现。设置字段支持数字、布尔、选项、文本及颜色，宿主使用统一控件呈现；范围、写入和重置逻辑由模组负责。页面可通过上下文回调打开设置或活动。
 
@@ -105,7 +105,7 @@ mods/
 
 ## 示例与验证
 
-新增[阅读进度示例](../../mods/reading-progress/README.md)：无需外部服务，用书名、页码与目标演示收起行部件、持久化、命令快捷键、面板状态与受控宿主操作。源码支持仓库内构建和仓库外 SDK 构建，示例不默认随附，安装与逐步验收清单见其 README。
+仓库内的[阅读进度示例](https://github.com/MoFeng2223/BrimDeck/blob/feat/plugins/mods/reading-progress/README.md)无需外部服务，用书名、页码与目标演示收起行部件、持久化、命令快捷键、面板状态与受控宿主操作。源码支持仓库内构建和仓库外 SDK 构建，暂不随 SDK 分发。安装与逐步验收清单见其 README。
 
 参见 [`mods/notes`](../../mods/notes/README.md)。示例包含两个页面、独立帮助程序集、组件开关、设置贡献、模组级草稿和视图级定时器。
 

@@ -1745,7 +1745,7 @@
 
 提醒标题最多 60 字符、正文最多 160 字符，ID 使用局部模组 ID 规则；时长夹取到 900–8000 ms，进度夹取到 0–100，非有限值拒绝。Ready 前返回 `NotReady`。已展开、输入法正在切换、已有提示或全屏抑制时排队，最多等待 30 秒。每模组每分钟最多接收 4 条，队列总计 16 条，同一激活代同 ID 的待显示项合并。`Shown`／`Queued` 仅代表接收结果，不能当成已经被用户看见。关闭模组撤销其待显示与当前提示；通知结束恢复持续计时，不修改计时会话。当前投递到主岛，不向所有屏幕重复广播。
 
-完整可运行示例见 [`BrimDeck.UsageAlerts`](../../../mods/usage-alerts/README.md)：设置 Codex 阈值、一次配额周期提醒一次、跳过过期数据，并读取媒体和系统快照。
+仓库内的完整示例见 [`BrimDeck.UsageAlerts`](https://github.com/MoFeng2223/BrimDeck/blob/feat/plugins/mods/usage-alerts/README.md)：设置 Codex 阈值、一次配额周期提醒一次、跳过过期数据，并读取媒体和系统快照。
 
 ## 10. 当前没有的能力
 

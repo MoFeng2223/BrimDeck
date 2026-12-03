@@ -438,7 +438,7 @@ public sealed class UsageGuardModule : IModule
 
 读取本体用量、正在播放和系统监控时，使用 `IModuleUsage`、`IModuleMedia`、`IModuleSystem`，不自己解析账号目录或重复创建采样器。清单同时列出相应能力与权限；界面在模组详情展示权限。缺失数据用破折号或等待状态，不用 0 冒充；过期用量不触发阈值提醒。动画提醒使用 `IModuleNotifications`，不抢占宿主窗口。
 
-参考可运行的[用量提醒示例](../../../mods/usage-alerts/README.md)。它只依赖公开 SDK，包含 Codex 阈值、配额周期去重、限流后的重试、独立设置和三类数据展示。持久化使用 `ReadResult<T>`，明确区分缺失、有效值和损坏；损坏文件不自动覆盖。
+参考仓库内可运行的[用量提醒示例](https://github.com/MoFeng2223/BrimDeck/blob/feat/plugins/mods/usage-alerts/README.md)。它只依赖公开 SDK，包含 Codex 阈值、配额周期去重、限流后的重试、独立设置和三类数据展示。持久化使用 `ReadResult<T>`，明确区分缺失、有效值和损坏；损坏文件不自动覆盖。
 
 契约 1.2 的 `ModuleApi.Catalog` 是能力描述的唯一来源。它列出 SDK 认识的能力；当前宿主的真实适配情况由 `IModuleHostInfo.GetInfo().CapabilityDetails` 提供。不要仅因静态目录存在某条能力便认定当前宿主可用。新增宿主接口时，先登记能力描述，再绑定公开契约与工厂；权限名称和文档从目录派生。类型、权限、种类不一致，或者桌面宿主漏接适配器时，启动校验和检查会失败。
 
