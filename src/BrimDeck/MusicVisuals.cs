@@ -907,6 +907,7 @@ internal abstract class GlideCarousel : Grid
     private PanelLook Look => PanelLook.Of(this);
     internal const double StartHold = GlideCycle.StartHold, EndHold = GlideCycle.EndHold, Speed = GlideCycle.Speed, Fade = GlideCycle.Fade, FadeEdge = 3;
     private FrameworkElement? _strip;
+    private Brush? _fadeMask;
     // The cycle (GlideCycle), null while there is no travel. The rests are waited out on a timer (_turn) and an animation clock
     // runs only while the strip moves (_move: the glide, or the fade back to the start): a storyboard repeating forever kept
     // WPF's animation clock ticking at 60 frames a second through the rests too, and so did its discrete keyframes with
@@ -927,9 +928,9 @@ internal abstract class GlideCarousel : Grid
     private DependencyProperty _axis = TranslateTransform.XProperty;
 
     // Starts the cycle that moves the strip (with a TranslateTransform) left by travel and back; up when vertical.
-    protected void Glide(FrameworkElement strip, double travel, TimeSpan elapsed, bool animate, bool vertical = false)
+    protected void Glide(FrameworkElement strip, double travel, TimeSpan elapsed, bool animate, bool vertical = false, Brush? fadeMask = null)
     {
-        _strip = strip; _discrete = !animate; _elapsed = elapsed;
+        _strip = strip; _fadeMask = fadeMask; _discrete = !animate; _elapsed = elapsed;
         _axis = vertical ? TranslateTransform.YProperty : TranslateTransform.XProperty;
         Loaded += (_, _) => Update();
         Unloaded += (_, _) => Update();
@@ -954,7 +955,7 @@ internal abstract class GlideCarousel : Grid
         {
             _cycle = null; _turn?.Stop(); _since = double.NaN;
             if (_strip?.RenderTransform is TranslateTransform shift) shift.SetValue(_axis, 0d);
-            if (_strip is not null) _strip.Opacity = 1;
+            SetOpacity(1);
             return;
         }
         var cycle = new GlideCycle(Travel, _discrete);
@@ -1008,7 +1009,7 @@ internal abstract class GlideCarousel : Grid
             return;
         }
         Release();
-        shift.SetValue(_axis, cycle.Shift(at)); _strip.Opacity = cycle.Opacity(at);
+        shift.SetValue(_axis, cycle.Shift(at)); SetOpacity(cycle.Opacity(at));
         if (!running) { _turn.Stop(); return; }
         var stretch = cycle.StretchAt(at);
         var turn = CycleTurn.Plan(stretch, cycle.StretchAt(stretch.End), at);
@@ -1048,7 +1049,19 @@ internal abstract class GlideCarousel : Grid
         }
         _move = (ClockGroup)group.CreateClock(true); _moving = move;
         shift.ApplyAnimationClock(_axis, (AnimationClock)_move.Children[0]);
-        if (!glide) _strip!.ApplyAnimationClock(OpacityProperty, (AnimationClock)_move.Children[1]);
+        if (!glide) AnimateOpacity((AnimationClock)_move.Children[1]);
+    }
+
+    private void SetOpacity(double opacity)
+    {
+        if (_fadeMask is { } mask) mask.Opacity = opacity;
+        else if (_strip is { } strip) strip.Opacity = opacity;
+    }
+
+    private void AnimateOpacity(AnimationClock? clock)
+    {
+        if (_fadeMask is { } mask) mask.ApplyAnimationClock(Brush.OpacityProperty, clock);
+        else _strip?.ApplyAnimationClock(OpacityProperty, clock);
     }
 
     // Takes the move's clock off the strip; the strip keeps the still values set after it.
@@ -1057,7 +1070,7 @@ internal abstract class GlideCarousel : Grid
         if (_move is null) return;
         _move.Controller?.Remove(); _move = null; _moving = null;
         if (_strip?.RenderTransform is TranslateTransform shift) shift.ApplyAnimationClock(_axis, null);
-        _strip?.ApplyAnimationClock(OpacityProperty, null);
+        AnimateOpacity(null);
     }
 }
 
@@ -1203,13 +1216,16 @@ internal sealed class ColumnCarousel : GlideCarousel
         Canvas.SetTop(column, edge);
         // A Canvas measures the column at its full length, as for the rings.
         var host = new Canvas(); host.Children.Add(column); Children.Add(host);
-        if (Rotates && edge > 0)
+        if (Rotates)
         {
             Margin = new Thickness(0, -edge, 0, -edge);
-            OpacityMask = new LinearGradientBrush(new GradientStopCollection { new(Colors.Transparent, 0), new(Colors.White, edge / Height),
-                new(Colors.White, (Height - edge) / Height), new(Colors.Transparent, 1) }, new Point(0, 0), new Point(0, Height)) { MappingMode = BrushMappingMode.Absolute };
+            OpacityMask = edge > 0
+                ? new LinearGradientBrush(new GradientStopCollection { new(Colors.Transparent, 0), new(Colors.White, edge / Height),
+                    new(Colors.White, (Height - edge) / Height), new(Colors.Transparent, 1) }, new Point(0, 0), new Point(0, Height)) { MappingMode = BrushMappingMode.Absolute }
+                : new SolidColorBrush(Colors.White);
             Background = Brushes.Transparent;
         }
-        Glide(column, travel, elapsed, animate, vertical: true);
+        // The module column uses the same mask, including the fade as the rows return to the beginning.
+        Glide(column, travel, elapsed, animate, vertical: true, fadeMask: OpacityMask);
     }
 }

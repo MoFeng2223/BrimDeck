@@ -283,8 +283,7 @@ public partial class MainWindow
             SelectPage(DeckPage.Notices, remember: false);
             // Opening marks the list seen before it draws the page (SetExpanded): marked here afterwards, the page was built a second
             // time in the middle of the opening.
-            _keepPageOnOpen = true;
-            try { OpenFromHotkey(byKey: byKey); } finally { _keepPageOnOpen = false; }
+            OpenOnSelectedPage(() => OpenFromHotkey(byKey: byKey));
         }
         finally { _openingFocus = null; }
     }

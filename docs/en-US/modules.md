@@ -10,7 +10,7 @@ Modules are separate assemblies that contribute pages, persistent activities, wi
 
 ## Installation
 
-Open **Tools → Modules → Open module folder**. Put each module in its own subdirectory with `module.json`, its entry DLL and any private dependencies. Refresh and enable it explicitly. Discovery reads metadata without executing the module; changed files require refreshing and enabling again. Dependencies must also be enabled explicitly.
+Open **Settings → Plugins → Plugin management → Open plugin folder**. Put each module in its own subdirectory with `module.json`, its entry DLL and any private dependencies. Refresh and enable it explicitly. Discovery reads metadata without executing the module; changed files require refreshing and enabling again. Dependencies must also be enabled explicitly.
 
 ```json
 {
@@ -70,7 +70,7 @@ Contract 1.4 adds `ModulePage.Async` and optional `IModuleAsyncActivity`. Loadin
 
 Data lives under `modules-data/<id>/` in the application data directory. Scoped storage writes JSON keys with a 1 MiB per-file limit and temporary-file replacement; it does not provide multi-file transactions. Source modules live under `mods/`, and shadow copies under `modules-cache/<id>/<content-digest>/`.
 
-The timer module preserves existing preferences and imports the old `timer-session.json` once. State transitions and shutdown save snapshots; display ticks do not write every second. Sleep, shutdown and restart leave a session paused for manual resume. Disabling the entire module system saves paused progress; disabling the active timer widget or original mini-app switch retains its existing behavior of ending the session.
+The timer module preserves existing preferences and imports the old `timer-session.json` once. State transitions and shutdown save snapshots; display ticks do not write every second. Sleep, shutdown and restart leave a session paused for manual resume. Disabling the entire module system saves paused progress; disabling the active timer widget ends the session. Manage component switches and order in the timer plugin details.
 
 Existing page enum values remain unchanged. New preferences support defaults, normalization and deep copying. Music and input methods remain on their existing services in this release.
 
