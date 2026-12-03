@@ -75,7 +75,7 @@ public sealed partial class SettingsWindow
         if (entry is null) { Group(TextLine(Loc.T("此组件当前未启用。", "This component is disabled."), 12, TextSecondary)); return; }
         if (entry.Value is IModuleCustomSettings custom)
         {
-            var view = new ModuleViewHost(_app.Modules, entry.ModuleId, new ModuleViewContext(_content, target => _app.Deck.OpenModulePageFromSettings(target), _app.OpenModuleSettings, _ => { }), custom.CreateSettingsView);
+            var view = new ModuleViewHost(_app.Modules, entry.ModuleId, new ModuleViewContext(_content, target => _app.Deck.OpenModulePageFromSettings(target), _app.OpenModuleSettings, _ => { }), custom.CreateSettingsView, paintSurface: true);
             view.Height = 300; view.ClipToBounds = true; view.SetViewport(560, 300); view.SetPresented(true);
             view.SizeChanged += (_, _) => view.SetViewport(Math.Max(1, view.ActualWidth), 300);
             view.Unloaded += (_, _) => view.Dispose(); _content.Children.Add(view); return;

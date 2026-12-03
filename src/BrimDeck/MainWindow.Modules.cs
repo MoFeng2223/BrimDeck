@@ -179,7 +179,7 @@ public partial class MainWindow
                     LegacyActivityPart { Activity: IModuleAsyncActivity asyncActivity } => context => asyncActivity.CreateViewAsync(context, ActivityViewKind.Compact),
                     _ => null
                 };
-                var host = new ModuleViewHost(_app.Modules, source.ModuleId, ModuleContext, create, createAsync, compact: true)
+                var host = new ModuleViewHost(_app.Modules, source.ModuleId, ModuleContext, create, createAsync)
                 {
                     // New hosts are created after ClearModulePartForRow. Only placement may show them:
                     // a disabled or dropped part otherwise draws at the canvas origin beside other modules.
@@ -434,7 +434,7 @@ public partial class MainWindow
         ModuleCompact.Visibility = Visibility.Visible;
         if (_moduleCompactView is null && _moduleActivity is { } entry)
         { _moduleCompactView = new(_app.Modules, entry.ModuleId, ModuleContext, context => entry.Value.CreateView(context, ActivityViewKind.Compact),
-            entry.Value is IModuleAsyncActivity asyncActivity ? context => asyncActivity.CreateViewAsync(context, ActivityViewKind.Compact) : null, compact: true); ModuleCompact.Children.Add(_moduleCompactView); }
+            entry.Value is IModuleAsyncActivity asyncActivity ? context => asyncActivity.CreateViewAsync(context, ActivityViewKind.Compact) : null); ModuleCompact.Children.Add(_moduleCompactView); }
         _moduleCompactView?.SetViewport(Math.Max(1, CompactContentWidth(Collapsed)), 24, Math.Clamp(Collapsed.Scale, .75, 2));
         UpdateModuleDisplays(); UpdateMonitorDemand();
     }
