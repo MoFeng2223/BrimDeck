@@ -786,10 +786,10 @@ public partial class App : Application
     }
     protected override void OnExit(ExitEventArgs e)
     {
-        PauseModulesForExit(); DisposeModules();
+        PauseModulesForExit(); Exiting = true; DisposeModules();
         // The notices save their last state before the settings are written for the last time.
         // A change still waiting for its timer is written too: signing out ends the app here, without ExitApplication.
-        Exiting = true; Lifetime.Cancel(); Mail?.Dispose(); Notices?.Dispose(); Agenda?.Dispose(); if (_save.IsEnabled) FlushSettings(); _trim?.Stop(); _release?.Stop(); RequestGate.Flush(); FinishWriting(); StopBackgroundUpdates(); DisplayPower.Uninstall(); Microsoft.Win32.SystemEvents.UserPreferenceChanged -= SystemThemeChanged; _tray?.Dispose(); DisposeHotkeys(); DisposeInputMethods(); WindowDrags?.Dispose(); _listener?.Unregister(null); _settingsEvent?.Dispose();
+        Lifetime.Cancel(); Mail?.Dispose(); Notices?.Dispose(); Agenda?.Dispose(); if (_save.IsEnabled) FlushSettings(); _trim?.Stop(); _release?.Stop(); RequestGate.Flush(); FinishWriting(); StopBackgroundUpdates(); DisplayPower.Uninstall(); Microsoft.Win32.SystemEvents.UserPreferenceChanged -= SystemThemeChanged; _tray?.Dispose(); DisposeHotkeys(); DisposeInputMethods(); WindowDrags?.Dispose(); _listener?.Unregister(null); _settingsEvent?.Dispose();
         ClipboardSync?.Dispose(); DropHelper?.Dispose();
         if (Shelf is not null) { Shelf.Exit(); Shelf.Dispose(); }
         Media?.Dispose(); _restingMedia?.Dispose(); Monitor?.Dispose(); SensorGuard.Finish(); Devices?.Dispose(); DeviceReadStore.Finish();

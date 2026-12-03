@@ -37,7 +37,10 @@ Type[] types = [typeof(ModuleAppearance), typeof(ModulePageSize), typeof(ModuleS
     typeof(IModuleHostInfo), typeof(ModuleHostInfo), typeof(IModuleSnapshotReader<>), typeof(ModuleDataStatus),
     typeof(IModuleUsage), typeof(ModuleUsageSnapshot), typeof(ModuleUsageEntry), typeof(ModuleUsageMetric),
     typeof(IModuleMedia), typeof(ModuleMediaSnapshot), typeof(IModuleSystem), typeof(ModuleSystemSnapshot),
-    typeof(IModuleNotifications), typeof(ModuleNotice), typeof(ModuleNoticeResult), typeof(ModuleNoticeTone), typeof(ModuleCapability), typeof(ModuleCapabilityKind)];
+    typeof(IModuleNotifications), typeof(ModuleNotice), typeof(ModuleNoticeResult), typeof(ModuleNoticeTone),
+    typeof(IModuleLiveNotifications), typeof(ModuleLiveNotice), typeof(ModuleLiveNoticeResult), typeof(ModuleNoticeCategory),
+    typeof(ModuleNoticePriority), typeof(ModuleNoticeButton), typeof(ModuleNoticeTiming), typeof(ModuleNoticeCountdown),
+    typeof(ModuleNoticeStopwatch), typeof(ModuleNoticeSchedule), typeof(ModuleCapability), typeof(ModuleCapabilityKind)];
 var nullable = new NullabilityInfoContext();
 var text = new StringBuilder(begin + "\n\n");
 text.AppendLine("此区块由 `tools/BrimDeck.ModuleDocs` 从指定契约类型生成；不要手工编辑。基础类型为模组作者使用，末尾的状态与统计 DTO 为宿主诊断使用。\n");

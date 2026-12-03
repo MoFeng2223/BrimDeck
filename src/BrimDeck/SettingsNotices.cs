@@ -655,6 +655,10 @@ public sealed partial class SettingsWindow
                 NoticeTimeRole.Reminders => new(Loc.T("提醒", "Reminders"), Loc.T("提醒到时，留在岛上直到处理。", "When a reminder is due; stays until handled."), NoticeLevel.Persistent, s => s.Stay, s => s.Stay),
                 _ => new(Loc.T("日程提醒", "Event reminders"), Loc.T("日程开始前，留在岛上直到处理。", "Before an event starts; stays until handled."), NoticeLevel.Persistent, s => s.Stay, s => s.Stay)
             });
+        if (NoticeKeys.IsModule(key))
+            kinds.Add(new(Loc.T("计时与日程提醒", "Timer and event reminders"),
+                Loc.T("倒计时到期或日程提醒时显示，直到处理。", "Shown when a timer ends or an event is due, until handled."),
+                NoticeLevel.Persistent, s => s.Stay, s => s.Stay));
         return kinds;
     }
 
