@@ -22,6 +22,7 @@ public sealed class NoticeTiming
     public bool Native { get; set; }
     // Stopped or cancelled by the user or the sender.
     public bool Stopped { get; set; }
+    public bool Completed { get; set; }
     // What BrimDeck has already reminded of: a countdown 1 once it ended; an event 1 once reminded, 2 once started.
     public int Stage { get; set; }
     public NoticeTiming Copy() => (NoticeTiming)MemberwiseClone();
@@ -98,7 +99,7 @@ public static class NoticeClock
         switch (timing.Kind)
         {
             case NoticeTimeKind.Countdown when timing.EndsAt is { } end:
-                if (timing.Stopped) return Loc.T("已取消", "Cancelled");
+                if (timing.Stopped) return timing.Completed ? Loc.T("已完成", "Completed") : Loc.T("已取消", "Cancelled");
                 if (now < end) return Loc.T("还剩 ", "") + Clock(end - now) + Loc.T("", " left");
                 return now - end < TimeSpan.FromMinutes(1) ? Loc.T("时间到", "Time's up") : Loc.T($"已于 {At(end, now, zone)} 结束", $"Ended at {At(end, now, zone)}");
             case NoticeTimeKind.Stopwatch when timing.StartsAt is { } start:
@@ -106,7 +107,7 @@ public static class NoticeClock
                 if (timing.Stopped) return Loc.T("已停止", "Stopped");
                 return Loc.T("已计时 ", "Running ") + Clock(now - start);
             case NoticeTimeKind.Event when timing.StartsAt is { } begins:
-                if (timing.Stopped) return Loc.T("已取消", "Cancelled");
+                if (timing.Stopped) return timing.Completed ? Loc.T("已完成", "Completed") : Loc.T("已取消", "Cancelled");
                 var until = begins - now;
                 if (until >= TimeSpan.FromHours(1)) return Loc.T($"{At(begins, now, zone)} 开始", $"Starts {At(begins, now, zone)}");
                 if (until >= TimeSpan.FromMinutes(1))

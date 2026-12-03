@@ -25,6 +25,7 @@ public partial class App
     internal void RevokeModulePermissions(string id)
     {
         ModulePermissions.Revoke(id);
+        DropModuleNotices(id, null);
         foreach (string key in Settings.Modules.PermissionGrants.Keys.Where(k => k.StartsWith(id + ":", StringComparison.Ordinal)).ToArray()) Settings.Modules.PermissionGrants.Remove(key);
         QueueSave();
     }

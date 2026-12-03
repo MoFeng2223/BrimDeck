@@ -1,7 +1,6 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using BrimDeck.Modules;
 using BrimDeck.Core;
 
 namespace BrimDeck;
@@ -11,11 +10,7 @@ namespace BrimDeck;
 public partial class MainWindow
 {
     private sealed record TransientPage(FrameworkElement Content, double Width, double Height, bool Closing = false);
-    private sealed record TransientNotice(string Text, bool Success)
-    {
-        public int Duration { get; init; } = 650;
-        public ModuleNoticeQueue.Ticket? Module { get; init; }
-    }
+    private sealed record TransientNotice(string Text, bool Success);
     private TransientPage? _transient;
     private TransientNotice? _transientNotice, _pendingTransientNotice;
     private CollapsedShape? _transientCompactShape;
@@ -23,40 +18,6 @@ public partial class MainWindow
     private PromptTimer? _transientTimer;
     private int _transientVersion;
     private long _noticeAppeared;
-    internal bool CanShowModuleNotice => CanPresentInputMethods && !_expanded && !NoticeHoldsWidth && _transient is null && _transientNotice is null && _transientCompactShape is null;
-    internal void ShowModuleNotice(ModuleNoticeQueue.Ticket ticket)
-    {
-        if (!CanShowModuleNotice || ticket.Lifetime.IsCancellationRequested) return;
-        LatchTransientFrame();
-        PresentTransientNotice(new(ticket.Notice.Title, ticket.Notice.Tone != ModuleNoticeTone.Warning) { Duration = ticket.Notice.DurationMilliseconds, Module = ticket });
-        SetExpanded(false, transientRequest: true); HoldTransientNotice();
-    }
-    internal void DismissModuleNotice(string owner, CancellationToken lifetime)
-    { if (_transientNotice?.Module is { } ticket && ticket.Owner == owner && ticket.Lifetime == lifetime) RestoreTransientContent(animate: true); }
-    private FrameworkElement NoticeElement => _transientNotice?.Module is null ? TransientFeedback : ModuleNoticeContent;
-    private void RenderModuleNotice(ModuleNotice notice)
-    {
-        ModuleNoticeContent.Children.Clear();
-        var row = new Grid { Margin = new Thickness(4, 0, 4, 0) };
-        row.ColumnDefinitions.Add(new() { Width = new GridLength(20) }); row.ColumnDefinitions.Add(new());
-        var mark = UI.Centered(notice.Tone == ModuleNoticeTone.Warning ? "!" : notice.Tone == ModuleNoticeTone.Success ? "✓" : "•", 13, UI.Accent);
-        mark.SetResourceReference(TextBlock.ForegroundProperty, "PanelAccent"); row.Children.Add(mark);
-        var text = UI.Text(notice.Title + (string.IsNullOrWhiteSpace(notice.Message) ? "" : " · " + notice.Message), 11.5, UI.Primary);
-        text.TextTrimming = TextTrimming.CharacterEllipsis; text.VerticalAlignment = VerticalAlignment.Center;
-        text.TextWrapping = TextWrapping.NoWrap; text.FontFamily = UI.PanelFont; text.SetResourceReference(TextBlock.ForegroundProperty, "PanelPrimary");
-        Grid.SetColumn(text, 1); row.Children.Add(text); ModuleNoticeContent.Children.Add(row);
-        if (notice.ProgressPercent is { } progress)
-        {
-            var fill = new Grid();
-            fill.ColumnDefinitions.Add(new() { Width = new GridLength(progress, GridUnitType.Star) });
-            fill.ColumnDefinitions.Add(new() { Width = new GridLength(100 - progress, GridUnitType.Star) });
-            var amount = new Border { CornerRadius = new CornerRadius(1) }; amount.SetResourceReference(Border.BackgroundProperty, "PanelAccent"); fill.Children.Add(amount);
-            var track = new Border { Height = 2, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(4, 0, 4, 0), CornerRadius = new CornerRadius(1), Child = fill, Opacity = .7 };
-            track.SetResourceReference(Border.BackgroundProperty, "PanelTrack"); ModuleNoticeContent.Children.Add(track);
-        }
-        AutomationProperties.SetName(ModuleNoticeContent, notice.Title + " " + notice.Message);
-    }
-
     private void LatchTransientFrame()
     {
         if (_transientCompactShape is not null) return;
@@ -132,17 +93,16 @@ public partial class MainWindow
         _transientHandover ??= new(TransientLeavingContent);
         _transientHandover.Drop();
         _transientNotice = notice; _noticeAppeared = Environment.TickCount64;
-        if (notice.Module is { } ticket) RenderModuleNotice(ticket.Notice);
         AutomationProperties.SetName(TransientFeedback, notice.Text);
         RenderCompact();
-        if (leaving is not null) _transientHandover.Send(leaving, new Thickness(0), NoticeElement, Handover.Morph);
-        else PageHandover.Appear(NoticeElement);
+        if (leaving is not null) _transientHandover.Send(leaving, new Thickness(0), TransientFeedback, Handover.Morph);
+        else PageHandover.Appear(TransientFeedback);
     }
 
     private void HoldTransientNotice()
     {
         int arrival = Soft.Enabled ? (int)Math.Max(0, Soft.Short - (Environment.TickCount64 - _noticeAppeared)) : 0;
-        AfterTransient(arrival + (_transientNotice?.Duration ?? 650), () => RestoreTransientContent(animate: true));
+        AfterTransient(arrival + 650, () => RestoreTransientContent(animate: true));
     }
 
     private void RestoreTransientContent(bool animate)
@@ -168,8 +128,6 @@ public partial class MainWindow
 
     private void ResetTransientFeedback()
     {
-        SetImmediate(ModuleNoticeContent, OpacityProperty, 1d); ModuleNoticeContent.Children.Clear(); ModuleNoticeContent.Visibility = Visibility.Collapsed;
-        AutomationProperties.SetName(ModuleNoticeContent, "");
         SetImmediate(TransientFeedback, OpacityProperty, 1d);
         TransientFeedback.Text = ""; TransientFeedback.Visibility = Visibility.Collapsed;
         AutomationProperties.SetName(TransientFeedback, "");

@@ -106,21 +106,9 @@ internal static partial class Program
     }
     private static void NoticeChecks()
     {
-        var gate = new ModuleNoticeQueue(); using var life = new CancellationTokenSource(); using var next = new CancellationTokenSource();
-        var now = DateTimeOffset.UtcNow; var notice = new ModuleNotice("quota", "Codex", "达到阈值") { DurationMilliseconds = 1, ProgressPercent = 120 };
-        Check("notice bounds normalized", ModuleNoticeQueue.Normalize(notice) is { DurationMilliseconds: 900, ProgressPercent: 100 });
-        Throws("invalid notice rejected", () => ModuleNoticeQueue.Normalize(notice with { ProgressPercent = double.NaN }));
-        gate.Enqueue("sample", life.Token, notice, now); gate.Enqueue("sample", life.Token, notice with { Message = "new" }, now);
-        Check("pending notice coalesces by activation and id", gate.Count == 1 && gate.Take(now)?.Notice.Message == "new");
-        for (int i = 0; i < 3; i++) { gate.Enqueue("sample", life.Token, notice with { Id = "quota" + i }, now); gate.Take(now); }
-        Check("four per minute budget survives dequeue", gate.Enqueue("sample", life.Token, notice, now) == ModuleNoticeResult.RateLimited);
-        Check("rate budget survives activation replacement", gate.Enqueue("sample", next.Token, notice, now) == ModuleNoticeResult.RateLimited);
-        Check("budget recovers after time window", gate.Enqueue("sample", next.Token, notice, now.AddMinutes(1)) == ModuleNoticeResult.Queued);
-        gate.Remove("sample", life.Token); Check("old teardown cannot remove next generation notice", gate.Count == 1);
-        gate.Prune(now.AddMinutes(2)); Check("unshown notices expire while island hidden", gate.Count == 0);
-        gate.Enqueue("other", life.Token, notice, now); life.Cancel(); Check("cancelled activation cannot deliver queued notice", gate.Take(now) is null);
-        for (int i = 0; i < 16; i++) gate.Enqueue("owner" + i, next.Token, notice, now);
-        Check("global notice queue bounded", gate.Enqueue("overflow", next.Token, notice, now) == ModuleNoticeResult.RateLimited && gate.Count == 16);
+        var notice = new ModuleNotice("quota", "Codex", "达到阈值") { DurationMilliseconds = 1, ProgressPercent = 120 };
+        Check("legacy notice bounds normalized", App.NormalizeLegacyNotice(notice) is { DurationMilliseconds: 900, ProgressPercent: 100 });
+        Throws("invalid legacy notice rejected", () => App.NormalizeLegacyNotice(notice with { ProgressPercent = double.NaN }));
     }
     private static void ProjectionChecks()
     {
