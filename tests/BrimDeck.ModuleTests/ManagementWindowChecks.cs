@@ -36,21 +36,56 @@ internal static partial class Program
         public Task DownloadAsync(AppRelease release, Action<int> progress, CancellationToken cancellation) => throw new InvalidOperationException();
         public void PrepareRestart() => throw new InvalidOperationException();
     }
+    private sealed class OpeningActivity : IModuleActivity
+    {
+        public ActivityState State { get; private set; } = new(false, 0, false, "#3180B8");
+        public event Action? Changed;
+
+        public void Start()
+        {
+            State = State with { Active = true };
+            Changed?.Invoke();
+        }
+
+        public IModuleView CreateView(ModuleViewContext context, ActivityViewKind kind) => new ProbeView();
+    }
+
     private static void CheckUnifiedPagesWindow(App app, ModuleHost host, SettingsWindow settingsWindow)
     {
         var options = app.Settings; options.Animations = false; options.UsageAutoSync = false;
         // The live foreground is unrelated to this fixture; even another test's maximized window must not hide the deck.
         options.Maximized = options.Borderless = options.Exclusive = WindowBehavior.Normal;
         int mounts = 0; TextBox? editor = null;
+        var activity = new OpeningActivity();
+        int openingRequests = 0;
+        bool cancelOpening = false, replaceOpening = false;
         var definitions = Enumerable.Range(0, 15).Select(n => Def("nav-" + n, c =>
         {
-            c.Register("page", new ModulePage("页面 " + n, "Page " + n, _ =>
+            var page = new ModulePage("页面 " + n, "Page " + n, _ =>
             {
                 mounts++; editor = new TextBox { Text = "isolated draft" }; var root = new Grid(); root.Children.Add(editor); return new ProbeView(root);
-            })); return ValueTask.CompletedTask;
+            });
+            var registration = c.Register("page", page);
+            if (n == 2)
+            {
+                c.Register<IModuleActivity>("activity", activity);
+                c.Subscribe<ModulePageOpening>(opening =>
+                {
+                    openingRequests++;
+                    if (cancelOpening) opening.Cancel();
+                    if (replaceOpening)
+                    {
+                        registration.Dispose();
+                        registration = c.Register("page", page with { });
+                    }
+                });
+            }
+            return ValueTask.CompletedTask;
         })).ToArray();
         host.ReconcileAsync(definitions).GetAwaiter().GetResult();
-        options.Pages = new() { Version = 1, Order = ["nav-0:page", DeckPageIds.Usage, "nav-1:page"] };
+        options.Pages = new() { Version = 1, Order = ["nav-0:page", DeckPageIds.Usage, "nav-1:page", "nav-2:page"] };
+        using var notices = new NoticeCenter(app);
+        typeof(App).GetProperty("Notices", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(app, notices);
         MainWindow? deck = null;
         try
         {
@@ -87,6 +122,43 @@ internal static partial class Program
             }
             finally { activeSettings.SetValue(app, null); }
             var image = new System.Windows.Shapes.Rectangle { Fill = new VisualBrush((Visual)deck.Content) { Stretch = Stretch.Fill } }; Render(image, new Size(1000, 600), "unified-pages.png");
+
+            activity.Start();
+            deck.SetExpanded(false, true);
+            deck.OpenFromHotkey(byKey: false);
+            Check("ordinary opening can still show the active plugin controls", deck.ModuleControlHost.Visibility == Visibility.Visible);
+            cancelOpening = true;
+            app.OpenPageFromHotkey(3);
+            Check("number hotkey honors a plugin veto while controls are open", openingRequests == 1
+                && deck.ModuleControlHost.Visibility == Visibility.Visible && deck.CurrentPageId == "nav-0:page");
+            cancelOpening = false;
+            replaceOpening = true;
+            app.OpenPageFromHotkey(3);
+            Check("number hotkey rejects a replacement contribution with the same ID", openingRequests == 2
+                && deck.ModuleControlHost.Visibility == Visibility.Visible && deck.CurrentPageId == "nav-0:page");
+            replaceOpening = false;
+            app.OpenPageFromHotkey(3);
+            Check("accepted number hotkey shows the explicit plugin page instead of activity controls", openingRequests == 3
+                && deck.ModuleControlHost.Visibility == Visibility.Collapsed && deck.CurrentPageId == "nav-2:page");
+            deck.SetExpanded(false, true);
+            deck.SelectPage(DeckPage.Usage);
+            var hoverPart = typeof(MainWindow).GetField("_hoverPart", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var hoverConstructor = hoverPart.FieldType.GetConstructors(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).Single(c => c.GetParameters().Length == 3);
+            cancelOpening = true;
+            hoverPart.SetValue(deck, hoverConstructor.Invoke([null, false, "nav-2"]));
+            deck.SetExpanded(true, true);
+            Check("hover honors the same veto and opens on the previous page", openingRequests == 4 && deck.CurrentPageId == DeckPageIds.Usage);
+            deck.SetExpanded(false, true);
+            cancelOpening = false;
+            hoverPart.SetValue(deck, hoverConstructor.Invoke([null, false, "nav-2"]));
+            deck.SetExpanded(true, true);
+            Check("hover opens the explicit plugin page without changing the remembered page", openingRequests == 5
+                && deck.CurrentPageId == "nav-2:page" && deck.ModuleControlHost.Visibility == Visibility.Collapsed
+                && options.Pages.LastId == DeckPageIds.Usage);
+            deck.SetExpanded(false, true);
+            deck.OpenNoticesPage(byKey: false);
+            Check("an explicit notices opening takes priority over the same running activity", deck.CurrentPageId == DeckPageIds.Notices
+                && deck.ModuleControlHost.Visibility == Visibility.Collapsed && deck.NoticesContent.Visibility == Visibility.Visible);
         }
         finally { deck?.Close(); }
     }
@@ -110,12 +182,43 @@ internal static partial class Program
         var options = app.Settings; options.Language = Loc.Chinese; options.Theme = SettingsTheme.Dark; Loc.Use(options.Language);
         options.Modules.EnabledModules.AddRange(["window-test", "no-settings"]);
         var settings = new ModuleSettingsStore("Synthetic settings", "Synthetic settings", [new("text", "Text", "Text", ModuleSettingKind.Text) { DefaultValue = "synthetic" }], new ModuleStorage(Path.Combine(root, "modules-data", "window-test")));
-        host.ReconcileAsync([Def("window-test", c => { c.Register<IModuleSettings>("settings", settings); c.Register<IModuleCommand>("first", new TestCommand("First command")); return ValueTask.CompletedTask; }), Def("no-settings", c => { c.Register<IModuleCommand>("second", new TestCommand("Second command")); return ValueTask.CompletedTask; })]).GetAwaiter().GetResult();
+        bool widgetEnabled = true;
+        int firstOrder = 1, secondOrder = 0;
+        options.MiniApps.Enabled = false;
+        host.ReconcileAsync([Def("window-test", c =>
+        {
+            c.Register<IModuleSettings>("settings", settings);
+            c.Register<IModuleCommand>("first", new TestCommand("First command"));
+            c.Register("first", new ModuleWidget("First", "First", "window-test:settings", () => widgetEnabled, enabled => widgetEnabled = enabled)
+            { ReadOrder = () => firstOrder, MoveTo = position => firstOrder = position });
+            c.Register("second", new ModuleWidget("Second", "Second", "window-test:settings", () => false, _ => { })
+            { ReadOrder = () => secondOrder, MoveTo = position => secondOrder = position });
+            return ValueTask.CompletedTask;
+        }), Def("no-settings", c => { c.Register<IModuleCommand>("second", new TestCommand("Second command")); return ValueTask.CompletedTask; })]).GetAwaiter().GetResult();
         SettingsWindow? window = null;
         try
         {
             window = new SettingsWindow(app, SettingsWindow.ModulesPage); window.Show(); Pump();
             Check("production management page renders installed plugin search", Descendants(window).OfType<TextBox>().Any(t => AutomationProperties.GetName(t) == "搜索插件"));
+            Check("settings sidebar omits the retired mini-app entry", !Descendants(window).OfType<Button>().Any(b => AutomationProperties.GetAutomationId(b) == "settings-page-11"));
+            window.ShowModuleSettings("window-test"); Pump();
+            CheckBox[] ComponentSwitches() => Descendants(window).OfType<CheckBox>()
+                .Where(c => AutomationProperties.GetAutomationId(c).StartsWith("widget-enable-", StringComparison.Ordinal)).ToArray();
+            var components = ComponentSwitches();
+            Check("plugin detail has one switch per component in saved order", components.Select(AutomationProperties.GetAutomationId)
+                .SequenceEqual(["widget-enable-window-test:second", "widget-enable-window-test:first"]));
+            Check("component settings remain accessible with the legacy mini-app preference off",
+                Descendants(window).OfType<TextBox>().Any(t => t.Text == "synthetic"));
+            if (components.Length == 2) { components[1].IsChecked = false; Pump(); }
+            Check("component switch updates the plugin and hides its group when all linked widgets are off", !widgetEnabled
+                && ComponentSwitches().Length == 2 && !Descendants(window).OfType<TextBox>().Any(t => t.Text == "synthetic"));
+            if (ComponentSwitches().LastOrDefault() is { } firstSwitch) { firstSwitch.IsChecked = true; Pump(); }
+            (firstOrder, secondOrder) = (0, 1);
+            window.RefreshModules(); Pump();
+            Check("plugin detail reflects component order changed by the plugin", ComponentSwitches().Select(AutomationProperties.GetAutomationId)
+                .SequenceEqual(["widget-enable-window-test:first", "widget-enable-window-test:second"]));
+            window.ShowPage(11); Pump();
+            Check("old mini-app settings route now opens plugin management", Descendants(window).OfType<TextBox>().Any(t => AutomationProperties.GetName(t) == "搜索插件"));
             window.ShowModuleSettings("window-test:settings"); Pump();
             Check("plugin deep link reaches its detail rather than bouncing to management", Descendants(window).OfType<TextBox>().Any(t => t.Text == "synthetic"));
             window.ShowModuleSettings("no-settings"); Pump();

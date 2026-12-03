@@ -44,7 +44,7 @@ public sealed partial class SettingsWindow
         var body = new StackPanel();
         body.Children.Add(TextLine(module.Name + " · v" + module.Version, 16, TextPrimary, FontWeights.SemiBold));
         body.Children.Add(TextLine(ModuleStateLabel(module), 12, TextSecondary));
-        ModuleManagementDetails(module, package, body); _content.Children.Add(ModuleCard(body));
+        ModuleManagementDetails(module, package, body, includeSettingsLinks: false); _content.Children.Add(ModuleCard(body));
         var actions = new WrapPanel();
         actions.Children.Add(ModuleLink(Loc.T("重新加载此插件", "Reload this plugin"), async () =>
         {
@@ -82,7 +82,10 @@ public sealed partial class SettingsWindow
                     catch (Exception error) { SaveStatus(error.Message, true); }
                 }));
         }
-        foreach (var entry in ModuleSettingsEntries().Where(e => e.Contribution.ModuleId == id && e.Visible))
+        var widgets = ModuleWidgetEntries(id);
+        if (widgets.Count > 0) RenderModuleWidgets(id, widgets);
+        var settingsEntries = ModuleSettingsEntries().Where(e => e.Contribution.ModuleId == id && e.Visible).ToArray();
+        foreach (var entry in settingsEntries)
         {
             var settings = entry.Contribution;
             SectionTitle(_app.Modules.Invoke(id, "settings title", () => Loc.T(settings.Value.Name, settings.Value.NameEn)) ?? settings.Id);
@@ -94,7 +97,7 @@ public sealed partial class SettingsWindow
             RenderModuleSettings(settings.Id);
         }
         UpdateModuleMonitoring();
-        if (!ModuleSettingsEntries().Any(e => e.Contribution.ModuleId == id && e.Visible))
+        if (widgets.Count == 0 && settingsEntries.Length == 0)
             Group(TextLine(Loc.T("此插件没有自定义设置。", "This plugin has no custom settings."), 12, TextSecondary));
     }
 }

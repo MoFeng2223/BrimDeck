@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using BrimDeck.Core;
 
@@ -100,6 +101,54 @@ internal static class ProfileTests
         var blankShown = Profiles.Switch(blank, fresh.Id);
         check("A profile with default settings starts as a new user would and keeps what every profile shares",
             blankShown.ClockSeconds == new DeckSettings().ClockSeconds && blankShown.Style == new DeckSettings().Style && blankShown.Language == working.Language && blankShown.Apps.Count == working.Apps.Count);
+
+        // Old profiles saved plugin host state alongside the display preferences. The current top-level setting is authoritative.
+        var oldPluginSettings = new ModuleSettings
+        {
+            EnabledModules = ["old-plugin"],
+            Approvals = new() { ["old-plugin"] = new string('a', 64) },
+            PermissionGrants = new() { ["old-plugin:theme"] = new string('b', 64) }
+        };
+        var pluginSettings = new DeckSettings { Modules = new() { Enabled = false } };
+        pluginSettings.SetModuleHotkey("current-plugin:open", "F9");
+        pluginSettings.Normalize();
+        var oldPlugins = Profiles.Duplicate(pluginSettings, pluginSettings.CurrentProfile, "旧插件配置");
+        var oldOrder = new[] { CompactRowPart.Module("old-plugin"), CompactRowPart.Of(CompactPart.Clock) };
+        oldPlugins.Values![nameof(DeckSettings.Modules)] = JsonSerializer.SerializeToNode(oldPluginSettings);
+        oldPlugins.Values[nameof(DeckSettings.ModuleHotkeys)] = JsonSerializer.SerializeToNode(new Dictionary<string, string> { ["old-plugin:open"] = "F8" });
+        oldPlugins.Values[nameof(DeckSettings.CapsuleOrder)] = JsonSerializer.SerializeToNode(oldOrder);
+        oldPlugins.Values[nameof(DeckSettings.CapsuleModuleParts)] = JsonSerializer.SerializeToNode(new[] { new ModuleCompactPreference { ModuleId = "old-plugin", Enabled = false } });
+        pluginSettings.Profiles.Add(oldPlugins);
+
+        var otherDisplay = Profiles.For(pluginSettings, oldPlugins.Id);
+        var switchedPlugins = Profiles.Switch(pluginSettings, oldPlugins.Id);
+        check("Saved profile snapshots cannot restore plugin activation, approvals, permissions or commands",
+            new[] { otherDisplay, switchedPlugins }.All(view => !view.Modules.Enabled && view.Modules.EnabledModules.Count == 0
+                && view.Modules.Approvals.Count == 0 && view.Modules.PermissionGrants.Count == 0
+                && view.ModuleHotkey("old-plugin:open") == "" && view.ModuleHotkey("current-plugin:open") == "F9"));
+        check("Compact plugin visibility and ordering still belong to each display profile",
+            new[] { otherDisplay, switchedPlugins }.All(view => view.CapsuleOrder.Take(2).SequenceEqual(oldOrder)
+                && !view.ShowsModulePart(CompactStyle.Capsule, "old-plugin"))
+            && pluginSettings.ShowsModulePart(CompactStyle.Capsule, "old-plugin"));
+        var loadedPluginSettings = SettingsMigrations.Read(JsonSerializer.Serialize(pluginSettings));
+        check("Loading clears stale plugin host settings from all profile snapshots",
+            loadedPluginSettings.Profiles.All(profile => profile.Values is { } profileValues
+                && !profileValues.ContainsKey(nameof(DeckSettings.Modules)) && !profileValues.ContainsKey(nameof(DeckSettings.ModuleHotkeys)))
+            && !loadedPluginSettings.Modules.Enabled && loadedPluginSettings.ModuleHotkey("current-plugin:open") == "F9");
+        var duplicatePlugins = Profiles.Duplicate(loadedPluginSettings, oldPlugins.Id, "新副本");
+        check("Duplicating a loaded profile does not copy plugin activation or command bindings",
+            duplicatePlugins.Values is { } copied && !copied.ContainsKey(nameof(DeckSettings.Modules)) && !copied.ContainsKey(nameof(DeckSettings.ModuleHotkeys)));
+
+        loadedPluginSettings.Modules = oldPluginSettings.Copy();
+        loadedPluginSettings.SetModuleHotkey("old-plugin:open", "F8");
+        var stalePanel = Profiles.For(loadedPluginSettings, oldPlugins.Id);
+        loadedPluginSettings.Modules = new() { Enabled = false };
+        loadedPluginSettings.SetModuleHotkey("old-plugin:open", "");
+        stalePanel.Pages.LastId = DeckPageIds.Music;
+        var afterPanelEdit = Profiles.Store(loadedPluginSettings, oldPlugins.Id, stalePanel);
+        check("A cached secondary panel cannot restore removed plugin host settings when it saves its page",
+            !afterPanelEdit.Modules.Enabled && afterPanelEdit.Modules.Approvals.Count == 0 && afterPanelEdit.Modules.PermissionGrants.Count == 0
+            && afterPanelEdit.ModuleHotkey("old-plugin:open") == "" && Profiles.For(afterPanelEdit, oldPlugins.Id).Pages.LastId == DeckPageIds.Music);
 
         // Names and references.
         var messy = new DeckSettings

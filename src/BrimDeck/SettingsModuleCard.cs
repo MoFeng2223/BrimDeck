@@ -136,7 +136,7 @@ public sealed partial class SettingsWindow
                 if (discovered.IndexOf(settings.Modules.EnabledModules[i]) > target) { slot = i; break; }
         settings.Modules.EnabledModules.Insert(slot, id);
     }
-    private void ModuleManagementDetails(ModuleInfo module, DiscoveredModule? external, StackPanel body)
+    private void ModuleManagementDetails(ModuleInfo module, DiscoveredModule? external, StackPanel body, bool includeSettingsLinks = true)
     {
         string description = external is null ? "" : Loc.T(external.Manifest.Description, string.IsNullOrWhiteSpace(external.Manifest.DescriptionEn) ? external.Manifest.Description : external.Manifest.DescriptionEn);
         if (!string.IsNullOrWhiteSpace(description)) { var text = TextLine(description, 12, TextSecondary); text.TextWrapping = TextWrapping.Wrap; text.Margin = new Thickness(0, 0, 0, 14); body.Children.Add(text); }
@@ -159,35 +159,16 @@ public sealed partial class SettingsWindow
             }));
         foreach (var page in _app.Modules.Registry.List<ModulePage>().Where(p => p.ModuleId == module.Id))
             links.Children.Add(ModuleLink(Loc.T("打开：", "Open: ") + Loc.T(page.Value.Title, page.Value.TitleEn), () => _app.Deck.OpenModulePageFromSettings(page.Id)));
-        foreach (var settings in _app.Modules.Registry.List<IModuleSettings>().Where(s => s.ModuleId == module.Id))
-            if (_app.Modules.Invoke(settings.ModuleId, "settings visibility", () => settings.Value.Visible))
-                links.Children.Add(ModuleLink(Loc.T(settings.Value.Name, settings.Value.NameEn), () => ShowModuleSettings(settings.Id)));
-        if (links.Children.Count > 0) body.Children.Add(links);
-        var widgets = _app.Modules.Registry.List<ModuleWidget>().Where(w => w.ModuleId == module.Id).OrderBy(w => w.Value.Order).ToArray();
-        if (widgets.Length > 0)
+        if (includeSettingsLinks)
         {
-            var heading = TextLine(Loc.T("组件", "Components"), 11, TextTertiary); heading.Margin = new Thickness(0, 0, 0, 4); body.Children.Add(heading);
-            foreach (var widget in widgets)
+            foreach (var entry in ModuleSettingsEntries().Where(e => e.Contribution.ModuleId == module.Id && e.Visible))
             {
-                bool enabled = _app.Modules.Invoke(widget.ModuleId, "widget state", widget.Value.Enabled);
-                var controls = new StackPanel { Orientation = Orientation.Horizontal };
-                // The "Settings" link exists only while the widget is on, and the switch stays where the reader is:
-                // throwing them to the management list made every switch look like it did nothing.
-                Button? link = null;
-                void SyncLink(bool on)
-                {
-                    if (on && link is null) { link = ModuleLink(Loc.T("设置", "Settings"), () => ShowModuleSettings(widget.Value.SettingsId)); controls.Children.Insert(0, link); }
-                    else if (!on && link is not null) { controls.Children.Remove(link); link = null; }
-                }
-                SyncLink(enabled);
-                controls.Children.Add(ModuleToggle(Loc.T(widget.Value.Name, widget.Value.NameEn), enabled, value =>
-                {
-                    // The link follows the widget's real state: a failed toggle (module busy, host rejected it) leaves it as it was.
-                    if (_app.Modules.Invoke(widget.ModuleId, "toggle widget", () => { widget.Value.SetEnabled(value); return true; })) SyncLink(value);
-                }));
-                body.Children.Add(Row(Loc.T(widget.Value.Name, widget.Value.NameEn), controls));
+                var settings = entry.Contribution;
+                string title = _app.Modules.Invoke(module.Id, "settings title", () => Loc.T(settings.Value.Name, settings.Value.NameEn)) ?? settings.Id;
+                links.Children.Add(ModuleLink(title, () => ShowModuleSettings(settings.Id)));
             }
         }
+        if (links.Children.Count > 0) body.Children.Add(links);
         AddModuleCompatibilityNote(module, body);
         body.Children.Add(ModuleStorageDetails(module, external));
         var performance = ModuleMetrics(module.Id, false); performance.Margin = new Thickness(0, 12, 0, 0); body.Children.Add(performance);
