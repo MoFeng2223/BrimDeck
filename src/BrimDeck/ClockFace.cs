@@ -382,9 +382,9 @@ internal sealed class ClockFace : FrameworkElement
                 var run = own ? new Run(part, face, ink / InkPerEm(face), spacing, AsText: true)
                     : ChineseFace() is { } chinese ? new Run(part, chinese, ink / InkPerEm(chinese, "日"), Cells: false, AsText: true)
                     : new Run(part, Plain, ink / InkPerEm(Plain) * other, Cells: false, AsText: true);
-                // Centred on the line by its own ink as the row's other words are (CompactText.Place): as text where it can stand on a
-                // whole pixel within a tenth of one, as its outline otherwise. Its size stays.
-                var (baseline, outline) = CompactText.Place(run.Face, run.Size * _scale, CompactText.Kind(part), middle * _scale, PixelsPerDip, part);
+                // Centred on the line by its own ink as the row's other words are: as text where it can stand on a
+                // whole pixel within the row's tolerance, as its outline otherwise. Its size stays.
+                var (baseline, outline) = CompactText.PlaceClockText(run.Face, run.Size * _scale, CompactText.Kind(part), middle * _scale, PixelsPerDip, part);
                 var shown = run with { AsText = !outline };
                 var kind = CompactText.Kind(part);
                 _dateExtent = Math.Max(_dateExtent, kind == InkKind.Digits ? DigitsInk(run).Height : CompactText.InkHeight(run.Face, run.Size, kind, part));

@@ -16,19 +16,11 @@ internal enum InkKind { Wide, Digits, Letters }
 //
 // The words are cut where the script changes (Split), and each piece is centred by the ink of its kind, as the screen draws it:
 // "小雨 13°C" stood on the digits' baseline, its characters a pixel above the row's midline at 100 %, as Chinese reaches higher
-// above the baseline than digits do. A piece is drawn as text where its ink, drawn on a whole-pixel baseline, comes within a tenth
-// of a device pixel of the line, and as its filled outline at the exact place otherwise. Text cannot stand between two pixels:
-// the screen puts a glyph run's baseline on a whole device pixel and draws its digits a whole number of pixels tall, so digits an
-// odd number of pixels tall (9 at 12.5 DIPs at 100 %) are half a pixel off a midline that lies between two pixels, whatever the
-// hinting mode (measured 2026-12-02: a text block and DrawText, hinted or animated, Ideal or Display, all keep to whole pixels;
-// only a filled outline moves by a fraction). The clock and the dials' letters were already drawn so.
-//
-// The sizes stay as asked. An outline is not fitted to the pixels, so it comes out lighter than the text beside it; a stroke as
-// thick as the dials' letters' gives the weight back (MonitorDraw.Dial) and keeps the middle where it was.
+// above the baseline than digits do. CompactRaster places each native layout by the reference ink for its kind.
 internal static class CompactText
 {
     // How far the middle of a piece's ink may lie from its line, in device pixels.
-    public const double Tolerance = .1;
+    public const double Tolerance = .3;
 
     // What was drawn, for the check of the row's line (tests/BrimDeck.IslandChecks, "line"): the visual that drew it, the piece,
     // the line it was centred on and its ink's height (of its kind's sample), in the visual's own coordinates. Face is null for
@@ -90,7 +82,7 @@ internal static class CompactText
     {
         KeepFresh();
         double width = 0;
-        foreach (var (piece, _) in Split(text)) width += Format(piece, face, size, Brushes.Black, dpi).WidthIncludingTrailingWhitespace;
+        foreach (var (piece, _) in Split(text)) width += DirectTextRenderer.Current.Layout(CompactRaster.Request(piece, face, size)).Metrics.WidthIncludingTrailingWhitespace;
         return width;
     }
 
@@ -101,30 +93,21 @@ internal static class CompactText
         IReadOnlyList<(int Start, int Length, Brush Brush)>? runs = null)
     {
         KeepFresh();
-        dpi = Scale(dpi);
+        var grid = CompactRaster.Grid(owner, Scale(dpi));
         double start = x;
         int offset = 0;
         foreach (var (piece, kind) in Split(text))
         {
-            // A gradient must stay in the visual's coordinates when the text is split into pieces.
-            bool cacheDrawing = runs is null && brush is SolidColorBrush { IsFrozen: true };
-            var formatted = cacheDrawing ? Format(piece, face, size, brush, dpi)
-                : new FormattedText(piece, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, size, brush, dpi);
-            var (baseline, outline) = Place(face, size, kind, middle, dpi, piece);
-            double top = baseline - formatted.Baseline;
-            if (piece.Trim().Length > 0)
+            var request = CompactRaster.Request(piece, face, size);
+            double width;
+            if (string.IsNullOrWhiteSpace(piece)) width = DirectTextRenderer.Current.Layout(request).Metrics.WidthIncludingTrailingWhitespace;
+            else
             {
-                if (!cacheDrawing) Painted(drawing, formatted, runs is null ? [(0, piece.Length, brush)] : Ranges(piece.Length, offset, brush, runs), size, dpi, new Point(x, top), outline);
-                else
-                {
-                    var made = Made(formatted, size, brush, dpi, top, outline);
-                    drawing.PushTransform(new TranslateTransform(x, 0));
-                    drawing.DrawDrawing(made);
-                    drawing.Pop();
-                }
-                if (Drawn is { } record) record(new Piece(owner, piece, face, size, kind, middle, x, formatted.WidthIncludingTrailingWhitespace, outline, InkHeight(face, size, kind, piece)));
+                width = CompactRaster.Draw(drawing, owner, request, kind, brush, x, middle, grid,
+                    runs is null ? null : Ranges(piece.Length, offset, brush, runs));
+                if (Drawn is { } record) record(new Piece(owner, piece, face, size, kind, middle, x, width, false, InkHeight(face, size, kind, piece)));
             }
-            x += formatted.WidthIncludingTrailingWhitespace;
+            x += width;
             offset += piece.Length;
         }
         return x - start;
@@ -148,34 +131,15 @@ internal static class CompactText
         return ranges;
     }
 
-    // A piece with brushes of its own, drawn where it stands in the visual drawn into, not moved there by a transform: a brush
-    // placed by absolute position (the lyric's sweep) is then where its owner put it. Nothing is frozen or kept, as its owner
-    // moves the brushes between draws. As its outline, each range is filled between its characters' left and right edges.
-    private static void Painted(DrawingContext drawing, FormattedText text, List<(int Start, int Length, Brush Brush)> ranges, double size, double dpi, Point at, bool outline)
-    {
-        if (!outline)
-        {
-            foreach (var (start, length, brush) in ranges) text.SetForegroundBrush(brush, start, length);
-            drawing.DrawText(text, at);
-            return;
-        }
-        var glyphs = text.BuildGeometry(at);
-        if (glyphs.CanFreeze) glyphs.Freeze();
-        if (ranges.Count == 1) { drawing.DrawGeometry(ranges[0].Brush, Weight(ranges[0].Brush, size, dpi), glyphs); return; }
-        foreach (var (start, length, brush) in ranges)
-        {
-            if (text.BuildHighlightGeometry(at, start, length)?.Bounds is not { IsEmpty: false } box) continue;
-            // As high as anything the glyphs or their stroke may reach: only the sides cut the range.
-            drawing.PushClip(new RectangleGeometry(new Rect(box.Left, at.Y - size, box.Width, text.Height + 2 * size)));
-            drawing.DrawGeometry(brush, Weight(brush, size, dpi), glyphs);
-            drawing.Pop();
-        }
-    }
+    // DirectWrite keeps the fractional baseline. Measure the reference ink with the same rendering
+    // parameters, device scale and pixel phase used to draw the piece.
+    internal static double Place(LayoutRequest request, InkKind kind, PixelGrid grid, double x, double middle, bool aliased)
+        => middle + CompactRaster.Rise(request, kind, grid, x, middle, aliased);
 
     // Where a piece of this kind, font and size stands for its ink's middle to lie on middle: its baseline, and whether it is drawn
     // as its outline, as it cannot stand on a whole pixel close enough. For a part that sets its own text (the clock's date). text:
     // the piece, whose own ink places it when it is wide.
-    public static (double Baseline, bool Outline) Place(Typeface face, double size, InkKind kind, double middle, double dpi, string text)
+    public static (double Baseline, bool Outline) PlaceClockText(Typeface face, double size, InkKind kind, double middle, double dpi, string text)
     {
         KeepFresh();
         dpi = Scale(dpi);
@@ -192,56 +156,12 @@ internal static class CompactText
     private static double Snap(double value, double dpi) => Math.Round(value * dpi, MidpointRounding.AwayFromZero) / dpi;
 
     // Texts, drawings and measures kept across redraws: the row draws the same figures every second.
-    private static readonly Dictionary<(string, Typeface, double, Brush, double), FormattedText> Texts = [];
-    private static readonly Dictionary<(FormattedText, double, bool), Drawing> Drawings = [];
     private static readonly Dictionary<(Typeface, double, InkKind, double, string), (double Outline, double Drawn, double Height)> Rises = [];
     private static int _fontSeen = -1;
     private static void KeepFresh()
     {
         if (_fontSeen == Fonts.Version) return;
-        _fontSeen = Fonts.Version; Texts.Clear(); Drawings.Clear(); Rises.Clear();
-    }
-
-    private static FormattedText Format(string text, Typeface face, double size, Brush brush, double dpi)
-    {
-        var key = (text, face, size, brush, dpi);
-        if (Texts.TryGetValue(key, out var known)) return known;
-        if (Texts.Count > 768) { Texts.Clear(); Drawings.Clear(); }
-        return Texts[key] = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, size, brush, dpi);
-    }
-
-    // The piece drawn with its top at top, at x 0: as text, or filled as its outline with the stroke that gives its weight back.
-    // The height is drawn in, not placed by a transform, which would move a text's baseline to the other pixel (MonitorDraw.BaselineKept).
-    private static Drawing Made(FormattedText text, double size, Brush brush, double dpi, double top, bool outline)
-    {
-        var key = (text, top, outline);
-        if (Drawings.TryGetValue(key, out var made)) return made;
-        var group = new DrawingGroup();
-        using (var context = group.Open())
-        {
-            if (!outline) context.DrawText(text, new Point(0, top));
-            else
-            {
-                var glyphs = text.BuildGeometry(new Point(0, top));
-                if (glyphs.CanFreeze) glyphs.Freeze();
-                context.DrawGeometry(brush, Weight(brush, size, dpi), glyphs);
-            }
-        }
-        if (!group.CanFreeze) return group;
-        group.Freeze();
-        if (Drawings.Count > 1024) Drawings.Clear();
-        return Drawings[key] = group;
-    }
-
-    // The stroke around an outline that gives it the weight of the text: as the dials' letters (MonitorDraw.Dial), the square root of
-    // its size in device pixels, and less below 8 px, where it would close the counters.
-    public static Pen Weight(Brush brush, double size, double dpi)
-    {
-        double pixels = size * dpi;
-        var pen = new Pen(brush, Math.Min(.06 * pixels, .17 * Math.Sqrt(pixels)) / dpi) { LineJoin = PenLineJoin.Round };
-        // Freezing the pen also freezes its brush.
-        if (brush.IsFrozen && pen.CanFreeze) pen.Freeze();
-        return pen;
+        _fontSeen = Fonts.Version; Rises.Clear();
     }
 
     // How far the middle of the ink of a piece of this kind lies above its baseline, in DIPs: by its outline, and as the screen

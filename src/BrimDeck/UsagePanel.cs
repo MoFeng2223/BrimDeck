@@ -2,7 +2,6 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using BrimDeck.Core;
@@ -381,7 +380,7 @@ public partial class MainWindow
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition());
         var (nameTop, chipTop, chipLift) = TitlePlaces(layout, VisualTreeHelper.GetDpi(this).DpiScaleY, _scale);
-        var name = UI.Centered(entry.Name, layout.Name, off ? Look.Secondary : Look.Primary, FontWeights.SemiBold);
+        var name = DirectTextBlock.Centered(entry.Name, layout.Name, off ? Look.Secondary : Look.Primary, FontWeights.SemiBold);
         name.HorizontalAlignment = HorizontalAlignment.Left;
         name.VerticalAlignment = VerticalAlignment.Top; name.Margin = new Thickness(0, nameTop, 0, 0);
         name.ToolTip = QuotaTooltip(snapshot);
@@ -399,7 +398,7 @@ public partial class MainWindow
         // The title marker belongs to the quotas; restored totals alone are dimmed and say so in their tips.
         if (snapshot.LastSeenAt is { } seenAt && !off)
         {
-            var marker = UI.Text(UsageLastSeen.Label(seenAt, DateTimeOffset.Now), Math.Max(10, layout.Reset), Look.Tertiary);
+            var marker = DirectTextBlock.Wrapped(UsageLastSeen.Label(seenAt, DateTimeOffset.Now), Math.Max(10, layout.Reset), Look.Tertiary);
             marker.FontFamily = UI.PanelFont; marker.HorizontalAlignment = HorizontalAlignment.Right; marker.VerticalAlignment = VerticalAlignment.Top;
             // The smaller marker sits on the name's baseline, not at its top.
             double screen = VisualTreeHelper.GetDpi(this).DpiScaleY * _scale;
@@ -420,15 +419,15 @@ public partial class MainWindow
             // No readings: what the state is, why, and a way to sync now, centered in the column. Left-aligned, the button's text sat
             // inside its outline and padding, so it looked further right than the lines above it.
             var status = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            var label = UI.Fixed(snapshot.LastSeenAt is { } seen ? UsageLastSeen.Label(seen, DateTimeOffset.Now) : snapshot.StatusLabel, Math.Max(11, layout.Label + 1), Math.Ceiling(layout.Label * 1.5), Look.Secondary, FontWeights.SemiBold);
+            var label = DirectTextBlock.Fixed(snapshot.LastSeenAt is { } seen ? UsageLastSeen.Label(seen, DateTimeOffset.Now) : snapshot.StatusLabel, Math.Max(11, layout.Label + 1), Math.Ceiling(layout.Label * 1.5), Look.Secondary, FontWeights.SemiBold);
             label.TextAlignment = TextAlignment.Center; label.ToolTip = snapshot.Status;
             status.Children.Add(label);
             // The detail is dropped when it only repeats the label, and when the column is too short for it (the smallest panel):
             // the label and the button stay, the full text is in the label's tip.
-            TextBlock? detail = null;
+            DirectTextBlock? detail = null;
             if (snapshot.Status != snapshot.StatusLabel)
             {
-                detail = UI.Text(snapshot.Status, Math.Max(10, layout.Reset), Look.Tertiary);
+                detail = DirectTextBlock.Wrapped(snapshot.Status, Math.Max(10, layout.Reset), Look.Tertiary);
                 detail.FontFamily = UI.PanelFont; detail.Margin = new Thickness(0, 3, 0, 0); detail.TextWrapping = TextWrapping.Wrap;
                 detail.TextAlignment = TextAlignment.Center;
                 status.Children.Add(detail);
@@ -559,7 +558,7 @@ public partial class MainWindow
     // border leaves the chip half a pixel short of or over the text.
     private Border PlanChip(ProviderSnapshot snapshot, Layout layout, double top, double lift)
     {
-        var text = UI.Centered(UI.DisplayPlan(snapshot.Plan), layout.Plan, Look.Tertiary);
+        var text = DirectTextBlock.Centered(UI.DisplayPlan(snapshot.Plan), layout.Plan, Look.Tertiary);
         text.VerticalAlignment = VerticalAlignment.Top;
         if (lift != 0) text.RenderTransform = new TranslateTransform(0, lift);
         return new Border
@@ -578,14 +577,13 @@ public partial class MainWindow
         var block = new Grid();
         foreach (double height in new[] { layout.LabelRow, layout.RowGap, layout.NumberRow, layout.RowGap, layout.Track })
             block.RowDefinitions.Add(new RowDefinition { Height = new GridLength(height) });
-        FrameworkElement label = slot == 0 ? UI.Fixed(Loc.T("正在读取…", "Reading…"), layout.Label, layout.LabelRow, Look.Tertiary)
+        FrameworkElement label = slot == 0 ? DirectTextBlock.Fixed(Loc.T("正在读取…", "Reading…"), layout.Label, layout.LabelRow, Look.Tertiary)
             : new Border { Width = Math.Round(layout.Label * 3.5), Height = Math.Max(4, Math.Round(layout.Label * .7)), CornerRadius = new CornerRadius(Look.Corner(3)),
                 Background = UI.Brush(Look.Fill), VerticalAlignment = VerticalAlignment.Center };
         label.HorizontalAlignment = HorizontalAlignment.Left;
         block.Children.Add(label);
-        var number = new TextBlock { FontFamily = UI.DisplayFont, LineHeight = layout.NumberRow, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, Height = layout.NumberRow,
-            TextWrapping = TextWrapping.NoWrap, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
-        number.Inlines.Add(new Run("—%") { FontSize = layout.Number, FontWeight = FontWeights.SemiBold, Foreground = UI.Brush(Look.Tertiary) });
+        var number = DirectTextBlock.Fixed("—%", layout.Number, layout.NumberRow, Look.Tertiary, FontWeights.SemiBold, Fonts.Display);
+        number.HorizontalAlignment = HorizontalAlignment.Left;
         Grid.SetRow(number, 2); block.Children.Add(number);
         var track = new QuotaBar($"{entry.InstanceId:N}:{slot}", 0, Look.AppTheme(entry), Animates); Grid.SetRow(track, 4);
         block.Children.Add(track);
@@ -612,16 +610,14 @@ public partial class MainWindow
         foreach (double height in new[] { layout.LabelRow, layout.RowGap, layout.NumberRow, layout.RowGap, layout.Track })
             block.RowDefinitions.Add(new RowDefinition { Height = new GridLength(height) });
         var labelRow = new Grid(); labelRow.ColumnDefinitions.Add(new ColumnDefinition()); labelRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var label = UI.Fixed(MetricLabel(quota), layout.Label, layout.LabelRow, Look.Secondary); label.ToolTip = Loc.Label(quota.Label); label.HorizontalAlignment = HorizontalAlignment.Left;
+        var label = DirectTextBlock.Fixed(MetricLabel(quota), layout.Label, layout.LabelRow, Look.Secondary); label.ToolTip = Loc.Label(quota.Label); label.HorizontalAlignment = HorizontalAlignment.Left;
         labelRow.Children.Add(label); block.Children.Add(labelRow);
         // The number always shows in full; the countdown at the right is what gives way in a narrow column.
         var numbers = new Grid(); numbers.ColumnDefinitions.Add(new ColumnDefinition()); numbers.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Grid.SetRow(numbers, 2);
-        var number = new TextBlock { FontFamily = UI.DisplayFont, LineHeight = layout.NumberRow, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, Height = layout.NumberRow,
-            TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
-        // A custom item without a value leaves the row empty; the row keeps its height so blocks stay aligned.
-        if (valueText.Length > 0) number.Inlines.Add(new Run(valueText) { FontSize = layout.Number, FontWeight = FontWeights.SemiBold, Foreground = UI.Brush(level > 0 ? color : Look.Primary) });
-        if (layout.UsedWord && valueSuffix.Length > 0) number.Inlines.Add(new Run(" " + valueSuffix) { FontSize = 11, FontFamily = UI.PanelFont, Foreground = UI.Brush(Look.Tertiary) });
+        var number = DirectTextBlock.Fixed(valueText, layout.Number, layout.NumberRow, level > 0 ? color : Look.Primary, FontWeights.SemiBold, Fonts.Display);
+        number.HorizontalAlignment = HorizontalAlignment.Left;
+        if (layout.UsedWord && valueSuffix.Length > 0) number.AppendSuffix(" " + valueSuffix, Look.Tertiary);
         number.ToolTip = quota.Kind switch
         {
             MetricKind.Balance => Loc.T("可用 " + quota.ValueText, quota.ValueText + " available")
@@ -652,7 +648,7 @@ public partial class MainWindow
         var upperText = text ? quota.Note : offPeak ? (offPeakNow ? Loc.T("低峰时段", "Off-peak") : Loc.T("高峰时段", "Peak")) : expiryAbove ? expiryText : sideText;
         if (upperText.Length > 0)
         {
-            var reset = UI.Fixed(upperText, layout.Reset, layout.LabelRow, Look.Tertiary);
+            var reset = DirectTextBlock.Fixed(upperText, layout.Reset, layout.LabelRow, Look.Tertiary);
             reset.HorizontalAlignment = HorizontalAlignment.Right; reset.Margin = new Thickness(6, 0, 0, 0);
             reset.ToolTip = text ? null : offPeak ? OffPeakTooltip(entry) : expiryAbove ? quota.ExpiresAt!.Value.LocalDateTime.ToString("yyyy-MM-dd HH:mm:ss")
                 : countText.Length > 0 ? CountTooltip(quota, left) : MetricPercentTooltip(quota, left);
@@ -667,7 +663,7 @@ public partial class MainWindow
             : resetText.Length > 0 ? resetText : expiryText;
         if (rightText.Length > 0)
         {
-            var right = UI.Line(rightText, layout.Reset, Look.Tertiary);
+            var right = DirectTextBlock.Line(rightText, layout.Reset, Look.Tertiary);
             right.FontFamily = UI.PanelFont;
             right.ToolTip = text ? null : offPeak ? Loc.T($"{change:yyyy-MM-dd HH:mm} 转为" + (offPeakNow ? "高峰时段" : "低峰时段"), (offPeakNow ? "Peak" : "Off-peak") + $" from {change:yyyy-MM-dd HH:mm}")
                 : timed ? CreditHoursTooltip(quota, hours.At!.Value, hours.On)
@@ -758,21 +754,21 @@ public partial class MainWindow
         // Each row prices its records once; the figure and its tooltip share the result.
         long total = entries.Sum(x => x.Total);
         var cost = snapshot.UsageAvailable ? _app.Prices.Summarize(entries) : null;
-        FrameworkElement tokens = snapshot.UsageAvailable ? UI.Centered(UI.Number(total), layout.Foot, Look.Secondary)
-            : UI.CenteredSymbol("—", layout.Foot, Look.Secondary);
+        FrameworkElement tokens = snapshot.UsageAvailable ? DirectTextBlock.Centered(UI.Number(total), layout.Foot, Look.Secondary)
+            : DirectTextBlock.CenteredSymbol("—", layout.Foot, Look.Secondary);
         tokens.HorizontalAlignment = HorizontalAlignment.Left;
         tokens.ToolTip = ProviderCatalog.UsageTip(snapshot.Id) + "\n" + (snapshot.UsageAvailable ? Loc.T($"{label} Token · {total:N0}", $"{label} tokens · {total:N0}") : snapshot.UsageNote)
             + (snapshot.LastSeenAt is not null && snapshot.UsageAvailable ? "\n" + snapshot.UsageNote : ""); Grid.SetColumn(tokens, 1); row.Children.Add(tokens);
-        FrameworkElement price = snapshot.UsageAvailable ? UI.Centered(UI.Amount(cost!), layout.Foot, Look.Primary, FontWeights.SemiBold)
-            : UI.CenteredSymbol("—", layout.Foot, Look.Tertiary, FontWeights.SemiBold);
+        FrameworkElement price = snapshot.UsageAvailable ? DirectTextBlock.Centered(UI.Amount(cost!), layout.Foot, Look.Primary, FontWeights.SemiBold)
+            : DirectTextBlock.CenteredSymbol("—", layout.Foot, Look.Tertiary, FontWeights.SemiBold);
         price.Margin = new Thickness(grouped ? 12 : 8, 0, 0, 0); price.ToolTip = snapshot.UsageAvailable ? UI.CostNote(cost!, _app.Prices) : snapshot.UsageNote; Grid.SetColumn(price, 2); row.Children.Add(price);
         // The "+" for unpriced records hangs in the arrow column, so the amounts of both rows still end on one vertical line.
         if (cost is { Unpriced: > 0 })
         {
-            var plus = UI.Centered("+", layout.Foot, Look.Primary, FontWeights.SemiBold);
+            var plus = DirectTextBlock.Centered("+", layout.Foot, Look.Primary, FontWeights.SemiBold);
             plus.HorizontalAlignment = HorizontalAlignment.Left; plus.ToolTip = price.ToolTip; Grid.SetColumn(plus, 3); row.Children.Add(plus);
         }
-        var arrow = UI.CenteredSymbol("›", layout.Foot + 1, Look.Tertiary); arrow.HorizontalAlignment = HorizontalAlignment.Right;
+        var arrow = DirectTextBlock.CenteredSymbol("›", layout.Foot + 1, Look.Tertiary); arrow.HorizontalAlignment = HorizontalAlignment.Right;
         Grid.SetColumn(arrow, 3); row.Children.Add(arrow);
         var link = DetailLink(row, Loc.T($"查看 {entry.Name} {label}明细", $"Show {entry.Name} {label.ToLowerInvariant()} details"), () => OpenModelDetails(snapshot.Id, days));
         // Extend the highlight into the column inset without shifting the aligned totals.
