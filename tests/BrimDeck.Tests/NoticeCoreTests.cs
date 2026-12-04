@@ -15,6 +15,7 @@ internal static class NoticeCoreTests
         Coordinator(check);
         History(root, check);
         Switches(check);
+        Breakthrough(check);
         SwitchesRestart(root, check);
         AgentSources(check);
         Intake(check);
@@ -525,6 +526,17 @@ internal static class NoticeCoreTests
 
     // The migrations that run on every read, through the store across restarts: a file of the same version keeps the keys this build
     // does not know, but not those a migration has removed, so each migration converts a file once and the user's later changes stay.
+    private static void Breakthrough(Action<string, bool> check)
+    {
+        // A notice that breaks through a hidden panel or the indicator takes the collapsed style: the profile's own, and the notch
+        // where the profile itself is the indicator (the line has no room for words).
+        check("Breakthrough: a notice takes the profile's notch or capsule",
+            NoticeBreakthrough.Style(CompactStyle.Notch) == CompactStyle.Notch && NoticeBreakthrough.Style(CompactStyle.Capsule) == CompactStyle.Capsule);
+        check("Breakthrough: an indicator profile shows the notice as the notch", NoticeBreakthrough.Style(CompactStyle.Line) == CompactStyle.Notch);
+        check("Breakthrough: off for a new user, and each profile has its own switch",
+            !new DeckSettings().NoticeWhileHidden && Profiles.IsProfileKey(nameof(DeckSettings.NoticeWhileHidden)));
+    }
+
     private static void SwitchesRestart(string root, Action<string, bool> check)
     {
         Guid a = Guid.NewGuid(), b = Guid.NewGuid();
