@@ -337,7 +337,7 @@ internal sealed partial class NoticeCenter : IDisposable
         var now = DateTimeOffset.UtcNow;
         UpdateQuiet();
         if (Level(notice, now) == NoticeLevel.Silent) return;
-        if (Attention.Suppressed) { Attention.Submit(Item("", notice), now); return; }
+        if (Attention.Suppressed) { if (!notice.Unlisted) Attention.Submit(Item("", notice), now); return; }
         var lanes = Lanes();
         foreach (var lane in lanes) Apply(Attention.Submit(Item(lane, notice, refresh), now));
         // A panel on any screen is open and staying open: the notice shows on no island, only on the notices page, and its sound
@@ -762,6 +762,11 @@ internal sealed partial class NoticeCenter : IDisposable
         return Attention.Current(deck.NoticeLane) is { Kind: AttentionKind.Track };
     }
     public void Withdraw(string key) => Apply(Attention.Withdraw(key, DateTimeOffset.UtcNow));
+
+    // Whether a notice is currently showing or waiting in the queue on any display.
+    internal bool IsPending(string noticeId)
+        => _app.Decks.Any(deck => Attention.Current(deck.NoticeLane)?.Key == noticeId
+            || Attention.Queued(deck.NoticeLane).Any(item => item.Key == noticeId));
 
     // The panel's island plays the motion of the notice it shows for this long: a waiting notice takes over only after it.
     public void Playing(MainWindow deck, TimeSpan length)

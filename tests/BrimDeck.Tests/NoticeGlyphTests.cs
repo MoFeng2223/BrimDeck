@@ -14,7 +14,7 @@ internal static class NoticeGlyphTests
         // Kinds named by sources, the time kinds included, map to glyphs; unknown names have none.
         string[] kinds = ["message", "mail", "alarm", "timer", "stopwatch", "countdown", "calendar", "event", "meeting", "call", "task", "progress",
             "success", "done", "warning", "error", "failed", "info", "download", "upload", "update", "security", "shield", "system", "windows",
-            "battery", "power", "network", "media", "terminal", "wsl", "phone", "browser", "assistant", "build", "ci", "game", "music", "video", "cloud", "code", "chat"];
+            "battery", "power", "network", "media", "terminal", "wsl", "phone", "browser", "assistant", "build", "ci", "game", "music", "video", "cloud", "code", "chat", "clipboard"];
         check("Notice kinds map to glyphs", kinds.All(kind => NoticeGlyphs.Kind(kind) is not null) && NoticeGlyphs.Kind("TIMER") == NoticeGlyph.Timer
             && NoticeGlyphs.Kind("event") == NoticeGlyph.Calendar && NoticeGlyphs.Kind("countdown") == NoticeGlyph.Countdown);
         check("Unknown notice kinds have no glyph", NoticeGlyphs.Kind("frobnicate") is null && NoticeGlyphs.Kind("") is null && NoticeGlyphs.Kind(null) is null);

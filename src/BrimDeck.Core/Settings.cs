@@ -820,6 +820,8 @@ public sealed class DeckSettings
     public double ClipboardWidth { get; set; } = ShelfSizes.Default.Width;
     public double ClipboardHeight { get; set; } = ShelfSizes.Default.Height;
     public bool ClipboardRecord { get; set; } = true;
+    // A level-1 notice on the collapsed island after a copy is recorded (ClipboardNotices), not kept in the notice history.
+    public bool ClipboardCopyNotice { get; set; } = true;
     // On, a click on a clipboard entry only puts it on the clipboard, as "只复制，不粘贴" in its menu does; off, it pastes it.
     public bool ClipboardClickCopyOnly { get; set; }
     public bool WeTypeClipboardSync { get; set; }
