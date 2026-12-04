@@ -59,16 +59,14 @@ public sealed partial class SettingsWindow
     }
 
     // Whether arriving notices show on the collapsed island: each profile's switch, under 收起外观 (Compact). Independent of the
-    // notices page under 展开外观; either one receives notices.
+    // notices page under 展开外观; either one receives notices. The switch that lets them break through a hidden panel or the
+    // indicator (NoticeWhileHidden) sits with the window behavior, next to the rules that hide the panel (WindowRules).
     private void NoticeIslandSection()
     {
         SectionTitle(Loc.T("通知", "Notices"));
         Group(Toggle(Loc.T("提示新通知", "Show new notices"), S.NoticeIsland, value => Change(s => s.NoticeIsland = value),
             help: Loc.T("收到通知时，在刘海、胶囊或指示条上按“通知 › 通用”中的样式显示。每块屏幕按自己使用的配置决定是否显示。与“展开外观”中的通知页互不影响。",
                 "Shows an arriving notice on the notch, capsule or indicator, with the styles under Notices › General. Each screen follows the profile it uses. Independent of the notices page under Expanded view.")));
-        Group(Toggle(Loc.T("隐藏时也提示", "Show notices while hidden"), S.NoticeWhileHidden, value => Change(s => s.NoticeWhileHidden = value),
-            help: Loc.T("面板被全屏规则或隐藏热键隐藏时，收到通知会临时以刘海或胶囊显示，通知结束后恢复隐藏；面板以指示条显示时，通知期间同样临时变为刘海或胶囊，结束后恢复为指示条。需先打开“提示新通知”。锁屏、暂停提醒和专注会话期间仍然不提示。",
-                "When the panel is hidden by a full-screen rule or the hide hotkey, an arriving notice shows it as the notch or the capsule for the notice and hides it again afterwards; while the panel is the indicator, the notice shows it as the notch or the capsule too, and it returns to the indicator after. Needs \"Show new notices\". Still nothing during a locked session, a pause or a focus session.")));
     }
 
     // The profile in use shows no notices on its island: said at the top of the page whose levels decide how they look, with the
