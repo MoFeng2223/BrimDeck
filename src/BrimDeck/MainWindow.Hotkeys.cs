@@ -108,6 +108,8 @@ public partial class MainWindow
         if (_app.UserHidden || _app.RuleHidesAll && _lead is null)
         {
             _hover.Stop(); _leave.Stop(); _pointerInside = false; _cursorInCompact = false;
+            // The user hides the panels: a notice that was keeping a hidden one on screen ends with them.
+            _noticePeek = false;
         }
         // Hiding and showing again are immediate (MainWindow.ApplySettings).
         ApplySettings(true);
