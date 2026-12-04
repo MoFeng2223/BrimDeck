@@ -533,8 +533,9 @@ internal static class NoticeCoreTests
         check("Breakthrough: a notice takes the profile's notch or capsule",
             NoticeBreakthrough.Style(CompactStyle.Notch) == CompactStyle.Notch && NoticeBreakthrough.Style(CompactStyle.Capsule) == CompactStyle.Capsule);
         check("Breakthrough: an indicator profile shows the notice as the notch", NoticeBreakthrough.Style(CompactStyle.Line) == CompactStyle.Notch);
-        check("Breakthrough: off for a new user, and each profile has its own switch",
-            !new DeckSettings().NoticeWhileHidden && Profiles.IsProfileKey(nameof(DeckSettings.NoticeWhileHidden)));
+        check("Breakthrough: off for a new user, and each profile has its own switches",
+            !new DeckSettings().NoticeWhileHidden && Profiles.IsProfileKey(nameof(DeckSettings.NoticeWhileHidden))
+            && !new DeckSettings().NoticeWhileIndicator && Profiles.IsProfileKey(nameof(DeckSettings.NoticeWhileIndicator)));
     }
 
     private static void SwitchesRestart(string root, Action<string, bool> check)

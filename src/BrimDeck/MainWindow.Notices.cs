@@ -48,8 +48,10 @@ public partial class MainWindow
     // A panel that is hidden shows an arriving notice all the same where the profile asks for it (NoticeWhileHidden); a notice that
     // shows on a panel hidden by a rule or by the user never does so on a display that is off.
     internal bool CanShowNotices => !_preview && !_poweringOff && (IsVisible && !IsSuppressed || HiddenForNotices);
-    // Hidden by a full-screen rule or by the user, and the profile asks notices to break through it.
+    // Hidden by a full-screen rule or by the user, and the profile asks notices to break through it (NoticeWhileHidden).
     internal bool HiddenForNotices => Settings.NoticeWhileHidden && !_preview && !_poweringOff && !DisplayPower.Off && HiddenByRules;
+    // Shown as the indicator, and the profile asks notices to turn it into the collapsed style for their length (NoticeWhileIndicator).
+    private bool IndicatorForNotices => Settings.NoticeWhileIndicator && !_preview && !_poweringOff && Collapsed.Style == CompactStyle.Line;
     // The island itself is on screen: what a track change needs (it does not bring a hidden panel back).
     private bool IslandShown => IsVisible && !IsSuppressed && !_preview && !_poweringOff;
     // A notice that shows while the panel is hidden or is the indicator: the panel takes its collapsed style for it and goes back
@@ -126,9 +128,9 @@ public partial class MainWindow
         {
             case AttentionKind.Notice or AttentionKind.Summary:
                 if (!CanShowNotices) { _app.Notices.Skip(this); return; }
-                // Hidden or the indicator, with the profile's switch on (NoticeWhileHidden): the panel takes its collapsed style
-                // for this notice. Without the switch nothing changes: a notice on the indicator shows as it always has.
-                if (Settings.NoticeWhileHidden && (!IslandShown || Collapsed.Style == CompactStyle.Line)) BeginNoticePeek();
+                // The profile's own switches: a hidden panel shows for the notice where NoticeWhileHidden asks it to, and the
+                // indicator turns into the collapsed style where NoticeWhileIndicator does. Without them nothing changes.
+                if (HiddenForNotices || IndicatorForNotices) BeginNoticePeek();
                 // ui-2: one that arrives while the panel boots (the summary of what came in while BrimDeck was quiet) waits for
                 // the boot to play; covering the island then would hide the boot, and the island would show in the wrong shape.
                 // Likewise while the panel is still closing: the notice would take the island's final shape in one frame and the
