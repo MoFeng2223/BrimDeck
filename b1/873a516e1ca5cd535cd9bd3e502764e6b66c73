@@ -1,0 +1,97 @@
+src/BrimDeck.Core/Brands/NvidiaShield.cs
+  s_1d92b4d1a0563d::t_138f2c7bb39c33 24
+  s_1d92b4d1a0563d::t_0c08e3501bb1a3 18-19
+  s_1d92b4d1a0563d::t_4c233b8e3f34c8 3,14,17,22-23,36
+tests/BrimDeck.Tests/BrandsKeyboardTests.cs
+  s_1d92b4d1a0563d::t_0ab70b3b99d485 121,147
+src/BrimDeck.Core/Devices.cs
+  s_1d92b4d1a0563d::t_b248e29cfd0a05 488-490
+tests/BrimDeck.Tests/BrandsControllerTests.cs
+  s_1d92b4d1a0563d::t_138f2c7bb39c33 169
+  s_1d92b4d1a0563d::t_9be612e36eb89c 184,187
+  s_1d92b4d1a0563d::t_0ab70b3b99d485 162,167-168,170
+src/BrimDeck/DeviceNotices.cs
+  s_1d92b4d1a0563d::t_9be612e36eb89c 99
+tests/BrimDeck.Tests/BrandsMouseTests.cs
+  s_1d92b4d1a0563d::t_0ab70b3b99d485 200-202
+docs/zh-CN/devices.md
+  s_1d92b4d1a0563d::t_9be612e36eb89c 20
+  s_1d92b4d1a0563d::t_b365ab04b96002 21
+src/BrimDeck.Core/Brands/AtkHeadsets.cs
+  s_1d92b4d1a0563d::t_4c233b8e3f34c8 48-51,54,62
+  s_1d92b4d1a0563d::t_138f2c7bb39c33 52
+tests/BrimDeck.WindowsTests/DeviceChecks.cs
+  s_1d92b4d1a0563d::t_0c08e3501bb1a3 43-45
+  s_1d92b4d1a0563d::t_058bd6e48aed40 12-31,35-42,58-69
+  s_1d92b4d1a0563d::t_3b3e0c15fe248f 32-34
+  s_1d92b4d1a0563d::t_b248e29cfd0a05 46-57
+tests/BrimDeck.Tests/BrandFamilyTests.cs
+  s_1d92b4d1a0563d::t_0ab70b3b99d485 40,42-50
+src/BrimDeck.Core/XInputBattery.cs
+  s_1d92b4d1a0563d::t_9be612e36eb89c 7,18
+tests/BrimDeck.Tests/OfficialDriverTests.cs
+  s_1d92b4d1a0563d::t_0ab70b3b99d485 190,192-194
+docs/en-US/devices.md
+  s_1d92b4d1a0563d::t_0c08e3501bb1a3 21
+  s_1d92b4d1a0563d::t_9be612e36eb89c 20
+tests/BrimDeck.Tests/DevicesTests.cs
+  s_1d92b4d1a0563d::t_b248e29cfd0a05 84-87
+tests/BrimDeck.Tests/ReferenceMouseTests.cs
+  s_1d92b4d1a0563d::t_9be612e36eb89c 170,173
+src/BrimDeck.Core/Brands/Keychron.cs
+  s_1d92b4d1a0563d::t_138f2c7bb39c33 48-54,76,79
+  s_1d92b4d1a0563d::t_d56463d82c9507 20-21,55,57-60,72-73
+  s_1d92b4d1a0563d::t_4c233b8e3f34c8 44,46,77
+src/BrimDeck.Core/Brands/Aula.cs
+  s_1d92b4d1a0563d::t_4c233b8e3f34c8 11,152,164
+src/BrimDeck.Core/DeviceProtocols.cs
+  s_1d92b4d1a0563d::t_058bd6e48aed40 2567-2571
+src/BrimDeck/Native/Hid.cs
+  s_1d92b4d1a0563d::t_9be612e36eb89c 156
+  s_1d92b4d1a0563d::t_058bd6e48aed40 141-142,146-148
+  s_1d92b4d1a0563d::t_6967814830c1d8 251,447-448,450-452,457
+  s_1d92b4d1a0563d::t_3b3e0c15fe248f 217,221-222,235-237,241-250,428,434,442,445-446,449,453-456,458,460,481
+  s_1d92b4d1a0563d::t_0ed1b7ff5f18ba 16,21,28,215,218
+  s_1d92b4d1a0563d::t_c47edf5dc9475f 29
+  s_1d92b4d1a0563d::t_d6f7c6a8f73fce 17-20,122-124,139,143-145,153,158-159,166-170,223-234,310-311
+  s_1d92b4d1a0563d::t_e299d15ba7102c 252
+src/BrimDeck/Native/HidBatteries.cs
+  s_1d92b4d1a0563d::t_d56463d82c9507 681
+  s_1d92b4d1a0563d::t_0c08e3501bb1a3 725,1937,1943-1945
+  s_1d92b4d1a0563d::t_0ed1b7ff5f18ba 536-537,1940
+  s_1d92b4d1a0563d::t_2417dbfd31ee17 637,645,656-657,660,666,668,675-680,682-687
+  s_1d92b4d1a0563d::t_8a1cec87e4bb0a 359-364,1938-1939,1942,1946-1947,1949-1951,1953-1964
+  s_1d92b4d1a0563d::t_58c99929bafd3e 427,434-443,525-532,563,1929,1932-1936
+  s_1d92b4d1a0563d::t_c47edf5dc9475f 522,641
+src/BrimDeck/DeviceStrip.cs
+  s_1d92b4d1a0563d::t_9be612e36eb89c 91-92,96
+src/BrimDeck/DevicesView.cs
+  s_1d92b4d1a0563d::t_9be612e36eb89c 306,326,349,482,493,498
+tests/BrimDeck.WindowsTests/Program.cs
+  s_1d92b4d1a0563d::t_d56463d82c9507 21
+  s_1d92b4d1a0563d::t_058bd6e48aed40 95
+src/BrimDeck.Core/Brands/RongyuanStatus.cs
+  s_1d92b4d1a0563d::t_0ed1b7ff5f18ba 148
+  s_1d92b4d1a0563d::t_6967814830c1d8 31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.6",
+  "base_commit_sha": "b1873a516e1ca5cd535cd9bd3e502764e6b66c73",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_1d92b4d1a0563d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23ef2-67ff-7f90-b65d-8f3744d1e785",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
