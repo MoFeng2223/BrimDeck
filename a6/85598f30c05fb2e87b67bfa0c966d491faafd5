@@ -1,0 +1,179 @@
+src/BrimDeck/MainWindow.PageMore.cs
+  s_9706844dd382b6::t_88647ddc6927b2 31-40,52
+  s_9706844dd382b6::t_023fbb679d4ba7 28-29,46,56-57,62
+  s_9706844dd382b6::t_74bb11cff7106a 30
+src/BrimDeck/MainWindow.NoticeStrip.cs
+  s_9706844dd382b6::t_46e41113e8c9aa 52
+src/BrimDeck/UsagePanel.cs
+  s_9706844dd382b6::t_a4288abf7d3ae4 83-84,86-94,101,167,169-170,175-176,186-188,206,219,234,248,329,331,350,358-359
+src/BrimDeck/Native/GpuProvider.cs
+  s_9706844dd382b6::t_544af111247e48 62
+  s_9706844dd382b6::t_b9974537e9a19c 55
+src/BrimDeck/MainWindow.xaml.cs
+  s_9706844dd382b6::t_9499822acc99c9 1008
+  s_9706844dd382b6::t_cfd6050159195d 1055-1058,1134-1135,1148-1149,1173-1175,1177-1184,1191-1192,1217-1218,1230,1240-1245,1252
+  s_9706844dd382b6::t_42119b13b04acf 1246-1251
+  s_9706844dd382b6::t_99d132cd581c83 954-968,1010,1219,1253
+  s_9706844dd382b6::t_48372a92c1564f 424,429-435
+  s_9706844dd382b6::t_641be10feea50e 392-393
+  s_9706844dd382b6::t_46e41113e8c9aa 383-389
+  s_9706844dd382b6::t_b78c50d562de45 453-454
+  s_9706844dd382b6::t_2a9c3fdb45f79c 773
+src/BrimDeck/PlannerPage.cs
+  s_9706844dd382b6::t_8aa3683e634a4b 40,90,130,218,232,423-435,452,455
+src/BrimDeck/MainWindow.PageSwitch.cs
+  s_9706844dd382b6::t_f1ee8e16898f43 27-29
+  s_9706844dd382b6::t_023fbb679d4ba7 25,30,72
+src/BrimDeck/Native/WindowsHost.cs
+  s_9706844dd382b6::t_8d31937d844f6e 450,510-513
+tests/BrimDeck.Tests/GpuAdapterTests.cs
+  s_9706844dd382b6::t_544af111247e48 44,53,68-72
+src/BrimDeck.Core/Agents/AgentHarnesses.cs
+  s_9706844dd382b6::t_91998de61eee0f 319-329
+src/BrimDeck/MainWindow.AgentStrip.cs
+  s_9706844dd382b6::t_46e41113e8c9aa 54,112,133
+src/BrimDeck/Native/DiskActivityReader.cs
+  s_9706844dd382b6::t_7a91bef6cf976c 32-34
+src/BrimDeck.Core/Shelf.cs
+  s_9706844dd382b6::t_e4ecb1ffa0d0fe 204-207
+tests/BrimDeck.Tests/AgendaTests.cs
+  s_9706844dd382b6::t_04946e4725366d 222-229
+src/BrimDeck/ShelfService.cs
+  s_9706844dd382b6::t_07449812ec81cb 258-269
+src/BrimDeck/MonitorPanel.cs
+  s_9706844dd382b6::t_46e41113e8c9aa 48,52
+  s_9706844dd382b6::t_9499822acc99c9 107
+  s_9706844dd382b6::t_641be10feea50e 26
+src/BrimDeck/UsageTrendGraph.cs
+  s_9706844dd382b6::t_03cab8299948d7 19-21,25,27
+src/BrimDeck/Native/PdhQuery.cs
+  s_9706844dd382b6::t_4bb57d3522bfd2 19-20,39,47-49,63,71-78
+src/BrimDeck/MainWindow.ShelfViews.cs
+  s_9706844dd382b6::t_e4ecb1ffa0d0fe 90,491,494,507,513-525,600,603,698,701
+src/BrimDeck/MainWindow.MusicWash.cs
+  s_9706844dd382b6::t_8aa3683e634a4b 267
+  s_9706844dd382b6::t_1be6dba01babaa 21,32-37,40,63,73,76,140-144,146-155,158-167,187-188,196,211,214,218,224,239,245,248-266
+tests/BrimDeck.Tests/StorageTests.cs
+  s_9706844dd382b6::t_7a91bef6cf976c 103-107
+  s_9706844dd382b6::t_544756f56ea2c9 108-111
+src/BrimDeck.Core/SteadyRanking.cs
+  s_9706844dd382b6::t_054372dd5e1d7b 48-51,54-61
+src/BrimDeck/WeatherView.cs
+  s_9706844dd382b6::t_5f7d7c0129fea6 2,78-87,91
+src/BrimDeck.Core/Agenda/AgendaReminders.cs
+  s_9706844dd382b6::t_4886335b5d69dc 101,112,118
+  s_9706844dd382b6::t_0272b174faa13a 120-122,125,129,131,135
+  s_9706844dd382b6::t_694c7ebc41a226 108-111,113-117,119,123-124,126-128,130,132-134,136-137
+src/BrimDeck/AgentCenter.cs
+  s_9706844dd382b6::t_91998de61eee0f 76
+  s_9706844dd382b6::t_f20dc2e1b2870f 121-122,126-129,163-165,167,197-207
+  s_9706844dd382b6::t_88647ddc6927b2 59
+src/BrimDeck/MainWindow.Shelf.cs
+  s_9706844dd382b6::t_b2b389b15b821a 193-194,207-212
+  s_9706844dd382b6::t_e4ecb1ffa0d0fe 733,740-741,753,769,804,807-808,811
+  s_9706844dd382b6::t_aafd737fad6caf 213
+src/BrimDeck/NoticeCenter.cs
+  s_9706844dd382b6::t_91998de61eee0f 303,306,309,338-340,342,345,1043
+src/BrimDeck.Core/Agenda/AgendaBook.cs
+  s_9706844dd382b6::t_8aa3683e634a4b 20-24,40,59,331-332
+src/BrimDeck/IslandNotice.cs
+  s_9706844dd382b6::t_3ab4d1ef192170 1466,1478,1491-1492
+  s_9706844dd382b6::t_874ff75b2a4613 505-517,527
+  s_9706844dd382b6::t_951be301e22ab5 209,420,502-503,548,865-868,887,899-903,905,1470-1477,1479-1481,1505-1507
+  s_9706844dd382b6::t_8d31937d844f6e 401-402,419,440,480-483
+src/BrimDeck/MainWindow.Release.cs
+  s_9706844dd382b6::t_b2b389b15b821a 13,46-52
+  h_dc4d9c798f1bc1 64-69
+tests/BrimDeck.Tests/AgendaReminderTests.cs
+  s_9706844dd382b6::t_2912c1978435f9 145,147
+  s_9706844dd382b6::t_7a36adbb4b9bc2 142-144,146,148-158
+  s_9706844dd382b6::t_0272b174faa13a 159-163
+src/BrimDeck/PageHandover.cs
+  s_9706844dd382b6::t_8aa3683e634a4b 65,74-75
+src/BrimDeck/Native/SystemSampler.cs
+  s_9706844dd382b6::t_59299dbd1a08eb 25-26,40,168-185,218-219,256-262,267-269,632-641,643,645
+  s_9706844dd382b6::t_054372dd5e1d7b 454-455,467
+  s_9706844dd382b6::t_7a91bef6cf976c 800,802-803,813-820,828
+  s_9706844dd382b6::t_b5b701defa7391 832-835
+  s_9706844dd382b6::t_3b65649474cbbe 33,132-137,460-464,466
+  s_9706844dd382b6::t_08b2a8c6378b23 451
+  s_9706844dd382b6::t_544af111247e48 34,151-153,449-450,452-453,459,465
+src/BrimDeck/MainWindow.NoticeFilter.cs
+  h_dc4d9c798f1bc1 43,48-54,69-73
+  s_9706844dd382b6::t_88647ddc6927b2 42,44-47,55-56,58-68,74-80,92,103,105
+src/BrimDeck/DevicesPanel.cs
+  s_9706844dd382b6::t_99d132cd581c83 129-141
+src/BrimDeck/MainWindow.ShelfDetail.cs
+  s_9706844dd382b6::t_07449812ec81cb 374,376,378-386,388-393
+  s_9706844dd382b6::t_98904791acbcbd 377,387,394-395
+src/BrimDeck/App.Profiles.cs
+  s_9706844dd382b6::t_91998de61eee0f 4,15-22
+src/BrimDeck.Core/SystemMonitor.cs
+  s_9706844dd382b6::t_b5b701defa7391 249-260,262-263,265-268,270-274,285-286,288-290,292-293,295-298
+  s_9706844dd382b6::t_03d688957bea12 284,291,299
+src/BrimDeck.Core/GpuAdapters.cs
+  s_9706844dd382b6::t_544af111247e48 60-63,81,92
+src/BrimDeck.Core/DeckPages.cs
+  s_9706844dd382b6::t_b78c50d562de45 85-92
+src/BrimDeck/MainWindow.Resize.cs
+  s_9706844dd382b6::t_a4288abf7d3ae4 377-378
+  s_9706844dd382b6::t_99d132cd581c83 340,344-354,361
+tests/BrimDeck.Tests/AgentHookTests.Sessions.cs
+  s_9706844dd382b6::t_061dbb23e206d4 11-28
+src/BrimDeck/SettingsAgents.cs
+  s_9706844dd382b6::t_061dbb23e206d4 102-103,106,109-110,113-116,118-121
+src/BrimDeck/MainWindow.Shadow.cs
+  s_9706844dd382b6::t_8d31937d844f6e 22-23,28-35,68-73
+src/BrimDeck.Core/Agents/AgentSessions.cs
+  s_9706844dd382b6::t_f20dc2e1b2870f 77-79
+tests/BrimDeck.Tests/SystemMonitorTests.cs
+  s_9706844dd382b6::t_688acb65ef759a 117-124,179-182
+  s_9706844dd382b6::t_603dcbd1aa625a 183
+src/BrimDeck.Core/Storage.cs
+  s_9706844dd382b6::t_03d688957bea12 88-92,95-99,101-102,108-109,111,113-115,117
+  s_9706844dd382b6::t_c72981f1a3610e 70-87
+src/BrimDeck/ModelDetails.cs
+  s_9706844dd382b6::t_03cab8299948d7 537-538,570
+tests/BrimDeck.IslandChecks/Program.cs
+  s_9706844dd382b6::t_134d8e0c1ef508 3-4,26-36
+  s_9706844dd382b6::t_23e3af796363fd 50-63
+src/BrimDeck/MainWindow.Notices.cs
+  s_9706844dd382b6::t_88647ddc6927b2 58-59,86-92,492-494
+  s_9706844dd382b6::t_54278a2dc24578 36,660,781,809,815,1678,1787,1989-1994
+  s_9706844dd382b6::t_46e41113e8c9aa 1599-1600
+  s_9706844dd382b6::t_ba2a5f92fc54e3 742,747-749
+  s_9706844dd382b6::t_641be10feea50e 246,250
+  h_dc4d9c798f1bc1 94
+  s_9706844dd382b6::t_8f924bdb8f562f 9,515-516,654,835-836,841,918,925,1593-1598,1641
+src/BrimDeck.Core/Agenda/AgendaQuery.cs
+  s_9706844dd382b6::t_b5a963ee616d1a 118-126,132-146,148-149,151-152,156,159-163
+src/BrimDeck/MainWindow.Music.cs
+  s_9706844dd382b6::t_023fbb679d4ba7 160-162,172,178-182,190-191,193-199,284-289
+  s_9706844dd382b6::t_641be10feea50e 106
+  s_9706844dd382b6::t_46e41113e8c9aa 1710,1726,1729,1751,1758,1763,1766-1767
+tests/BrimDeck.Tests/ShelfTests.cs
+  s_9706844dd382b6::t_1ca0e78e94314c 54-56
+tests/BrimDeck.WindowsTests/Program.cs
+  s_9706844dd382b6::t_8728e62917ec68 53-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.6",
+  "base_commit_sha": "a685598f30c05fb2e87b67bfa0c966d491faafd5",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_9706844dd382b6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23f34-d97e-7910-b210-d233bb18273d",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
