@@ -126,8 +126,9 @@ public partial class MainWindow
         {
             case AttentionKind.Notice or AttentionKind.Summary:
                 if (!CanShowNotices) { _app.Notices.Skip(this); return; }
-                // Hidden or the indicator, with the profile's switch on: the panel takes its collapsed style for this notice.
-                if (!IslandShown || Collapsed.Style == CompactStyle.Line) BeginNoticePeek();
+                // Hidden or the indicator, with the profile's switch on (NoticeWhileHidden): the panel takes its collapsed style
+                // for this notice. Without the switch nothing changes: a notice on the indicator shows as it always has.
+                if (Settings.NoticeWhileHidden && (!IslandShown || Collapsed.Style == CompactStyle.Line)) BeginNoticePeek();
                 // ui-2: one that arrives while the panel boots (the summary of what came in while BrimDeck was quiet) waits for
                 // the boot to play; covering the island then would hide the boot, and the island would show in the wrong shape.
                 // Likewise while the panel is still closing: the notice would take the island's final shape in one frame and the
