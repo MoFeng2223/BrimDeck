@@ -346,7 +346,8 @@ internal sealed partial class NoticeCenter : IDisposable
     }
 
     // The panels that show an arriving notice: each one whose profile shows notices (NoticeIsland) and that can show one now. A
-    // panel hidden at the moment (by a full-screen rule, or by the user) does not show it later; the notice stays in the list.
+    // panel hidden at the moment (by a full-screen rule, or by the user) does not show it later; the notice stays in the list. A
+    // hidden panel whose profile asks notices to break through (NoticeWhileHidden) shows it all the same, as its collapsed island.
     private IReadOnlyList<string> Lanes() =>
         _app.Decks.Where(deck => deck.ShowsNewNotices && deck.CanShowNotices).Select(deck => deck.NoticeLane).Distinct(StringComparer.Ordinal).ToList();
 

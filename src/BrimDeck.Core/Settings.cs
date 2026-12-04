@@ -1068,6 +1068,10 @@ public sealed class DeckSettings
     // 展开外观). Each screen's panel follows the switches of the profile it shows. Notices are received while
     // any switch of any profile is on (NoticesEnabled); each source has its own switch besides.
     public bool NoticeIsland { get; set; } = true;
+    // A notice also shows while this profile's panel is hidden (a full-screen rule or the hide hotkey) or is the indicator: the panel
+    // takes its collapsed style for the notice and goes back to hidden or to the indicator once the last one has ended
+    // (MainWindow.Notices, NoticeBreakthrough). Off by default: a hidden panel stays hidden.
+    public bool NoticeWhileHidden { get; set; }
     [JsonIgnore] public bool NoticesEnabled => NoticeIsland || NoticesPage || (Profiles ?? []).Any(profile => profile.Id != CurrentProfile && profile.Values is { } values
         && (Switched(values, nameof(NoticeIsland)) || Switched(values, nameof(NoticesPage))));
     private static bool Switched(JsonObject values, string name) => values[name] is System.Text.Json.Nodes.JsonValue value && value.TryGetValue(out bool on) && on;
