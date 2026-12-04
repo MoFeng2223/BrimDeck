@@ -1073,9 +1073,9 @@ public sealed class DeckSettings
     // Off by default: a hidden panel stays hidden. Its own switch when the panel is the indicator is NoticeWhileIndicator.
     public bool NoticeWhileHidden { get; set; }
     // A notice also shows while this profile's panel is the indicator: the line turns into the collapsed style for the notice and
-    // goes back to the line once the last one has ended (NoticeBreakthrough). Off by default: the indicator shows the notice as it
-    // always has. Its own switch when the panel is hidden is NoticeWhileHidden.
-    public bool NoticeWhileIndicator { get; set; }
+    // goes back to the line once the last one has ended (NoticeBreakthrough). On by default: the indicator has room for a bare
+    // glow only, and the notice's words are what it is for. Its own switch when the panel is hidden is NoticeWhileHidden.
+    public bool NoticeWhileIndicator { get; set; } = true;
     [JsonIgnore] public bool NoticesEnabled => NoticeIsland || NoticesPage || (Profiles ?? []).Any(profile => profile.Id != CurrentProfile && profile.Values is { } values
         && (Switched(values, nameof(NoticeIsland)) || Switched(values, nameof(NoticesPage))));
     private static bool Switched(JsonObject values, string name) => values[name] is System.Text.Json.Nodes.JsonValue value && value.TryGetValue(out bool on) && on;
