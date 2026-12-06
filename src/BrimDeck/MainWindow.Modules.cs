@@ -38,7 +38,7 @@ public partial class MainWindow
     // content is suppressed asks this, not ModuleActivityPresented: a row part stands beside the readings, it does not
     // replace them.
     internal bool ModuleActivityTakesRow => ModuleActivityPresented && !ActivityState.Passive;
-    private bool ModuleControlsVisible => _transient is null && (_moduleClosing || _moduleControls && ModuleActivityPresented);
+    private bool ModuleControlsVisible => _moduleClosing || _moduleControls && ModuleActivityPresented;
     private ModuleViewContext ModuleContext => new(this, OpenModulePage, _app.OpenModuleSettings, ShowModuleActivity);
     private void ShowModuleActivity(string id)
     {
@@ -63,10 +63,10 @@ public partial class MainWindow
     {
         bool shown = IsVisible && WindowState != WindowState.Minimized && !IsSuppressed && !_preview && !_poweringOff;
         bool controls = ModuleControlsVisible && ModuleActivityPresented;
-        _modulePage?.SetPresented(shown && _expanded && IsMiniAppsPage && !controls && _transient is null && ContentCanvas.Visibility == Visibility.Visible);
-        _moduleExpandedView?.SetPresented(shown && _expanded && controls && _transient is null);
+        _modulePage?.SetPresented(shown && _expanded && IsMiniAppsPage && !controls && ContentCanvas.Visibility == Visibility.Visible);
+        _moduleExpandedView?.SetPresented(shown && _expanded && controls);
         _moduleCompactView?.SetPresented(shown && !_expanded && ModuleActivityPresented && EffectiveStyle != CompactStyle.Line
-            && !NoticeHoldsWidth && _transientNotice is null && _transient is null && ModuleCompact.Visibility == Visibility.Visible);
+            && !NoticeHoldsWidth && ModuleCompact.Visibility == Visibility.Visible);
     }
     private void ClearModuleWatches()
     {
@@ -127,16 +127,16 @@ public partial class MainWindow
         internal ModuleViewHost Host { get; } = host;
         internal double Width { get; set; }
         internal double? CompactWidth { get; set; }
+        internal double? Height { get; set; }
         internal bool Placed { get; set; }
         // The missing-width diagnostic is written once per part, not on every rebuild.
         internal bool ReportedNoWidth { get; set; }
-        internal bool Dropped { get; set; }
     }
     private readonly List<ModulePart> _moduleParts = [];
     // The collapsed row's parts: the compact-part contributions (IModuleCompactPart) plus the older passive activities
     // whose view declares a width, which are adapted so modules built before this contract keep working. Both stand
     // beside the built-in readings, in the user's module order and under each module's switch.
-    private (IReadOnlyList<ModulePart> Parts, double Face) ModuleCompactParts(double scale)
+    private List<(string Key, string ModuleId, object Value)> ModuleCompactSources()
     {
         // A part is a contribution in its own right, not "the activity the control bar would show" — that selection
         // (SelectModuleActivity) belongs to the activity channel and never hides a part.
@@ -149,15 +149,15 @@ public partial class MainWindow
             bool legacy = _app.Modules.Invoke(entry.ModuleId, "activity state", () => entry.Value.State is { Active: true, Passive: true });
             if (legacy) sources.Add(("legacy:" + entry.Id, entry.ModuleId, new LegacyActivityPart(entry.Value)));
         }
-        if (sources.Count == 0) { ReleaseModuleParts(); return ([], 0); }
-        // The modules that can offer a part, in the user's saved order then registration order: a module the file has
-        // never seen joins at the end, so installing one is enough for it to appear.
-        var order = Settings.ModulePartOrder(EffectiveStyle, sources.Select(e => e.ModuleId)).ToList();
-        sources = [.. sources.OrderBy(e => order.IndexOf(e.ModuleId))];
+        return sources;
+    }
+    private IReadOnlyList<ModulePart> ModuleCompactParts()
+    {
+        var sources = ModuleCompactSources();
+        if (sources.Count == 0) { ReleaseModuleParts(); return []; }
         // A contribution that went away (its module disabled) loses its host with its state.
         foreach (var stale in _moduleParts.Where(part => !sources.Any(e => e.Key == part.Key)).ToList())
         { CompactModuleLayer.Children.Remove(stale.Host); stale.Host.Dispose(); _moduleParts.Remove(stale); }
-        double face = 0;
         var found = new List<ModulePart>(sources.Count);
         foreach (var source in sources)
         {
@@ -179,7 +179,12 @@ public partial class MainWindow
                     LegacyActivityPart { Activity: IModuleAsyncActivity asyncActivity } => context => asyncActivity.CreateViewAsync(context, ActivityViewKind.Compact),
                     _ => null
                 };
-                var host = new ModuleViewHost(_app.Modules, source.ModuleId, ModuleContext, create, createAsync);
+                var host = new ModuleViewHost(_app.Modules, source.ModuleId, ModuleContext, create, createAsync)
+                {
+                    // New hosts are created after ClearModulePartForRow. Only placement may show them:
+                    // a disabled or dropped part otherwise draws at the canvas origin beside other modules.
+                    Visibility = Visibility.Collapsed
+                };
                 // The host lives in CompactModuleLayer, which never leaves the tree, so its view keeps reporting itself
                 // on show across row rebuilds; the row only moves and sizes it.
                 CompactModuleLayer.Children.Add(host);
@@ -189,12 +194,16 @@ public partial class MainWindow
                 part = new ModulePart(source.Key, source.ModuleId, host);
                 _moduleParts.Add(part);
             }
-            part.Width = 0; part.Placed = false; part.Dropped = false;
-            // A view that has not mounted yet takes no part; the host stays for the next rebuild rather than being thrown
-            // away. One that mounted without declaring a width can never be placed, and says why in the diagnostics.
-            if (part.Host.View is not IModuleCompactWidth declared || declared.PreferredWidth is not { } wanted)
+            part.Placed = false;
+            var dimensions = part.Host.CompactDimensions();
+            if (dimensions is null) continue;
+            var (width, height, narrower) = dimensions.Value;
+            static double? Positive(double? size) => size is { } value && double.IsFinite(value) && value > 0 ? value : null;
+            width = Positive(width);
+            height = Positive(height);
+            if (width is null && height is null)
             {
-                if (part.Host.View is not null && !part.ReportedNoWidth)
+                if (!part.ReportedNoWidth)
                 {
                     part.ReportedNoWidth = true;
                     _app.Modules.Report(source.ModuleId, "compact part",
@@ -202,15 +211,12 @@ public partial class MainWindow
                 }
                 continue;
             }
-            part.Width = wanted;
-            part.CompactWidth = declared.CompactWidth;
-            face += wanted;
+            part.Width = width ?? 0;
+            part.CompactWidth = Positive(narrower) is { } compactWidth && compactWidth < width ? compactWidth : null;
+            part.Height = height;
             found.Add(part);
         }
-        // A part the module's own switch turns off is not placed and takes no room, but its host stays mounted so the
-        // switch brings it straight back.
-        _modulePartFace = face;
-        return (found, face);
+        return found;
     }
     // The row is about to be rebuilt: the parts are not taken out of the tree with it (they live in CompactModuleLayer),
     // so nothing to detach — the new row places and sizes them again through PlaceModulePart. The layer's own size goes
@@ -226,56 +232,39 @@ public partial class MainWindow
     {
         CompactModuleLayer.Visibility = Visibility.Collapsed;
         CompactModuleLayer.Width = 0; CompactModuleLayer.Height = 0;
-        foreach (var part in _moduleParts) { part.Placed = false; part.Host.Visibility = Visibility.Collapsed; part.Host.SetPresented(false); }
+        CompactModuleLayer.ClipToBounds = false;
+        CompactModuleLayer.Margin = new Thickness(0);
+        CompactModuleLayer.OpacityMask = null;
+        foreach (var part in _moduleParts) { part.Placed = false; part.Host.Visibility = Visibility.Collapsed; part.Host.RenderTransform = Transform.Identity; part.Host.SetPresented(false); }
     }
-    // Places one module's part in a side column: the column's width, the length the view declared, at the offset the
-    // column's stack gives it. The layer spans the whole column so a part anywhere down it shows.
-    private void PlaceModuleColumnPart(string moduleId, double width, double height, double top = 0)
+    // A mounted view stays in the layer while the row rearranges its reserved slots.
+    private void PlaceModulePart(ModulePart part, double left, double width, double height, double top = 0, bool column = false)
     {
-        var part = _moduleParts.FirstOrDefault(item => item.ModuleId == moduleId);
-        if (part is null || width <= 0 || height <= 0) return;
-        CompactModuleLayer.Visibility = Visibility.Visible;
-        CompactModuleLayer.Width = Math.Max(CompactModuleLayer.Width, width);
-        CompactModuleLayer.Height = Math.Max(CompactModuleLayer.Height, top + height);
-        part.Host.Visibility = Visibility.Visible;
-        part.Host.Width = width; part.Host.Height = height;
-        part.Host.HorizontalAlignment = HorizontalAlignment.Left; part.Host.VerticalAlignment = VerticalAlignment.Top;
-        Canvas.SetLeft(part.Host, 0); Canvas.SetTop(part.Host, Math.Max(0, top));
-        // A narrow viewport: the view lays its readings down the column (IModuleCompactWidth's height contract).
-        part.Host.SetViewport(width, height, Math.Clamp(_modulePartScale, .75, 2));
-        part.Host.SetPresented(true);
-        part.Placed = true;
-    }
-    // Places one module's part at the room the arrangement gave it. A part the row had no room for stays hidden and says
-    // so in the settings.
-    private void PlaceModulePart(string moduleId, double left, double width, double height)
-    {
-        var part = _moduleParts.FirstOrDefault(item => item.ModuleId == moduleId);
-        if (part is null || width <= 0) return;
+        if (width <= 0 || height <= 0) return;
         // The layer is hidden before each rebuild (ClearModulePartForRow); the first part placed shows it again.
         CompactModuleLayer.Visibility = Visibility.Visible;
         double layerWidth = double.IsFinite(CompactModuleLayer.Width) ? CompactModuleLayer.Width : 0;
         double layerHeight = double.IsFinite(CompactModuleLayer.Height) ? CompactModuleLayer.Height : 0;
         CompactModuleLayer.Width = Math.Max(layerWidth, left + width);
-        CompactModuleLayer.Height = Math.Max(layerHeight, height);
+        CompactModuleLayer.Height = Math.Max(layerHeight, top + height);
         part.Host.Visibility = Visibility.Visible;
         part.Host.Width = width; part.Host.Height = height;
         part.Host.HorizontalAlignment = HorizontalAlignment.Left; part.Host.VerticalAlignment = VerticalAlignment.Top;
-        Canvas.SetLeft(part.Host, Math.Max(0, left)); Canvas.SetTop(part.Host, 0);
-        part.Host.SetViewport(width, 24, Math.Clamp(_modulePartScale, .75, 2));
+        Canvas.SetLeft(part.Host, Math.Max(0, left)); Canvas.SetTop(part.Host, Math.Max(0, top));
+        part.Host.SetViewport(width, column ? height : 24, Math.Clamp(_modulePartScale, .75, 2));
         part.Host.SetPresented(true);
         // Placement is the reason the settings page reports: a part that is on screen says Shown, not "no room".
         part.Placed = true;
     }
-    private double _modulePartScale = 1, _modulePartFace;
-    // Whether any module reading stood in the row at its last build (the settings page says which ones did not, and why).
-    private bool _compactModulesShown;
+    private double _modulePartScale = 1;
     // Which modules offer a part, and whether the row had room: the settings page lists them, with the reason when one
     // is not shown (the #78 plan's rule for the collapsed row).
     internal bool ModulePartWanted => _moduleParts.Count > 0;
-    internal double ModulePartFace => _modulePartFace;
-    internal IReadOnlyList<string> ModulePartIds => [.. _moduleParts.Select(part => part.ModuleId)];
-    internal bool ModulePartShown(string moduleId) => ModulePartStateOf(moduleId) == ModulePartState.Shown;
+    internal HashSet<string> ActiveModulePartIds()
+    {
+        var ready = _app.Modules.Modules.Where(module => module.Status == ModuleStatus.Ready).Select(module => module.Id).ToHashSet(StringComparer.Ordinal);
+        return ModuleCompactSources().Select(part => part.ModuleId).Where(ready.Contains).ToHashSet(StringComparer.Ordinal);
+    }
     internal string ModulePartName(string moduleId) => _app.Modules.Modules.FirstOrDefault(m => m.Id == moduleId)?.Name ?? moduleId;
     // Why a module's readings are not in the collapsed row, in the order the reasons take precedence: the user's own
     // switch first (their choice outranks everything), then a rule that hides the row (full-screen, an app rule, the
@@ -287,14 +276,13 @@ public partial class MainWindow
         if (!Settings.ShowsModulePart(EffectiveStyle, moduleId)) return ModulePartState.UserOff;
         if (IsSuppressed || EffectiveStyle == CompactStyle.Line) return ModulePartState.RuleHidden;
         if (_app.Modules.Modules.FirstOrDefault(m => m.Id == moduleId)?.Status is not ModuleStatus.Ready) return ModulePartState.Unavailable;
-        return part.Placed ? ModulePartState.Shown : ModulePartState.NoRoom;
+        return _moduleParts.Any(item => item.ModuleId == moduleId && item.Placed) ? ModulePartState.Shown : ModulePartState.NoRoom;
     }
     private void ReleaseModuleParts()
     {
         foreach (var part in _moduleParts) { CompactModuleLayer.Children.Remove(part.Host); part.Host.Dispose(); }
         _moduleParts.Clear();
         CompactModuleLayer.Visibility = Visibility.Collapsed;
-        _modulePartFace = 0;
     }
     // Adapts an older passive activity (ActivityState.Passive = true) into the row's parts, so a module written before
     // IModuleCompactPart exists keeps working: the activity's compact view is used, and its declared widths are read
@@ -355,29 +343,25 @@ public partial class MainWindow
     }
     private void OpenModulePage(string id)
     {
-        if (_transient is not null || _app.Modules.Registry.List<ModulePage>().FirstOrDefault(e => e.Id == id) is not { } requested) return;
-        if (!AllowModuleOpening(new ModulePageOpening(id)) || !_app.Modules.Registry.List<ModulePage>().Any(e => ReferenceEquals(e, requested))) return;
-        if (PageDirectory.Find(id) is not { } definition || !PageDirectory.Shown(definition)) return;
+        if (PageDirectory.Find(id) is not { BuiltIn: null } || !CanOpenExplicitPage(id)) return;
         _moduleHandover?.Drop();
         var leaving = PageHandover.Capture(ModuleControlHost);
-        _moduleControls = false; _moduleClosing = false;
         SelectPage(id); RenderMiniApps();
         // An explicit page request has the same priority as a page shortcut. The ordinary opening preference applies
         // again the next time the panel opens; it must not replace the page the user just asked to see.
-        _hotkeyPage = id;
-        try { SetExpanded(true); } finally { _hotkeyPage = null; }
+        OpenOnSelectedPage(() => SetExpanded(true));
         if (leaving is not null) _handover.Send(leaving, new Thickness(0), MiniAppsContent, Handover.Morph);
     }
     internal void ShowModuleControls()
     {
-        if (!ModuleActivityPresented || IsSuppressed || _transient is not null) return;
+        if (!ModuleActivityPresented || IsSuppressed) return;
         if (_moduleActivity is not { } requested) return;
         if (!AllowModuleOpening(new ModuleActivityOpening(requested.Id)) || !ModuleActivityPresented || !ReferenceEquals(requested, _moduleActivity)
             || !_app.Modules.Registry.List<IModuleActivity>().Any(e => ReferenceEquals(e, requested))) return;
         _modulePresentationEnd?.Stop(); ++_modulePresentationVersion; _moduleClosing = false; _moduleHandover?.Drop();
         var leaving = _expanded ? PageHandover.Capture(ExpandedContent) : null;
         _moduleControls = true; _openCentre = null; BuildModuleControls();
-        _hover.Stop(); _leave.Stop(); _pageSwitchHold.Stop(); _pageSwitchHold.Start(); SetExpanded(true); _hotkeyPinned = true;
+        _hover.Stop(); _leave.Stop(); _pageSwitchHold.Stop(); _pageSwitchHold.Start(); SetExpanded(true, moduleActivityRequest: true); _hotkeyPinned = true;
         if (leaving is not null) _moduleHandover?.Send(leaving, new Thickness(0), ModuleControlHost, Handover.Morph);
         ModuleActivityArrival();
     }
@@ -412,7 +396,7 @@ public partial class MainWindow
         {
             _moduleCompletion = state.Completion;
             if (ModuleControlsVisible) ModuleActivityArrival();
-            else if (!_expanded && _transient is null && _transientNotice is null) PageHandover.Appear(ModuleCompact);
+            else if (!_expanded) PageHandover.Appear(ModuleCompact);
             _moduleCompletionTimer ??= new(Dispatcher, () => { _moduleCompletionTimer?.Stop(); UpdateModuleDisplays(); }) { Interval = TimeSpan.FromMilliseconds(920) }; _moduleCompletionTimer.Start();
         }
         UpdateModuleDisplays();
@@ -429,14 +413,15 @@ public partial class MainWindow
         bool controls = ModuleControlsVisible; if (controls) BuildModuleControls();
         ModuleControlHost.Visibility = controls ? Visibility.Visible : Visibility.Collapsed;
         _moduleExpandedView?.SetViewport(new ModuleViewport(320, 76) { DeviceScale = _pixelsPerDip, HorizontalInset = Settings.Style == CompactStyle.Notch ? 30 : 18, CornerRadius = Settings.Style == CompactStyle.Notch ? 18 : 38 });
-        if (_transient is null) { ContentCanvas.Visibility = controls ? Visibility.Hidden : Visibility.Visible; Toolbar.Visibility = controls ? Visibility.Hidden : Visibility.Visible; }
+        ContentCanvas.Visibility = controls ? Visibility.Hidden : Visibility.Visible;
+        Toolbar.Visibility = controls ? Visibility.Hidden : Visibility.Visible;
         RefreshModulePresentation();
     }
     private void UpdateModuleDisplays()
     { RefreshModulePresentation(); _moduleExpandedView?.Refresh(); _moduleCompactView?.Refresh(); _modulePage?.Refresh(); RenderModuleIndicator(); }
     private bool RenderModuleIndicator()
     {
-        if (!ModuleActivityPresented || _expanded || EffectiveStyle != CompactStyle.Line || NoticeHoldsWidth || _transientNotice is not null || _transient is not null) return false;
+        if (!ModuleActivityPresented || _expanded || EffectiveStyle != CompactStyle.Line || NoticeHoldsWidth) return false;
         var state = ActivityState; MusicIndicator.Visibility = Visibility.Visible; MusicIndicator.Background = UI.Brush(state.Accent);
         MusicIndicator.Width = Collapsed.Surface.Width * (state.Indeterminate ? 1 : Math.Clamp(state.Progress, 0, 1)); return true;
     }

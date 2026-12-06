@@ -33,7 +33,14 @@ public partial class MainWindow
     // hotkey itself; false when a click asked for the same opening ("View all" on a notice), which leaves the keyboard where it is.
     internal void OpenFromHotkey(string? page = null, bool byKey = true)
     {
-        if (_expanded) return;
+        if (page is { } requested)
+        {
+            if (_moduleOpening || _preview && _previewExpanded) return;
+            if (_expanded && !ModuleControlsVisible && CurrentPageId == requested) { CollapseFromHotkey(); return; }
+            if (!CanOpenExplicitPage(requested)) return;
+            if (_expanded) { SelectPage(requested); return; }
+        }
+        else if (_expanded) return;
         _hotkeyPage = page;
         try { Open(byKey); } finally { _hotkeyPage = null; }
     }

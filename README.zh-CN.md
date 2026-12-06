@@ -74,12 +74,6 @@ BrimDeck 平时位于屏幕顶部中央，提供刘海（默认）、胶囊和�
 
 - 默认显示在其他窗口上方；也可以改为像普通窗口一样被其他窗口遮挡，展开时再显示在最前面（设置 › 常规 › 窗口行为）。
 
-### 输入法切换
-
-在设置的“输入法”中启用模块，可选择“仅通知”或“接管切换”。仅通知沿用系统快捷键，在实际切换后显示短暂结果；接管模式可录制快捷键、选择参与项并排序，默认按住 **Win**、点按 **空格**预选，松开后启用。反馈结束后恢复原内容，排除的输入法仍保留在 Windows 中。
-
-模块默认关闭。首版支持常规 64 位应用，无法接管的窗口继续使用 Windows 原生切换；详见[输入法使用说明](docs/zh-CN/input-methods.md)。
-
 ### AI 用量
 
 <img src="docs/zh-CN/images/usage.png" width="100%" alt="AI 用量页：Claude、Codex、Cursor、Antigravity 四列配额">
@@ -226,8 +220,6 @@ BrimDeck 交流群：1132738200
 <img src="docs/zh-CN/images/qq-group.jpg" width="280" alt="BrimDeck QQ 交流群入群二维码，群号 1132738200">
 
 ## 参与开发
-
-构建输入法原生适配组件还需要 Visual Studio 2022 的“使用 C++ 的桌面开发”工作负载和 Windows SDK；常规 .NET 构建会自动生成并复制该组件。
 
 欢迎通过 [Issues](https://github.com/MoFeng2223/BrimDeck/issues) 反馈问题、提出功能建议，或申请适配更多工具、播放器与设备，也欢迎提交 Pull Request 参与开发。
 

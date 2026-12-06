@@ -127,7 +127,6 @@ try
     EdgeFrameTests.Run(Check);
     CollapsedMoveTests.Run(Check);
     HotkeyTests.Run(Check);
-    InputMethodTests.Run(Check);
     TimerTests.Run(root, Check);
     RollingNumbersTests.Run(Check);
     KeyboardResizeTests.Run(Check);
@@ -361,6 +360,27 @@ try
     var unreadableCopies = Directory.GetFiles(store.DirectoryPath, "settings.unreadable-*.json");
     Check("Corrupt settings are copied aside before defaults replace them", unreadableCopies.Length == 1 && File.ReadAllText(unreadableCopies[0]) == "broken json" &&
         store.LoadWarning!.Contains(Path.GetFileName(unreadableCopies[0])));
+
+    var legacy = new SettingsStore(Path.Combine(root, "legacy-switcher"), "1.4.0");
+    Directory.CreateDirectory(legacy.DirectoryPath);
+    const string switcher = """{"Enabled":true,"Mode":1,"Shortcut":"Ctrl+Space","Profiles":[{"Id":"profile","Enabled":false}]}""";
+    File.WriteAllText(legacy.FilePath, "{\"AppVersion\":\"1.4.0\",\"InputMethods\":" + switcher + "}");
+    legacy.Save(legacy.Load().Copy());
+    Check("Saved input-switcher preferences survive loading and saving with the plugin build",
+        JsonElement.DeepEquals(Json(File.ReadAllText(legacy.FilePath)).GetProperty("InputMethods"), Json(switcher)));
+    Check("A fresh plugin build does not create input-switcher preferences",
+        !Json(new SettingsStore(Path.Combine(root, "fresh-switcher")).Serialize(new DeckSettings())).TryGetProperty("InputMethods", out _));
+    var legacySettings = legacy.Load();
+    var legacyProfile = legacySettings.CurrentProfile;
+    var emptyProfile = Profiles.Duplicate(legacySettings, legacyProfile, "Without input switcher");
+    emptyProfile.Values!.Remove("InputMethods");
+    legacySettings.Profiles.Add(emptyProfile);
+    legacy.Save(Profiles.Switch(legacySettings, emptyProfile.Id));
+    Check("Switching to a profile without input-switcher preferences keeps them out of its active settings",
+        !Json(File.ReadAllText(legacy.FilePath)).TryGetProperty("InputMethods", out _));
+    legacy.Save(Profiles.Switch(legacy.Load(), legacyProfile));
+    Check("Switching back restores the original profile's retired switcher preferences",
+        JsonElement.DeepEquals(Json(File.ReadAllText(legacy.FilePath)).GetProperty("InputMethods"), Json(switcher)));
 
     var now = DateTimeOffset.Now;
     var locations = DataLocations.Resolve(Path.Combine(root, "home"), Path.Combine(root, "roaming"), Path.Combine(root, "local"), null, "");

@@ -5,7 +5,7 @@ namespace BrimDeck.Core.Notices;
 // Where a notice came from: the Windows notification center, a WSL desktop notification, brim-notify (from Windows or WSL),
 // BrimDeck's own test notice, or one of BrimDeck's own features (Internal: a quota's level, the weather, a device), which hand their
 // notices over inside the process (NoticeCenter.Post).
-public enum NoticeOrigin { Windows, Wsl, Cli, Test, Internal }
+public enum NoticeOrigin { Windows, Wsl, Cli, Test, Internal, Module }
 // Shown as a small status mark beside the application's icon; never as the application's color.
 public enum NoticeCategory { Message, Task, Success, Warning, Error, Info }
 public enum NoticePriority { Low, Normal, High }
@@ -54,6 +54,10 @@ public sealed record NoticeInput
     public string? Distro { get; init; }
     public string? ReplaceKey { get; init; }
     public string? Replaces { get; init; }
+    // Only the in-process module adapter sets these fields.
+    public bool RefreshOnly { get; init; }
+    public CancellationToken? ModuleLifetime { get; init; }
+    public int? ModuleStayMilliseconds { get; init; }
     public string? EventId { get; init; }
     public string Title { get; init; } = "";
     public string Body { get; init; } = "";
@@ -121,6 +125,8 @@ public sealed record NoticeInput
 public sealed class Notice
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    [JsonIgnore] public CancellationToken? ModuleLifetime { get; set; }
+    [JsonIgnore] public int? ModuleStayMilliseconds { get; set; }
     public string InstanceKey { get; set; } = "";
     public string AppKey { get; set; } = "";
     public string AppName { get; set; } = "";
@@ -253,6 +259,9 @@ public static class NoticeKeys
     // the link a message arrives on decides its key's prefix (NoticeIntake).
     public const string InternalPrefix = "brimdeck:";
     public static string Internal(string module) => InternalPrefix + module;
+    public const string ModulePrefix = "module:";
+    public static string Module(string owner) => ModulePrefix + owner;
+    public static bool IsModule(string appKey) => appKey.StartsWith(ModulePrefix, StringComparison.Ordinal);
     // A level or an alignment BrimDeck does not know (a later version's) reads as not given. A sender names three levels and
     // silent, also by number; flash is level 2 (NoticeLevel.Glow), and glow and lively are its earlier names: which effect it
     // plays is the user's setting (NoticeStyle.Liquid).

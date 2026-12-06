@@ -340,5 +340,17 @@ internal static class CompactReadingTests
         check("Compact order: a module's part and its switch survive saving and reading",
             roundTrip.NotchOrder[0] == CompactRowPart.Module("sample-reading-progress") && !roundTrip.ShowsModulePart(CompactStyle.Notch, "sample-reading-progress")
             && roundTrip.ShowsModulePart(CompactStyle.Notch, "other"));
+        var active = new HashSet<string> { "other" };
+        check("Compact order: multiple contributions from one module produce one sortable group",
+            new DeckSettings().CompactOrder(CompactStyle.Capsule, ["sample-reading-progress", "sample-reading-progress", "other"])
+                .Where(part => part.IsModule).SequenceEqual([CompactRowPart.Module("sample-reading-progress"), CompactRowPart.Module("other")]));
+        var editable = roundTrip.EditableCompactOrder(CompactStyle.Notch, active);
+        check("Compact order: settings show only active module parts", editable.Where(part => part.IsModule).SequenceEqual([CompactRowPart.Module("other")]));
+        roundTrip.ReorderCompactParts(CompactStyle.Notch, editable.Reverse().ToArray());
+        active.Add("sample-reading-progress");
+        var restored = roundTrip.EditableCompactOrder(CompactStyle.Notch, active);
+        check("Compact order: dragging while a module is stopped keeps its slot and switch for re-enable",
+            restored[0] == CompactRowPart.Module("sample-reading-progress") && restored.Skip(1).SequenceEqual(editable.Reverse())
+            && !roundTrip.ShowsModulePart(CompactStyle.Notch, "sample-reading-progress"));
     }
 }

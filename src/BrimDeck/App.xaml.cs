@@ -178,7 +178,6 @@ public partial class App : Application
         Step(() => Agenda.Notices = Notices);
         Step(Mail.ApplySettings);
         Step(InitializeHotkeys);
-        Step(InitializeInputMethods);
         Step(() => _dataKey = DataKey());
         Step(ApplyProfileRules);
         Step(StartBackgroundUpdates);
@@ -252,7 +251,6 @@ public partial class App : Application
         Resources["UnpinSourceName"] = Loc.T("取消固定", "Unpin");
     }
     public void OpenSettings() => ShowSettings(false);
-    internal void OpenMiniAppsSettings() { ShowSettings(false); _settingsWindow?.ShowPage(SettingsWindow.MiniAppsPage); }
     // The clipboard page's menus open the settings at its own pages (SettingsWindow.ClipboardSettingsPage, TransferSettingsPage).
     // A window open over the settings (adding a city) is brought forward with them, and the page under it is left as it is.
     internal void OpenSettingsPage(int page) { ShowSettings(false); if (_settingsWindow?.FrontDialog() != true) _settingsWindow?.ShowPage(page); }
@@ -372,11 +370,9 @@ public partial class App : Application
         // The planner's to-dos left on earlier days move to today once the setting says so (AgendaCenter.ApplySettings).
         Agenda.ApplySettings();
         var dataKey = DataKey(); bool dataChanged = dataKey != _dataKey; _dataKey = dataKey;
-        if (InputMethods is not null) ConfigureInputMethods();
         Modules.Publish(new BrimDeck.Modules.ModulePreferencesChanged());
         Modules.Publish(new BrimDeck.Modules.ModuleUiChanged());
         _ = ConfigureModulesAsync();
-        if (!settings.InputMethods.Enabled) foreach (var deck in Decks.ToList()) deck.ClearInputMethodPresentation();
         QueueSave();
         CollapsedChanged();
         ApplyProfileRules();
@@ -767,8 +763,6 @@ public partial class App : Application
         if (Exiting) return;
         PauseModulesForExit();
         Exiting = true; Lifetime.Cancel(); _settingsWindow?.RememberSize(); FlushSettings(); Notices?.Flush(); Agenda?.Flush();
-        DisposeInputMethods();
-        foreach (var deck in Decks.ToList()) deck.ClearInputMethodPresentation();
         _settingsWindow?.Hide();
         var decks = Decks.ToList();
         int waiting = decks.Count;
@@ -786,10 +780,10 @@ public partial class App : Application
     }
     protected override void OnExit(ExitEventArgs e)
     {
-        PauseModulesForExit(); DisposeModules();
+        PauseModulesForExit(); Exiting = true; DisposeModules();
         // The notices save their last state before the settings are written for the last time.
         // A change still waiting for its timer is written too: signing out ends the app here, without ExitApplication.
-        Exiting = true; Lifetime.Cancel(); Mail?.Dispose(); Notices?.Dispose(); Agenda?.Dispose(); if (_save.IsEnabled) FlushSettings(); _trim?.Stop(); _release?.Stop(); RequestGate.Flush(); FinishWriting(); StopBackgroundUpdates(); DisplayPower.Uninstall(); Microsoft.Win32.SystemEvents.UserPreferenceChanged -= SystemThemeChanged; _tray?.Dispose(); DisposeHotkeys(); DisposeInputMethods(); WindowDrags?.Dispose(); _listener?.Unregister(null); _settingsEvent?.Dispose();
+        Lifetime.Cancel(); Mail?.Dispose(); Notices?.Dispose(); Agenda?.Dispose(); if (_save.IsEnabled) FlushSettings(); _trim?.Stop(); _release?.Stop(); RequestGate.Flush(); FinishWriting(); StopBackgroundUpdates(); DisplayPower.Uninstall(); Microsoft.Win32.SystemEvents.UserPreferenceChanged -= SystemThemeChanged; _tray?.Dispose(); DisposeHotkeys(); WindowDrags?.Dispose(); _listener?.Unregister(null); _settingsEvent?.Dispose();
         ClipboardSync?.Dispose(); DropHelper?.Dispose();
         if (Shelf is not null) { Shelf.Exit(); Shelf.Dispose(); }
         Media?.Dispose(); _restingMedia?.Dispose(); Monitor?.Dispose(); SensorGuard.Finish(); Devices?.Dispose(); DeviceReadStore.Finish();

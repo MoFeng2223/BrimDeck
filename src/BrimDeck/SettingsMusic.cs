@@ -83,8 +83,8 @@ public sealed partial class SettingsWindow
         var rows = new StackPanel();
         _partOptions.Clear();
         var deck = _app.Decks.FirstOrDefault(d => d.IsVisible) ?? _app.Deck;
-        var known = deck?.ModulePartIds ?? [];
-        foreach (var part in S.CompactOrder(style, known))
+        var active = S.Modules.Enabled && deck is not null ? deck.ActiveModulePartIds() : [];
+        foreach (var part in S.EditableCompactOrder(style, active))
             rows.Children.Add(part.IsModule ? ModulePartRow(style, part.ModuleId!, deck!, rows)
                 : part.BuiltIn switch { CompactPart.Clock => ClockRow(style, rows), _ => PartRow(style, part.BuiltIn, rows) });
         UpdateDividers(rows);
@@ -179,11 +179,7 @@ public sealed partial class SettingsWindow
         toggle.Unchecked += (_, _) => Change(s => s.SetModulePartEnabled(style, moduleId, false));
         Grid.SetColumn(toggle, 2); row.Children.Add(toggle);
         var item = new Border { Child = row, Height = PartRowHeight, BorderBrush = UI.Brush(_palette.RowDivider), BorderThickness = new Thickness(0), Tag = CompactRowPart.Module(moduleId), RenderTransform = new TranslateTransform() };
-        AttachDrag(handle, name, () => rows, PartRowHeight, list =>
-        {
-            var order = list.Children.OfType<Border>().Where(b => b.Tag is CompactRowPart).Select(b => (CompactRowPart)b.Tag).ToArray();
-            Change(s => s.SetCompactOrder(style, order));
-        }, ClosePartOptions);
+        AttachPartDrag(handle, name, style, rows);
         return item;
     }
     // Dropped in a new place, the collapsed row takes the new order at once. The open options close when a drag begins, so every
@@ -191,7 +187,7 @@ public sealed partial class SettingsWindow
     private void AttachPartDrag(Border handle, string name, CompactStyle style, StackPanel rows) => AttachDrag(handle, name, () => rows, PartRowHeight, list =>
     {
         var order = list.Children.OfType<Border>().Where(b => b.Tag is CompactRowPart).Select(b => (CompactRowPart)b.Tag).ToArray();
-        Change(s => s.SetCompactOrder(style, order));
+        Change(s => s.ReorderCompactParts(style, order));
     }, ClosePartOptions);
     private void ClosePartOptions()
     {

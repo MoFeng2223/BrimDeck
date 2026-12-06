@@ -29,8 +29,26 @@ public sealed partial class SettingsWindow
         CommonAppsSection(center);
         OtherAppsSection(center);
         WslSection(center);
+        ModuleSourcesSection(center);
         ProgramSourcesSection(center);
         WatchNotices(center);
+    }
+
+    private void ModuleSourcesSection(NoticeCenter center)
+    {
+        var sources = center.Hub.KnownApps.Where(app => app.Origin == NoticeOrigin.Module)
+            .ToDictionary(app => app.Key, app => app.Name, StringComparer.Ordinal);
+        foreach (var module in _app.ExternalModules.Where(module => module.Manifest.Permissions.Contains(BrimDeck.Modules.ModuleApi.NotificationsShow, StringComparer.Ordinal)))
+            sources[NoticeKeys.Module(module.Manifest.Id)] = module.Manifest.Name;
+        foreach (var rule in S.NoticeApps.Where(rule => NoticeKeys.IsModule(rule.Key)))
+            sources.TryAdd(rule.Key, rule.Name);
+        if (sources.Count == 0) return;
+
+        SectionTitle(Loc.T("插件", "Plugins"));
+        var rows = new List<FrameworkElement> { AppColumns(windows: false) };
+        foreach (var (key, name) in sources.OrderBy(pair => pair.Value, StringComparer.CurrentCultureIgnoreCase).ThenBy(pair => pair.Key, StringComparer.Ordinal))
+            rows.Add(NoticeAppRow(center, key, string.IsNullOrWhiteSpace(name) ? key : name, windows: false));
+        GroupShown([.. rows]);
     }
 
     // While Windows does not let BrimDeck read notifications: first on the page, as it holds back every Windows application below.
@@ -185,7 +203,7 @@ public sealed partial class SettingsWindow
         {
             Grid.SetColumn(banner, 4); row.Children.Add(banner);
         }
-        if (common is null)
+        if (common is null && (!NoticeKeys.IsModule(key) || rule is not null))
         {
             var cross = RemoveButton(name, () => { Change(s => s.NoticeApps.RemoveAll(r => r.Key == key)); _noticeAppsOpen.Remove(key); ShowPage(_page); });
             Grid.SetColumn(cross, 5); row.Children.Add(cross);

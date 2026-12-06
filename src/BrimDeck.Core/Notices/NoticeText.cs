@@ -72,6 +72,7 @@ public static class NoticeText
     public static string OriginName(NoticeOrigin origin, string? distro) => origin switch
     {
         NoticeOrigin.Windows => "Windows", NoticeOrigin.Wsl => "WSL" + (distro is { Length: > 0 } ? " · " + distro : ""),
-        NoticeOrigin.Cli => "brim-notify" + (distro is { Length: > 0 } ? " · " + distro : ""), _ => "BrimDeck"
+        NoticeOrigin.Cli => "brim-notify" + (distro is { Length: > 0 } ? " · " + distro : ""),
+        NoticeOrigin.Module => Loc.T("插件", "Plugin"), _ => "BrimDeck"
     };
 }

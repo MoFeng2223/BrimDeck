@@ -94,7 +94,7 @@ registry.Register("first", new ModuleWidget("组件一", "First", settingsId, ()
 registry.Register("second", new ModuleWidget("组件二", "Second", settingsId, () => true, _ => { }));
 ```
 
-宿主生成一个模组设置入口。生产代码应将组件开关委托接到真实偏好；此片段的固定开启仅用于说明共享引用。希望跟随小程序组件显隐时选 `MiniApps`，兼容旧关联规则时保留 `Automatic`。
+宿主生成一个模组设置入口。生产代码应将组件开关委托接到真实偏好；此片段的固定开启仅用于说明共享引用。希望设置跟随关联组件显隐时选 `MiniApps`，兼容旧关联规则时保留 `Automatic`。
 
 ## 用量达到阈值后提示
 

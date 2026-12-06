@@ -35,7 +35,7 @@ public partial class MainWindow
     private DispatcherTimer? _flashTimer;
     // Files dragged over the panel (ShelfDragEnter): the page shown before, to go back to if they are not dropped.
     private bool _dropping, _dropOpened, _draggingOut;
-    private DeckPage? _dropReturn;
+    private string? _dropReturn;
     private DispatcherTimer? _dropLeave;
     private ContextMenu? _shelfMenu;
     private PointerPressObserver? _shelfMenuPress;
@@ -1291,7 +1291,7 @@ public partial class MainWindow
         else
         {
             _dropOpened = false;
-            _dropReturn = IsShelfPage ? null : CurrentPage;
+            _dropReturn = IsShelfPage ? null : CurrentPageId;
             if (!IsShelfPage) SelectPage(DeckPage.Clipboard, remember: false);
         }
         RenderShelf();

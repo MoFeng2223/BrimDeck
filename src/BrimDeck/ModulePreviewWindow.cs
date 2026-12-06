@@ -17,7 +17,7 @@ internal sealed class ModulePreviewWindow : Window
         var toolbar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12) }; DockPanel.SetDock(toolbar, Dock.Top); root.Children.Add(toolbar);
         var context = new ModuleViewContext(owner, _ => { }, _ => { }, _ => { });
         var dark = PanelThemes.Resolve(PanelThemes.BuiltIn(PanelThemes.Dark)!);
-        _view = new(host, page.ModuleId, context, page.Value.CreateView, page.Value.CreateViewAsync, dark, preview: true) { Margin = new Thickness(12), IsHitTestVisible = false, Focusable = false };
+        _view = new(host, page.ModuleId, context, page.Value.CreateView, page.Value.CreateViewAsync, dark, preview: true, paintSurface: true) { Margin = new Thickness(12), IsHitTestVisible = false, Focusable = false };
         root.Children.Add(_view);
         foreach (var (id, label) in new[] { (PanelThemes.Dark, Loc.T("深色", "Dark")), (PanelThemes.Light, Loc.T("浅色", "Light")) })
         {

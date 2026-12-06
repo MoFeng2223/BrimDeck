@@ -133,11 +133,10 @@ public partial class MainWindow
         // choice is spent here. A page hotkey still wins; the clock, a page the settings leave out and an opening without the
         // pointer (a hotkey) keep the last page. The file transfer's count opens its page with the file transfer in front.
         var part = _hoverPart; _hoverPart = null;
-        // Opened by files dragged in, the panel stays on the clipboard page it was turned to (ShelfDragEnter, OpenForDrag).
-        if (_dropping) return;
-        // Opened for a page of its own (the recent notices from a notice), the panel keeps that page.
-        if (_keepPageOnOpen) return;
-        DeckPage? hover = part is { Page: { } chosen } && DeckPages.Shown(Settings, chosen) ? chosen : null;
+        // A drag or a caller that has already selected its destination keeps that page.
+        if (_dropping || _keepPageOnOpen) { ClearModuleControlsForPage(); return; }
+        var hoverPage = HoverPageFor(part);
+        DeckPage? hover = hoverPage?.BuiltIn;
         if (hover is not null && part!.Files && _hotkeyPage is null) _shelfFront = ShelfSide.Files;
         // A page hotkey opens on its page and remembers it, as choosing it on the page switch does (MainWindow.Hotkeys.cs).
         // Opened from the file transfer's count on the island, the panel opens on the clipboard and file transfer page; from the
@@ -148,13 +147,22 @@ public partial class MainWindow
             ?? (DeckPages.Shown(Settings, DeckPage.Notices) && (PointerOnNotices() || PointerOnAgents()) ? DeckPage.Notices : (DeckPage?)null)
             ?? (agendaView is not null ? DeckPage.Agenda : (DeckPage?)null);
         if (_hotkeyPage is { } hotkeyPage) SelectPage(hotkeyPage);
+        else if (hoverPage is { BuiltIn: null } pluginPage)
+        {
+            bool allowed = CanOpenExplicitPage(pluginPage.Id);
+            ClearModuleControlsForPage();
+            if (allowed && pluginPage.Id != CurrentPageId) SelectPage(pluginPage.Id, remember: false);
+        }
         else if (requested is { } builtIn)
         {
+            ClearModuleControlsForPage();
             if (builtIn == DeckPage.Agenda && agendaView is { } view) OpenAgendaFromStrip(view);
             if (builtIn != CurrentPage) SelectPage(builtIn, remember: false);
         }
+        else if (ModuleActivityTakesRow) { _moduleControls = true; return; }
         else
         {
+            ClearModuleControlsForPage();
             string wanted = PageDirectory.Opening(_requestedPageId);
             if (wanted != _requestedPageId) SelectPage(wanted, remember: false, allowUnavailable: true);
         }
@@ -181,7 +189,7 @@ public partial class MainWindow
         if (!allowUnavailable && (directory.Find(id) is not { } target || !directory.Shown(target))) return;
         var resolved = directory.Resolve(id);
         DeckPage page = resolved.BuiltIn ?? DeckPage.MiniApps;
-        _moduleControls = false;
+        ClearModuleControlsForPage();
         bool changed = CurrentPageId != resolved.Id;
         string beforeId = CurrentPageId;
         bool animate = changed && _expanded && !_preview && Animates;
@@ -246,7 +254,7 @@ public partial class MainWindow
         if (at < 0) return;
         int next = e.Delta > 0 ? at - 1 : at + 1;
         if (next < 0 || next >= shown.Count) return;
-        SelectPage(shown[next].Id);
+        if (CanOpenExplicitPage(shown[next].Id)) SelectPage(shown[next].Id);
         e.Handled = true;
     }
     // A precision touchpad sends parts of a notch; they add up until a whole notch (120) presses the volume key once.
@@ -1475,13 +1483,15 @@ string key = $"{track?.Id}|{albumPending}|{track?.SongKey}|{logMode}|{appleEntry
         // The module readings' parts, asked for before any width is worked out: an auto-width surface must count them,
         // or the row would never be wide enough and they would be dropped for good.
         _modulePartScale = scale;
-        var moduleParts = ModuleCompactParts(scale);
+        var moduleParts = ModuleCompactParts();
         // The row's order, with each module as a part of its own: the saved order first, then any module that offers
         // readings the file has never seen (so installing one is enough for it to appear beside the system readings).
-        var rowOrder = Settings.CompactOrder(EffectiveStyle, moduleParts.Parts.Select(part => part.ModuleId));
+        var moduleGroups = moduleParts.Where(part => part.Width > 0).ToLookup(part => part.ModuleId, StringComparer.Ordinal);
+        var rowOrder = Settings.CompactOrder(EffectiveStyle, moduleGroups.Select(group => group.Key));
         // The parts whose switch is on take room below. A module the user turned off keeps its host mounted (the switch
         // brings it straight back) but takes no room.
-        var wantedParts = moduleParts.Parts.Where(part => Settings.ShowsModulePart(EffectiveStyle, part.ModuleId)).ToList();
+        var wantedParts = rowOrder.Where(part => part.ModuleId is { } id && Settings.ShowsModulePart(EffectiveStyle, id))
+            .SelectMany(part => moduleGroups[part.ModuleId!]).ToList();
         // Only the parts the switches leave on take room, and each narrows by a gap: the row's width must match what the
         // placement loop below actually needs, or the last part is dropped for a width the row did not have to find.
         double moduleFace = wantedParts.Sum(part => part.Width) + Math.Max(0, wantedParts.Count - 1) * CompactMusicLayout.Gap(scale);
@@ -1571,18 +1581,19 @@ string key = $"{track?.Id}|{albumPending}|{track?.SongKey}|{logMode}|{appleEntry
         // flowing windows authoritative — a later Share would overwrite the blend and make the rings jump by whole items.
         double scrollingFloor = CompactSpacing.Minimum(ringWidths, layout.RingGap) + CompactSpacing.Minimum(readingWidths, strip?.Gap ?? 0);
         double moduleWidth = 0, available = pool - scrollingFloor;
-        var placedModules = new Dictionary<string, ModulePart>(StringComparer.Ordinal);
+        var admitted = new List<ModulePart>();
         foreach (var part in wantedParts)
         {
             // The full width first; when it does not fit, the narrower form the view offers (it lays itself out for it).
             double width = part.Width;
-            bool fits = moduleFace > 0 && available >= width - .5;
-            if (!fits && part.CompactWidth is { } compact && compact > 0 && available >= compact - .5) { width = compact; part.Width = compact; fits = true; }
-            part.Placed = fits;
-            part.Dropped = !fits;
-            if (fits) { moduleWidth += width + unit; available -= width + unit; placedModules[part.ModuleId] = part; }
+            double gap = parts > 0 || admitted.Count > 0 ? unit : 0;
+            if (available + .001 < width + gap && part.CompactWidth is { } compact) width = compact;
+            if (available + .001 < width + gap) continue;
+            part.Width = width;
+            admitted.Add(part);
+            moduleWidth += width + gap;
+            available -= width + gap;
         }
-        _compactModulesShown = moduleWidth > 0;
         if (moduleWidth > 0) pool = Math.Max(0, pool - moduleWidth);
         var (rings, readings) = CompactSpacing.Share(ringWidths, layout.RingGap, readingWidths, strip?.Gap ?? 0, pool);
         // While the surface is dragged the windows take the room as it comes, an item cut at the edge, and ease back to whole items
@@ -1608,13 +1619,13 @@ string key = $"{track?.Id}|{albumPending}|{track?.SongKey}|{logMode}|{appleEntry
         // A passive activity's readings stand as one part, whole or not at all: its declared width takes part in the
         // arrangement like the built-in readings'. It is left out of the row altogether when what the scrolling parts
         // need leaves no room for it — a part cut at the edge would be worse than absent — and the settings say so.
-        bool wantsModule = moduleFace > 0;
+        var placedModules = admitted.ToLookup(part => part.ModuleId, StringComparer.Ordinal);
         // Each module is a part of its own, in the row's saved order among the built-in parts.
         foreach (var part in rowOrder)
         {
             if (part.IsModule)
             {
-                if (placedModules.TryGetValue(part.ModuleId!, out var placed) && placed.Placed) shown.Add((part, new(placed.Width)));
+                foreach (var placed in placedModules[part.ModuleId!]) shown.Add((placed, new(placed.Width)));
                 continue;
             }
             if (part.BuiltIn == CompactPart.Weather && hasWeather) shown.Add((part, new(weatherWidth)));
@@ -1636,12 +1647,13 @@ string key = $"{track?.Id}|{albumPending}|{track?.SongKey}|{logMode}|{appleEntry
         {
             double left = place.Left[i], room = place.Room[i];
             FrameworkElement element;
-            if (shown[i].Part is CompactRowPart rowPart && rowPart.IsModule)
+            if (shown[i].Part is ModulePart modulePart)
             {
                 // One module's readings: its host lives in the layer over the row, so it never leaves the tree while
                 // rows are rebuilt; the row only places and sizes it here.
-                PlaceModulePart(rowPart.ModuleId!, left, room, row);
-                element = new Grid();
+                PlaceModulePart(modulePart, left, room, row);
+                element = new Grid { Width = room, Height = row, Tag = HoverPartOf(CompactRowPart.Module(modulePart.ModuleId)), IsHitTestVisible = false };
+                element.SetValue(CompactModuleHostProperty, modulePart.Host);
             }
             else if (shown[i].Part is CompactRowPart builtIn)
             {
@@ -1733,6 +1745,7 @@ string key = $"{track?.Id}|{albumPending}|{track?.SongKey}|{logMode}|{appleEntry
             var shift = new TranslateTransform(i < at ? half : -half, 0);
             var own = part.RenderTransform;
             part.RenderTransform = own is null || own.Value.IsIdentity ? shift : new TransformGroup { Children = { own, shift } };
+            if (part.GetValue(CompactModuleHostProperty) is ModuleViewHost host) host.RenderTransform = part.RenderTransform;
             shift.BeginAnimation(TranslateTransform.XProperty, Timed(new DoubleAnimation { To = 0, EasingFunction = easing }, duration, track));
         }
         if (delta <= 0 || !double.IsFinite(title.Width) || !double.IsFinite(title.Height)) return;
@@ -1743,6 +1756,8 @@ string key = $"{track?.Id}|{albumPending}|{track?.SongKey}|{logMode}|{appleEntry
         open.Completed += (_, _) => { if (ReferenceEquals(title.Clip, room)) title.Clip = null; };
         room.BeginAnimation(RectangleGeometry.RectProperty, open);
     }
+    private static readonly DependencyProperty CompactModuleHostProperty =
+        DependencyProperty.RegisterAttached("CompactModuleHost", typeof(ModuleViewHost), typeof(MainWindow));
     // One ring per application (QuotaRing.For), in the chosen style with the application's chosen quotas, every quota in the
     // tooltip, and the application's letter inside when the setting asks for it, so the rings are told apart by more than their color.
     private (IReadOnlyList<double?> Shares, string Color, string Tip, string Letter, bool Stale)[] QuotaRings(IReadOnlyList<AppEntry> apps) => apps.Select(entry =>

@@ -96,22 +96,21 @@ public partial class MainWindow
         // width; its view lays itself down the column (the module is told the viewport's shape). Parts that declare no
         // height stand in a horizontal row alone, so they are skipped here.
         _modulePartScale = scale;
-        var columnModules = ModuleCompactParts(scale);
-        // Where the parts' lines start: everything added before them, in the column's own length (gaps included).
-        double partTop = lines.Sum(line => line.Height) + Math.Max(0, lines.Count - 1) * gap;
-        foreach (var part in Settings.CompactOrder(EffectiveStyle, columnModules.Parts.Select(item => item.ModuleId)))
+        var columnModules = ModuleCompactParts().Where(part => part.Height is not null).ToLookup(part => part.ModuleId, StringComparer.Ordinal);
+        foreach (var part in Settings.CompactOrder(EffectiveStyle, columnModules.Select(group => group.Key)))
         {
             if (part.IsModule)
             {
-                var placed = columnModules.Parts.FirstOrDefault(item => item.ModuleId == part.ModuleId);
-                if (placed?.Host.View is not IModuleCompactWidth declared || declared.PreferredHeight is not { } height) continue;
                 if (!Settings.ShowsModulePart(EffectiveStyle, part.ModuleId!)) continue;
                 // The column grows to what it shows, so a part that declares a height always fits: it takes those lines at
                 // the column's width, and its view lays itself down the shape it is given.
-                placed.Placed = true;
-                PlaceModuleColumnPart(part.ModuleId!, column, height, partTop);
-                partTop += height + gap;
-                Add(new Grid { Width = column, Height = height }, height, part);
+                foreach (var placed in columnModules[part.ModuleId!])
+                {
+                    double height = placed.Height!.Value;
+                    double partTop = lines.Sum(line => line.Height) + lines.Count * gap;
+                    PlaceModulePart(placed, 0, column, height, partTop, column: true);
+                    Add(new Grid { Width = column, Height = height }, height, part);
+                }
                 continue;
             }
             switch (part.BuiltIn)
@@ -178,10 +177,25 @@ public partial class MainWindow
             if (i > 0) lines[i].Element.Margin = new Thickness(0, gap, 0, 0);
             panel.Children.Add(lines[i].Element);
         }
-        var (_, travel) = CompactColumn.Place(stack.Length, room);
+        var (top, travel) = CompactColumn.Place(stack.Length, room);
         FrameworkElement content = panel;
-        if (travel > 0) content = _columnCarousel = new ColumnCarousel(panel, column, room, travel, edge, _columnElapsed, animate);
+        var columnCarousel = travel > 0 ? new ColumnCarousel(panel, column, room, travel, edge, _columnElapsed, animate) : null;
+        if (columnCarousel is not null) content = _columnCarousel = columnCarousel;
         else panel.VerticalAlignment = VerticalAlignment.Center;
+        if (CompactModuleLayer.Visibility == Visibility.Visible)
+        {
+            // The mounted views stay in their own layer, with the same viewport and fades as the column behind them.
+            CompactModuleLayer.Height = columnCarousel?.Height ?? room;
+            CompactModuleLayer.Margin = columnCarousel?.Margin ?? new Thickness(0);
+            CompactModuleLayer.OpacityMask = columnCarousel?.OpacityMask;
+            CompactModuleLayer.ClipToBounds = true;
+            var shift = columnCarousel is not null ? panel.RenderTransform : new TranslateTransform(0, top);
+            foreach (var part in _moduleParts.Where(part => part.Placed))
+            {
+                if (columnCarousel is not null) Canvas.SetTop(part.Host, Canvas.GetTop(part.Host) + edge);
+                part.Host.RenderTransform = shift;
+            }
+        }
         var host = new Grid { Width = column, Height = room };
         host.Children.Add(content);
         CompactRings.Children.Add(host); UpdateMusicTimer();

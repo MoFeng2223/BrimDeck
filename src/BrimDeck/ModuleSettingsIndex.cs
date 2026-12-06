@@ -5,11 +5,11 @@ namespace BrimDeck;
 
 internal sealed record ModuleSettingsEntry(Contribution<IModuleSettings> Contribution, ModuleSettingsPlacement Placement, bool Visible, int Order, string? IconPath);
 
-// All navigation paths consume this single projection. One settings contribution produces at most one sidebar item.
+// Each settings contribution is projected once into its owning plugin.
 internal static class ModuleSettingsIndex
 {
     private sealed record Metadata(ModuleSettingsPlacement Placement, int Order, string? IconPath);
-    internal static IReadOnlyList<ModuleSettingsEntry> Create(ModuleHost host, bool miniAppsEnabled)
+    internal static IReadOnlyList<ModuleSettingsEntry> Create(ModuleHost host)
     {
         var widgets = host.Registry.List<ModuleWidget>();
         var result = new List<ModuleSettingsEntry>();
@@ -24,7 +24,7 @@ internal static class ModuleSettingsIndex
             var placement = declared == ModuleSettingsPlacement.Automatic ? linked.Length == 0 ? ModuleSettingsPlacement.Modules : ModuleSettingsPlacement.MiniApps : declared;
             bool visible = host.Invoke(entry.ModuleId, "settings visibility", () => entry.Value.Visible);
             if (placement == ModuleSettingsPlacement.MiniApps)
-                visible &= miniAppsEnabled && (linked.Length == 0 || linked.Any(w => host.Invoke(w.ModuleId, "widget state", w.Value.Enabled)));
+                visible &= linked.Length == 0 || linked.Any(w => host.Invoke(w.ModuleId, "widget state", w.Value.Enabled));
             int WidgetOrder(Contribution<ModuleWidget> widget) => widget.Value.ReadOrder is { } read ? host.Invoke(widget.ModuleId, "widget order", read) : widget.Value.Order;
             int order = metadata?.Order ?? (linked.Length > 0 ? linked.Min(WidgetOrder) : 500);
             string? icon = metadata?.IconPath ?? linked.Select(w => w.Value.IconPath).FirstOrDefault(p => p is not null);

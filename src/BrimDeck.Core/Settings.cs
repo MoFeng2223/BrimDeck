@@ -274,7 +274,7 @@ public static class CompactParts
         // knownModules: the modules that offer a part now. Those the file has never seen join right after the system
         // readings (or at the end when that part is not in the row), in the caller's order; one the file does know keeps
         // its saved place.
-        var modules = knownModules?.ToList() ?? [];
+        var modules = knownModules?.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).ToList() ?? [];
         var joined = modules.Where(id => !saved.Any(item => item.IsModule && item.ModuleId == id)).ToList();
         foreach (var part in missing) saved.Add(part);
         // The modules the row has never placed: right after the system readings (the readings they belong beside), or at
@@ -646,7 +646,10 @@ public sealed class DeckSettings
     // indicator's place, read-only, whose click opens the panel (IndicatorPeek). Either shows what its own style is set to show, at its
     // size. It applies to every indicator, the chosen style and the one a window rule shows.
     public IndicatorOpens LineOpens { get; set; }
-    public InputMethodSettings InputMethods { get; set; } = new();
+    // Round-trip preferences from builds with the experimental input switcher.
+    internal const string LegacyInputMethodsKey = "InputMethods";
+    [JsonPropertyName(LegacyInputMethodsKey), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonElement? LegacyInputMethods { get; set; }
     public MiniAppsSettings MiniApps { get; set; } = new();
     public DeckPagePreferences Pages { get; set; } = new();
     public ModuleSettings Modules { get; set; } = new();
@@ -1262,6 +1265,16 @@ public sealed class DeckSettings
     public IReadOnlyList<CompactRowPart> CompactOrder(CompactStyle style, IEnumerable<string>? knownModules = null)
         => style == CompactStyle.Capsule ? CompactParts.Normalize(CapsuleOrder, knownModules) : CompactParts.Normalize(NotchOrder, knownModules);
     public void SetCompactOrder(CompactStyle style, IEnumerable<CompactRowPart> order) { if (style == CompactStyle.Notch) NotchOrder = [.. order]; else if (style == CompactStyle.Capsule) CapsuleOrder = [.. order]; }
+    public IReadOnlyList<CompactRowPart> EditableCompactOrder(CompactStyle style, IReadOnlySet<string> activeModules)
+        => CompactOrder(style, activeModules).Where(part => !part.IsModule || activeModules.Contains(part.ModuleId!)).ToArray();
+    // Only the displayed rows can be dragged. Keep the slots of absent modules for when they return.
+    public void ReorderCompactParts(CompactStyle style, IReadOnlyList<CompactRowPart> displayedOrder)
+    {
+        var displayed = displayedOrder.ToHashSet();
+        var previous = CompactOrder(style, displayedOrder.Where(part => part.IsModule).Select(part => part.ModuleId!));
+        int index = 0;
+        SetCompactOrder(style, previous.Select(part => displayed.Contains(part) ? displayedOrder[index++] : part));
+    }
     // Whether a part shows: the built-in ones by their own rule, a module's by its module switch and its own.
     public bool ShowsCompactPart(CompactStyle style, CompactRowPart part) => part.IsModule
         ? ShowsModulePart(style, part.ModuleId!)
@@ -1397,8 +1410,6 @@ public sealed class DeckSettings
         copy.Modules = Modules?.Copy() ?? new();
         // Command bindings are plain strings, but the dictionary must not be shared: the settings window edits a copy.
         copy.ModuleHotkeys = new(ModuleHotkeys ?? [], StringComparer.Ordinal);
-        copy.InputMethods = new() { Enabled = InputMethods?.Enabled == true, Mode = InputMethods?.Mode ?? InputMethodMode.Control, Shortcut = InputMethods?.Shortcut ?? "Win+Space",
-            Profiles = (InputMethods?.Profiles ?? []).Select(p => new InputMethodChoice { Id = p.Id, Name = p.Name, Enabled = p.Enabled }).ToList() };
         copy.IgnoredMediaApps = [.. IgnoredMediaApps ?? []];
         copy.DeviceChoices = [.. (DeviceChoices ?? []).Select(device => device.Copy())];
         copy.WeatherCities = [.. (WeatherCities ?? []).Select(city => city with { })];
@@ -1545,8 +1556,6 @@ public sealed class DeckSettings
         OpenDelay = Math.Clamp(OpenDelay, 0, 2000);
         CloseDelay = Math.Clamp(CloseDelay, 0, 2000);
         AnimationDuration = Math.Clamp(AnimationDuration, 100, 1000);
-        InputMethods ??= new();
-        InputMethods.Normalize();
         MiniApps ??= new(); MiniApps.Normalize();
         Pages ??= new(); Pages.Normalize(this);
         Modules ??= new(); Modules.Normalize();
@@ -1770,6 +1779,7 @@ public sealed class SettingsStore(string directory, string? appVersion = null)
             if (saved == running)
             {
                 var known = JsonSerializer.SerializeToNode(new DeckSettings())!.AsObject();
+                known[DeckSettings.LegacyInputMethodsKey] = null;
                 _unknown = new JsonObject(root.Where(pair => !known.ContainsKey(pair.Key)).Select(pair => KeyValuePair.Create(pair.Key, pair.Value?.DeepClone())));
             }
             return settings;

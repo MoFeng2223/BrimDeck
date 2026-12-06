@@ -140,6 +140,7 @@ public partial class App
             if (Exiting || Deck is null) return;
             if (Interlocked.Exchange(ref _moduleContributionsDirty, 0) == 1)
                 foreach (var deck in Decks.ToList()) deck.RefreshModuleContributions();
+            Notices?.ModuleNoticeOwnersChanged();
             _settingsWindow?.RefreshModules();
         });
     }

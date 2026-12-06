@@ -31,6 +31,8 @@ public sealed class NoticeHub
     private readonly Func<string, bool> _receives;
     // What was deleted or cleared before the saved file was read in (C-L2): a file read later must not bring it back.
     private readonly HashSet<string> _deleted = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _closedModuleInstances = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _retiredModuleSources = new(StringComparer.Ordinal);
     private DateTimeOffset? _clearedAt, _doneClearedAt;
     private bool _trackRemovals;
 
@@ -62,7 +64,7 @@ public sealed class NoticeHub
         set
         {
             _trackRemovals = value;
-            if (!value) { _deleted.Clear(); _clearedAt = _doneClearedAt = null; }
+            if (!value) { _deleted.Clear(); _closedModuleInstances.Clear(); _retiredModuleSources.Clear(); _clearedAt = _doneClearedAt = null; }
         }
     }
 
@@ -178,12 +180,17 @@ public sealed class NoticeHub
                 || input.Level == NoticeLevel.Persistent && (existing.Level != NoticeLevel.Persistent || !existing.SourcePresent)
                 // Sent again to be answered: it shows again, as a new question would.
                 || input.Awaited;
+            bool refresh = input.Origin == NoticeOrigin.Module && input.RefreshOnly;
+            if (refresh) significant = false;
             existing.InstanceKey = input.InstanceKey;
             existing.AppName = input.AppName; existing.Title = title; existing.Body = body;
-            existing.IconRef = input.IconRef ?? existing.IconRef; existing.Picture = input.Picture ?? existing.Picture; existing.Category = input.Category; existing.Priority = priority;
+            existing.IconRef = input.IconRef ?? existing.IconRef; existing.Picture = input.Picture ?? existing.Picture; existing.Category = input.Category;
+            if (!refresh) existing.Priority = priority;
             existing.Progress = input.Progress; existing.Actions = [.. input.Actions]; existing.Capabilities = input.Capabilities;
-            existing.Timing = input.Timing?.Copy(); existing.Call = input.Call; existing.Transient = input.Transient;
-            existing.Level = input.Level; existing.Align = input.Align;
+            if (!refresh) existing.Timing = input.Timing?.Copy();
+            existing.Call = input.Call; existing.Transient = input.Transient;
+            if (!refresh) existing.Level = input.Level;
+            existing.Align = input.Align;
             Extras(existing, input);
             existing.EventId = input.EventId ?? existing.EventId;
             // The notice now says what the latest message said, so it is as old as that message: an update shown as it arrives
@@ -262,23 +269,23 @@ public sealed class NoticeHub
     // ----- Time-kind notices BrimDeck keeps time for -----
 
     // The earliest moment a notice BrimDeck keeps time for is due (NoticeClock.NextDue), or null when none is.
-    public DateTimeOffset? NextDue()
+    public DateTimeOffset? NextDue(Func<Notice, bool>? eligible = null)
     {
         DateTimeOffset? next = null;
         foreach (var notice in _notices)
-            if (NoticeClock.NextDue(notice.Timing) is { } due && (next is null || due < next)) next = due;
+            if (NoticeClock.NextDue(notice.Timing) is { } due && (next is null || due < next) && (eligible is null || eligible(notice))) next = due;
         return next;
     }
 
     // Gives the reminders that are due: a countdown's end, an event's reminder or start. Returns the notices to show; a
     // reminder missed by more than NoticeClock.MissedLimit (BrimDeck was asleep or not running) is only recorded.
-    public IReadOnlyList<Notice> FireDue(DateTimeOffset now)
+    public IReadOnlyList<Notice> FireDue(DateTimeOffset now, Func<Notice, bool>? eligible = null)
     {
         var shown = new List<Notice>();
         bool changed = false;
         foreach (var notice in _notices.ToList())
         {
-            if (notice.Timing is not { } timing || NoticeClock.Advance(timing, now) is not { } due) continue;
+            if (notice.Timing is not { } timing || eligible?.Invoke(notice) == false || NoticeClock.Advance(timing, now) is not { } due) continue;
             changed = true;
             var rule = _rule(notice.AppKey);
             if (notice.Priority != NoticePriority.Low) notice.Priority = AlertPriority(NoticePriority.Normal);
@@ -319,6 +326,34 @@ public sealed class NoticeHub
 
     // The source no longer has the notice (removed from the notification center, closed by its application). BrimDeck keeps
     // it among the recent notices; its source actions are no longer offered.
+    // A shutdown of a plugin may happen before the asynchronous history read finishes.
+    public void RetireModuleSourceBeforeLoad(string appKey)
+    {
+        if (_trackRemovals) _retiredModuleSources.Add(appKey);
+    }
+
+    public void FinishModuleNotice(Notice notice, DateTimeOffset now, bool complete, bool cancelled = false)
+    {
+        if (notice.Origin != NoticeOrigin.Module || !ReferenceEquals(Find(notice.Id), notice) || !notice.SourcePresent) return;
+        if (_trackRemovals) _closedModuleInstances.Add(notice.InstanceKey);
+        if (!complete) { Delete(notice.Id); return; }
+        if (notice.Timing is { } timing)
+        {
+            if (timing.Kind == NoticeTimeKind.Stopwatch && timing.EndsAt is null) timing.EndsAt = now;
+            timing.Stopped = true;
+            timing.Completed = !cancelled;
+        }
+        notice.InstanceKey = "module-finished:" + notice.Id;
+        notice.SourcePresent = false;
+        notice.Capabilities = NoticeCapabilities.None;
+        notice.Actions = [];
+        notice.Progress = notice.Progress is null ? null : 1;
+        notice.UpdatedAt = now;
+        notice.Revision++;
+        Changed?.Invoke();
+        Persist?.Invoke(false);
+    }
+
     public void SourceRemoved(string instanceKey)
     {
         if (_notices.FirstOrDefault(n => n.InstanceKey == instanceKey && n.SourcePresent) is { } notice) Gone(notice);
@@ -327,6 +362,8 @@ public sealed class NoticeHub
     // What a sender gave beside the words (NoticeInput.Slot and the fields after it), taken with every message.
     private static void Extras(Notice notice, NoticeInput input)
     {
+        notice.ModuleLifetime = input.ModuleLifetime;
+        notice.ModuleStayMilliseconds = input.ModuleStayMilliseconds;
         notice.Slot = input.Slot; notice.Glow = input.Glow; notice.Ink = input.Ink; notice.Context = input.Context; notice.HideIcon = input.HideIcon;
         notice.Awaited = input.Awaited; notice.Timeout = input.Timeout;
         notice.Questions = input.Questions; notice.Code = input.Code;
@@ -533,8 +570,13 @@ public sealed class NoticeHub
         var saved = new List<Notice>();
         foreach (var notice in notices.Where(n => n is not null && n.Id is { Length: > 0 } && !_byId.ContainsKey(n.Id) && !Removed(n, now)).DistinctBy(n => n.Id))
         {
+            if (notice.Origin == NoticeOrigin.Module && (string.IsNullOrEmpty(notice.InstanceKey) || string.IsNullOrEmpty(notice.AppKey)
+                || !NoticeKeys.IsModule(notice.AppKey) || _closedModuleInstances.Contains(notice.InstanceKey)
+                || (notice.SourcePresent && _retiredModuleSources.Contains(notice.AppKey))
+                || _notices.Any(n => n.Origin == NoticeOrigin.Module && n.AppKey == notice.AppKey && n.InstanceKey == notice.InstanceKey))) continue;
             // BrimDeck is the source of the timers it keeps; every other source may have changed meanwhile.
-            notice.SourcePresent = notice.Timing is { Native: true };
+            notice.SourcePresent = notice.Timing is { Native: true }
+                && (notice.Origin != NoticeOrigin.Module || !notice.InstanceKey.StartsWith("module-finished:", StringComparison.Ordinal));
             notice.Capabilities &= ~(NoticeCapabilities.Actions | NoticeCapabilities.ReportDismissal);
             notice.Title ??= ""; notice.Body ??= ""; notice.AppName ??= ""; notice.AppKey ??= ""; notice.Actions ??= [];
             notice.InstanceKey ??= ""; notice.AppId ??= "";

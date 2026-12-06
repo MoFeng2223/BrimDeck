@@ -1,14 +1,10 @@
-# Mini apps and timers
+# Timers
 
-Open BrimDeck and choose the four-square icon. Settings → Tools → Mini apps controls the module, widget availability and order, the default widget and panel dimensions. Pomodoro, Countdown and Stopwatch each have a separate settings page listed beneath Mini apps. The panel’s settings button opens the module page. Expanded view also retains the visibility and dimension controls.
+Open the Timers tab in BrimDeck. Under Settings → Plugins → Timers, enable, disable, and reorder Pomodoro, Countdown, and Stopwatch, or change each mode's settings. The settings button on the Timers tab opens the timer's general settings.
 
-Drag the six-dot handle to the left of each widget to reorder both the sidebar pages and island tabs. Turning off a widget hides its child page and settings entry while preserving its position and preferences. Turning off the module hides every child page and keeps module management available. Input methods and Mini apps carry a Beta badge in the sidebar.
+Drag a six-dot handle under Components to reorder the timer tabs. Disabling a mode hides its tab and settings group and keeps its order and preferences. The default mode can follow the last used mode or open a fixed one. An active session takes precedence. Use Expanded view settings to control page visibility, page order, and size.
 
-Restore defaults applies only to the current page: module management resets availability, order, the default widget and panel dimensions; a child page resets only that widget’s preferences.
-
-The default can remember the last widget or open a fixed widget. Browsing tabs does not overwrite a fixed default; entering the page or reopening restores it. An active session still takes precedence.
-
-Turning off the module or its active widget ends the current session and keeps preferences. Disabling another widget does not affect the running timer. All three widgets can be hidden; the empty page offers a settings entry.
+Disabling the active mode ends that session. Disabling the plugin system saves paused progress for manual resume. If all three modes are disabled, the Timers tab still offers a settings link.
 
 ## Timer modes
 
@@ -22,7 +18,7 @@ Only one session runs at a time. End it before starting another mode.
 
 Start morphs the configuration panel into an expanded control strip. The circular button pauses or resumes, the phase label and time form one entry into settings and laps. End the session from that page. The strip follows the notch or capsule shape and has no close button. The strip stays open until the pointer first enters it; leaving then uses the normal closing delay. Esc collapses it without stopping the timer.
 
-The compact island shows time, status and progress. Hover to reopen controls; select the phase label to return to Mini apps and browse the other pages. Temporary input-method notifications restore the timer when finished. Full-screen visibility rules, line mode, themes and reduced motion remain effective.
+The compact island shows time, status and progress. Hover to reopen controls and select the phase label to return to Timers. The timer returns after an island notice closes. Full-screen visibility rules, line mode, themes and reduced motion remain effective.
 
 ## Adaptive panel
 
