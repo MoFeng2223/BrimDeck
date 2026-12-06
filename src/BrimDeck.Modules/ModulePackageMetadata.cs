@@ -130,6 +130,9 @@ public static partial class ModulePackageInspector
                     Warning("sdk-permission-not-declared", location, "SDK type references a service requiring " + permission + ". Type references alone do not prove a call.");
             }
             int minor = capability?.IntroducedMinor ?? 0;
+            if (type.Name == "BrimDeck.IModuleDurationClock"
+                || type.Name == "BrimDeck.ModuleViewContext" && member == "CreateDurationClock"
+                || type.Name == "BrimDeck.IModuleCompactPart" && member == "get_Active") minor = 12;
             if (type.Name is "BrimDeck.ModuleAppearance" or "BrimDeck.ModulePageSize") minor = 8;
             if (type.Name == "BrimDeck.ModuleUi" && member is "Button" or "Ring" or "Progress" or "Row" or "ValueCard") minor = 8;
             if (type.Name == "BrimDeck.ModuleViewContext" && member is "get_Appearance" or "OnAppearanceChanged" or "Translate") minor = 8;

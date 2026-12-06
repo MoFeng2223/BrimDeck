@@ -15,7 +15,7 @@ internal readonly record struct ClockDate(ClockDatePosition Position, ClockDateF
 
 // The time on the collapsed notch or capsule, with the date when it is on. Each digit takes the advance of the widest digit and
 // the hour always has room for two, so the face keeps one width through the day and nothing beside it moves when the minute changes.
-internal sealed class ClockFace : FrameworkElement
+internal sealed class ClockFace : FrameworkElement, IModuleDurationClock
 {
     public const double FaceHeight = 24;
     public static readonly Color White = Color.FromRgb(0xF5, 0xF5, 0xF7);
@@ -36,6 +36,8 @@ internal sealed class ClockFace : FrameworkElement
     private readonly Color[] _colors;
     private readonly ClockDate? _date;
     private DateTime _time;
+    private readonly int _durationMinuteDigits;
+    private string _durationMinutes = "", _durationSeconds = "";
     private double? _reserved;
     // The font the reserved width was measured in: another font measures it again.
     private int _reservedFont = -1;
@@ -49,7 +51,12 @@ internal sealed class ClockFace : FrameworkElement
     // One color fills the face; more are spread evenly across it from left to right.
     // look: the look of the panel it is drawn on (MainWindow.Look); the main look by default.
     public ClockFace(ClockStyle style, bool h24, bool seconds, Color[] colors, DateTime time, double scale = 1, PanelLook? look = null, ClockDate? date = null)
+        : this(style, h24, seconds, colors, time, scale, look, date, 0) { }
+
+    private ClockFace(ClockStyle style, bool h24, bool seconds, Color[] colors, DateTime time, double scale, PanelLook? look, ClockDate? date, int durationMinuteDigits)
     {
+        _durationMinuteDigits = durationMinuteDigits;
+        if (durationMinuteDigits > 0) ((IModuleDurationClock)this).SetSeconds(0);
         var Look = look ?? PanelTheme.Main;
         _style = style; _h24 = h24; _seconds = seconds; _colors = colors.Length > 0 ? colors : [ThemeWhite(Look)]; _time = time; _date = date;
         _scale = CompactMusicLayout.SafeScale(scale);
@@ -62,6 +69,19 @@ internal sealed class ClockFace : FrameworkElement
         bool dark = Look.Current.IsDark;
         if (style == ClockStyle.Neon) Effect = new DropShadowEffect { Color = glow, ShadowDepth = 0, BlurRadius = (dark ? 9 : 4) * _scale, Opacity = dark ? .85 : .3 };
         else if (style == ClockStyle.Segment) Effect = new DropShadowEffect { Color = glow, ShadowDepth = 0, BlurRadius = (dark ? 5 : 3) * _scale, Opacity = dark ? .6 : .2 };
+    }
+
+    internal static IModuleDurationClock Duration(ClockStyle style, Color color, int minuteDigits, double scale, PanelLook? look = null)
+        => new ClockFace(style, true, false, [color], default, scale, look, null, minuteDigits);
+
+    FrameworkElement IModuleDurationClock.Element => this;
+    void IModuleDurationClock.SetSeconds(long seconds)
+    {
+        if (_durationMinuteDigits == 0) return;
+        seconds = Math.Max(0, seconds);
+        _durationMinutes = (seconds / 60).ToString(CultureInfo.InvariantCulture).PadLeft(2, '0');
+        _durationSeconds = (seconds % 60).ToString("00", CultureInfo.InvariantCulture);
+        InvalidateVisual();
     }
 
     public static string Title(ClockStyle style) => style switch
@@ -116,19 +136,20 @@ internal sealed class ClockFace : FrameworkElement
                 _reservedFont = Fonts.Version;
                 // Every face with the same look takes the same width: measuring it lays out every sample day (in English, every
                 // month too), so it is done once for all of them (the style cards, the notch and the capsule).
-                var key = (_style, _h24, _seconds, _date, Loc.IsEnglish, Fonts.Version, Device);
+                var key = (_style, _h24, _seconds, _date, Loc.IsEnglish, Fonts.Version, Device, _durationMinuteDigits);
                 if (!Reserved.TryGetValue(key, out var width)) { if (Reserved.Count > 256) Reserved.Clear(); Reserved[key] = width = MeasureReserved(); }
                 _reserved = width;
             }
             return _reserved.Value;
         }
     }
-    private static readonly Dictionary<(ClockStyle, bool, bool, ClockDate?, bool, int, double), double> Reserved = [];
+    private static readonly Dictionary<(ClockStyle, bool, bool, ClockDate?, bool, int, double, int), double> Reserved = [];
     // The face is the time and the date side by side or one over the other, so it is widest with the widest time and the widest
     // date: each is found on its own (a width grows with the size it is set at), and the face is laid out once with both.
     private double MeasureReserved()
     {
         const double middle = FaceHeight / 2;
+        if (_durationMinuteDigits > 0) return DrawTime(null, 0, Brushes.White, 1, middle, new string('8', _durationMinuteDigits), "88", "", null);
         var widest = new[] { 10, 22 }.Select(hour => new DateTime(2025, 12, 22, hour, 0, 0)).MaxBy(time => TimeLine(null, time, 0, Brushes.White, 1, middle));
         if (_date is not { } date) return Layout(null, widest, 0, Brushes.White);
         bool months = Loc.IsEnglish && date.Format is ClockDateFormat.MonthDayWords or ClockDateFormat.YearWords;
@@ -250,11 +271,17 @@ internal sealed class ClockFace : FrameworkElement
     // The time at k of its size, its digits centred on middle; returns its width.
     private double TimeLine(DrawingContext? dc, DateTime time, double x, Brush paint, double k, double middle)
     {
+        if (_durationMinuteDigits > 0) return DrawTime(dc, x, paint, k, middle, _durationMinutes, _durationSeconds, "", null);
         string hour = _h24 ? time.ToString("HH", CultureInfo.InvariantCulture) : (time.Hour % 12 == 0 ? 12 : time.Hour % 12).ToString(CultureInfo.InvariantCulture);
         string minute = time.ToString("mm", CultureInfo.InvariantCulture), secs = time.ToString("ss", CultureInfo.InvariantCulture);
-        string clock = hour + ":" + minute + (_seconds ? ":" + secs : "");
         // Both languages mark the 12-hour clock with AM or PM after the time.
         string? period = _h24 ? null : time.Hour < 12 ? "AM" : "PM";
+        return DrawTime(dc, x, paint, k, middle, hour, minute, secs, period);
+    }
+
+    private double DrawTime(DrawingContext? dc, double x, Brush paint, double k, double middle, string first, string second, string third, string? period)
+    {
+        string clock = first + ":" + second + (_seconds ? ":" + third : "");
         switch (_style)
         {
             case ClockStyle.Dots: return Dots(dc, clock, x, 2 * k, middle);
@@ -263,13 +290,13 @@ internal sealed class ClockFace : FrameworkElement
             case ClockStyle.Digits:
             {
                 // Hours over minutes, both as two digits, the minutes dimmer; the seconds, smaller still, follow at the middle.
-                var hours = new Run(hour.PadLeft(2, '0'), Bold, 11 * k, -.02);
-                var minutes = hours with { Text = minute, Opacity = .55 };
+                var hours = new Run(first.PadLeft(2, '0'), Bold, 11 * k, -.02);
+                var minutes = hours with { Text = second, Opacity = .55 };
                 double width = Math.Max(RunWidth(hours), RunWidth(minutes));
                 Draw(dc, x + (width - RunWidth(hours)) / 2, Baseline(hours, middle - 5.75 * k), paint, hours);
                 Draw(dc, x + (width - RunWidth(minutes)) / 2, Baseline(minutes, middle + 5.75 * k), paint, minutes);
                 if (!_seconds) return width;
-                var seconds = new Run(secs, Bold, 8.5 * k, Opacity: .55);
+                var seconds = new Run(third, Bold, 8.5 * k, Opacity: .55);
                 return Draw(dc, x + width + 2.5 * k, Baseline(seconds, middle), paint, seconds) - x;
             }
             default:

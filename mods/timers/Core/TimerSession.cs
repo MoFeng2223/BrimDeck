@@ -18,6 +18,7 @@ public sealed class TimerOptions
     public double Height { get; set; } = 320;
     public TimerMode Mode { get; set; }
     public TimerMode? DefaultMode { get; set; }
+    public bool FocusIsland { get; set; }
     public int FocusMinutes { get; set; } = 25;
     public int ShortBreakMinutes { get; set; } = 5;
     public int LongBreakMinutes { get; set; } = 15;
@@ -140,19 +141,23 @@ public sealed class TimerSession(TimeProvider? clock = null)
     }
     public void Tick()
     {
-        if (!Running || Mode == TimerMode.Stopwatch || ElapsedSeconds < DurationSeconds) return;
+        if (!Running || Mode == TimerMode.Stopwatch) return;
         double overflow = ElapsedSeconds - DurationSeconds;
+        if (overflow < 0) return;
         var finished = Phase;
+        TimerPhase? finishedBreak = null;
         if (Mode == TimerMode.Countdown) { _elapsed = DurationSeconds; Status = TimerStatus.Completed; }
         else if (Phase == TimerPhase.Focus)
         {
             CompletedFocus++;
             Phase = CompletedFocus % _options.Rounds == 0 ? TimerPhase.LongBreak : TimerPhase.ShortBreak;
             _elapsed = Math.Min(overflow, DurationSeconds); _started = _clock.GetTimestamp();
-            if (overflow >= DurationSeconds) { Status = TimerStatus.Waiting; finished = Phase; }
+            if (overflow >= DurationSeconds) { Status = TimerStatus.Waiting; finishedBreak = Phase; }
         }
         else { _elapsed = DurationSeconds; Status = TimerStatus.Waiting; }
-        Changed?.Invoke(); PhaseCompleted?.Invoke(finished);
+        Changed?.Invoke();
+        PhaseCompleted?.Invoke(finished);
+        if (finishedBreak is { } rest) PhaseCompleted?.Invoke(rest);
     }
     public TimerSnapshot Snapshot() => new()
     {

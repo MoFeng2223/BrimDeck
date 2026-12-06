@@ -155,6 +155,8 @@ public interface IModuleCompactWidth
 // creates one per mount, disposes it with the row, and never recreates it on every reading.
 public interface IModuleCompactPart
 {
+    // A conditional part can request a presentation refresh when its presence changes.
+    bool Active => true;
     IModuleView CreateView(ModuleViewContext context);
 }
 // A part whose view is built asynchronously, mirroring IModuleAsyncActivity.

@@ -625,6 +625,7 @@
 | `Action<string> OpenSettings { get; }` |
 | `FrameworkElement Owner { get; }` |
 | `Action<string> ShowActivity { get; }` |
+| `IModuleDurationClock? CreateDurationClock(Color color, int minuteDigits = 2, double scale = 1)` |
 | `void Dispose()` |
 | `IDisposable Every(TimeSpan interval, Action callback)` |
 | `IDisposable EveryVisible(TimeSpan interval, Action callback)` |
@@ -633,6 +634,16 @@
 | `IDisposable OnVisibilityChanged(Action<bool> listener)` |
 | `IDisposable Own(IDisposable resource)` |
 | `string Translate(string chinese, string english)` |
+
+### `IModuleDurationClock`
+
+程序集：`BrimDeck.UI`；命名空间：`BrimDeck`。
+
+| 成员签名 |
+| --- |
+| `FrameworkElement Element { get; }` |
+| `double ReservedWidth { get; }` |
+| `void SetSeconds(long seconds)` |
 
 ### `IModuleActivity`
 
@@ -683,6 +694,7 @@
 
 | 成员签名 |
 | --- |
+| `bool Active { get; }` |
 | `IModuleView CreateView(ModuleViewContext context)` |
 
 ### `IModuleAsyncCompactPart`
@@ -1146,7 +1158,7 @@
 | 成员签名 |
 | --- |
 | `const int Major = 1` |
-| `const int Minor = 11` |
+| `const int Minor = 12` |
 | `const string NotificationsLive = "notifications.live"` |
 | `const string HostInfo = "host.info"` |
 | `const string UsageRead = "usage.read"` |

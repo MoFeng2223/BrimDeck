@@ -27,8 +27,9 @@ internal static class TimerVisuals
     internal static string Time(TimerSession timer) => timer.Mode == TimerMode.Stopwatch
         ? TimerSession.Format(timer.ElapsedSeconds) : TimerSession.Format(timer.RemainingSeconds, true);
     internal static string Accent(TimerSession timer) => timer.Phase is TimerPhase.ShortBreak or TimerPhase.LongBreak
-        ? PanelTheme.Dark ? "#54C9B3" : "#167D69"
+        ? BreakAccent(PanelTheme.Dark)
         : PanelTheme.Dark ? "#E09A12" : "#A85C00";
+    internal static string BreakAccent(bool dark) => dark ? "#54C9B3" : "#167D69";
     internal static TextBlock Text(string text, double size = 13, string resource = "PanelPrimary")
     {
         var block = UI.Centered(text, size, UI.Primary);
