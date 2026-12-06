@@ -37,6 +37,7 @@ public partial class MainWindow
     // drawn on the frames that follow.
     private void BeginThemeFade(bool daylight)
     {
+        if (Look.GlassTurnPublishing && GlassPaletteTurning) return;
         // Pictures still fading are left to finish on their own, under the new ones.
         _themeFade = null; _materialFade = null;
         // See-through now, or once the new settings apply: a profile switch changes the theme before the panel takes the new

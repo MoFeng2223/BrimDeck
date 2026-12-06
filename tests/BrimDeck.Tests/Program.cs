@@ -109,6 +109,23 @@ try
     FrameRateTests.Run(Check);
     ResizeMotionTests.Run(Check);
     FontTests.Run(root, Check);
+    GlassMaterialTests.Run(Check);
+    GlassClarityTests.Run(Check);
+    GlassLookTests.Run(Check);
+    GlassSampleValidityTests.Run(Check);
+    GlassSampleReadTests.Run(Check);
+    GlassMotionGateTests.Run(Check);
+    GlassReachHistoryTests.Run(Check);
+    GlassLookGroupTests.Run(Check);
+    GlassOpeningSessionTests.Run(Check);
+    FluidMotionTests.Run(Check);
+    GlassGraphTests.Run(Check);
+    GlassHotPathTests.Run(Check);
+    GlassLightTests.Run(Check);
+    GlassBoundaryMathTests.Run(Check);
+    Check("Automatic liquid glass resolves to a built-in variant with the supplied system mode",
+        BrimDeck.Core.PanelThemes.Find(BrimDeck.Core.PanelThemes.GlassAuto, true, []).Id == BrimDeck.Core.PanelThemes.GlassDark
+        && BrimDeck.Core.PanelThemes.Find(BrimDeck.Core.PanelThemes.GlassAuto, false, []).Id == BrimDeck.Core.PanelThemes.GlassLight);
     PanelMotionTests.Run(Check);
     ThemeMotionTests.Run(Check);
     IdleCostTests.Run(Check);
