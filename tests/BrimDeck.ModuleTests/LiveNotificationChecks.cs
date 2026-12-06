@@ -1,8 +1,10 @@
 using System.IO;
 using System.Reflection;
+using System.Text.Json;
 using BrimDeck;
 using BrimDeck.Core.Notices;
 using BrimDeck.Modules;
+using BrimDeck.WaterReminder;
 
 internal static partial class Program
 {
@@ -18,7 +20,7 @@ internal static partial class Program
         }
     }
 
-    private static void CheckModuleLiveNotifications(App app, string root)
+    private static void CheckModuleLiveNotifications(App app, string root, string repository)
     {
         const BindingFlags instance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         var moduleProperty = typeof(App).GetProperty("Modules", instance)!;
@@ -26,7 +28,8 @@ internal static partial class Program
         var exiting = typeof(App).GetProperty("Exiting", instance)!;
         var noticesProperty = typeof(App).GetProperty("Notices", instance)!;
         var bindings = (IEnumerable<ModuleService>)typeof(App).GetMethod("HostApiBindings", instance)!.Invoke(app, null)!;
-        using var host = new ModuleHost(Path.Combine(root, "notice-modules"), new Scheduler(), [], App.ModuleKinds(), bindings);
+        var scheduler = new Scheduler();
+        using var host = new ModuleHost(Path.Combine(root, "notice-modules"), scheduler, [], App.ModuleKinds(), bindings);
         moduleProperty.SetValue(app, host);
         exiting.SetValue(app, false);
         using var center = new NoticeCenter(app);
@@ -55,7 +58,8 @@ internal static partial class Program
         var beta = Source(second);
         var alphaRule = new NoticeAppRule { Key = NoticeKeys.Module(first), Level = NoticeLevel.Silent };
         var betaRule = new NoticeAppRule { Key = NoticeKeys.Module(second), Level = NoticeLevel.Silent };
-        app.Settings.NoticeApps.AddRange([alphaRule, betaRule]);
+        var waterRule = new NoticeAppRule { Key = NoticeKeys.Module(WaterReminderModule.Id), Level = NoticeLevel.Silent };
+        app.Settings.NoticeApps.AddRange([alphaRule, betaRule, waterRule]);
 
         try
         {
@@ -139,6 +143,22 @@ internal static partial class Program
             Check("a throttled legacy renewal leaves the accepted notice intact",
                 legacyA.Show(oldNotice with { Id = firstLegacyKey, Title = "Throttled" }) == ModuleNoticeResult.RateLimited
                 && center.Hub.FindInstance(NoticeKeys.Module(first) + ":legacy:" + firstLegacyKey) is { Title: "Original", SourcePresent: true });
+
+            var manifest = JsonSerializer.Deserialize<ModuleManifest>(File.ReadAllText(Path.Combine(repository, "mods/water-reminder/module.json")),
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+            var clock = new WaterClock();
+            var water = new ModuleDefinition(manifest, "water-notice", true, () => new WaterReminderModule(clock));
+            host.ReconcileAsync([water]).GetAwaiter().GetResult();
+            var prefix = WaterReminderModule.Id + ":";
+            var record = app.InvokeModuleCommandAsync(prefix + "record-drink").GetAwaiter().GetResult();
+            clock.Now = clock.Now.AddHours(1);
+            scheduler.Tick();
+            var waterNotice = center.Hub.Notices.FirstOrDefault(n => n.AppKey == waterRule.Key && n.InstanceKey.EndsWith(":reminder", StringComparison.Ordinal));
+            Check("water interval reaches the production notification center", record.Kind == ModuleCommandResultKind.Completed && waterNotice is not null);
+            if (waterNotice is not null)
+                Check("water notice action works through the production command dispatcher",
+                    center.RunAsync(waterNotice, center.Buttons(waterNotice).Single()).GetAwaiter().GetResult()
+                    && app.InvokeModuleCommandAsync(prefix + "undo-drink").GetAwaiter().GetResult().Kind == ModuleCommandResultKind.Completed);
         }
         finally
         {
@@ -149,6 +169,7 @@ internal static partial class Program
             exiting.SetValue(app, true);
             app.Settings.NoticeApps.Remove(alphaRule);
             app.Settings.NoticeApps.Remove(betaRule);
+            app.Settings.NoticeApps.Remove(waterRule);
         }
     }
 }

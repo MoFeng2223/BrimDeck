@@ -76,6 +76,7 @@ internal static partial class Program
             ("continuations", () => ModuleContinuationAuditChecks(_artifacts.Notes)), ("orphans", ModuleOrphanChecks),
             ("ui", () => UiChecks(repository)), ("async-views", AsyncViewChecks), ("visibility", ViewVisibilityChecks),
             ("settings-navigation", SettingsNavigationChecks), ("page-theme", PageThemeChecks), ("settings-schema", SettingsSchemaChecks), ("deprecations", ModuleDeprecationChecks),
+            ("water-reminder", () => WaterReminderChecks(repository)),
             ("startup", StartupGuardChecks), ("inspector", () => PackageInspectorChecks(_artifacts.Notes)), ("host-range", () => ModuleHostRangeChecks(_artifacts.Notes)),
             ("signatures", ModuleSignatureChecks), ("platform", () => PlatformChecks().GetAwaiter().GetResult()),
             ("commands", () => CommandChecks().GetAwaiter().GetResult()), ("host-control", HostControlChecks),
@@ -86,9 +87,9 @@ internal static partial class Program
         bool uiReady = false;
         foreach (var group in groups)
         {
-            if (selected.Count > 0 && !selected.Contains(group.Name) && !(group.Name == "ui" && selected.Overlaps(["async-views", "visibility", "settings-navigation", "page-theme", "settings-schema", "timers", "reading-progress"])))
+            if (selected.Count > 0 && !selected.Contains(group.Name) && !(group.Name == "ui" && selected.Overlaps(["async-views", "visibility", "settings-navigation", "page-theme", "settings-schema", "timers", "reading-progress", "water-reminder"])))
             { results.Add(new { name = group.Name, status = "not-selected", checks = 0, failures = 0 }); continue; }
-            if (group.Name is "async-views" or "visibility" or "settings-navigation" or "page-theme" or "settings-schema" or "timers" or "reading-progress" && !uiReady)
+            if (group.Name is "async-views" or "visibility" or "settings-navigation" or "page-theme" or "settings-schema" or "timers" or "reading-progress" or "water-reminder" && !uiReady)
             { results.Add(new { name = group.Name, status = "blocked-by-ui", checks = 0, failures = 0 }); Failures.Add(group.Name + ": UI initialization failed; group not executed."); continue; }
             int before = _checks, failed = Failures.Count;
             try { group.Run(); if (group.Name == "ui") uiReady = true; }

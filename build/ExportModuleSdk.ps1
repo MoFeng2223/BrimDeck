@@ -20,6 +20,13 @@ function Get-ProjectProperty([string]$Project, [string]$Property) {
     if ($LASTEXITCODE -ne 0 -or !($value -join '').Trim()) { throw "Cannot resolve $Property for $Project." }
     return ($value -join [Environment]::NewLine).Trim()
 }
+function Export-ModuleSampleFiles([string[]]$Files) {
+    foreach ($file in $Files) {
+        $destination = Join-Path $stage ([IO.Path]::GetRelativePath($repository,$file))
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
+        Copy-Item -LiteralPath $file -Destination $destination
+    }
+}
 function Export-Example([string]$Id) {
     $guide = [IO.File]::ReadAllText((Join-Path $repository 'docs/zh-CN/modules/contributing.md'))
     $directory = Join-Path $stage "templates/$Id"
@@ -57,12 +64,11 @@ foreach ($document in @('mods/README.md','docs/zh-CN/modules.md','docs/en-US/mod
 Copy-Item -LiteralPath (Join-Path $repository 'docs/zh-CN/modules') -Destination (Join-Path $stage 'docs/zh-CN/modules') -Recurse
 foreach ($example in @('notes','timers','usage-alerts','reading-progress')) {
     $files = Get-ChildItem -LiteralPath (Join-Path $repository "mods/$example") -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' } | Select-Object -ExpandProperty FullName
-    foreach ($file in $files) {
-        $destination = Join-Path $stage ([IO.Path]::GetRelativePath($repository,$file))
-        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
-        Copy-Item -LiteralPath $file -Destination $destination
-    }
+    Export-ModuleSampleFiles $files
 }
+$waterFiles = Get-ChildItem -LiteralPath (Join-Path $repository 'mods/water-reminder') -Recurse -File |
+    Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' } | Select-Object -ExpandProperty FullName
+Export-ModuleSampleFiles $waterFiles
 Copy-Item -LiteralPath (Join-Path $repository 'LICENSE') -Destination (Join-Path $stage 'LICENSE')
 Export-Example 'clock-demo'
 Export-Example 'counter-demo'

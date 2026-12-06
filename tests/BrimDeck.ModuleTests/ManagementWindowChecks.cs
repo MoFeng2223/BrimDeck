@@ -126,7 +126,7 @@ internal static partial class Program
             CheckUnifiedPagesWindow(app, host, window);
             options.Modules.Enabled = false; host.ReconcileAsync([]).GetAwaiter().GetResult(); window.ShowPage(SettingsWindow.ModulesPage); Pump();
             Check("system off hides runtime cards and exposes explicit maintenance", !Descendants(window).OfType<CheckBox>().Any(c => AutomationProperties.GetAutomationId(c).StartsWith("module-enable-", StringComparison.Ordinal)) && Descendants(window).OfType<Expander>().Any());
-            CheckModuleLiveNotifications(app, root);
+            CheckModuleLiveNotifications(app, root, repository);
             var picture = new System.Windows.Shapes.Rectangle { Fill = new System.Windows.Media.VisualBrush(window.RootVisual) { Stretch = System.Windows.Media.Stretch.Fill } };
             Render(picture, new Size(960, 780), "management-off.png");
             foreach (string failure in Failures) Console.Error.WriteLine("FAIL: " + failure);
