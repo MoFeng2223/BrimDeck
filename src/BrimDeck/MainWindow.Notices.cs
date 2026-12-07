@@ -58,7 +58,7 @@ public partial class MainWindow
     // ui-2: nothing starts while the panel powers off; it draws back into the dot in sight (PowerOff ends a shown notice).
     // A panel that is hidden shows an arriving notice all the same where the profile asks for it (NoticeWhileHidden); a notice that
     // shows on a panel hidden by a rule or by the user never does so on a display that is off.
-    internal bool CanShowNotices => !_preview && !_poweringOff && (IsVisible && !IsSuppressed || HiddenForNotices);
+    internal bool CanShowNotices => !_preview && !_poweringOff && !DisplayPower.Off && (IsVisible && !IsSuppressed || HiddenForNotices);
     // Hidden by a full-screen rule or by the user, and the profile asks notices to break through it (NoticeWhileHidden).
     internal bool HiddenForNotices => Settings.NoticeWhileHidden && !_preview && !_poweringOff && !DisplayPower.Off && HiddenByRules;
     // Shown as the indicator, and the profile asks notices to turn it into the collapsed style for their length (NoticeWhileIndicator).
@@ -78,7 +78,8 @@ public partial class MainWindow
     // The last notice that kept it there has ended: back to hidden, or to the indicator.
     private void EndNoticePeek()
     {
-        if (!_noticePeek) return;
+        // A retired panel is closing for good (a monitor went away): its lane is gone, and ApplySettings would show it again.
+        if (!_noticePeek || _retiring) return;
         // Another notice may have taken its place meanwhile; the panel stays for it. So does a panel the user opened from the
         // notice: it goes back once they close it (SetExpanded).
         if (_expanded || _app.Notices?.Attention.Current(NoticeLane) is not null) return;
