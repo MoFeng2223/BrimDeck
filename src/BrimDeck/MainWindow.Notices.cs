@@ -63,8 +63,8 @@ public partial class MainWindow
     internal bool HiddenForNotices => Settings.NoticeWhileHidden && !_preview && !_poweringOff && !DisplayPower.Off && HiddenByRules;
     // Shown as the indicator, and the profile asks notices to turn it into the collapsed style for their length (NoticeWhileIndicator).
     private bool IndicatorForNotices => Settings.NoticeWhileIndicator && !_preview && !_poweringOff && Collapsed.Style == CompactStyle.Line;
-    // The island itself is on screen: what a track change needs (it does not bring a hidden panel back).
-    private bool IslandShown => IsVisible && !IsSuppressed && !_preview && !_poweringOff;
+    // The island itself is on screen: what a track change needs (it does not bring a hidden panel back, nor show with the display off).
+    private bool IslandShown => IsVisible && !IsSuppressed && !_preview && !_poweringOff && !DisplayPower.Off;
     // A notice that shows while the panel is hidden or is the indicator: the panel takes its collapsed style for it and goes back
     // to what it was when the last one has ended (RestStyle, IsSuppressed).
     private bool _noticePeek;
