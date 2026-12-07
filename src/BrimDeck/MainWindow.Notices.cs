@@ -371,7 +371,7 @@ public partial class MainWindow
 
     // Opens the panel on the notices page, as the expand hotkey opens it: it stays open until the pointer has been in it.
     // byKey: the notices hotkey, rather than the pointer resting on a notice on the island. focus: the notice to put in front.
-    internal void OpenNoticesPage(bool byKey = true, string? focus = null)
+    internal void OpenNoticesPage(bool byKey = true, string? focus = null, bool fromNotice = false)
     {
         if (!DeckPages.Shown(Settings, DeckPage.Notices)) return;
         if (focus is not null) _noticeFocus = focus;
@@ -384,7 +384,7 @@ public partial class MainWindow
             // Opening marks the list seen before it draws the page (SetExpanded): marked here afterwards, the page was built a second
             // time in the middle of the opening.
             _keepPageOnOpen = true;
-            try { OpenFromHotkey(byKey: byKey); } finally { _keepPageOnOpen = false; }
+            try { OpenFromHotkey(byKey: byKey, fromNotice: fromNotice); } finally { _keepPageOnOpen = false; }
         }
         finally { _openingFocus = null; }
     }

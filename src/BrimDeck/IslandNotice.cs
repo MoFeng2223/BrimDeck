@@ -365,7 +365,7 @@ internal sealed partial class IslandNotice : Window
         if (ClipboardNotices.Owns(Notice)) { _deck.OpenClipboardPage(byKey); return; }
         if (acted && _item is { Persistent: true } && !DeckPages.Shown(Settings, DeckPage.Notices)) { Center.Dismiss(_deck, reportToSource: false); return; }
         string? id = Notice?.Id;
-        _deck.OpenNoticesPage(byKey, id);
+        _deck.OpenNoticesPage(byKey, id, fromNotice: true);
     }
 
     // ----- Pointer -----
