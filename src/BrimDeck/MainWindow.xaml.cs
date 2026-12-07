@@ -433,15 +433,16 @@ public partial class MainWindow : Window
         // An exception added or removed in settings changes the context before the next poll; read it again so that the
         // panel hides or returns in this pass.
         _context = _host.DetectNow();
-        // A peek lasts only while one of the two switches allows it: a hidden panel with NoticeWhileHidden, or the indicator with
-        // NoticeWhileIndicator. A rule that ends, a profile shown as another style, or the switch turned off, ends it with the
-        // notice still up (the last notice's EndNoticePeek then has nothing to do).
+        // A peek lasts only while the switch of the state it is in allows it: a hidden panel with NoticeWhileHidden, the
+        // indicator with NoticeWhileIndicator. A rule that starts or ends, a profile shown as another style, or the switch
+        // turned off, ends it with the notice still up (the last notice's EndNoticePeek then has nothing to do).
         if (_noticePeek)
         {
             var resting = !_preview && Settings.Behavior(_context, _host.App.Name, _host.App.Path, _host.BackgroundKind) == WindowBehavior.Line
                 ? CompactStyle.Line : Settings.Style;
-            bool allowed = !_preview && (HiddenByRules && Settings.NoticeWhileHidden
-                || resting == CompactStyle.Line && Settings.NoticeWhileIndicator);
+            bool allowed = !_preview && (HiddenByRules
+                ? Settings.NoticeWhileHidden
+                : resting == CompactStyle.Line && Settings.NoticeWhileIndicator);
             if (!allowed) _noticePeek = false;
         }
         KeepPeekCurrent();
