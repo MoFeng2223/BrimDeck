@@ -112,9 +112,10 @@ public partial class MainWindow
             // The user hides the panels: a notice that was keeping a hidden one on screen ends with them.
             _noticePeek = false;
         }
-        else if (_noticePeek && !Settings.NoticeWhileIndicator)
+        else if (_noticePeek && !Settings.NoticeWhileIndicator && !HiddenByRules)
         {
-            // Shown again with the indicator's own switch off: the notice no longer turns it into the notch or the capsule.
+            // Shown again with the indicator's own switch off: the notice no longer turns it into the notch or the capsule. A
+            // full-screen rule that still hides the panel keeps the peek its own switch began.
             _noticePeek = false;
         }
         // Hiding and showing again are immediate (MainWindow.ApplySettings).
