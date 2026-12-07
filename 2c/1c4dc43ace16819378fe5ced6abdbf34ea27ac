@@ -1,0 +1,24 @@
+src/BrimDeck/SettingsApplications.cs
+  s_296df8a90a0ab6::t_748fe9ddbf98b9 132,138,143,178
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.6",
+  "base_commit_sha": "2c1c4dc43ace16819378fe5ced6abdbf34ea27ac",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_296df8a90a0ab6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24f9a-acee-76a0-97fe-334b09e95786",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
