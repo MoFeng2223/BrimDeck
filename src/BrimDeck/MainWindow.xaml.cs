@@ -433,9 +433,17 @@ public partial class MainWindow : Window
         // An exception added or removed in settings changes the context before the next poll; read it again so that the
         // panel hides or returns in this pass.
         _context = _host.DetectNow();
-        // A rule that hides the panel now, with this profile's switch off, ends a peek the indicator began: the notice would
-        // otherwise keep the panel on screen until it ends, as if a hidden panel were allowed to show notices.
-        if (_noticePeek && HiddenByRules && !Settings.NoticeWhileHidden) _noticePeek = false;
+        // A peek lasts only while one of the two switches allows it: a hidden panel with NoticeWhileHidden, or the indicator with
+        // NoticeWhileIndicator. A rule that ends, a profile shown as another style, or the switch turned off, ends it with the
+        // notice still up (the last notice's EndNoticePeek then has nothing to do).
+        if (_noticePeek)
+        {
+            var resting = !_preview && Settings.Behavior(_context, _host.App.Name, _host.App.Path, _host.BackgroundKind) == WindowBehavior.Line
+                ? CompactStyle.Line : Settings.Style;
+            bool allowed = !_preview && (HiddenByRules && Settings.NoticeWhileHidden
+                || resting == CompactStyle.Line && Settings.NoticeWhileIndicator);
+            if (!allowed) _noticePeek = false;
+        }
         KeepPeekCurrent();
         // A new edge waits for the island to be cleared before the window moves (MainWindow.Edge.cs).
         if (ClearBeforeMoving(animatePage)) return;
