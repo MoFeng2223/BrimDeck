@@ -1,0 +1,46 @@
+tests/BrimDeck.Tests/AjazzDeviceTests.cs
+  s_1aeec62a473a0a::t_22350e1aef2574 1-99
+src/BrimDeck/Native/HidBatteries.cs
+  s_1aeec62a473a0a::t_0aecfad9e44341 1786,1789-1790,1792-1794
+  s_1aeec62a473a0a::t_6d3ea7c52936e0 1800
+docs/zh-CN/devices.md
+  s_1aeec62a473a0a::t_cfff01d88f8a81 20-21
+tests/BrimDeck.Tests/Program.cs
+  s_1aeec62a473a0a::t_22350e1aef2574 101
+src/BrimDeck.Core/Brands/Zhuaudio.cs
+  s_1aeec62a473a0a::t_41528267149c7b 114-115,120
+src/BrimDeck.Core/Brands/SonixQuery.cs
+  s_1aeec62a473a0a::t_6d3ea7c52936e0 75-76
+src/BrimDeck.Core/Brands/AjazzDevices.cs
+  s_1aeec62a473a0a::t_0aecfad9e44341 13,15-26
+  s_1aeec62a473a0a::t_41528267149c7b 32-39,41-48,56-57,61,65-87,91,93,104,106,109
+  s_1aeec62a473a0a::t_928b4cd27ac40f 1-12,14,27-31,49-55,58-60,62-64,94-103,105,107-108,110-112
+  s_1aeec62a473a0a::t_5df3c9f5538a90 40,88-90,92
+src/BrimDeck.Core/DeviceProtocols.cs
+  s_1aeec62a473a0a::t_41528267149c7b 1299,1301-1303
+docs/en-US/devices.md
+  s_1aeec62a473a0a::t_cfff01d88f8a81 20-21
+src/BrimDeck.Core/Brands/Shinetek.cs
+  s_1aeec62a473a0a::t_6d3ea7c52936e0 39-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.6",
+  "base_commit_sha": "dc3594d8aa167166fd060b2d457800bbd37f6b75",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_1aeec62a473a0a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24fce-bc3d-7090-b45c-e8ebc27e5858",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
