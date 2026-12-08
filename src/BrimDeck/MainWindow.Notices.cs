@@ -62,7 +62,8 @@ public partial class MainWindow
     // Hidden by a full-screen rule or by the user, and the profile asks notices to break through it (NoticeWhileHidden).
     internal bool HiddenForNotices => Settings.NoticeWhileHidden && !_preview && !_poweringOff && !DisplayPower.Off && HiddenByRules;
     // Shown as the indicator, and the profile asks notices to turn it into the collapsed style for their length (NoticeWhileIndicator).
-    private bool IndicatorForNotices => Settings.NoticeWhileIndicator && !_preview && !_poweringOff && Collapsed.Style == CompactStyle.Line;
+    // A panel a rule hides is not the indicator: it is the hidden case, with its own switch (NoticeWhileHidden).
+    private bool IndicatorForNotices => Settings.NoticeWhileIndicator && IslandShown && Collapsed.Style == CompactStyle.Line;
     // The island itself is on screen: what a track change needs (it does not bring a hidden panel back, nor show with the display off).
     private bool IslandShown => IsVisible && !IsSuppressed && !_preview && !_poweringOff && !DisplayPower.Off;
     // A notice that shows while the panel is hidden or is the indicator: the panel takes its collapsed style for it and goes back
@@ -183,6 +184,9 @@ public partial class MainWindow
                 // The profile's own switches: a hidden panel shows for the notice where NoticeWhileHidden asks it to, and the
                 // indicator turns into the collapsed style where NoticeWhileIndicator does. Without them nothing changes.
                 if (HiddenForNotices || IndicatorForNotices) BeginNoticePeek();
+                // The peek can end inside BeginNoticePeek: ApplySettings reads the window again, and a rule that has just started
+                // (or a switch turned off meanwhile) leaves the notice nowhere to show. It stays in the notice history.
+                if (!CanShowNotices) { _app.Notices.Skip(this); return; }
                 // ui-2: one that arrives while the panel boots (the summary of what came in while BrimDeck was quiet) waits for
                 // the boot to play; covering the island then would hide the boot, and the island would show in the wrong shape.
                 // Likewise while the panel is still closing: the notice would take the island's final shape in one frame and the
@@ -358,15 +362,15 @@ public partial class MainWindow
         return true;
     }
 
-    internal void OpenClipboardPage(bool byKey = true)
+    internal void OpenClipboardPage(bool byKey = true, bool fromNotice = false)
     {
-        if (!DeckPages.Shown(Settings, DeckPage.Clipboard)) { OpenFromHotkey(byKey: byKey); return; }
+        if (!DeckPages.Shown(Settings, DeckPage.Clipboard)) { OpenFromHotkey(byKey: byKey, fromNotice: fromNotice); return; }
         _shelfFront = ShelfSide.Clipboard;
         if (_expanded) { SelectPage(DeckPage.Clipboard); RenderShelf(); return; }
         SelectPage(DeckPage.Clipboard, remember: false);
         if (_shelfStale || ShelfContent.Children.Count == 0 || _shelfBuiltFront != ShelfSide.Clipboard) RenderShelf();
         _keepPageOnOpen = true;
-        try { OpenFromHotkey(byKey: byKey); } finally { _keepPageOnOpen = false; }
+        try { OpenFromHotkey(byKey: byKey, fromNotice: fromNotice); } finally { _keepPageOnOpen = false; }
     }
 
     // Opens the panel on the notices page, as the expand hotkey opens it: it stays open until the pointer has been in it.
