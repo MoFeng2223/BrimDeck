@@ -62,8 +62,9 @@ public partial class MainWindow
     // Hidden by a full-screen rule or by the user, and the profile asks notices to break through it (NoticeWhileHidden).
     internal bool HiddenForNotices => Settings.NoticeWhileHidden && !_preview && !_poweringOff && !DisplayPower.Off && HiddenByRules;
     // Shown as the indicator, and the profile asks notices to turn it into the collapsed style for their length (NoticeWhileIndicator).
-    // A panel a rule hides is not the indicator: it is the hidden case, with its own switch (NoticeWhileHidden).
-    private bool IndicatorForNotices => Settings.NoticeWhileIndicator && IslandShown && Collapsed.Style == CompactStyle.Line;
+    // A panel a rule hides is not the indicator: it is the hidden case, with its own switch (NoticeWhileHidden). RestStyle, not the
+    // style on screen: a line a hovering pointer has opened into the capsule or the notch is still the indicator underneath.
+    private bool IndicatorForNotices => Settings.NoticeWhileIndicator && IslandShown && RestStyle == CompactStyle.Line;
     // The island itself is on screen: what a track change needs (it does not bring a hidden panel back, nor show with the display off).
     private bool IslandShown => IsVisible && !IsSuppressed && !_preview && !_poweringOff && !DisplayPower.Off;
     // A notice that shows while the panel is hidden or is the indicator: the panel takes its collapsed style for it and goes back
@@ -175,39 +176,41 @@ public partial class MainWindow
 
     // ----- The coordinator's steps for this panel -----
 
-    internal void AttentionStarted(AttentionItem item)
+    // True when the notice is shown here (at once, or once the boot has played): the coordinator plays its sound only then.
+    internal bool AttentionStarted(AttentionItem item)
     {
         switch (item.Kind)
         {
             case AttentionKind.Notice or AttentionKind.Summary:
-                if (!CanShowNotices) { _app.Notices.Skip(this); return; }
+                if (!CanShowNotices) { _app.Notices.Skip(this); return false; }
                 // The profile's own switches: a hidden panel shows for the notice where NoticeWhileHidden asks it to, and the
                 // indicator turns into the collapsed style where NoticeWhileIndicator does. Without them nothing changes.
                 if (HiddenForNotices || IndicatorForNotices) BeginNoticePeek();
                 // The peek can end inside BeginNoticePeek: ApplySettings reads the window again, and a rule that has just started
                 // (or a switch turned off meanwhile) leaves the notice nowhere to show. It stays in the notice history.
-                if (!CanShowNotices) { _app.Notices.Skip(this); return; }
+                if (!CanShowNotices) { _app.Notices.Skip(this); return false; }
                 // ui-2: one that arrives while the panel boots (the summary of what came in while BrimDeck was quiet) waits for
                 // the boot to play; covering the island then would hide the boot, and the island would show in the wrong shape.
                 // Likewise while the panel is still closing: the notice would take the island's final shape in one frame and the
                 // half-closed panel would vanish under it (N50-4).
-                if (HoldsNotices) { ShowAfterBoot(item); return; }
+                if (HoldsNotices) { ShowAfterBoot(item); return true; }
                 (_noticeWindow ??= new IslandNotice(this, _app)).Present(item);
-                break;
+                return true;
             case AttentionKind.Track:
                 // The title takes the whole island, shown as a notice is; the indicator has no room for words, so it shows nothing.
                 // One that comes while the panel boots or closes waits for it, as a notice does. A track change never brings a
                 // hidden panel back.
-                if (Collapsed.Style == CompactStyle.Line || !IslandShown || TrackContent() is not { } content) { _trackShown = false; _app.Notices.Skip(this); return; }
+                if (Collapsed.Style == CompactStyle.Line || !IslandShown || TrackContent() is not { } content) { _trackShown = false; _app.Notices.Skip(this); return false; }
                 _trackShown = true;
                 // Set to the music part (MusicTrackNoticeInPart): the part's own words show the title in place of the lyric, in their
                 // face and size, and the island keeps the width rules it has for them.
-                if (TrackInPartPossible) { _trackInPart = true; RenderCompact(); FitCompactToContent(); break; }
+                if (TrackInPartPossible) { _trackInPart = true; RenderCompact(); FitCompactToContent(); return true; }
                 item.Payload = content;
-                if (HoldsNotices) { ShowAfterBoot(item); return; }
+                if (HoldsNotices) { ShowAfterBoot(item); return true; }
                 (_noticeWindow ??= new IslandNotice(this, _app)).Present(item);
-                break;
+                return true;
         }
+        return true;
     }
 
     // A track change's title shows on the island (or waits for the boot to show it there).

@@ -717,7 +717,9 @@ internal sealed partial class NoticeCenter : IDisposable
             if (change.Ended is { } ended) deck.AttentionEnded(ended);
             // Shown is not seen: a notice counts as viewed only once its details open, the pointer rests on it or its page
             // lists it (the user may be away while it shows).
-            if (change.Started is { } started) { deck.AttentionStarted(started); if (!started.Persistent) PlayOnce(started); }
+            // A notice the panel could not show (hidden with its switch off, or a rule that started meanwhile) keeps quiet: the
+            // sound is for a notice that shows, not for one that only reaches the history.
+            if (change.Started is { } started) { if (deck.AttentionStarted(started) && !started.Persistent) PlayOnce(started); }
             if (change.Updated is { } updated) deck.AttentionUpdated(updated);
         }
         SyncLoop();
