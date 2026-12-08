@@ -1,0 +1,53 @@
+src/BrimDeck/MainWindow.xaml.cs
+  h_dc4d9c798f1bc1 183,867,869
+src/BrimDeck/MusicVisuals.cs
+  h_dc4d9c798f1bc1 1076,1087,1089,1117,1309-1493,1509-1513,1518-1521,1523,1530
+src/BrimDeck.Core/QuotaRing.cs
+  h_dc4d9c798f1bc1 84,127-275,287-293
+src/BrimDeck.Core/CompactSpacing.cs
+  h_dc4d9c798f1bc1 118-124
+src/BrimDeck.Core/ScrollCycles.cs
+  h_dc4d9c798f1bc1 51-53,58-60,63,69-81,87-95
+tests/BrimDeck.Tests/QuotaRingTests.cs
+  h_dc4d9c798f1bc1 107-242
+src/BrimDeck/MainWindow.CompactColumn.cs
+  h_dc4d9c798f1bc1 23-25,82,105-128,178
+  s_2f88bad2d67da4::t_f01cdabfa0b70c 129-130
+src/BrimDeck/SettingsWindow.cs
+  h_dc4d9c798f1bc1 688
+src/BrimDeck.Core/Settings.cs
+  h_dc4d9c798f1bc1 340-343,363-364,388-389,667-673
+src/BrimDeck/UsagePanel.cs
+  h_dc4d9c798f1bc1 366-369
+tests/BrimDeck.Tests/CompactSpacingTests.cs
+  h_dc4d9c798f1bc1 14-15
+src/BrimDeck/MainWindow.Music.cs
+  h_dc4d9c798f1bc1 91,1562-1565,1571,1578-1582,1588-1589,1591,1606,1612,1619-1620,1622-1627,1635,1643,1704-1721,1796-1842,1921
+src/BrimDeck/SettingsMusic.cs
+  h_dc4d9c798f1bc1 85,138-159
+src/BrimDeck.Core/Music.cs
+  h_dc4d9c798f1bc1 193-195,197,216-217,219,226,246,249-256
+src/BrimDeck/SettingsProviders.cs
+  h_dc4d9c798f1bc1 29-32,846-941,944-946,949,951-952,965,1003-1004
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.6",
+  "base_commit_sha": "a7a0001e79a2aa064f8279efeeb8410ce43ffcde",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_2f88bad2d67da4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2837609e-fc95-4de7-8ff1-12e2798aea72",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
