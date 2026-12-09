@@ -148,6 +148,8 @@ public partial class MainWindow : Window
             if (_expanded && !_preview) PointerChanged(_pointerInside);
         }) { Interval = TimeSpan.FromSeconds(1) };
         InitializeComponent();
+        HoverZone.AddHandler(Mouse.MouseDownEvent, new MouseButtonEventHandler(Island_MouseDown), handledEventsToo: true);
+        HoverZone.AddHandler(Mouse.MouseUpEvent, new MouseButtonEventHandler(Island_MouseUp), handledEventsToo: true);
         CompactRings.IsVisibleChanged += (_, _) => UpdateWeatherDemand();
         Closed += (_, _) => { _liveWeather?.Release(CompactWeatherChanged); _liveWeather = null; ReleaseWeatherView(); };
         MenuDismissal.Attach(this);
@@ -232,7 +234,11 @@ public partial class MainWindow : Window
             if (!_expanded || e.Handled || System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.Control || e.Key is not (Key.PageDown or Key.PageUp)) return;
             var shown = PageDirectory.Visible; int at = shown.ToList().FindIndex(p => p.Id == CurrentPageId);
             int next = at + (e.Key == Key.PageDown ? 1 : -1);
-            if (next >= 0 && next < shown.Count) { SelectPage(shown[next].Id); e.Handled = true; }
+            if (next >= 0 && next < shown.Count)
+            {
+                if (CanOpenExplicitPage(shown[next].Id)) SelectPage(shown[next].Id);
+                e.Handled = true;
+            }
         };
         AttachMusicGestures();
         MouseRightButtonUp += (_, e) => { if (_moveArmed) { CancelMove(); e.Handled = true; return; } if (!_expanded || !Settings.RightClickSettings) return; _app.OpenSettings(); e.Handled = true; };
@@ -953,7 +959,7 @@ public partial class MainWindow : Window
     private readonly MoveTurn _turn = new();
     // keyboard: a hotkey or Escape asked for it (motion-review C4), so the move is quicker and has no give.
     // transientRequest: the module layer asking for a notice to open the panel; an ordinary request is ignored meanwhile.
-    public void SetExpanded(bool expanded, bool instant = false, bool keyboard = false, bool transientRequest = false)
+    public void SetExpanded(bool expanded, bool instant = false, bool keyboard = false, bool transientRequest = false, bool moduleActivityRequest = false)
     {
         if (_transient is not null && !transientRequest) return;
         if (expanded && IsSuppressed || _poweringOff) return;
@@ -961,16 +967,10 @@ public partial class MainWindow : Window
         // Only the panel under the pointer is open; the others close at once and give up the Escape key.
         if (expanded && !_preview)
             foreach (var other in _app.Decks.Where(deck => deck != this && deck._expanded && !deck._preview).ToList()) other.SetExpanded(false);
-        if (expanded && !_expanded && !_preview && _transient is null)
+        if (expanded && !_expanded && !_preview && _transient is null && !moduleActivityRequest)
         {
-            // A presence-only activity keeps the pages on expand: its place is the collapsed row, and its control bar
-            // waits for a view's ShowActivity instead of taking every opening of the panel.
-            if (ModuleActivityPresented && !ActivityState.Passive) _moduleControls = true;
-            else
-            {
-                ApplyDefaultMusicPage();
-                if (IsMiniAppsPage) { _modulePage?.Refresh(); }
-            }
+            ApplyDefaultMusicPage();
+            if (IsMiniAppsPage && !ModuleControlsVisible) _modulePage?.Refresh();
         }
         ApplyModuleControlsVisibility();
         // A hand-over cut short by closing the panel leaves nothing behind for the next opening.
@@ -1275,11 +1275,15 @@ public partial class MainWindow : Window
     // With ClickToExpand on, a click on the collapsed surface opens the panel; the press must start on it, so a drag that ends
     // there does not. The resize grips take their own clicks, and pass-through lets none reach the window.
     private bool _islandPressed;
-    private void Island_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) => _islandPressed = !_expanded;
-    private void Island_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    private void Island_MouseDown(object sender, MouseButtonEventArgs e)
     {
+        if (e.ChangedButton == MouseButton.Left) _islandPressed = !_expanded && !e.Handled;
+    }
+    private void Island_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left) return;
         bool pressed = _islandPressed; _islandPressed = false;
-        if (!pressed || _expanded || _preview || _moveArmed || IsSuppressed || !Settings.ClickToExpand && !IslandFromLine) return;
+        if (e.Handled || !pressed || _expanded || _preview || _moveArmed || IsSuppressed || !Settings.ClickToExpand && !IslandFromLine) return;
         e.Handled = true;
         _hover.Stop(); _leave.Stop();
         OpenAtPointer();

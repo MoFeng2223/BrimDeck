@@ -33,14 +33,14 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
     // 20 Quick actions (the music gestures) came from dev after these were numbered.
     private static string[] _pages => [Loc.T("常规", "General"), Loc.T("收起外观", "Collapsed view"), Loc.T("展开外观", "Expanded view"),
         Loc.T("配额与统计", "Quotas and usage"), Loc.T("模型价格", "Model prices"), Loc.T("样式", "Style"), Loc.T("播放器", "Players"), Loc.T("关于 BrimDeck", "About BrimDeck"), Loc.T("面板主题", "Panel theme"), Loc.T("显示与读数", "Display and readings"),
-        Loc.T("输入法", "Input methods"), Loc.T("小程序", "Mini apps"), Loc.T("快捷键", "Shortcuts"), "", "", Loc.T("插件管理", "Plugin management"), Loc.T("增强传感器", "Enhanced sensors"),
+        Loc.T("输入法", "Input methods"), "", Loc.T("快捷键", "Shortcuts"), "", "", Loc.T("插件管理", "Plugin management"), Loc.T("增强传感器", "Enhanced sensors"),
         Loc.T("设备电量", "Device batteries"), Loc.T("剪贴板", "Clipboard"), Loc.T("文件中转", "File transfer"), Loc.T("快捷操作", "Quick actions"), Loc.T("显示器与配置", "Displays and profiles"), Loc.T("页面布局", "Page layout"), Loc.T("剪贴板同步", "Clipboard sync"), Loc.T("通用", "General"), Loc.T("应用", "Apps"), Loc.T("Agent", "Agents"), Loc.T("邮箱", "Mailboxes"), Loc.T("日程与待办", "Events and to-dos"), Loc.T("天气", "Weather")];
     // The order of the pages in the navigation; the theme page (ThemePage) and the shortcuts (HotkeysPage) are listed with the
     // basic pages, and the system monitor's page (MonitorSettingsPage) has its own group after music, with the sensors page
-    // following it; then the plugin branch's pages (Input methods, Mini apps, Plugins), then the devices and clipboard pages
+    // following it; then the plugin branch's pages (Input methods, Plugins), then the devices and clipboard pages
     // dev added, before About. A page opens a group where it stands, so SensorsPage has to stay right after the monitor's. The
     // music gestures (MusicGesturesPage) follow the players.
-    private static readonly int[] PageOrder = [0, 1, 2, ThemePage, HotkeysPage, ProfilesPage, 3, 4, 5, 6, MusicGesturesPage, MonitorSettingsPage, SensorsPage, InputMethodsPage, MiniAppsPage, ModulesPage, ShelfLayoutSettingsPage, ClipboardSettingsPage, TransferSettingsPage, ClipboardSyncSettingsPage, DevicesSettingsPage, NoticesSettingsPage, NoticeAppsSettingsPage, AgentsSettingsPage, MailSettingsPage, AgendaSettingsPage, WeatherSettingsPage, 7];
+    private static readonly int[] PageOrder = [0, 1, 2, ThemePage, HotkeysPage, ProfilesPage, 3, 4, 5, 6, MusicGesturesPage, MonitorSettingsPage, SensorsPage, InputMethodsPage, ModulesPage, ShelfLayoutSettingsPage, ClipboardSettingsPage, TransferSettingsPage, ClipboardSyncSettingsPage, DevicesSettingsPage, NoticesSettingsPage, NoticeAppsSettingsPage, AgentsSettingsPage, MailSettingsPage, AgendaSettingsPage, WeatherSettingsPage, 7];
     private int _page;
     private bool _preview;
     private StackPanel? _appRows;
@@ -336,9 +336,8 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         // a widget switch flipped on the very page it configures — keeps its page: throwing the reader to the list
         // would make every switch look like the setting did nothing.
         else if (page >= _pages.Length && ModuleDetailId(page) is null && ModuleSettingEntry(ModuleSettingsId(page)) is not { } extra) page = ModulesPage;
-        // 12 is the hotkeys page (issue #204: it took the number the mini-apps page once held, so the two no longer clash);
-        // 13 and 14 remain reserved legacy numbers with no page of their own.
-        if (page is 13 or 14) page = MiniAppsPage;
+        // Reserved settings links from the former mini-app page and its component pages.
+        if (page is 11 or 13 or 14) page = ModulesPage;
         StopModuleMonitoring();
         RememberFocus();
         if (page != _page) { _expandedSource = null; _openSizes.Clear(); _phraseEdit = null; _agendaResult = null; }
@@ -360,29 +359,26 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         BuildSettingsNavigation(page);
         // The About page is titled by the wordmark itself, so the name does not appear twice.
         var head = new DockPanel { Margin = new Thickness(0,0,0,page == 7 ? 10 : 20) };
-        if (page is < 4 or 5 or 6 or ThemePage or MonitorSettingsPage or HotkeysPage or InputMethodsPage or MiniAppsPage or DevicesSettingsPage or ClipboardSettingsPage or ShelfLayoutSettingsPage or TransferSettingsPage or MusicGesturesPage or NoticesSettingsPage or NoticeAppsSettingsPage or AgendaSettingsPage or AgentsSettingsPage || ModuleSettingEntry(ModuleSettingsId(page)) is not null)
+        if (page is < 4 or 5 or 6 or ThemePage or MonitorSettingsPage or HotkeysPage or InputMethodsPage or DevicesSettingsPage or ClipboardSettingsPage or ShelfLayoutSettingsPage or TransferSettingsPage or MusicGesturesPage or NoticesSettingsPage or NoticeAppsSettingsPage or AgendaSettingsPage or AgentsSettingsPage || ModuleSettingEntry(ModuleSettingsId(page)) is not null)
         {
             // Resets every setting on the page, so it asks first (SW-09, S-03); it keeps the look of the other "restore defaults" links.
             var reset=ActionButton(Loc.T("恢复默认", "Restore defaults"),()=>{ if(Confirm(Loc.T("恢复默认", "Restore defaults"),ResetConfirmText(page),Loc.T("恢复默认", "Restore defaults")))ResetPage(); }); reset.FontSize=11; DockPanel.SetDock(reset,Dock.Right); head.Children.Add(reset);
         }
         head.Children.Add(page == 7 ? Wordmark(28) : TextLine(SettingsPageTitle(page),24,TextPrimary,FontWeights.SemiBold)); _content.Children.Add(head);
-        switch(page) { case 0: General(); break; case 1: Compact(); break; case 2: Expanded(); break; case 3: Pages(); break; case 4: ModelPrices(); break; case 5: MusicStyle(); break; case 6: Players(); break; case 7: About(); break; case ThemePage: ThemesPage(); break; case MonitorSettingsPage: MonitorSettings(); break; case SensorsPage: SensorsSettings(); break; case HotkeysPage: HotkeysSettings(); break; case InputMethodsPage: InputMethodSettingsPage(); break; case MiniAppsPage: MiniAppsSettingsPage(); break; case ModulesPage: ModulesSettingsPage(); break; case DevicesSettingsPage: DevicesSettings(); break; case ClipboardSettingsPage: ClipboardSettings(); break; case TransferSettingsPage: TransferSettings(); break; case ProfilesPage: ProfilesSettings(); break; case ShelfLayoutSettingsPage: ShelfLayoutSettings(); break; case ClipboardSyncSettingsPage: ClipboardSyncSettings(); break; case MusicGesturesPage: MusicGesturesSettings(); break; case NoticesSettingsPage: NoticesPage(); break; case NoticeAppsSettingsPage: NoticeAppsPage(); break; case AgentsSettingsPage: AgentsSettings(); break; case MailSettingsPage: MailSettings(); break; case AgendaSettingsPage: AgendaSettings(); break; case WeatherSettingsPage: WeatherSettings(); break; default: RenderModuleSettings(ModuleSettingsId(page)); break; }
+        switch(page) { case 0: General(); break; case 1: Compact(); break; case 2: Expanded(); break; case 3: Pages(); break; case 4: ModelPrices(); break; case 5: MusicStyle(); break; case 6: Players(); break; case 7: About(); break; case ThemePage: ThemesPage(); break; case MonitorSettingsPage: MonitorSettings(); break; case SensorsPage: SensorsSettings(); break; case HotkeysPage: HotkeysSettings(); break; case InputMethodsPage: InputMethodSettingsPage(); break; case ModulesPage: ModulesSettingsPage(); break; case DevicesSettingsPage: DevicesSettings(); break; case ClipboardSettingsPage: ClipboardSettings(); break; case TransferSettingsPage: TransferSettings(); break; case ProfilesPage: ProfilesSettings(); break; case ShelfLayoutSettingsPage: ShelfLayoutSettings(); break; case ClipboardSyncSettingsPage: ClipboardSyncSettings(); break; case MusicGesturesPage: MusicGesturesSettings(); break; case NoticesSettingsPage: NoticesPage(); break; case NoticeAppsSettingsPage: NoticeAppsPage(); break; case AgentsSettingsPage: AgentsSettings(); break; case MailSettingsPage: MailSettings(); break; case AgendaSettingsPage: AgendaSettings(); break; case WeatherSettingsPage: WeatherSettings(); break; default: RenderModuleSettings(ModuleSettingsId(page)); break; }
         if (_content.Children[^1] is Border lastGroup) lastGroup.Margin = new Thickness(lastGroup.Margin.Left, lastGroup.Margin.Top, lastGroup.Margin.Right, 0);
         // Apply the offset before the frame is drawn, so the rebuilt page never shows its top for a frame.
         if (keep > 0) { _scroll.UpdateLayout(); _scroll.ScrollToVerticalOffset(keep); _scroll.UpdateLayout(); }
-        _miniAppsNavigationKey = MiniAppsNavigationKey;
         RestoreFocus();
-        RevealMiniAppsNavigation(page);
     }
     private void BuildSettingsNavigation(int page)
     {
         _navigation.Children.Clear();
         foreach (int i in VisibleSettingsPages())
         {
-            if (i is 0 or 3 or 5 or 7 or MonitorSettingsPage or InputMethodsPage or MiniAppsPage or ModulesPage or DevicesSettingsPage or ShelfLayoutSettingsPage or NoticesSettingsPage or AgendaSettingsPage)
+            if (i is 0 or 3 or 5 or 7 or MonitorSettingsPage or InputMethodsPage or ModulesPage or DevicesSettingsPage or ShelfLayoutSettingsPage or NoticesSettingsPage or AgendaSettingsPage)
             {
-                // The mini-apps page gets its own "Tools" group: implicit inheritance put it under "Input", where it never belonged.
-                var group = TextLine(i switch { 0 => Loc.T("基础设置", "Basics"), 3 => Loc.T("AI 用量", "AI usage"), MonitorSettingsPage => Loc.T("系统监控", "System monitor"), InputMethodsPage => Loc.T("输入", "Input"), MiniAppsPage => Loc.T("工具", "Tools"), ModulesPage => Loc.T("插件", "Plugins"), DevicesSettingsPage => Loc.T("设备电量", "Device batteries"), ShelfLayoutSettingsPage => Loc.T("中转站", "Shelf"), NoticesSettingsPage => Loc.T("通知", "Notices"), AgendaSettingsPage => Loc.T("计划", "Planner"), 5 => Loc.T("音乐", "Music"), _ => Loc.T("关于", "About") },10.5,TextTertiary);
+                var group = TextLine(i switch { 0 => Loc.T("基础设置", "Basics"), 3 => Loc.T("AI 用量", "AI usage"), MonitorSettingsPage => Loc.T("系统监控", "System monitor"), InputMethodsPage => Loc.T("输入", "Input"), ModulesPage => Loc.T("插件", "Plugins"), DevicesSettingsPage => Loc.T("设备电量", "Device batteries"), ShelfLayoutSettingsPage => Loc.T("中转站", "Shelf"), NoticesSettingsPage => Loc.T("通知", "Notices"), AgendaSettingsPage => Loc.T("计划", "Planner"), 5 => Loc.T("音乐", "Music"), _ => Loc.T("关于", "About") },10.5,TextTertiary);
                 group.Margin = new Thickness(12, i == 0 ? 0 : 24, 0, 8); _navigation.Children.Add(group);
             }
             int target=i; bool selected=page==i;
@@ -390,15 +386,14 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
             var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(child ? 18 : 0, 0, 0, 0) };
             var icon = NavigationIcon(i, selected ? TextPrimary : TextSecondary); icon.Margin = new Thickness(0,0,10,0); row.Children.Add(icon);
             row.Children.Add(TextLine(i == 7 ? "BrimDeck" : SettingsPageTitle(i),12.5,selected ? TextPrimary : TextSecondary,selected ? FontWeights.Medium : FontWeights.Normal));
-            if (i is InputMethodsPage or MiniAppsPage or ModulesPage) row.Children.Add(ExperimentalBadge());
+            if (i is InputMethodsPage or ModulesPage) row.Children.Add(ExperimentalBadge());
             if (i == 7) { _updateBadge = UpdateBadge(); row.Children.Add(_updateBadge); }
             var button=new Button { Style=(Style)FindResource("SettingsNav"),Content=row,Margin=new Thickness(0,0,0,4),Tag=selected ? "Selected" : null };
             button.Click+=(_,_)=>ShowPage(target); AutomationProperties.SetName(button,SettingsPageTitle(i)); AutomationProperties.SetAutomationId(button,"settings-page-"+i);
-            if (i is InputMethodsPage or MiniAppsPage or ModulesPage) AutomationProperties.SetHelpText(button, Loc.T("测试中的功能模块", "Experimental module")); _navigation.Children.Add(button);
+            if (i is InputMethodsPage or ModulesPage) AutomationProperties.SetHelpText(button, Loc.T("测试中的功能模块", "Experimental module")); _navigation.Children.Add(button);
             // The rebuilt list keeps its scroll position; a page opened from elsewhere (the tray, a link) is brought into view.
             if (selected) Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => { if (button.IsLoaded) button.BringIntoView(); });
         }
-        _miniAppsNavigationKey = MiniAppsNavigationKey;
     }
     // The scroll position of the page being rebuilt by a theme change, whose scroll viewer is replaced.
     private double _keptOffset;
@@ -416,7 +411,6 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         4 => "M 1,2 H 15 V 14 H 1 Z M 1,6 H 15 M 1,10 H 15 M 6,2 V 14",
         6 => "M 1,2 H 15 V 14 H 1 Z M 6.5,5.5 L 11,8 L 6.5,10.5 Z",
         MonitorSettingsPage => "M 1,9 H 4 L 6,4 L 9,13 L 11,7 L 12,9 H 15",
-        MiniAppsPage => "M 1,2 H 6 V 7 H 1 Z M 1,10 H 6 V 15 H 1 Z M 9,10 H 14 V 15 H 9 Z M 11,1 L 15,5 L 11,9 L 7,5 Z",
         ModulesPage => "M 2,2 H 6 V 1 A 2,2 0 0 1 10,1 V 2 H 14 V 6 H 15 A 2,2 0 0 1 15,10 H 14 V 14 H 10 V 13 A 2,2 0 0 0 6,13 V 14 H 2 V 10 H 3 A 2,2 0 0 0 3,6 H 2 Z",
         InputMethodsPage => "M 1,3 H 15 V 13 H 1 Z M 4,6 H 4.1 M 8,6 H 8.1 M 12,6 H 12.1 M 4,9 H 4.1 M 7,10 H 12",
         DevicesSettingsPage => "M 3,4.5 H 11.5 A 1.5,1.5 0 0 1 13,6 V 10 A 1.5,1.5 0 0 1 11.5,11.5 H 3 A 1.5,1.5 0 0 1 1.5,10 V 6 A 1.5,1.5 0 0 1 3,4.5 Z M 14.8,7 V 9 M 4.5,7 V 9 M 7,7 V 9",
@@ -610,12 +604,28 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
     {
         var directory = _app.PageDirectory(S); if (directory.Find(id) is not { } page) return;
         var size = directory.Size(page); var limits = directory.Limits(page);
+        Guid profile = S.CurrentProfile;
         var dimensions = new Grid { Margin = new Thickness(0, 8, 0, 0) }; dimensions.ColumnDefinitions.Add(new()); dimensions.ColumnDefinitions.Add(new());
         void Set(double? width, double? height)
         {
-            Change(s => { var d = _app.PageDirectory(s); var p = d.Find(id)!; var old = d.Size(p); d.SetSize(id, width ?? old.Width, height ?? old.Height); });
-            if (!_app.PageDirectory(S).Shown(page)) return;
-            _preview = true; _app.Deck.Preview(true); _app.Deck.SelectPage(id, remember: false);
+            // Losing focus can commit a pending value after the page or the display profile changed.
+            if (_page != 2 || S.CurrentProfile != profile || !_content.IsAncestorOf(dimensions)) return;
+            var settings = S.Copy();
+            var edited = _app.PageDirectory(settings);
+            if (edited.Find(id) is not { } target) return;
+            var old = edited.Size(target);
+            edited.SetSize(id, width ?? old.Width, height ?? old.Height);
+            _app.UpdateSettings(settings);
+
+            if (S.CurrentProfile != profile) return;
+            var deck = _app.PreviewDeck;
+            // If no panel shows this profile, the edit still applies when a panel uses it.
+            if (deck is null || !ReferenceEquals(deck.PanelSettings, S)) return;
+            var preview = _app.PageDirectory(deck.PanelSettings);
+            if (preview.Find(id) is not { } shown || !preview.Shown(shown)) return;
+            _preview = true;
+            deck.Preview(true);
+            deck.SelectPage(id, remember: false);
         }
         var width = Dimension(Loc.T("宽度", "Width"), size.Width, limits.MinWidth, limits.MaxWidth, value => Set(value, null));
         width.Margin = new Thickness(0, 0, 20, 0); dimensions.Children.Add(width);
@@ -737,7 +747,6 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
             switch(_page)
             {
                 case InputMethodsPage:s.InputMethods=new();break;
-                case MiniAppsPage:ResetMiniAppsModule(s.MiniApps, defaults.MiniApps);break;
                 case 0:s.LaunchAtStartup=false;s.ShowTrayIcon=defaults.ShowTrayIcon;s.MemoryMode=defaults.MemoryMode;s.Theme=defaults.Theme;s.Language=Loc.SystemLanguage();s.OpenDelay=defaults.OpenDelay;s.ClickToExpand=defaults.ClickToExpand;s.CloseDelay=defaults.CloseDelay;s.Animations=defaults.Animations;s.AnimationDuration=defaults.AnimationDuration;s.AlwaysOnTop=defaults.AlwaysOnTop;s.ForceTopmost=defaults.ForceTopmost;s.Maximized=defaults.Maximized;s.Borderless=defaults.Borderless;s.Exclusive=defaults.Exclusive;s.Occupied=defaults.Occupied;s.FullscreenRules=[];s.PanelScale=defaults.PanelScale;s.SurfaceTransparency=defaults.SurfaceTransparency;s.UiFont=defaults.UiFont;s.SettingsFollowsFont=defaults.SettingsFollowsFont;
                     s.ClickThrough=defaults.ClickThrough;s.ClickThroughPanel=defaults.ClickThroughPanel;s.ClickThroughKeyboard=defaults.ClickThroughKeyboard;s.WindowCapture=defaults.WindowCapture;break;
                 case HotkeysPage:foreach(var kind in Enum.GetValues<HotkeyKind>())s.SetHotkey(kind,defaults.Hotkey(kind));break;

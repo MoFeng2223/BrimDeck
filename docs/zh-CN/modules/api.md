@@ -1678,7 +1678,7 @@
 
 `IModuleSettings.Read` / `Write` 使用 `object`。作者仍负责默认值、业务验证、原子修改、持久化及迁移。`Reset` 恢复该贡献的业务默认值。`Visible` 为假隐藏入口但保留配置。
 
-可选 `IModuleSettingsNavigation` 显式提供 `Placement`、`IconPath`、`Order`。`Automatic` 保留按组件关联归类的规则，`Modules` 独立于组件显隐，`MiniApps` 跟随小程序开关；多个组件共享同一设置只产生一个入口。图标及位置无效时安全回退。详见[导航规则](host-rules.md#设置导航)与[完整示例](recipes.md#多个组件共用一个独立设置页)。
+可选 `IModuleSettingsNavigation` 显式提供 `Placement`、`IconPath`、`Order`。设置在所属插件详情中呈现。`Automatic` 与旧 `MiniApps` 在有关联组件时跟随组件显隐，`Modules` 独立于组件显隐。多个组件共享同一设置时只显示一组字段。图标及位置无效时安全回退。详见[导航规则](host-rules.md#设置导航)与[完整示例](recipes.md#多个组件共用一个独立设置页)。
 
 尚未提供：密钥、统一快捷键字段、字段条件可见性、设置修订号、批量更新、统一 schema 存储和自定义设置面板。
 
@@ -1809,9 +1809,9 @@
 
 | Placement | 侧栏与显示条件 |
 | --- | --- |
-| Automatic | 有关联组件放小程序，否则放模组；要求 Visible；小程序位置还要求总开关与至少一个关联组件开启 |
-| Modules | 模组下独立设置，仅要求 Visible；组件与小程序开关不隐式隐藏它 |
-| MiniApps | 要求 Visible、小程序总开关；有关联组件时至少一个开启，无关联时独立展示 |
+| Automatic | 在所属插件详情显示。要求 Visible，有关联组件时至少一个开启 |
+| Modules | 在所属插件详情显示。仅要求 Visible，独立于组件开关 |
+| MiniApps | 兼容旧声明。在所属插件详情显示，要求 Visible，有关联组件时至少一个开启 |
 
 一个设置贡献只有一个入口，多组件关联不复制设置页。无导航接口时按关联组件最小顺序，实现后采用 Order；模组间先按 ID 排列，同组按顺序及贡献 ID。IconPath 为最多 4096 字符的 WPF Geometry 路径，无效图标回退默认；无效 Placement 回退 Automatic，均提供非致命诊断。隐藏入口保留数据，停用模组撤销所有贡献。
 

@@ -274,7 +274,7 @@ public static class CompactParts
         // knownModules: the modules that offer a part now. Those the file has never seen join right after the system
         // readings (or at the end when that part is not in the row), in the caller's order; one the file does know keeps
         // its saved place.
-        var modules = knownModules?.ToList() ?? [];
+        var modules = knownModules?.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).ToList() ?? [];
         var joined = modules.Where(id => !saved.Any(item => item.IsModule && item.ModuleId == id)).ToList();
         foreach (var part in missing) saved.Add(part);
         // The modules the row has never placed: right after the system readings (the readings they belong beside), or at
@@ -1262,6 +1262,16 @@ public sealed class DeckSettings
     public IReadOnlyList<CompactRowPart> CompactOrder(CompactStyle style, IEnumerable<string>? knownModules = null)
         => style == CompactStyle.Capsule ? CompactParts.Normalize(CapsuleOrder, knownModules) : CompactParts.Normalize(NotchOrder, knownModules);
     public void SetCompactOrder(CompactStyle style, IEnumerable<CompactRowPart> order) { if (style == CompactStyle.Notch) NotchOrder = [.. order]; else if (style == CompactStyle.Capsule) CapsuleOrder = [.. order]; }
+    public IReadOnlyList<CompactRowPart> EditableCompactOrder(CompactStyle style, IReadOnlySet<string> activeModules)
+        => CompactOrder(style, activeModules).Where(part => !part.IsModule || activeModules.Contains(part.ModuleId!)).ToArray();
+    // Only the displayed rows can be dragged. Keep the slots of absent modules for when they return.
+    public void ReorderCompactParts(CompactStyle style, IReadOnlyList<CompactRowPart> displayedOrder)
+    {
+        var displayed = displayedOrder.ToHashSet();
+        var previous = CompactOrder(style, displayedOrder.Where(part => part.IsModule).Select(part => part.ModuleId!));
+        int index = 0;
+        SetCompactOrder(style, previous.Select(part => displayed.Contains(part) ? displayedOrder[index++] : part));
+    }
     // Whether a part shows: the built-in ones by their own rule, a module's by its module switch and its own.
     public bool ShowsCompactPart(CompactStyle style, CompactRowPart part) => part.IsModule
         ? ShowsModulePart(style, part.ModuleId!)

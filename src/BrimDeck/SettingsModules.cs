@@ -22,6 +22,7 @@ public sealed partial class SettingsWindow
     private string ModuleStructure() => S.Modules.Enabled + "/" + string.Join("|", _app.Modules.Modules.Select(m => $"{m.Id}:{m.Name}:{m.Version}:{m.Revision}:{m.Generation}:{m.Status}"))
         + "/pages/" + string.Join('|', _app.Modules.Registry.List<ModulePage>().Select(e => e.Id))
         + "/activities/" + string.Join('|', _app.Modules.Registry.List<IModuleActivity>().Select(e => e.Id))
+        + "/compact/" + string.Join('|', _app.Modules.Registry.List<IModuleCompactPart>().Select(e => e.Id))
         + "/widgets/" + string.Join('|', ModuleWidgetEntries().Select(e => e.Id + ":" + WidgetEnabled(e) + ":" + WidgetOrder(e)))
         + "/settings/" + string.Join('|', ModuleSettingsEntries().Select(e => $"{e.Contribution.Id}:{e.Placement}:{e.Visible}:{e.Order}:{e.IconPath}"))
         + "/discovery/" + string.Join('|', _app.ModuleCatalog.Failures.Select(f => f.Path + ":" + f.Error))
@@ -37,8 +38,7 @@ public sealed partial class SettingsWindow
         return page;
     }
     private Contribution<IModuleSettings>? ModuleSettingEntry(string id) => _app.Modules.Registry.List<IModuleSettings>().FirstOrDefault(e => e.Id == id);
-    private IReadOnlyList<ModuleSettingsEntry> ModuleSettingsEntries() => ModuleSettingsIndex.Create(_app.Modules, S.MiniApps.Enabled);
-    private bool ModuleSettingVisible(Contribution<IModuleSettings> entry) => ModuleSettingsEntries().Any(e => ReferenceEquals(e.Contribution, entry) && e.Visible);
+    private IReadOnlyList<ModuleSettingsEntry> ModuleSettingsEntries() => ModuleSettingsIndex.Create(_app.Modules);
     private string ModuleSettingsId(int page) => _moduleSettingsPages.FirstOrDefault(pair => pair.Value == page).Key ?? "";
     private int SettingsPageFor(Contribution<IModuleSettings> entry)
     {
@@ -65,7 +65,7 @@ public sealed partial class SettingsWindow
         string structure = ModuleStructure();
         if (_moduleStructure == structure) { if (_page == ModulesPage || ModuleDetailId(_page) is not null) RefreshModuleMetrics(); return; }
         _moduleStructure = structure;
-        if (_page >= ModulesPage || _page == MiniAppsPage) ShowPage(_page);
+        if (_page is 1 or 2 || _page >= ModulesPage) ShowPage(_page);
         else BuildSettingsNavigation(_page);
     }
     private void RenderModuleSettings(string id)
@@ -75,7 +75,7 @@ public sealed partial class SettingsWindow
         if (entry is null) { Group(TextLine(Loc.T("此组件当前未启用。", "This component is disabled."), 12, TextSecondary)); return; }
         if (entry.Value is IModuleCustomSettings custom)
         {
-            var view = new ModuleViewHost(_app.Modules, entry.ModuleId, new ModuleViewContext(_content, target => _app.Deck.OpenModulePageFromSettings(target), _app.OpenModuleSettings, _ => { }), custom.CreateSettingsView);
+            var view = new ModuleViewHost(_app.Modules, entry.ModuleId, new ModuleViewContext(_content, target => _app.Deck.OpenModulePageFromSettings(target), _app.OpenModuleSettings, _ => { }), custom.CreateSettingsView, paintSurface: true);
             view.Height = 300; view.ClipToBounds = true; view.SetViewport(560, 300); view.SetPresented(true);
             view.SizeChanged += (_, _) => view.SetViewport(Math.Max(1, view.ActualWidth), 300);
             view.Unloaded += (_, _) => view.Dispose(); _content.Children.Add(view); return;

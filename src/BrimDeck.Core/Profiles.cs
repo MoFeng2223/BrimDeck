@@ -77,6 +77,7 @@ public static class Profiles
         nameof(DeckSettings.DeviceChoices), nameof(DeckSettings.MemoryMode), nameof(DeckSettings.TrimMemoryWhenIdle), nameof(DeckSettings.UsageAutoSync),
         nameof(DeckSettings.SettingsWindowWidth), nameof(DeckSettings.SettingsWindowHeight), nameof(DeckSettings.SettingsWindowMaximized),
         nameof(DeckSettings.IncludeWsl), nameof(DeckSettings.Apps),
+        nameof(DeckSettings.Modules), nameof(DeckSettings.ModuleHotkeys),
         nameof(DeckSettings.Profiles), nameof(DeckSettings.CurrentProfile), nameof(DeckSettings.ReturnProfile), nameof(DeckSettings.ProfileRules),
         nameof(DeckSettings.FullscreenExceptions), nameof(DeckSettings.MouseWheelPages),
         nameof(DeckSettings.NoticeWslDistros), nameof(DeckSettings.NoticeCommandAccess), nameof(DeckSettings.NoticeStyles), nameof(DeckSettings.NoticeStaySeconds), nameof(DeckSettings.NoticeSoundVolume), nameof(DeckSettings.NoticeStripIcons), nameof(DeckSettings.NoticeStripAgents), nameof(DeckSettings.NoticeAgentsMerged), nameof(DeckSettings.NoticeHoverStays),
@@ -187,6 +188,9 @@ public static class Profiles
     {
         if (id == settings.CurrentProfile) return edited;
         var next = With(edited, Values(settings));
+        // A panel can keep a profile snapshot while the plugin manager changes approval or bindings.
+        next.Modules = settings.Modules.Copy();
+        next.ModuleHotkeys = new(settings.ModuleHotkeys ?? [], StringComparer.Ordinal);
         if (PanelThemes.NormalizeId(edited.PanelTheme) != PanelThemes.NormalizeId(settings.PanelTheme))
         {
             next.ThemeChoices[PanelThemes.NormalizeId(edited.PanelTheme)] = ThemeChoices.From(edited);
@@ -287,6 +291,9 @@ public static class Profiles
             // The current profile's settings are the ones in use (a file written before profiles); another without any takes the defaults.
             if (profile.Id == settings.CurrentProfile) profile.Values ??= Values(settings);
             else profile.Values ??= [];
+            // Older profiles may hold stale copies of approvals, enablement and command bindings.
+            profile.Values.Remove(nameof(DeckSettings.Modules));
+            profile.Values.Remove(nameof(DeckSettings.ModuleHotkeys));
         }
         settings.Profiles = profiles;
         if (settings.ReturnProfile is { } back && (back == settings.CurrentProfile || !profiles.Any(p => p.Id == back))) settings.ReturnProfile = null;

@@ -252,7 +252,6 @@ public partial class App : Application
         Resources["UnpinSourceName"] = Loc.T("取消固定", "Unpin");
     }
     public void OpenSettings() => ShowSettings(false);
-    internal void OpenMiniAppsSettings() { ShowSettings(false); _settingsWindow?.ShowPage(SettingsWindow.MiniAppsPage); }
     // The clipboard page's menus open the settings at its own pages (SettingsWindow.ClipboardSettingsPage, TransferSettingsPage).
     // A window open over the settings (adding a city) is brought forward with them, and the page under it is left as it is.
     internal void OpenSettingsPage(int page) { ShowSettings(false); if (_settingsWindow?.FrontDialog() != true) _settingsWindow?.ShowPage(page); }

@@ -37,7 +37,7 @@ internal sealed class ModuleViewHost : Grid, IDisposable
     private bool Live => !_disposed && !_context.Lifetime.IsCancellationRequested && _lease?.Current == true;
 
     internal ModuleViewHost(ModuleHost host, string owner, ModuleViewContext context, Func<ModuleViewContext, IModuleView> create,
-        Func<ModuleViewContext, ValueTask<IModuleView>>? createAsync = null, PanelPalette? palette = null, bool preview = false)
+        Func<ModuleViewContext, ValueTask<IModuleView>>? createAsync = null, PanelPalette? palette = null, bool preview = false, bool paintSurface = false)
     {
         _host = host; _owner = owner; _context = context; _lease = host.CaptureView(owner); _preview = preview; _localPalette = palette;
         _handover = new(_leaving); Children.Add(_content); Children.Add(_leaving);
@@ -51,7 +51,9 @@ internal sealed class ModuleViewHost : Grid, IDisposable
         // A row part is given a fixed room by the host; content that overruns it is cut at the part's own edge rather than
         // growing the island or covering what stands beside it (the plan's rule for over-budget content).
         ClipToBounds = true;
-        SetResourceReference(BackgroundProperty, "PanelSurface");
+        // Island views share their parent's backdrop. Standalone previews and settings opt into a surface.
+        if (paintSurface) SetResourceReference(BackgroundProperty, "PanelSurface");
+        else Background = Brushes.Transparent;
         TextElement.SetFontFamily(this, UI.PanelFont);
         context.Attach(this, owner); context.BindLifetime(_lease.Lifetime);
         UpdateAppearance();
@@ -138,6 +140,13 @@ internal sealed class ModuleViewHost : Grid, IDisposable
     internal bool IsAdjusting => Query("view input", () => _view!.IsAdjusting);
     // The mounted view, for the host's own width and layout questions (never handed to module code).
     internal IModuleView? View => _view;
+    internal (double? Width, double? Height, double? Compact)? CompactDimensions()
+    {
+        if (_view is null) return null;
+        if (_view is not IModuleCompactWidth sized) return (null, null, null);
+        return Query<(double?, double?, double?)?>("compact dimensions",
+            () => (sized.PreferredWidth, sized.PreferredHeight, sized.CompactWidth));
+    }
     internal void SetPresented(bool presented)
     { _presented = presented; UpdatePresentation(); }
     private void UpdatePresentation()

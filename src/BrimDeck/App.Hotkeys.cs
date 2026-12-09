@@ -151,13 +151,7 @@ public partial class App
         var target = Decks.FirstOrDefault(deck => deck.IsOpenForHotkey) ?? DeckUnderPointer();
         var pages = PageDirectory(target.PanelSettings).Visible;
         if (place < 0 || place >= pages.Count) return;
-        var page = pages[place].Id;
-        if (target.IsOpenForHotkey)
-        {
-            if (target.CurrentPageId == page) target.CollapseFromHotkey(); else target.SelectPage(page);
-            return;
-        }
-        target.OpenFromHotkey(page);
+        target.OpenFromHotkey(pages[place].Id);
     }
 
     // A notice on screen opens its details for the keyboard; otherwise the panel under the pointer opens on the notice history.

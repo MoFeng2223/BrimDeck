@@ -24,7 +24,7 @@ internal static class DeckPageDirectoryTests
             && upcoming.PageOrder[0] == DeckPage.Notices);
         var settings = new DeckSettings { LastPage = DeckPage.MiniApps, DefaultPage = DefaultDeckPage.MiniApps, PageOrder = [DeckPage.Monitor, DeckPage.MiniApps, DeckPage.Usage, DeckPage.Music] };
         settings.MiniApps.Width = 620; settings.MiniApps.Height = 220; settings.Normalize();
-        DeckPageDefinition[] plugins = [new("sample:one", "一", "One") { Width = 620, Height = 220 }, new("sample:two", "二", "Two") { Width = 620, Height = 220 }];
+        DeckPageDefinition[] plugins = [new("sample:one", "一", "One") { Owner = "sample", Width = 620, Height = 220 }, new("sample:two", "二", "Two") { Owner = "sample", Width = 620, Height = 220 }];
         var directory = new DeckPageDirectory(settings, plugins);
         check("Pages: numeric enum migration keeps an unresolved legacy mini-app target", settings.Pages.Version == 1 && settings.Pages.DefaultId == DeckPageIds.LegacyMiniApps && settings.Pages.LastId == DeckPageIds.LegacyMiniApps);
         check("Pages: unresolved legacy target falls back without inventing a plugin default", directory.Resolve(directory.Opening(null)).Id == DeckPageIds.Monitor && settings.Pages.DefaultId == DeckPageIds.LegacyMiniApps);
@@ -40,6 +40,8 @@ internal static class DeckPageDirectoryTests
         // The saved order comes first; the built-in pages it does not name follow in DeckPages.Order (MiniApps is off here,
         // since the module page set is not the legacy entry toggle).
         check("Pages: custom order is shared by mixed built-in and plugin navigation", directory.Visible.Select(p => p.Id).Take(settings.Pages.Order.Count).SequenceEqual(settings.Pages.Order));
+        check("Pages: a compact part opens the first displayed page of its own module", directory.FirstShownModulePage("sample")?.Id == "sample:two"
+            && directory.FirstShownModulePage("another") is null);
         settings.Pages.DefaultId = "sample:two"; settings.Pages.LastId = "sample:two";
         var absent = new DeckPageDirectory(settings, plugins.Take(1));
         check("Pages: missing default falls back only at runtime", absent.Resolve(absent.Opening(null)).Id == DeckPageIds.Music && settings.Pages.DefaultId == "sample:two" && settings.Pages.LastId == "sample:two");
@@ -47,9 +49,11 @@ internal static class DeckPageDirectoryTests
         check("Pages: restored package restores its default identity and order", directory.Resolve(directory.Opening(null)).Id == "sample:two" && directory.Visible[0].Id == "sample:two");
         directory.SetVisible("sample:two", false);
         check("Pages: hiding a page keeps its saved default and business activation intent", !directory.Visible.Any(p => p.Id == "sample:two") && settings.Pages.DefaultId == "sample:two" && settings.Modules.Enabled);
+        check("Pages: compact part skips hidden pages", directory.FirstShownModulePage("sample")?.Id == "sample:one");
         directory.SetVisible("sample:two", true);
         settings.Modules.Enabled = false;
-        check("Pages: total plugin switch removes pages without removing preferences", !directory.Visible.Any(p => p.BuiltIn is null) && settings.Pages.Entries.ContainsKey("sample:one"));
+        check("Pages: total plugin switch removes pages without removing preferences", !directory.Visible.Any(p => p.BuiltIn is null)
+            && directory.FirstShownModulePage("sample") is null && settings.Pages.Entries.ContainsKey("sample:one"));
         settings.Modules.Enabled = true;
         var hostile = new DeckPageDefinition("huge:page", "Huge", "Huge") { Width = double.PositiveInfinity, Height = double.MaxValue, MinWidth = double.NaN, MaxWidth = double.MaxValue, MinHeight = double.NegativeInfinity, MaxHeight = double.MaxValue };
         var limits = directory.Limits(hostile);
