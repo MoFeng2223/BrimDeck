@@ -35,6 +35,7 @@
 | `host.control.media` | Service | 播放或暂停媒体 / Play or pause media | 10 | `host.control.media` | `windows-desktop` | `activation` | `BrimDeck.Modules.Abstractions`: `BrimDeck.Modules.IModuleMediaControl` |
 | `host.control.accent` | Service | 临时强调色 / Temporary accent | 10 | `host.control.accent` | `windows-desktop` | `activation` | `BrimDeck.Modules.Abstractions`: `BrimDeck.Modules.IModuleAccentControl` |
 | `notifications.show` | Service | 显示岛内提醒 / Show island notices | 1 | `notifications.show` | `windows-desktop` | `activation` | `BrimDeck.Modules.Abstractions`: `BrimDeck.Modules.IModuleNotifications` |
+| `notifications.live` | Service | 发送灵动通知 / Send live notices | 11 | `notifications.show` | `windows-desktop` | `activation` | `BrimDeck.Modules.Abstractions`: `BrimDeck.Modules.IModuleLiveNotifications` |
 | `ui.presentation` | Service | 刷新模组界面 / Refresh module presentation | 5 | 无 | `windows-desktop` | `activation` | `BrimDeck.Modules.Abstractions`: `BrimDeck.Modules.IModulePresentation` |
 | `commands.invoke` | Service | 调用自己的命令 / Invoke own commands | 9 | 无 | `windows-desktop` | `activation` | `BrimDeck.Modules.Abstractions`: `BrimDeck.Modules.IModuleCommands` |
 | `ui.commands` | Contribution | 插件命令 / Commands | 9 | 无 | `windows-desktop` | `activation` | `BrimDeck.Modules.Abstractions`: `BrimDeck.Modules.IModuleCommand` |
@@ -1145,7 +1146,8 @@
 | 成员签名 |
 | --- |
 | `const int Major = 1` |
-| `const int Minor = 10` |
+| `const int Minor = 11` |
+| `const string NotificationsLive = "notifications.live"` |
 | `const string HostInfo = "host.info"` |
 | `const string UsageRead = "usage.read"` |
 | `const string MediaRead = "media.read"` |
@@ -1568,6 +1570,119 @@
 | `Success = 1` |
 | `Warning = 2` |
 
+### `IModuleLiveNotifications`
+
+程序集：`BrimDeck.Modules.Abstractions`；命名空间：`BrimDeck.Modules`。
+
+| 成员签名 |
+| --- |
+| `ModuleLiveNoticeResult Cancel(string key)` |
+| `ModuleLiveNoticeResult Complete(string key)` |
+| `ModuleLiveNoticeResult Send(ModuleLiveNotice notice)` |
+
+### `ModuleLiveNotice`
+
+程序集：`BrimDeck.Modules.Abstractions`；命名空间：`BrimDeck.Modules`。
+
+| 成员签名 |
+| --- |
+| `ModuleLiveNotice(string Key, string Title, string Body)` |
+| `string Body { get; init; }` |
+| `IReadOnlyList<ModuleNoticeButton> Buttons { get; init; }` |
+| `ModuleNoticeCategory Category { get; init; }` |
+| `string? IconAsset { get; init; }` |
+| `string Key { get; init; }` |
+| `bool PersistAcrossRestart { get; init; }` |
+| `ModuleNoticePriority Priority { get; init; }` |
+| `double? ProgressPercent { get; init; }` |
+| `ModuleNoticeTiming? Timing { get; init; }` |
+| `string Title { get; init; }` |
+
+### `ModuleLiveNoticeResult`
+
+程序集：`BrimDeck.Modules.Abstractions`；命名空间：`BrimDeck.Modules`。
+
+| 成员签名 |
+| --- |
+| `Accepted = 0` |
+| `Updated = 1` |
+| `Filtered = 2` |
+| `RateLimited = 3` |
+| `Unavailable = 4` |
+| `NotReady = 5` |
+| `NotFound = 6` |
+| `Expired = 7` |
+
+### `ModuleNoticeCategory`
+
+程序集：`BrimDeck.Modules.Abstractions`；命名空间：`BrimDeck.Modules`。
+
+| 成员签名 |
+| --- |
+| `Message = 0` |
+| `Task = 1` |
+| `Success = 2` |
+| `Warning = 3` |
+| `Error = 4` |
+| `Info = 5` |
+
+### `ModuleNoticePriority`
+
+程序集：`BrimDeck.Modules.Abstractions`；命名空间：`BrimDeck.Modules`。
+
+| 成员签名 |
+| --- |
+| `Low = 0` |
+| `Normal = 1` |
+| `High = 2` |
+
+### `ModuleNoticeButton`
+
+程序集：`BrimDeck.Modules.Abstractions`；命名空间：`BrimDeck.Modules`。
+
+| 成员签名 |
+| --- |
+| `ModuleNoticeButton(string Key, string Label, string CommandId)` |
+| `string CommandId { get; init; }` |
+| `string Key { get; init; }` |
+| `string Label { get; init; }` |
+| `IReadOnlyDictionary<string, string>? Parameters { get; init; }` |
+
+### `ModuleNoticeTiming`
+
+程序集：`BrimDeck.Modules.Abstractions`；命名空间：`BrimDeck.Modules`。
+
+| 成员签名 |
+| --- |
+
+### `ModuleNoticeCountdown`
+
+程序集：`BrimDeck.Modules.Abstractions`；命名空间：`BrimDeck.Modules`。
+
+| 成员签名 |
+| --- |
+| `ModuleNoticeCountdown(TimeSpan Duration)` |
+| `TimeSpan Duration { get; init; }` |
+
+### `ModuleNoticeStopwatch`
+
+程序集：`BrimDeck.Modules.Abstractions`；命名空间：`BrimDeck.Modules`。
+
+| 成员签名 |
+| --- |
+| `ModuleNoticeStopwatch()` |
+
+### `ModuleNoticeSchedule`
+
+程序集：`BrimDeck.Modules.Abstractions`；命名空间：`BrimDeck.Modules`。
+
+| 成员签名 |
+| --- |
+| `ModuleNoticeSchedule(DateTimeOffset StartsAt, TimeSpan Lead)` |
+| `DateTimeOffset? EndsAt { get; init; }` |
+| `TimeSpan Lead { get; init; }` |
+| `DateTimeOffset StartsAt { get; init; }` |
+
 ### `ModuleCapability`
 
 程序集：`BrimDeck.Modules.Abstractions`；命名空间：`BrimDeck.Modules`。
@@ -1725,7 +1840,8 @@
 | `IModuleSystem` | `system.read` | CPU、内存、GPU、网络吞吐、磁盘读写、温度、显存、功耗与磁盘容量；没有进程路径或进程明细 |
 | `IModuleHostState` | `host.state` | 主面板的展开、当前页面、主题、缩放、全屏上下文与显示器标识 |
 | `IModuleHostControl` | `host.control` | 四个受控动作：打开自身页面、请求展开、媒体暂停、临时强调色；每个动作另需自己的子能力 |
-| `IModuleNotifications` | `notifications.show` | 由宿主呈现的短时文字／进度提醒，复用岛内交接动效 |
+| `IModuleNotifications` | `notifications.show` | 兼容旧插件的文字及进度提醒，交给统一通知引擎 |
+| `IModuleLiveNotifications` | `notifications.live`（权限 `notifications.show`） | 独立来源、同键进度、命令按钮与宿主计时 |
 
 读取接口只返回独立不可变快照；不暴露凭据、账户详情字典、数据源路径或本体可变 store。权限是公开接口的访问控制，同进程 DLL 仍须来自可信作者。
 
@@ -1743,7 +1859,7 @@
 没有可控制的播放器是 `no-player`；`Accent.RequestAccentOverride` 返回可释放的临时强调色，多次申请按后进先出，释放后回落到前一次，
 用户修改主题会清空全部临时强调色，模组停用也会自动释放。宿主不接受模组修改内置页面布局、全局悬停规则、贴靠策略或持久设置。
 
-提醒标题最多 60 字符、正文最多 160 字符，ID 使用局部模组 ID 规则；时长夹取到 900–8000 ms，进度夹取到 0–100，非有限值拒绝。Ready 前返回 `NotReady`。已展开、输入法正在切换、已有提示或全屏抑制时排队，最多等待 30 秒。每模组每分钟最多接收 4 条，队列总计 16 条，同一激活代同 ID 的待显示项合并。`Shown`／`Queued` 仅代表接收结果，不能当成已经被用户看见。关闭模组撤销其待显示与当前提示；通知结束恢复持续计时，不修改计时会话。当前投递到主岛，不向所有屏幕重复广播。
+提醒标题最多 60 字符、正文最多 160 字符，ID 使用局部模组 ID 规则；时长夹取到 900–8000 ms，进度夹取到 0–100，非有限值拒绝。Ready 前返回 `NotReady`。是否在岛上展示取决于来源接收权限、通知样式、岛状态及静音设置。每个模组每 60 秒最多接收 4 条新的旧接口提醒，所有岛上等待展示的旧接口提醒合计最多 16 条，同一激活代同 ID 的展示中或待显示项合并。`Shown`／`Queued` 表示宿主已接收。关闭模组会撤销待显示与当前提示。
 
 完整可运行示例见 [`BrimDeck.UsageAlerts`](../../../mods/usage-alerts/README.md)：设置 Codex 阈值、一次配额周期提醒一次、跳过过期数据，并读取媒体和系统快照。
 
@@ -1879,3 +1995,15 @@ Revision 表示当前快照变更，不是永久 ID，不能跨服务比较或�
 | storage-path-invalid | 存储路径包含链接；修复路径后重试，不绕过接口改写其他目录 |
 
 参数、重复 ID、已释放上下文与 I/O 也可能抛普通 .NET 异常，不是所有错误都有 Code。只处理能恢复的异常，用 context.Report(operation,error) 记录可定位业务错误，不在失败后仍显示成功。静态检查器的报告码、范围与命令已包含在开发指南与平台规范，不能将静态通过解释为行为或安全认证。
+
+### 灵动通知和宿主计时
+
+契约 1.11 的 `IModuleLiveNotifications` 通过 `notifications.live` 获取，清单同时声明 `notifications.show` 权限。来源由宿主根据插件 ID 和清单名称生成，用户可在「通知 → 应用 → 插件」按来源控制接收、岛上提示和样式。旧 `IModuleNotifications` 仍可用于普通提醒，也通过同一通知引擎呈现。
+
+`Send` 的键属于调用插件。同键更新正文、类别、进度和按钮，保留原来的列表位置、优先级和计时进度。`Cancel` 撤回通知。`Complete` 保留完成记录并撤下岛上提示。完成或取消后可用同一键发布新任务。状态区分接收、更新、过滤、限流、不可用、未就绪、没有该键和已过期。接收意味着宿主处理了消息，是否弹出由用户设置和当前显示状态决定。
+
+按钮指向插件在 `ui.commands` 中注册的命令。参数仅允许该命令声明的名称，宿主复制受限字符串参数。替换消息会使旧按钮失效。停用、更新或撤销授权时，待处理通知和按钮会撤销。图标使用插件包内的相对图片路径，宿主校验文件边界、链接和图片大小。
+
+插件自行计时可用 `ProgressPercent` 更新展示。把计时托管给宿主时，传入 `ModuleNoticeCountdown`、`ModuleNoticeStopwatch` 或 `ModuleNoticeSchedule`。已调度的键不能通过普通进度更新改变截止时间，改期时先取消或使用新键。日程使用带偏移的绝对时刻，跨时区按当前本地时区显示。睡眠恢复和系统时间调整由宿主重新计算，错过超过十分钟的提醒只更新历史。
+
+普通消息和未请求跨重启的计时归属本次激活。开启历史保留时，显式设置 `PersistAcrossRestart` 的宿主计时可随历史恢复。保存的按钮只含稳定命令 ID 和校验后的参数，避免在参数中放凭据等敏感数据。恢复后，仅同一已启用、成功激活且内容一致的插件可以处理按钮，宿主不会因此启用插件。

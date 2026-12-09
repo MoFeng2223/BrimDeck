@@ -27,6 +27,7 @@ internal static class ModuleCapabilities
         Core<IModuleMediaControl>(ModuleHostControlActions.Media, ModuleCapabilityKind.Service, "播放或暂停媒体", "Play or pause media", 10, ModuleHostControlActions.Media),
         Core<IModuleAccentControl>(ModuleHostControlActions.Accent, ModuleCapabilityKind.Service, "临时强调色", "Temporary accent", 10, ModuleHostControlActions.Accent),
         Core<IModuleNotifications>(ModuleApi.NotificationsShow, ModuleCapabilityKind.Service, "显示岛内提醒", "Show island notices", 1, ModuleApi.NotificationsShow),
+        Core<IModuleLiveNotifications>(ModuleApi.NotificationsLive, ModuleCapabilityKind.Service, "发送灵动通知", "Send live notices", 11, ModuleApi.NotificationsShow),
         Core<IModulePresentation>(ModuleApi.UiPresentation, ModuleCapabilityKind.Service, "刷新模组界面", "Refresh module presentation", 5, null),
         Core<IModuleCommands>(ModuleApi.CommandsInvoke, ModuleCapabilityKind.Service, "调用自己的命令", "Invoke own commands", 9, null),
         Core<IModuleCommand>(ModuleApi.UiCommands, ModuleCapabilityKind.Contribution, "插件命令", "Commands", 9, null),

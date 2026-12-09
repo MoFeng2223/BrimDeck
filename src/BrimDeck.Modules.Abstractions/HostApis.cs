@@ -2,7 +2,8 @@ namespace BrimDeck.Modules;
 
 public static class ModuleApi
 {
-    public const int Major = 1, Minor = 10;
+    public const int Major = 1, Minor = 11;
+    public const string NotificationsLive = "notifications.live";
     public const string HostInfo = "host.info", UsageRead = "usage.read", MediaRead = "media.read", SystemRead = "system.read", NotificationsShow = "notifications.show";
     // The panel's own state: expanded, page, theme, scale, full screen and displays, as one dated snapshot.
     public const string HostState = "host.state";

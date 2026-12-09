@@ -22,6 +22,8 @@ public partial class App
         yield return ModuleService.Of<IModuleHostControl>(ModuleApi.HostControl, ModuleApi.HostControl, scope => new HostControlService(this, scope, scope.Manifest));
         yield return ModuleService.Of<IModuleNotifications>(ModuleApi.NotificationsShow, scope =>
         { scope.OnDispose(() => DropModuleNotices(scope.ModuleId, scope.Lifetime)); return new NoticeWriter(this, scope); });
+        yield return ModuleService.Of<IModuleLiveNotifications>(ModuleApi.NotificationsLive, ModuleApi.NotificationsShow, scope =>
+        { scope.OnDispose(() => DropModuleNotices(scope.ModuleId, scope.Lifetime)); return new LiveNoticeWriter(this, scope); });
         yield return ModuleService.Of<IModuleCommands>(ModuleApi.CommandsInvoke, scope => new CommandsService(this, scope));
     }
     private void InitializeHostApiDemand()
@@ -78,6 +80,15 @@ public partial class App
     {
         public ModuleNoticeResult Show(ModuleNotice notice)
         { scope.RequireLive(); return scope.Ready ? app.PostModuleNotice(scope.ModuleId, scope.Lifetime, notice) : ModuleNoticeResult.NotReady; }
+    }
+    private sealed class LiveNoticeWriter(App app, ModuleServiceScope scope) : IModuleLiveNotifications
+    {
+        public ModuleLiveNoticeResult Send(ModuleLiveNotice notice)
+        { scope.RequireLive(); return scope.Ready ? app.SendModuleNotice(scope.ModuleId, scope.Lifetime, notice) : ModuleLiveNoticeResult.NotReady; }
+        public ModuleLiveNoticeResult Cancel(string key) => Finish(key, false);
+        public ModuleLiveNoticeResult Complete(string key) => Finish(key, true);
+        private ModuleLiveNoticeResult Finish(string key, bool complete)
+        { scope.RequireLive(); return scope.Ready ? app.FinishModuleNotice(scope.ModuleId, scope.Lifetime, key, complete) : ModuleLiveNoticeResult.NotReady; }
     }
     private sealed class PresentationWriter(App app, ModuleServiceScope scope) : IModulePresentation
     {

@@ -11,6 +11,7 @@ internal static class NoticeCoreTests
     public static void Run(string root, Action<string, bool> check)
     {
         Hub(check);
+        ModuleNotices(check);
         LateAndRestart(root, check);
         Coordinator(check);
         History(root, check);
@@ -31,6 +32,68 @@ internal static class NoticeCoreTests
         Origin = NoticeOrigin.Windows, AppKey = app, AppName = app.Split(':')[^1], InstanceKey = instance, Title = title, Body = body,
         ReplaceKey = replace, EventId = eventId, Progress = progress, Category = category, PriorityHint = hint
     };
+
+    private static void ModuleNotices(Action<string, bool> check)
+    {
+        var rules = new Dictionary<string, NoticeAppRule>();
+        var hub = new NoticeHub(key => rules.GetValueOrDefault(key));
+        var a = new NoticeInput
+        {
+            Origin = NoticeOrigin.Module, AppKey = NoticeKeys.Module("alpha"), AppName = "Alpha", AppId = "test-revision",
+            InstanceKey = NoticeKeys.Module("alpha") + ":shared", Title = "Uploading", Progress = .2, RefreshOnly = true,
+            PriorityHint = NoticePriority.Low
+        };
+        var b = a with { AppKey = NoticeKeys.Module("beta"), AppName = "Beta", InstanceKey = NoticeKeys.Module("beta") + ":shared" };
+        var first = hub.Receive(a, T0);
+        var second = hub.Receive(b, T0.AddSeconds(1));
+        var progress = hub.Receive(a with { Title = "Finished", Progress = 1, PriorityHint = NoticePriority.High }, T0.AddSeconds(2));
+        check("modules own the same key independently", first.Notice is not null && second.Notice is not null && first.Notice.Id != second.Notice.Id
+            && hub.Notices.Count == 2 && second.Notice.Progress == .2);
+        check("module updates keep their identity, order and priority without presenting a second time", progress is { Receipt: NoticeReceipt.Updated, Present: false }
+            && progress.Notice == first.Notice && hub.Notices[0] == second.Notice && first.Notice is { Progress: 1, Priority: NoticePriority.Low });
+        rules[a.AppKey] = new() { Key = a.AppKey, Enabled = false };
+        check("disabling one module's source leaves others intact", hub.Receive(a, T0).Receipt == NoticeReceipt.Filtered
+            && hub.Receive(b, T0).Receipt == NoticeReceipt.Updated);
+        rules.Remove(a.AppKey);
+
+        var timerInput = a with { InstanceKey = a.AppKey + ":timer", Progress = null, PriorityHint = NoticePriority.Normal,
+            Timing = new NoticeTiming { Native = true, Kind = NoticeTimeKind.Countdown, StartsAt = T0, EndsAt = T0.AddMinutes(1) } };
+        var timer = hub.Receive(timerInput, T0).Notice!;
+        hub.Receive(timerInput with { Title = "Updated timer", Timing = timerInput.Timing!.Copy() }, T0.AddSeconds(10));
+        check("a module refresh preserves the original timer state and time authority", timer.Timing!.EndsAt == T0.AddMinutes(1));
+        check("due times wait for an eligible plugin", hub.NextDue(_ => false) is null && hub.FireDue(T0.AddMinutes(1), _ => false).Count == 0 && timer.Timing.Stage == 0);
+        check("countdowns use host due logic when active and can snooze", hub.NextDue() == T0.AddMinutes(1)
+            && hub.FireDue(T0.AddMinutes(1)).Contains(timer) && hub.Snooze(timer.Id, TimeSpan.FromMinutes(5), T0.AddMinutes(1)));
+        hub.TrackRemovals = true;
+        var older = timer.Copy();
+        hub.FinishModuleNotice(timer, T0.AddMinutes(2), complete: true);
+        hub.Load([older], [], T0.AddMinutes(2));
+        check("finishing a reminder cancels its timer and stale loaded history cannot resurrect it", !timer.SourcePresent
+            && timer.Timing is { Completed: true } && timer.Actions.Count == 0 && hub.NextDue() is null && hub.Notices.Count == 3 && hub.FindInstance(timerInput.InstanceKey) is null);
+        hub.FinishModuleNotice(second.Notice!, T0.AddMinutes(2), complete: false);
+        check("cancelling one module's notice does not cancel other sources", hub.Find(second.Notice!.Id) is null && hub.Find(first.Notice!.Id) is not null);
+
+        var scheduleInput = a with { InstanceKey = a.AppKey + ":event", Progress = null, PriorityHint = NoticePriority.Normal,
+            Timing = new NoticeTiming { Native = true, Kind = NoticeTimeKind.Event, StartsAt = T0.AddHours(1), RemindAt = T0.AddMinutes(55) } };
+        var schedule = hub.Receive(scheduleInput, T0).Notice!;
+        var loading = new NoticeHub { TrackRemovals = true };
+        loading.RetireModuleSourceBeforeLoad(a.AppKey);
+        var otherSchedule = schedule.Copy();
+        otherSchedule.Id = "other";
+        otherSchedule.AppKey = b.AppKey;
+        otherSchedule.InstanceKey = b.AppKey + ":event";
+        loading.Load([schedule.Copy(), otherSchedule], [], T0);
+        check("history read after plugin stop cannot bring back its pending schedule",
+            loading.Find(schedule.Id) is null && loading.Find(otherSchedule.Id) is not null);
+
+        string saved = JsonSerializer.Serialize(schedule);
+        var restored = new NoticeHub();
+        restored.Load([JsonSerializer.Deserialize<Notice>(saved)!], [], T0.AddMinutes(50));
+        check("persistent module events recover host timing without an activation token", restored.Find(schedule.Id) is { ModuleLifetime: null, SourcePresent: true }
+            && restored.NextDue() == T0.AddMinutes(55));
+        check("module events missed outside the host window advance without replay", restored.FireDue(T0.AddHours(2)).Count == 0
+            && restored.Find(schedule.Id)?.Timing?.Stage == 2);
+    }
 
     private static void Hub(Action<string, bool> check)
     {

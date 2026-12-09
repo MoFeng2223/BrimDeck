@@ -840,14 +840,12 @@ public partial class MainWindow : Window
     private void RenderCompactCore()
     {
         ModuleCompact.Visibility = Visibility.Collapsed;
-        ModuleNoticeContent.Visibility = Visibility.Collapsed;
         if (_transientNotice is not null)
         {
             TransientFeedback.Text = Collapsed.ContentWidth < 116 && _transientNotice.Success ? "✓" : (_transientNotice.Success ? "✓  " : "!  ") + _transientNotice.Text;
             CompactRings.Visibility = Visibility.Hidden;
             HideModuleParts();
-            TransientFeedback.Visibility = _transientNotice.Module is null ? Visibility.Visible : Visibility.Collapsed;
-            ModuleNoticeContent.Visibility = _transientNotice.Module is not null ? Visibility.Visible : Visibility.Collapsed;
+            TransientFeedback.Visibility = Visibility.Visible;
             ApplyCollapsedLayout(); return;
         }
         TransientFeedback.Visibility = Visibility.Collapsed;

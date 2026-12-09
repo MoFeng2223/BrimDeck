@@ -91,7 +91,6 @@ public partial class MainWindow
     internal void ClearInputMethodPresentation()
     {
         _inputMethodCycle = null;
-        if (_transientNotice?.Module is not null) return;
         if (_transient is not null || _transientNotice is not null || _pendingTransientNotice is not null || _transientCompactShape is not null) ClearTransientPresentation();
     }
     internal void DismissInputMethodResult()
