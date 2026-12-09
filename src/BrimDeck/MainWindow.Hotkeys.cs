@@ -31,21 +31,23 @@ public partial class MainWindow
 
     // page: the page to open on (a page hotkey), in place of the page chosen for opening (ApplyDefaultMusicPage). byKey: the
     // hotkey itself; false when a click asked for the same opening ("View all" on a notice), which leaves the keyboard where it is.
-    internal void OpenFromHotkey(DeckPage? page = null, bool byKey = true)
+    // fromNotice: the notice's own "open" on a panel a hidden rule keeps hidden, which may open this once.
+    internal void OpenFromHotkey(DeckPage? page = null, bool byKey = true, bool fromNotice = false)
     {
         if (_expanded) return;
         _hotkeyPage = page;
-        try { Open(byKey); } finally { _hotkeyPage = null; }
+        try { Open(byKey, fromNotice); } finally { _hotkeyPage = null; }
     }
 
     private DeckPage? _hotkeyPage;
 
-    private void Open(bool byKey)
+    private void Open(bool byKey, bool fromNotice)
     {
         // A collapsed preview of the settings ends as hovering would end it; a preview of the open panel is left alone.
         if (_preview) { if (_previewExpanded) return; _app.EndPreviewFromDeck(); }
-        // The full-screen rule hides the panel; the hotkey does not override it.
-        if (Settings.Behavior(_context, _host.App.Name, _host.App.Path, _host.BackgroundKind) == WindowBehavior.Hide) return;
+        // The full-screen rule hides the panel; the hotkey does not override it. The notice's own "open" does, once: the panel is
+        // on screen for that notice (NoticeWhileHidden) and closing the page returns it to hidden.
+        if (Settings.Behavior(_context, _host.App.Name, _host.App.Path, _host.BackgroundKind) == WindowBehavior.Hide && !(fromNotice && _noticePeek)) return;
         if (_app.UserHidden && !_hotkeyOpened) { _hotkeyOpened = true; ApplySettings(); }
         _hover.Stop(); _leave.Stop();
         _hotkeyPinned = true;
@@ -108,6 +110,8 @@ public partial class MainWindow
         if (_app.UserHidden || _app.RuleHidesAll && _lead is null)
         {
             _hover.Stop(); _leave.Stop(); _pointerInside = false; _cursorInCompact = false;
+            // The user hides the panels: a notice that was keeping a hidden one on screen ends with them.
+            _noticePeek = false;
         }
         // Hiding and showing again are immediate (MainWindow.ApplySettings).
         ApplySettings(true);

@@ -59,7 +59,9 @@ public sealed partial class SettingsWindow
     }
 
     // Whether arriving notices show on the collapsed island: each profile's switch, under 收起外观 (Compact). Independent of the
-    // notices page under 展开外观; either one receives notices.
+    // notices page under 展开外观; either one receives notices. The switches that let them break through a hidden panel
+    // (NoticeWhileHidden) or turn the indicator into the collapsed style (NoticeWhileIndicator) sit with the window behavior,
+    // next to the rules that hide the panel (WindowRules).
     private void NoticeIslandSection()
     {
         SectionTitle(Loc.T("通知", "Notices"));
