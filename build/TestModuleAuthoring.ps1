@@ -13,6 +13,9 @@ if ($work.StartsWith($repository + [IO.Path]::DirectorySeparatorChar, [StringCom
     throw 'Authoring verification must run outside the host repository.'
 }
 if (Test-Path -LiteralPath (Join-Path $sdk 'src')) { throw 'The developer SDK must not contain host sources.' }
+foreach ($id in @('usage-alerts','reading-progress')) {
+    if (Test-Path -LiteralPath (Join-Path $sdk "mods/$id")) { throw "The developer SDK must omit the retired $id example." }
+}
 $metadata = Get-Content -LiteralPath (Join-Path $sdk 'sdk.json') -Raw | ConvertFrom-Json
 New-Item -ItemType Directory -Path $work | Out-Null
 [IO.File]::WriteAllText((Join-Path $work '.brimdeck-authoring-verification'), 'brimdeck-authoring-verification/v1')
