@@ -1,0 +1,29 @@
+src/BrimDeck.Core/PageSwitchFit.cs
+  s_ec69730e5089dd::t_801e04b6da592a 7-19,25,27-28,33,36-37
+src/BrimDeck/MainWindow.PageRow.cs
+  s_ec69730e5089dd::t_9072298077083c 49-52,63-64,79-80,85-86,91,103-105,115,118,122,137,194-195
+  s_ec69730e5089dd::t_3ece4b45e08fac 24-26
+tests/BrimDeck.Tests/CollapsedGeometryTests.cs
+  s_ec69730e5089dd::t_2e6b9a45a62366 112-119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.6",
+  "base_commit_sha": "f6fc408b8620d6ef511ee5435c13a770f4a52aca",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_ec69730e5089dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19fb982a-85bb-4124-9d0e-e7dcf57d6ee1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
