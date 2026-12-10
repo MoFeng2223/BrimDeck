@@ -1,0 +1,160 @@
+src/BrimDeck/Native/WindowsHost.cs
+  s_31f082ff3d5ef3::t_795065c160a91d 138-139
+  s_a3701a48ee34ee::t_1432666eecb920 62,142
+src/BrimDeck.Core/MemoryModes.cs
+  s_31f082ff3d5ef3::t_d33420d0812723 30-32,34-35
+  s_31f082ff3d5ef3::t_6336b0996e8dcc 3-14
+  s_31f082ff3d5ef3::t_f1f4ecf7b35c3f 51
+  s_31f082ff3d5ef3::t_de47650b969037 89-96,99-103
+  s_31f082ff3d5ef3::t_d93950aa87558e 127-143
+  s_31f082ff3d5ef3::t_12729c4625bc76 16-19
+  s_31f082ff3d5ef3::t_c943f9968dbb05 148-150,156-158
+  s_31f082ff3d5ef3::t_e1b3904b77a2ac 165
+  s_31f082ff3d5ef3::t_a98b2f8b9afd7a 166-167
+  s_31f082ff3d5ef3::t_472b25b397fb9c 65-88
+  s_31f082ff3d5ef3::t_6f40db768f51ff 105-108
+src/BrimDeck/MainWindow.Shadow.cs
+  s_31f082ff3d5ef3::t_9351db6a235e75 253
+src/BrimDeck.Core/CompactMonitor.cs
+  s_31f082ff3d5ef3::t_947b4d5d718138 18
+tests/BrimDeck.IslandChecks/CompactLineChecks.cs
+  s_31f082ff3d5ef3::t_6a60ccb74f41f1 251
+tests/BrimDeck.Tests/CompactReadingTests.cs
+  s_31f082ff3d5ef3::t_f30a130b156bf4 170-172
+src/BrimDeck/CompactScroll.cs
+  s_31f082ff3d5ef3::t_efee6866615599 11,14-15
+  s_31f082ff3d5ef3::t_d151caf1367437 102
+  s_31f082ff3d5ef3::t_c7c13f3c3e4e09 97
+src/BrimDeck/Native/DisplayPower.cs
+  s_31f082ff3d5ef3::t_e9e4106a2340d2 79-80,83-96
+  s_31f082ff3d5ef3::t_8cf2816a19e45e 10-14,23,25-28,36-37
+  s_31f082ff3d5ef3::t_798df853f9e99d 111-113,118-122
+  s_31f082ff3d5ef3::t_dfcdbdc8093011 57-65
+src/BrimDeck/MainWindow.Music.cs
+  s_31f082ff3d5ef3::t_03ebd8506bcfdb 67
+  s_31f082ff3d5ef3::t_9265e163b59241 1961-1962
+  s_31f082ff3d5ef3::t_8c3b6b5cba3bc4 1989
+  s_31f082ff3d5ef3::t_09f0ba16fa578f 68,1396,1412-1417,1427
+  s_31f082ff3d5ef3::t_132e707567d74e 1924-1925,1927-1929
+  s_31f082ff3d5ef3::t_65c71a06ecfddc 1518
+  s_31f082ff3d5ef3::t_bd9645ce56f929 1999-2000
+  s_31f082ff3d5ef3::t_497c1dca0b6f04 1953
+  h_dc4d9c798f1bc1 1976
+src/BrimDeck/App.Profiles.cs
+  h_dc4d9c798f1bc1 162,169
+src/BrimDeck/IslandBorder.cs
+  s_31f082ff3d5ef3::t_d56507d48cbd47 245
+src/BrimDeck/MonitorPanel.cs
+  s_31f082ff3d5ef3::t_c7a710fd2de74b 119
+  h_dc4d9c798f1bc1 45,49
+  s_31f082ff3d5ef3::t_c2cfbd635bb2d4 41-43
+src/BrimDeck/SettingsWindow.cs
+  s_31f082ff3d5ef3::t_4dc2fb4c21d577 422-423
+  s_31f082ff3d5ef3::t_0bdb36a0747cc9 698
+src/BrimDeck/MonitorStrip.cs
+  s_31f082ff3d5ef3::t_22866a32aef03c 264
+  s_31f082ff3d5ef3::t_5fefb2faceb055 234-236,238,243
+  s_31f082ff3d5ef3::t_5e074a02fd5354 310-311
+src/BrimDeck/App.Memory.cs
+  s_31f082ff3d5ef3::t_8f36e20d796713 556-557
+  s_31f082ff3d5ef3::t_2a4aea77b759ba 663,665,671
+  s_31f082ff3d5ef3::t_a8db8c60fdc95d 409,413-414,417-418,425,428
+  s_31f082ff3d5ef3::t_c79298001c5a14 486,540-541,545
+  s_31f082ff3d5ef3::t_0c012f58666595 184
+  s_31f082ff3d5ef3::t_c85239ba3d8c66 384
+  s_31f082ff3d5ef3::t_b467fe60626cba 159-160
+  s_31f082ff3d5ef3::t_3b99c153f1f427 473,478-481,483-485,487-491,494-499,501-506,510-512,514,516-517,520-527,529-537
+  s_31f082ff3d5ef3::t_66ad0af6cb1250 281,288,292-294,297,299,302,304
+  s_31f082ff3d5ef3::t_b98b7015bbf563 550-551
+  s_31f082ff3d5ef3::t_e3ef969c431b65 341,343,346-348,352,355-356,365,368-370,372
+  s_31f082ff3d5ef3::t_9d25962a00d8ac 16-27,30,34-40
+  s_31f082ff3d5ef3::t_f59979e3159049 445-446,449,456
+  s_31f082ff3d5ef3::t_039e77e0441f3c 97
+  s_31f082ff3d5ef3::t_53c7bfec85b50c 264-265,268
+  s_31f082ff3d5ef3::t_716fa3cbe4eefb 192-193
+  s_31f082ff3d5ef3::t_dc7b60650dbaad 314-318,320,323-325
+src/BrimDeck.Core/Profiles.cs
+  s_31f082ff3d5ef3::t_38c0b1a28a1b22 76
+src/BrimDeck/SettingsMonitor.cs
+  s_31f082ff3d5ef3::t_6dc92db8dcd86a 95
+  s_31f082ff3d5ef3::t_d82bc7e2d33380 87-88
+  s_31f082ff3d5ef3::t_0186570c434e54 372,374
+src/BrimDeck.Core/DisplayWatch.cs
+  s_31f082ff3d5ef3::t_d7761c62b853a1 3-9,14-22
+src/BrimDeck/App.xaml.cs
+  s_31f082ff3d5ef3::t_88382f4bfefe8a 206
+  s_31f082ff3d5ef3::t_44b0be8ec005ad 182-183
+  h_dc4d9c798f1bc1 560
+  s_31f082ff3d5ef3::t_827bba569e5f8e 593
+src/BrimDeck/MainWindow.xaml.cs
+  s_31f082ff3d5ef3::t_f5c90cb0f92fee 421-422
+  s_31f082ff3d5ef3::t_6920a31aa8e91f 412
+  s_31f082ff3d5ef3::t_2043407e54f1d6 411
+  s_a3701a48ee34ee::t_53fdb2963a9051 417,428
+src/BrimDeck/Native/NoticeQuiet.cs
+  s_31f082ff3d5ef3::t_0bd8aed3b9a6c6 83-85
+tests/BrimDeck.Tests/MemoryModeTests.cs
+  s_31f082ff3d5ef3::t_df63fd7603c489 51-80
+  s_31f082ff3d5ef3::t_d4706e142dabf9 83-85
+  s_31f082ff3d5ef3::t_9d4a56f08f32b3 38
+  s_31f082ff3d5ef3::t_d76b2f78810287 89-115
+src/BrimDeck.Core/ScrollCycles.cs
+  s_31f082ff3d5ef3::t_c77e317137de0b 67-69,76-77
+src/BrimDeck/RowFrames.cs
+  s_31f082ff3d5ef3::t_00c04fb61eeee7 6-8,13-17,20-24,26-28,36-39,41-43,45-46,54,56,59-68,71-75,77,81-82,88
+src/BrimDeck/MusicVisuals.cs
+  s_31f082ff3d5ef3::t_9aa3ff8955860b 379
+  s_31f082ff3d5ef3::t_3bd16f8c2ada8e 388-389
+  s_31f082ff3d5ef3::t_9031bb9db58219 1078
+  s_31f082ff3d5ef3::t_9b834ce301cbb4 1048-1050
+  s_31f082ff3d5ef3::t_07077e0b03d962 1348
+  s_31f082ff3d5ef3::t_f7f969204596d9 1224
+  s_31f082ff3d5ef3::t_a33974fc37b510 1259-1261
+tests/BrimDeck.Tests/SystemMonitorTests.cs
+  s_31f082ff3d5ef3::t_d76764bba42c87 321,324
+src/BrimDeck/MainWindow.CompactColumn.cs
+  s_31f082ff3d5ef3::t_c2a35bf8609570 224-225
+tests/BrimDeck.Tests/MusicTests.cs
+  s_31f082ff3d5ef3::t_235fb3b09c1ead 304-305,307-309
+src/BrimDeck/CompactStacks.cs
+  s_31f082ff3d5ef3::t_c6c657d2e48032 410,415,418
+  h_dc4d9c798f1bc1 503
+  s_31f082ff3d5ef3::t_1e4f221f384ba4 510
+  s_31f082ff3d5ef3::t_45e26e39658e73 350-353,356-357
+  s_31f082ff3d5ef3::t_557c6c19bac09e 378-381
+  s_31f082ff3d5ef3::t_5a898d79fa65f1 479-480,482-483
+  s_31f082ff3d5ef3::t_89b0e0e2495367 401,403
+  s_31f082ff3d5ef3::t_d82bc7e2d33380 481
+  s_31f082ff3d5ef3::t_634a01525d9147 424,427
+tests/BrimDeck.Tests/DisplayLayoutTests.cs
+  s_31f082ff3d5ef3::t_6504f8dd5903c0 54-61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.6",
+  "base_commit_sha": "78d77e836622e3b308278a6dc54e0e02ea430fc6",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_31f082ff3d5ef3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4a881fe3-27ad-46c3-b6f6-8f497deb58b1",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_a3701a48ee34ee": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a803d0b146e963a9c",
+        "model": "unknown"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
