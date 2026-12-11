@@ -1,0 +1,25 @@
+{
+  "apiVersion": 1,
+  "apiMinor": 11,
+  "id": "sample-water-reminder",
+  "name": "饮水提醒",
+  "version": "1.0.2",
+  "description": "记录今日饮水目标、快捷增记与撤销，并通过 BrimDeck 通知按间隔或固定时间提醒饮水。",
+  "descriptionEn": "Track a daily water goal, log or undo a drink by shortcut, and use interval or fixed-time BrimDeck notifications.",
+  "author": "BrimDeck contributors",
+  "assembly": "BrimDeck.WaterReminder.dll",
+  "entryType": "BrimDeck.WaterReminder.WaterReminderModule",
+  "capabilities": [
+    "ui.pages",
+    "ui.compact-parts",
+    "ui.presentation",
+    "ui.commands",
+    "ui.settings",
+    "storage.data",
+    "commands.invoke",
+    "notifications.live"
+  ],
+  "permissions": [
+    "notifications.show"
+  ]
+}
