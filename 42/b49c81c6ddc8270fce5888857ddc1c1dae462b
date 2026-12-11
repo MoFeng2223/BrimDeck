@@ -1,0 +1,105 @@
+src/BrimDeck/DataMoveWindow.cs
+  s_035e0271e92a0d::t_abd927c836dd65 1-10,12,16,18-38,40-46,49-88,91-123
+  h_dc4d9c798f1bc1 14-15,17,47-48,89-90
+  s_2a1e768fb4479a::t_12a995ea2f01c8 13,39
+  s_035e0271e92a0d::t_820fb8e328ffa0 11
+src/BrimDeck.Core/WeatherCache.cs
+  s_035e0271e92a0d::t_7868003e2f93fd 14-15,19
+scripts/readme-media/DataStorageScene.cs
+  s_2a1e768fb4479a::t_3082f767911822 1-79
+src/BrimDeck/PanelTheme.cs
+  s_035e0271e92a0d::t_7868003e2f93fd 16
+src/BrimDeck.Core/DataMoveJob.cs
+  s_035e0271e92a0d::t_2e24e8940df8db 1-80,84,86-90,93,95-96,108-109,114,118-192
+  s_035e0271e92a0d::t_ea679befd2a0ee 81-83,85,91-92,94,97-107,110-113,115-117
+docs/en-US/privacy.md
+  s_035e0271e92a0d::t_af2472163cc740 40-47
+src/BrimDeck/SettingsWindow.cs
+  s_2a1e768fb4479a::t_12a995ea2f01c8 1242
+tests/BrimDeck.Tests/DataMoveTests.cs
+  s_035e0271e92a0d::t_874c8696590e1c 1-272
+src/BrimDeck/NoticeStorage.cs
+  s_035e0271e92a0d::t_7868003e2f93fd 14
+scripts/readme-media/Program.cs
+  s_035e0271e92a0d::t_dd2656c4a704a7 253-255
+src/BrimDeck/AgendaCenter.cs
+  h_dc4d9c798f1bc1 106-107
+  s_035e0271e92a0d::t_bf30f0bcf47728 105,109
+installer/BrimDeck.iss
+  s_2a1e768fb4479a::t_01f7a015eb64f3 873-886,944-945
+src/BrimDeck/NoticeCenter.cs
+  s_035e0271e92a0d::t_7868003e2f93fd 112-113,1229
+  s_035e0271e92a0d::t_8c9ca0787ccc64 1321-1322,1325-1327
+src/BrimDeck/Native/WindowsHost.cs
+  s_035e0271e92a0d::t_7868003e2f93fd 445
+src/BrimDeck/App.xaml.cs
+  h_dc4d9c798f1bc1 233-234,239-258
+  s_035e0271e92a0d::t_1b6dbe9c7f956f 121-126,128,164,173,184,259,272
+src/BrimDeck/Native/MonitorLog.cs
+  s_035e0271e92a0d::t_7868003e2f93fd 41
+src/BrimDeck/PlannerTrace.cs
+  s_035e0271e92a0d::t_7868003e2f93fd 87
+src/BrimDeck/ShelfService.cs
+  s_035e0271e92a0d::t_e1ac41d4b123a8 28-33,56-58,91,505-509,543-555,563,784
+  h_dc4d9c798f1bc1 52-53
+src/BrimDeck.Core/DataMove.cs
+  s_035e0271e92a0d::t_43287e468dfc33 1-227
+src/BrimDeck/DataMover.cs
+  s_035e0271e92a0d::t_189d209760d84b 1-112
+src/BrimDeck/Native/DiskSpace.cs
+  s_035e0271e92a0d::t_a3d249189dc283 1-33
+src/BrimDeck/AgentIconCopies.cs
+  s_035e0271e92a0d::t_7868003e2f93fd 30
+src/BrimDeck.Core/Agenda/AgendaFolder.cs
+  s_035e0271e92a0d::t_bf30f0bcf47728 39-41,80
+src/BrimDeck/DataStartup.cs
+  s_035e0271e92a0d::t_37526f2c34c1c8 21
+  s_035e0271e92a0d::t_f280fc169247fb 1-4,6,8,15-20,22-32,35-38,43-59,63-67,69-74,77-96,99-103
+  h_dc4d9c798f1bc1 5,7,9-14,34,40-42,62,68,75-76,98
+  s_035e0271e92a0d::t_3247524b9d7812 33,39,60-61,97,104-105
+src/BrimDeck/App.Backup.cs
+  s_035e0271e92a0d::t_1b6dbe9c7f956f 97
+src/BrimDeck/SettingsData.cs
+  s_035e0271e92a0d::t_614935f8eb8f80 379-382
+  h_dc4d9c798f1bc1 76,80,117,120-121,128,159-160,163,235-237,420,423
+  s_035e0271e92a0d::t_820fb8e328ffa0 330
+  s_035e0271e92a0d::t_ea679befd2a0ee 258
+  s_2a1e768fb4479a::t_12a995ea2f01c8 1-75,77-79,81-116,118-119,122-127,129-158,161-162,164-234,238-257,259-329,331-378,383-419,421-422,424-534
+src/BrimDeck.Core/DataHome.cs
+  s_2a1e768fb4479a::t_210ba118fe394d 1-166
+tests/BrimDeck.Tests/Program.cs
+  s_035e0271e92a0d::t_2af54f029ae69a 158
+src/BrimDeck/Program.cs
+  s_035e0271e92a0d::t_ff10084370815f 13,17-20
+docs/zh-CN/privacy.md
+  s_035e0271e92a0d::t_af2472163cc740 40-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.6",
+  "base_commit_sha": "42b49c81c6ddc8270fce5888857ddc1c1dae462b",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_035e0271e92a0d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "886860d9-c86f-4838-aee5-27462b3e6163",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_2a1e768fb4479a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3a06f09a-05cd-48f8-a84d-3753862cb297",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
