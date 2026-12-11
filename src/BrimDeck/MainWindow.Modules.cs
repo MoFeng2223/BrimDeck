@@ -39,7 +39,10 @@ public partial class MainWindow
     // replace them.
     internal bool ModuleActivityTakesRow => ModuleActivityPresented && !ActivityState.Passive;
     private bool ModuleControlsVisible => _transient is null && (_moduleClosing || _moduleControls && ModuleActivityPresented);
-    private ModuleViewContext ModuleContext => new(this, OpenModulePage, _app.OpenModuleSettings, ShowModuleActivity);
+    private ModuleViewContext ModuleContext => new(this, OpenModulePage, _app.OpenModuleSettings, ShowModuleActivity)
+    {
+        DurationClockFactory = (color, digits, scale) => ClockFace.Duration(Settings.ClockStyle, color, digits, scale, Look)
+    };
     private void ShowModuleActivity(string id)
     {
         if (!_app.Modules.Registry.List<IModuleActivity>().Any(e => e.Id == id && _app.Modules.Invoke(e.ModuleId, "activity state", () => e.Value.State.Active))) return;
@@ -143,6 +146,7 @@ public partial class MainWindow
         // Each source carries a stable key (kind + contribution id) and the module it belongs to; the value is the
         // contribution itself (a compact part, or an adapted passive activity).
         var sources = _app.Modules.Registry.List<IModuleCompactPart>()
+            .Where(e => _app.Modules.Invoke(e.ModuleId, "compact part state", () => e.Value.Active))
             .Select(e => (Key: "part:" + e.Id, e.ModuleId, Value: (object)e.Value)).ToList();
         foreach (var entry in _app.Modules.Registry.List<IModuleActivity>())
         {

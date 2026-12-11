@@ -22,7 +22,7 @@ Type[] types = [typeof(ModuleAppearance), typeof(ModulePageSize), typeof(ModuleS
     typeof(ModuleSettingOption), typeof(ModuleTheme), typeof(ModuleLocalization), typeof(ModuleMotion), typeof(Handover), typeof(PageHandover), typeof(RollingDigitsView), typeof(RollingStepper), typeof(RollingStepper.EditDraft),
     typeof(IModule), typeof(IModuleContext), typeof(IModuleStorage), typeof(IModuleScheduler),
     typeof(ModuleManifest), typeof(ModuleDependency), typeof(ModuleHostRequirement), typeof(ModuleAction), typeof(ModuleSuspending), typeof(ModulePreferencesChanged), typeof(ModuleUiChanged),
-    typeof(ModulePage), typeof(IModuleView), typeof(ModuleViewContext), typeof(IModuleActivity), typeof(IModuleAsyncActivity), typeof(ActivityState), typeof(ActivityViewKind),
+    typeof(ModulePage), typeof(IModuleView), typeof(ModuleViewContext), typeof(IModuleDurationClock), typeof(IModuleActivity), typeof(IModuleAsyncActivity), typeof(ActivityState), typeof(ActivityViewKind),
     typeof(IModuleCompactPart), typeof(IModuleAsyncCompactPart), typeof(IModuleCompactWidth),
     typeof(ModuleCommand), typeof(ModuleCommandResultKind), typeof(ModuleCommandResult), typeof(IModuleCommand), typeof(ModuleCommandOrigin), typeof(IModuleCommands),
     typeof(ModuleReading<>), typeof(ModuleStorageDrive), typeof(ModuleStorageVolume), typeof(IModuleHostState), typeof(ModuleHostStateSnapshot),

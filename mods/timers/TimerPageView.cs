@@ -17,7 +17,6 @@ internal sealed class TimerPageView : Grid, IModuleView
     private readonly TimerWorkspace _workspace;
     private readonly Action _openSettings;
     private readonly FrameworkElement _owner;
-    private readonly Action _showControls;
     private readonly Grid _surface = new(), _leaving = new() { IsHitTestVisible = false };
     private readonly PageHandover _handover;
     private readonly List<RollingStepper> _inputs = [];
@@ -39,10 +38,10 @@ internal sealed class TimerPageView : Grid, IModuleView
     private FieldSpec? _fieldEdit;
     private sealed record FieldSpec(string Id, string Label, int Value, int Min, int Max, Action<int> Set);
 
-    internal TimerPageView(TimerWorkspace workspace, FrameworkElement owner, Action showControls, Action openSettings)
+    internal TimerPageView(TimerWorkspace workspace, FrameworkElement owner, Action openSettings)
     {
         _workspace = workspace; _openSettings = openSettings;
-        if (!workspace.Timer.Active) workspace.Options.ApplyDefaultMode(); _owner = owner; _showControls = showControls;
+        if (!workspace.Timer.Active) workspace.Options.ApplyDefaultMode(); _owner = owner;
         Children.Add(_surface); Children.Add(_leaving); _handover = new(_leaving);
         SizeChanged += (_, _) => SetViewport(ActualWidth, ActualHeight);
         Unloaded += (_, _) => _handover.Drop();
@@ -225,7 +224,6 @@ internal sealed class TimerPageView : Grid, IModuleView
             if (timer.Status != TimerStatus.Completed)
                 Add(timer.Running ? Loc.T("暂停", "Pause") : timer.Status == TimerStatus.Waiting ? Loc.T("下一轮", "Next focus") : Loc.T("继续", "Resume"),
                     () => { if (timer.Running) timer.Pause(); else timer.Resume(); }, timer.Running ? "Ⅱ" : "▷");
-            Add(Loc.T("控制条", "Controls"), _showControls, "↗");
             Add(Loc.T("结束", "End"), timer.Stop, "■");
         }
         else Add(Loc.T("开始", "Start"), Start, "▷");
@@ -478,7 +476,7 @@ internal sealed class TimerPageView : Grid, IModuleView
     {
         foreach (var input in _inputs) if (!input.CommitEdit()) { input.BeginEdit(); return; }
         var options = _workspace.Options; options.Normalize();
-        if (_workspace.Timer.Start(options.Mode, options)) _showControls();
+        _workspace.Timer.Start(options.Mode, options);
     }
     private Button Action(string label, Action action, string? glyph = null)
     {

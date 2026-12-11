@@ -9,17 +9,25 @@ public sealed class TimerModule : IModule
 {
     public const string Id = "timers";
     public const string PageId = Id + ":timers", ActivityId = Id + ":session";
-    public const string IconPath = "M9,2 H15 M12,2 V5 M18.5,5.5 L20.5,7.5 M20,14 A8,8 0 1 1 4,14 A8,8 0 1 1 20,14 M12,9 V14 L15.5,16";
+    public static readonly string IconPath = LoadIcon("stopwatch");
+    private static readonly string PomodoroIcon = LoadIcon("pomodoro"), CountdownIcon = LoadIcon("hourglass");
+
+    private static string LoadIcon(string name)
+    {
+        using var stream = typeof(TimerModule).Assembly.GetManifestResourceStream($"Icon.{name}.svg")!;
+        return (string)System.Xml.Linq.XDocument.Load(stream).Root!.Element(System.Xml.Linq.XName.Get("path", "http://www.w3.org/2000/svg"))!.Attribute("d")!;
+    }
     public ValueTask ActivateAsync(IModuleContext context, CancellationToken cancellationToken)
     {
         var platform = context.Platform();
         var workspace = new TimerWorkspace(context);
         context.Own(workspace);
         platform.Registries.Register("timers", new ModulePage("计时器", "Timers", view => new TimerPageView(workspace, view.Owner,
-            () => view.ShowActivity(ActivityId), () => view.OpenSettings(Id + ":general")), 100) { IconPath = IconPath });
+            () => view.OpenSettings(Id + ":general")), 100) { IconPath = IconPath });
         platform.Registries.Register<IModuleActivity>("session", new TimerActivity(workspace));
+        platform.Registries.Register<IModuleCompactPart>("readout", new TimerCompactPart(workspace));
         platform.Registries.Register<IModuleSettings>("general", new TimerGeneralSettings(workspace));
-        platform.Events.On<ModuleActivityOpening>(e => { if (e.ContributionId == ActivityId && !workspace.Timer.Active) e.Cancel(); });
+        platform.Events.On<ModuleActivityOpening>(e => { if (e.ContributionId == ActivityId && !workspace.FocusIslandActive) e.Cancel(); });
         foreach (var mode in Enum.GetValues<TimerMode>())
         {
             string key = mode.ToString().ToLowerInvariant();
@@ -32,9 +40,9 @@ public sealed class TimerModule : IModule
                 MoveTo = index => workspace.MoveTo(mode, index),
                 IconPath = mode switch
                 {
-                    TimerMode.Pomodoro => "M 8,4 C 4,1 1,5 2,10 C 3,15 7,16 8,14 C 9,16 13,15 14,10 C 15,5 12,2 8,4 Z M 8,4 C 7,2 6,1 4,2 M 8,4 C 9,1 11,1 12,2 M 8,4 V 1",
-                    TimerMode.Countdown => "M 3,1 H 13 M 3,15 H 13 M 4,1 V 4 L 12,12 V 15 M 12,1 V 4 L 4,12 V 15",
-                    _ => "M 5,1 H 11 M 8,1 V 4 M 12,3 L 14,5 M 8,7 V 10 M 14,10 A 6,6 0 1 1 2,10 A 6,6 0 1 1 14,10"
+                    TimerMode.Pomodoro => PomodoroIcon,
+                    TimerMode.Countdown => CountdownIcon,
+                    _ => IconPath
                 }
             });
         }
@@ -46,27 +54,37 @@ internal sealed class TimerWorkspace : IDisposable
 {
     private readonly IModuleContext _context;
     private readonly IModulePresentation _presentation;
+    private readonly IModuleLiveNotifications _notices;
     private IDisposable? _pulse;
     private bool _disposed;
     private bool _sessionCorrupt;
-    internal TimerSession Timer { get; } = new();
+    internal TimerSession Timer { get; }
     internal TimerOptions Options { get; private set; }
     internal string SaveWarning { get; private set; } = "";
     internal int Completion { get; private set; }
     internal long CompletedUntil { get; private set; }
+    internal bool FocusIslandActive => Options.FocusIsland && Timer.Running && Timer.Mode == TimerMode.Pomodoro && Timer.Phase == TimerPhase.Focus;
     internal event Action? Changed;
+    internal event Action? AppearanceChanged;
 
-    internal TimerWorkspace(IModuleContext context)
+    internal TimerWorkspace(IModuleContext context, TimeProvider? clock = null)
     {
         _context = context;
+        Timer = new(clock);
         var platform = context.Platform();
         _presentation = platform.Services.Get<IModulePresentation>();
+        _notices = platform.Services.Get<IModuleLiveNotifications>();
         Options = Read<TimerOptions>("preferences") ?? new(); Options.Normalize(); Options.ApplyDefaultMode();
         var saved = Read<TimerSnapshot>("session");
         if (saved is not null && Options.Allows(saved.Mode)) Timer.Restore(saved);
         Timer.Changed += OnChanged; Timer.PhaseCompleted += OnCompleted;
         platform.Events.On<ModuleSuspending>(_ => Timer.Pause(), ModuleEventPriority.High);
-        platform.Events.On<ModuleUiChanged>(_ => Raise());
+        platform.Events.On<ModuleUiChanged>(_ =>
+        {
+            AppearanceChanged?.Invoke();
+            Raise();
+            InvalidatePresentation();
+        });
     }
     private T? Read<T>(string key) where T : class
     {
@@ -84,7 +102,7 @@ internal sealed class TimerWorkspace : IDisposable
         if (_disposed) return;
         Options.Normalize();
         if (Timer.Active && !Options.Allows(Timer.Mode)) Timer.Stop();
-        Write("preferences", Options.Copy()); Raise(); _presentation.Invalidate();
+        Write("preferences", Options.Copy()); Raise(); InvalidatePresentation();
     }
     internal void SetEnabled(TimerMode mode, bool enabled)
     {
@@ -103,9 +121,31 @@ internal sealed class TimerWorkspace : IDisposable
         if (Timer.Running && _pulse is null) _pulse = _context.Every(TimeSpan.FromMilliseconds(250), () => { Timer.Tick(); Raise(); });
         else if (!Timer.Running) { _pulse?.Dispose(); _pulse = null; }
         Raise();
+        InvalidatePresentation();
+    }
+    internal void InvalidatePresentation()
+    {
+        if (!_disposed && !_context.Lifetime.IsCancellationRequested) _presentation.Invalidate();
     }
     private void OnCompleted(TimerPhase phase)
-    { Completion++; CompletedUntil = Environment.TickCount64 + 900; Raise(); }
+    {
+        Completion++;
+        CompletedUntil = Environment.TickCount64 + 900;
+        Raise();
+        if (_context.Lifetime.IsCancellationRequested) return;
+        var (title, body) = phase switch
+        {
+            TimerPhase.Focus when Timer.Status == TimerStatus.Waiting => (Loc.T("专注结束", "Focus complete"),
+                Loc.T("随后的休息时段也已结束。", "The following break has also ended.")),
+            TimerPhase.Focus => (Loc.T("专注结束", "Focus complete"), Timer.Phase == TimerPhase.LongBreak
+                ? Loc.T("长休息已开始。", "Your long break has started.")
+                : Loc.T("短休息已开始。", "Your short break has started.")),
+            TimerPhase.ShortBreak or TimerPhase.LongBreak => (Loc.T("休息结束", "Break complete"),
+                Loc.T("可以开始下一轮专注。", "Ready for your next focus session.")),
+            _ => (Loc.T("倒计时结束", "Countdown complete"), Loc.T("设定的时间已到。", "Your timer has finished."))
+        };
+        _notices.Send(new("complete-" + Guid.NewGuid().ToString("N"), title, body) { Category = ModuleNoticeCategory.Task });
+    }
     private void Write<T>(string key, T value)
     {
         try { _context.Storage.Write(key, value); SaveWarning = ""; }
@@ -123,12 +163,13 @@ internal sealed class TimerWorkspace : IDisposable
         if (_disposed) return;
         Timer.Pause(); if (!_sessionCorrupt) Write("session", Timer.Snapshot()); _disposed = true;
         _pulse?.Dispose(); _pulse = null;
-        Timer.Changed -= OnChanged; Timer.PhaseCompleted -= OnCompleted; Changed = null;
+        Timer.Changed -= OnChanged; Timer.PhaseCompleted -= OnCompleted; Changed = null; AppearanceChanged = null;
     }
 }
 
-internal sealed class TimerGeneralSettings(TimerWorkspace workspace) : IModuleSettings
+internal sealed class TimerGeneralSettings(TimerWorkspace workspace) : IModuleSettingsNavigation
 {
+    public string IconPath => TimerModule.IconPath;
     public string Name => "计时器";
     public string NameEn => "Timers";
     public bool Visible => true;

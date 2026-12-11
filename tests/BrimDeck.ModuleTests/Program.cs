@@ -80,7 +80,7 @@ internal static partial class Program
             ("startup", StartupGuardChecks), ("inspector", () => PackageInspectorChecks(_artifacts.Notes)), ("host-range", () => ModuleHostRangeChecks(_artifacts.Notes)),
             ("signatures", ModuleSignatureChecks), ("platform", () => PlatformChecks().GetAwaiter().GetResult()),
             ("commands", () => CommandChecks().GetAwaiter().GetResult()), ("host-control", HostControlChecks),
-            ("timers", () => TimerPluginChecks(_artifacts.Notes)), ("reading-progress", () => ReadingProgressChecks(repository)), ("sdk-boundary", () => BoundaryChecks(repository))
+            ("timers", () => TimerPluginChecks()), ("reading-progress", () => ReadingProgressChecks(repository)), ("sdk-boundary", () => BoundaryChecks(repository))
         };
         if (selected.Except(groups.Select(g => g.Name), StringComparer.OrdinalIgnoreCase).Any()) { Console.Error.WriteLine("Unknown group. Available: " + string.Join(", ", groups.Select(g => g.Name))); return 2; }
         var results = new List<object>();
@@ -227,13 +227,20 @@ internal static partial class Program
         var owner = new Grid(); owner.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/BrimDeck.UI;component/PanelControls.xaml", UriKind.Relative) });
         owner.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/BrimDeck.UI;component/TimerResources.xaml", UriKind.Relative) });
         Check("shared styles load through SDK assembly", owner.TryFindResource("ModuleControl") is Style && owner.TryFindResource("TimerStepButton") is Style);
-        var scheduler = new Scheduler(); using var host = Host(scheduler);
+        var scheduler = new Scheduler();
+        using var host = new ModuleHost(Path.Combine(_root, "timer-ui"), scheduler, [], App.ModuleKinds(),
+        [
+            ModuleService.Of<IModulePresentation>(ModuleApi.UiPresentation, scope => new TestPresentation(scope)),
+            ModuleService.Of<IModuleLiveNotifications>(ModuleApi.NotificationsLive, ModuleApi.NotificationsShow, _ => new TimerNotices())
+        ]);
+        var manifest = new ModuleManifest { Id = "test-timer", Name = "test-timer", ApiMinor = 12,
+            Capabilities = [ModuleApi.UiPresentation, ModuleApi.NotificationsLive], Permissions = [ModuleApi.NotificationsShow] };
         TimerWorkspace? workspace = null;
-        host.ReconcileAsync([Def("test-timer", c => { workspace = new TimerWorkspace(c); c.Own(workspace); return ValueTask.CompletedTask; }) with { Manifest = new() { Id = "test-timer", Name = "test-timer", Capabilities = [ModuleApi.UiPresentation] } }]).GetAwaiter().GetResult();
+        host.ReconcileAsync([Def("test-timer", c => { workspace = new TimerWorkspace(c); c.Own(workspace); return ValueTask.CompletedTask; }) with { Manifest = manifest }]).GetAwaiter().GetResult();
         var timer = workspace!; timer.Timer.Start(TimerMode.Stopwatch, timer.Options);
         Check("one session schedules one pulse", scheduler.Callbacks.Count == 1);
         var viewContext = new ModuleViewContext(owner, _ => { }, _ => { }, _ => { });
-        using (var page = new TimerPageView(timer, viewContext.Owner, () => { }, () => { }))
+        using (var page = new TimerPageView(timer, viewContext.Owner, () => { }))
         {
             foreach (var size in new[] { new Size(400, 80), new Size(480, 260), new Size(1120, 340) })
             {
@@ -289,7 +296,7 @@ internal static partial class Program
             foreach (var mode in Enum.GetValues<TimerMode>())
             {
                 timer.Timer.Stop(); timer.Options.Mode = mode;
-                using var page = new TimerPageView(timer, owner, () => { }, () => { });
+                using var page = new TimerPageView(timer, owner, () => { });
                 page.SetViewport(496, 246); Render(page, new Size(520, 270), $"{theme}-{mode}.png");
                 Check($"{theme} {mode} settings render", !Descendants(page).OfType<ScrollViewer>().Any());
             }

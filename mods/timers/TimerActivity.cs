@@ -10,7 +10,7 @@ namespace BrimDeck.Timers;
 
 internal sealed class TimerActivity(TimerWorkspace workspace) : IModuleActivity
 {
-    public ActivityState State => new(workspace.Timer.Active, workspace.Timer.Progress, workspace.Timer.Mode == TimerMode.Stopwatch, TimerVisuals.Accent(workspace.Timer), workspace.Completion);
+    public ActivityState State => new(workspace.FocusIslandActive, workspace.Timer.Progress, workspace.Timer.Mode == TimerMode.Stopwatch, TimerVisuals.Accent(workspace.Timer), workspace.Completion);
     public event Action? Changed { add => workspace.Changed += value; remove => workspace.Changed -= value; }
     public IModuleView CreateView(ModuleViewContext context, ActivityViewKind kind) => new TimerActivityView(workspace, context, kind);
 }
