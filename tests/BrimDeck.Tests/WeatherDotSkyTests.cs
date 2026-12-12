@@ -614,6 +614,141 @@ internal static class WeatherDotSkyTests
         check("Terrain: compact sun preserved, new-moon no reflection, CanyonMesa DEM boost, monochrome water distinction, and shared InFlight lifecycle",
             compactSunPreserved && !newMoonWaterLit && fullMoonWaterLit && mesaDiffers && mesaUnderCeiling && monoWaterOk && inFlightOk);
 
+        // Maintainer follow-up regressions (#543):
+        // 1. Hierarchy & ASCII word-boundary matching + FuseWithDem consistency.
+        var cambridge = WeatherTerrainAnalyzer.InferOffline("Cambridge · England · United Kingdom", 52.205, 0.122);
+        var bayreuth = WeatherTerrainAnalyzer.InferOffline("Bayreuth · Bavaria · Germany", 49.946, 11.571);
+        var albany = WeatherTerrainAnalyzer.InferOffline("Albany · New York · United States", 42.652, -73.756);
+        var albanyFused = WeatherTerrainAnalyzer.FuseWithDem(albany, "Albany · New York · United States", 42.652, -73.756,
+            new WeatherTerrainDem(45, 20, 120, 100, 0, 0, WeatherTerrainProfile.RidgeValidBit));
+        var nycFull = WeatherTerrainAnalyzer.InferOffline("New York City · New York · United States", 40.713, -74.006);
+        var nycShort = WeatherTerrainAnalyzer.InferOffline("New York · United States", 40.713, -74.006);
+        var manhattan = WeatherTerrainAnalyzer.InferOffline("Manhattan · New York · United States", 40.783, -73.971);
+        var blueRidge = WeatherTerrainAnalyzer.InferOffline("Blue Ridge · Virginia · United States", 37.50, -79.50);
+        var halfMoonBay = WeatherTerrainAnalyzer.InferOffline("Half Moon Bay · California · United States", 37.464, -122.429);
+        check("Terrain follow-up 1: city/region hierarchy and ASCII word boundaries reject false substrings and keep positive cities",
+            cambridge.Kind != WeatherTerrainKind.KarstHills
+            && bayreuth.Kind != WeatherTerrainKind.Coastal
+            && albany.Kind != WeatherTerrainKind.Skyline && !albany.HasWater
+            && albanyFused.Kind != WeatherTerrainKind.Skyline && !albanyFused.HasWater
+            && nycFull.Kind == WeatherTerrainKind.Skyline && nycFull.HasWater
+            && nycShort.Kind == WeatherTerrainKind.Skyline && nycShort.HasWater
+            && manhattan.Kind == WeatherTerrainKind.Skyline && manhattan.HasWater
+            && blueRidge.Kind == WeatherTerrainKind.KarstHills
+            && halfMoonBay.Kind == WeatherTerrainKind.Coastal);
+
+        // 2. Cancelling sole waiter immediately closes SharedFetch so a new caller never joins the cancelling request.
+        bool cancelIsolationOk;
+        try
+        {
+            WeatherTerrainService.ClearCacheForTest();
+            int fetchAttempt = 0;
+            var firstStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var firstCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var pauseFirstCleanup = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var secondDem = new WeatherTerrainDem(880, 700, 1100, 400, 0, 0, highRidge);
+            WeatherTerrainService.FetchOverride = async (_, _, _, ct) =>
+            {
+                int id = Interlocked.Increment(ref fetchAttempt);
+                if (id == 1)
+                {
+                    firstStarted.TrySetResult();
+                    try { await Task.Delay(Timeout.Infinite, ct).ConfigureAwait(false); }
+                    catch (OperationCanceledException) { firstCancelled.TrySetResult(); }
+                    // Hold cleanup open while the second caller runs.
+                    await pauseFirstCleanup.Task.ConfigureAwait(false);
+                    return null;
+                }
+                return secondDem;
+            };
+            using var soleCts = new CancellationTokenSource();
+            var tFirst = WeatherTerrainService.FetchDemAsync(37.30, 107.30, soleCts.Token);
+            firstStarted.Task.Wait(2000);
+            soleCts.Cancel();
+            var rFirst = tFirst.GetAwaiter().GetResult();
+            firstCancelled.Task.Wait(2000);
+            // First request is still paused inside cleanup; second request for the same grid must start fresh and succeed immediately.
+            var rSecond = WeatherTerrainService.FetchDemAsync(37.30, 107.30, CancellationToken.None).GetAwaiter().GetResult();
+            pauseFirstCleanup.TrySetResult();
+            cancelIsolationOk = rFirst is null && rSecond == secondDem && fetchAttempt == 2;
+        }
+        finally
+        {
+            WeatherTerrainService.FetchOverride = null;
+            WeatherTerrainService.ClearCacheForTest();
+        }
+        check("Terrain follow-up 2: sole waiter cancel blocks new callers from joining cancelling SharedFetch", cancelIsolationOk);
+
+        // 3. Twilight glow vs moonlight reflection: post-sunset and pre-sunrise new moon draw Glow, never Moon.
+        var duskNewMoon = Render(36, 22, 16, new WeatherSceneParams(WeatherPhenomenon.Resolve(0), 18.5, 6.0, 18.0, false, 0.0) { Terrain = skyProfile }, 0);
+        var dawnNewMoon = Render(36, 22, 16, new WeatherSceneParams(WeatherPhenomenon.Resolve(0), 5.5, 6.0, 18.0, false, 0.0) { Terrain = skyProfile }, 0);
+        bool duskHasMoon = false, duskHasGlow = false, dawnHasMoon = false, dawnHasGlow = false;
+        for (int x = 0; x < 36; x++)
+        {
+            if (duskNewMoon[16 * 36 + x] == WeatherDotLayer.Moon) duskHasMoon = true;
+            if (duskNewMoon[16 * 36 + x] == WeatherDotLayer.Glow) duskHasGlow = true;
+            if (dawnNewMoon[16 * 36 + x] == WeatherDotLayer.Moon) dawnHasMoon = true;
+            if (dawnNewMoon[16 * 36 + x] == WeatherDotLayer.Glow) dawnHasGlow = true;
+        }
+        check("Terrain follow-up 3: post-sunset and pre-sunrise new-moon water reflection uses twilight Glow, never Moon",
+            !duskHasMoon && duskHasGlow && !dawnHasMoon && dawnHasGlow);
+
+        // 4. DEM cache honors 90-day TTL and keeps offline stale fallback retryable once network recovers.
+        bool ttlAndStaleOk;
+        string origRoot = WeatherFiles.Root;
+        string tempRoot = Path.Combine(Path.GetTempPath(), "brimdeck-terrain-ttl-" + Guid.NewGuid().ToString("N"));
+        var savedClock = WeatherCache.Clock;
+        try
+        {
+            WeatherFiles.UseRoot(tempRoot);
+            WeatherTerrainService.ClearCacheForTest();
+            var nowClock = new DateTimeOffset(2026, 6, 1, 12, 0, 0, TimeSpan.Zero);
+            WeatherCache.Clock = () => nowClock;
+            var demV1 = new WeatherTerrainDem(120, 100, 180, 80, 0, 0, WeatherTerrainProfile.RidgeValidBit);
+            var demV2 = new WeatherTerrainDem(240, 200, 420, 220, 0, 0, highRidge);
+            int remoteCalls = 0;
+            bool online = true;
+            WeatherTerrainDem currentRemote = demV1;
+            WeatherTerrainService.RemoteFetchOverride = (_, _, _, _) =>
+            {
+                Interlocked.Increment(ref remoteCalls);
+                return Task.FromResult<WeatherTerrainDem?>(online ? currentRemote : null);
+            };
+
+            // Initial fetch populates cache (fresh).
+            var f1 = WeatherTerrainService.FetchDemAsync(31.25, 121.45, CancellationToken.None).GetAwaiter().GetResult();
+            bool peek1 = WeatherTerrainService.TryGetCached(31.25, 121.45, out var p1, out bool fresh1);
+            var f1Cached = WeatherTerrainService.FetchDemAsync(31.25, 121.45, CancellationToken.None).GetAwaiter().GetResult();
+
+            // Advance past 90-day TTL while offline: returns stale demV1, TryGetCached reports fresh == false.
+            nowClock = nowClock.AddDays(91);
+            bool peekExpired = WeatherTerrainService.TryGetCached(31.25, 121.45, out var pExp, out bool freshExp);
+            online = false;
+            var fOffline = WeatherTerrainService.FetchDemAsync(31.25, 121.45, CancellationToken.None).GetAwaiter().GetResult();
+            bool peekStale = WeatherTerrainService.TryGetCached(31.25, 121.45, out var pStale, out bool freshStale);
+
+            // Network recovers in the same process: stale copy does NOT block re-query, returns fresh demV2.
+            online = true;
+            currentRemote = demV2;
+            var fRecovered = WeatherTerrainService.FetchDemAsync(31.25, 121.45, CancellationToken.None).GetAwaiter().GetResult();
+            bool peek2 = WeatherTerrainService.TryGetCached(31.25, 121.45, out var p2, out bool fresh2);
+
+            ttlAndStaleOk = f1 == demV1 && peek1 && p1 == demV1 && fresh1 && f1Cached == demV1
+                && peekExpired && pExp == demV1 && !freshExp
+                && fOffline == demV1 && peekStale && pStale == demV1 && !freshStale
+                && fRecovered == demV2 && peek2 && p2 == demV2 && fresh2
+                && remoteCalls == 3;
+        }
+        finally
+        {
+            WeatherTerrainService.RemoteFetchOverride = null;
+            WeatherCache.Clock = savedClock;
+            WeatherTerrainService.ClearCacheForTest();
+            WeatherFiles.UseRoot(origRoot);
+            try { if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, true); } catch { }
+        }
+        check("Terrain follow-up 4: DEM cache expires after 90 days, falls back to stale offline, and refreshes once online", ttlAndStaleOk);
+
         // Non-finite celestial and extreme range-bar overflow invariants.
         var nonFiniteScene = new WeatherSceneParams(WeatherPhenomenon.Resolve(0), double.NaN, double.PositiveInfinity, double.NegativeInfinity, false, double.NaN);
         var nfGrid = Render(24, 14, 10, nonFiniteScene, 5);

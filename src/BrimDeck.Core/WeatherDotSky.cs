@@ -139,7 +139,7 @@ public static class WeatherDotSky
         // Unknown weather: render honest calm local terrain silhouette only (no fake clouds, precipitation, or celestial assumptions).
         if (sky.IsUnknown)
         {
-            DrawGround(grid, cols, hz, scene.Terrain, snowy: false, cold: false, isDay: isDay, twilight: false, fogDensity: 0, windLevel: 0, moonCol: -1, tick: tick);
+            DrawGround(grid, cols, hz, scene.Terrain, snowy: false, cold: false, isDay: isDay, twilight: false, fogDensity: 0, windLevel: 0, reflectCol: -1, reflectLayer: WeatherDotLayer.Off, tick: tick);
             return;
         }
 
@@ -415,10 +415,19 @@ public static class WeatherDotSky
         }
 
         // 11. Ground context: location-aware minimalist terrain silhouette resting on the horizon line,
-        // adapting cleanly to snow/frost, night/twilight lighting, fog depth, wind, and moon reflection.
-        int moonCol = (!isDay && moonLit && !heavyCover && sky.ObscurationDensity < 0.70)
-            ? (int)Math.Round(Arc(tn).X, MidpointRounding.AwayFromZero)
-            : (twilight && !heavyCover ? (int)Math.Round(Arc(td).X, MidpointRounding.AwayFromZero) : -1);
+        // adapting cleanly to snow/frost, night/twilight lighting, fog depth, wind, and moon/twilight reflection.
+        int reflectCol = -1;
+        WeatherDotLayer reflectLayer = WeatherDotLayer.Off;
+        if (!isDay && moonLit && !heavyCover && sky.ObscurationDensity < 0.70)
+        {
+            reflectCol = (int)Math.Round(Arc(tn).X, MidpointRounding.AwayFromZero);
+            reflectLayer = WeatherDotLayer.Moon;
+        }
+        else if (twilight && !heavyCover)
+        {
+            reflectCol = (int)Math.Round(Arc(td).X, MidpointRounding.AwayFromZero);
+            reflectLayer = WeatherDotLayer.Glow;
+        }
         DrawGround(
             grid, cols, hz, scene.Terrain,
             snowy: sky.IsSnowyGround || sky.Thermal == WeatherThermalState.Cold,
@@ -427,7 +436,8 @@ public static class WeatherDotSky
             twilight: twilight,
             fogDensity: sky.Obscuration != WeatherObscuration.None ? sky.ObscurationDensity : 0.0,
             windLevel: sky.WindLevel,
-            moonCol: moonCol,
+            reflectCol: reflectCol,
+            reflectLayer: reflectLayer,
             tick: tick);
     }
 
@@ -442,7 +452,8 @@ public static class WeatherDotSky
         bool twilight,
         double fogDensity,
         double windLevel,
-        int moonCol,
+        int reflectCol,
+        WeatherDotLayer reflectLayer,
         int tick)
     {
         if (terrain.Kind == WeatherTerrainKind.Classic)
@@ -516,10 +527,10 @@ public static class WeatherDotSky
                     cell = WeatherDotLayer.Snow;
                 g[hz * cols + x] = cell;
             }
-            if (!heavyFog && moonCol >= from && moonCol <= to)
+            if (!heavyFog && reflectLayer != WeatherDotLayer.Off && reflectCol >= from && reflectCol <= to)
             {
-                int shimmerX = cold ? moonCol : Math.Clamp(moonCol + (WrapInt(tick / 3, 2) == 0 ? 0 : 1), from, to);
-                g[hz * cols + shimmerX] = !isDay ? WeatherDotLayer.Moon : WeatherDotLayer.Glow;
+                int shimmerX = cold ? reflectCol : Math.Clamp(reflectCol + (WrapInt(tick / 3, 2) == 0 ? 0 : 1), from, to);
+                g[hz * cols + shimmerX] = reflectLayer;
             }
         }
 

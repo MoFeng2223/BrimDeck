@@ -103,8 +103,8 @@ internal sealed partial class WeatherView
         WeatherTerrainDem? dem = null;
         if (lat is { } la && lon is { } lo)
         {
-            WeatherTerrainService.TryGetCached(la, lo, out dem);
-            if (dem is null && triggerDemFetch && !Frozen && !WeatherData.Offline && Prefs.DotBackdrop != WeatherDotBackdropMode.Classic)
+            WeatherTerrainService.TryGetCached(la, lo, out dem, out bool demFresh);
+            if (!demFresh && triggerDemFetch && !Frozen && !WeatherData.Offline && Prefs.DotBackdrop != WeatherDotBackdropMode.Classic)
             {
                 string gridKey = WeatherTerrainService.GridKey(la, lo);
                 bool inFlight = string.Equals(_dotTerrainInFlightKey, gridKey, StringComparison.Ordinal);
@@ -134,9 +134,12 @@ internal sealed partial class WeatherView
     private async Task FetchDotTerrainDemAsync(WeatherSnapshot snapshot, string gridKey, long reqId, double lat, double lon, CancellationToken token)
     {
         WeatherTerrainDem? dem = null;
+        bool fresh = false;
         try
         {
             dem = await WeatherTerrainService.FetchDemAsync(lat, lon, token).ConfigureAwait(false);
+            if (dem is not null)
+                WeatherTerrainService.TryGetCached(lat, lon, out _, out fresh);
         }
         finally
         {
@@ -145,7 +148,7 @@ internal sealed partial class WeatherView
                 if (_dotTerrainRequestId == reqId && string.Equals(_dotTerrainInFlightKey, gridKey, StringComparison.Ordinal))
                 {
                     _dotTerrainInFlightKey = "";
-                    if (dem is not null)
+                    if (dem is not null && fresh)
                     {
                         _dotTerrainBackoffKey = "";
                         _dotTerrainFailures = 0;

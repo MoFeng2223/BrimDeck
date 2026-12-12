@@ -147,55 +147,80 @@ public sealed record WeatherTerrainDem(
 // Covers 14 worldwide geography & biome archetypes at 0 ms first-frame cost, then refines with cached 90m DEM relief & coastline azimuth.
 public static class WeatherTerrainAnalyzer
 {
-    private static readonly string[] PolarPlaces =
+    private static readonly string[] PolarRegions =
     [
-        "漠河", "北极", "南极", "格陵兰", "斯瓦尔巴", "特罗姆瑟", "摩尔曼斯克", "安克雷奇", "费尔班克斯", "乌斯怀亚", "努克",
-        "Svalbard", "Tromso", "Tromsø", "Nuuk", "Greenland", "Fairbanks", "Anchorage", "Murmansk",
-        "Yellowknife", "Ushuaia", "Antarctica", "Arctic", "Barrow", "Utqiagvik", "Mohe"
+        "北极", "南极", "格陵兰", "斯瓦尔巴",
+        "Svalbard", "Greenland", "Antarctica", "Arctic"
     ];
 
-    private static readonly string[] VolcanicPlaces =
+    private static readonly string[] PolarCities =
     [
-        "富士", "静冈", "鹿儿岛", "樱岛", "济州", "那不勒斯", "西西里", "卡塔尼亚", "圣托里尼", "特内里费",
-        "奥克兰", "基多", "阿苏", "雷克雅未克", "冰岛",
-        "Fuji", "Shizuoka", "Kagoshima", "Jeju", "Naples", "Vesuvius", "Etna", "Catania", "Sicily",
-        "Santorini", "Tenerife", "Auckland", "Quito", "Reykjavik", "Iceland", "Volcano"
+        "漠河", "特罗姆瑟", "摩尔曼斯克", "安克雷奇", "费尔班克斯", "乌斯怀亚", "努克",
+        "Tromso", "Tromsø", "Nuuk", "Fairbanks", "Anchorage", "Murmansk",
+        "Yellowknife", "Ushuaia", "Barrow", "Utqiagvik", "Mohe"
     ];
 
-    private static readonly string[] TropicalIslandPlaces =
+    private static readonly string[] VolcanicRegions =
     [
-        "三亚", "海口", "三沙", "垦丁", "冲绳", "那霸", "普吉", "马尔代夫", "巴厘", "长滩", "迈阿密",
-        "坎昆", "大溪地", "斐济", "塞班", "关岛", "毛里求斯", "塞舌尔", "檀香山", "夏威夷", "宿务", "兰卡威",
-        "Sanya", "Haikou", "Okinawa", "Naha", "Phuket", "Maldives", "Bali", "Boracay", "Miami",
-        "Cancun", "Tahiti", "Fiji", "Saipan", "Guam", "Mauritius", "Seychelles", "Honolulu", "Hawaii",
-        "Maui", "Key West", "Caribbean", "Bahamas", "Cebu", "Langkawi", "Bora Bora", "Palau"
+        "济州", "西西里", "特内里费", "冰岛",
+        "Jeju", "Sicily", "Tenerife", "Iceland"
     ];
 
-    private static readonly string[] OldTownPlaces =
+    private static readonly string[] VolcanicCities =
+    [
+        "富士", "静冈", "鹿儿岛", "樱岛", "那不勒斯", "卡塔尼亚", "圣托里尼",
+        "奥克兰", "基多", "阿苏", "雷克雅未克",
+        "Fuji", "Shizuoka", "Kagoshima", "Naples", "Vesuvius", "Etna", "Catania",
+        "Santorini", "Auckland", "Quito", "Reykjavik"
+    ];
+
+    private static readonly string[] VolcanicLandforms = ["Volcano"];
+
+    private static readonly string[] TropicalIslandRegions =
+    [
+        "冲绳", "马尔代夫", "巴厘", "大溪地", "斐济", "塞班", "关岛", "毛里求斯", "塞舌尔", "夏威夷",
+        "Okinawa", "Maldives", "Bali", "Tahiti", "Fiji", "Saipan", "Guam", "Mauritius", "Seychelles",
+        "Hawaii", "Maui", "Caribbean", "Bahamas", "Palau"
+    ];
+
+    private static readonly string[] TropicalIslandCities =
+    [
+        "三亚", "海口", "三沙", "垦丁", "那霸", "普吉", "长滩", "迈阿密", "坎昆", "檀香山", "宿务", "兰卡威",
+        "Sanya", "Haikou", "Naha", "Phuket", "Boracay", "Miami", "Cancun", "Honolulu",
+        "Key West", "Cebu", "Langkawi", "Bora Bora"
+    ];
+
+    private static readonly string[] OldTownCities =
     [
         "西安", "京都", "奈良", "平遥", "凤凰古城", "大理古城", "丽江古城", "布拉格", "佛罗伦萨", "罗马",
         "威尼斯", "爱丁堡", "布鲁日", "伊斯坦布尔", "塞维利亚", "雅典", "萨尔茨堡", "海德堡", "克拉科夫", "托莱多",
-        "古城", "古镇",
         "Xi'an", "Xian", "Kyoto", "Nara", "Pingyao", "Prague", "Florence", "Rome", "Venice",
-        "Edinburgh", "Bruges", "Istanbul", "Seville", "Athens", "Salzburg", "Heidelberg", "Krakow",
-        "Toledo", "Old Town", "Medina"
+        "Edinburgh", "Bruges", "Istanbul", "Seville", "Athens", "Salzburg", "Heidelberg", "Krakow", "Toledo"
     ];
 
-    private static readonly string[] CanyonMesaPlaces =
+    private static readonly string[] OldTownLandforms = ["古城", "古镇", "Old Town", "Medina"];
+
+    private static readonly string[] CanyonMesaRegions = ["黄土", "Utah"];
+
+    private static readonly string[] CanyonMesaCities =
     [
-        "张掖", "丹霞", "延安", "榆林", "庆阳", "平凉", "天水", "兰州", "黄土", "大峡谷", "卡帕多奇亚", "佩特拉", "乌鲁鲁",
-        "Zhangye", "Danxia", "Yan'an", "Yanan", "Lanzhou", "Grand Canyon", "Sedona", "Moab", "Utah",
+        "张掖", "丹霞", "延安", "榆林", "庆阳", "平凉", "天水", "兰州", "大峡谷", "卡帕多奇亚", "佩特拉", "乌鲁鲁",
+        "Zhangye", "Danxia", "Yan'an", "Yanan", "Lanzhou", "Grand Canyon", "Sedona", "Moab",
         "Albuquerque", "Santa Fe", "El Paso", "Monument Valley", "Cappadocia", "Petra", "Uluru",
-        "Alice Springs", "Arequipa", "Mesa", "Canyon", "Butte", "Badlands"
+        "Alice Springs", "Arequipa"
     ];
 
-    private static readonly string[] SavannaPlaces =
+    private static readonly string[] CanyonMesaLandforms = ["Mesa", "Canyon", "Butte", "Badlands"];
+
+    private static readonly string[] SavannaCities =
     [
-        "呼伦贝尔", "锡林郭勒", "鄂尔多斯", "赤峰", "通辽", "草原", "内罗毕", "约翰内斯堡", "比勒陀利亚",
+        "呼伦贝尔", "锡林郭勒", "鄂尔多斯", "赤峰", "通辽", "内罗毕", "约翰内斯堡", "比勒陀利亚",
         "卢萨卡", "哈拉雷", "巴西利亚", "达尔文", "温得和克", "哈博罗内",
         "Hulunbuir", "Xilin Gol", "Ordos", "Nairobi", "Johannesburg", "Pretoria", "Serengeti",
-        "Lusaka", "Harare", "Brasilia", "Brasília", "Darwin", "Windhoek", "Gaborone", "Savanna", "Steppe"
+        "Lusaka", "Harare", "Brasilia", "Brasília", "Darwin", "Windhoek", "Gaborone"
     ];
+
+    private static readonly string[] SavannaLandforms = ["草原", "Savanna", "Steppe"];
 
     private static readonly string[] SkylineMetros =
     [
@@ -208,7 +233,7 @@ public static class WeatherTerrainAnalyzer
         "São Paulo", "Mexico City", "Mumbai", "Jakarta", "Manila"
     ];
 
-    private static readonly string[] CoastalPlaces =
+    private static readonly string[] CoastalCities =
     [
         "青岛", "厦门", "大连", "烟台", "威海", "秦皇岛", "舟山", "珠海", "汕头", "北海",
         "湛江", "日照", "连云港", "宁波", "温州", "福州", "澳门", "高雄", "花莲", "釜山",
@@ -216,61 +241,91 @@ public static class WeatherTerrainAnalyzer
         "里约", "利马", "波尔图", "都柏林", "布莱顿", "珀斯", "阿德莱德", "惠灵顿",
         "Qingdao", "Xiamen", "Dalian", "Yantai", "Weihai", "Zhuhai", "Zhoushan", "Macau",
         "Busan", "Sydney", "San Francisco", "San Diego", "Nice", "Marseille", "Barcelona", "Lisbon",
-        "Copenhagen", "Cape Town", "Rio de Janeiro", "Porto", "Dublin", "Perth", "Wellington",
-        "Coastal", "Coast", "Beach", "Island", "Harbor", "Harbour", "Bay"
+        "Copenhagen", "Cape Town", "Rio de Janeiro", "Porto", "Dublin", "Perth", "Wellington"
     ];
 
-    private static readonly string[] AlpinePlaces =
+    private static readonly string[] CoastalLandforms = ["Coastal", "Coast", "Beach", "Island", "Harbor", "Harbour", "Bay"];
+
+    private static readonly string[] AlpineRegions = ["阿尔卑斯", "天山", "西藏", "青海", "Tibet", "Qinghai", "Alps", "Andes"];
+
+    private static readonly string[] AlpineCities =
     [
         "拉萨", "林芝", "日喀则", "那曲", "昌都", "阿里", "西宁", "玉树", "香格里拉", "丽江",
-        "康定", "稻城", "阿坝", "甘孜", "乌鲁木齐", "天山", "阿尔卑斯", "西藏", "青海", "高原",
-        "Lhasa", "Tibet", "Qinghai", "Xining", "Lijiang", "Shangri-La", "Urumqi", "Alps",
+        "康定", "稻城", "阿坝", "甘孜", "乌鲁木齐",
+        "Lhasa", "Xining", "Lijiang", "Shangri-La", "Urumqi",
         "Zurich", "Zürich", "Innsbruck", "Chamonix", "Zermatt", "Denver", "Aspen", "Banff",
-        "Kathmandu", "La Paz", "Cusco", "Andes", "Interlaken", "Cortina", "Queenstown"
+        "Kathmandu", "La Paz", "Cusco", "Interlaken", "Cortina", "Queenstown"
     ];
 
-    private static readonly string[] DesertPlaces =
+    private static readonly string[] AlpineLandforms = ["高原"];
+
+    private static readonly string[] DesertRegions = ["塔里木", "Sahara", "Gobi", "Atacama"];
+
+    private static readonly string[] DesertCities =
     [
         "敦煌", "吐鲁番", "喀什", "和田", "阿克苏", "酒泉", "嘉峪关", "哈密", "克拉玛依", "银川",
-        "阿拉善", "中卫", "巴彦淖尔", "格尔木", "库尔勒", "塔里木", "沙漠", "戈壁",
+        "阿拉善", "中卫", "巴彦淖尔", "格尔木", "库尔勒",
         "Dunhuang", "Turpan", "Kashgar", "Hotan", "Jiuquan", "Yinchuan", "Alxa", "Golmud",
-        "Sahara", "Gobi", "Abu Dhabi", "Doha", "Riyadh", "Cairo", "Phoenix", "Tucson",
-        "Las Vegas", "Atacama", "Kuwait", "Muscat", "Marrakesh", "Jeddah", "Amman", "Desert"
+        "Abu Dhabi", "Doha", "Riyadh", "Cairo", "Phoenix", "Tucson",
+        "Las Vegas", "Kuwait", "Muscat", "Marrakesh", "Jeddah", "Amman"
     ];
 
-    private static readonly string[] KarstMountainPlaces =
+    private static readonly string[] DesertLandforms = ["沙漠", "戈壁", "Desert"];
+
+    private static readonly string[] KarstRegions = ["贵州", "Guizhou"];
+
+    private static readonly string[] KarstMountainCities =
     [
-        "贵阳", "贵州", "桂林", "阳朔", "重庆", "张家界", "黄山", "庐山", "泰安", "峨眉",
+        "贵阳", "桂林", "阳朔", "重庆", "张家界", "黄山", "庐山", "泰安", "峨眉",
         "昆明", "大理", "腾冲", "攀枝花", "遵义", "安顺", "六盘水", "毕节", "铜仁", "黔",
         "恩施", "十堰", "太原", "曲靖", "玉溪", "郴州", "韶关", "下龙湾",
-        "Guiyang", "Guizhou", "Guilin", "Yangshuo", "Chongqing", "Zhangjiajie", "Huangshan",
-        "Kunming", "Dali", "Taiyuan", "Zunyi", "Anshun", "Ha Long", "Karst", "Mountain", "Ridge"
+        "Guiyang", "Guilin", "Yangshuo", "Chongqing", "Zhangjiajie", "Huangshan",
+        "Kunming", "Dali", "Taiyuan", "Zunyi", "Anshun", "Ha Long"
     ];
 
-    private static readonly string[] LakeRiverPlaces =
+    private static readonly string[] KarstLandforms = ["Karst", "Mountain", "Ridge"];
+
+    private static readonly string[] LakeRiverCities =
     [
         "武汉", "杭州", "苏州", "无锡", "南京", "长沙", "南昌", "九江", "岳阳", "宜昌",
         "芜湖", "扬州", "绍兴", "嘉兴", "湖州", "洱海", "西湖", "千岛湖", "鄱阳", "洞庭",
         "太湖", "滇池", "巢湖", "日内瓦", "布达佩斯", "维也纳", "科隆", "里昂",
         "Wuhan", "Hangzhou", "Suzhou", "Wuxi", "Nanjing", "Changsha", "Nanchang", "Yangzhou",
-        "Geneva", "Budapest", "Vienna", "Lyon", "Lake", "River", "Lagoon", "Canal"
+        "Geneva", "Budapest", "Vienna", "Lyon"
     ];
 
-    private static readonly string[] ForestPlaces =
+    private static readonly string[] LakeRiverLandforms = ["Lake", "River", "Lagoon", "Canal"];
+
+    private static readonly string[] ForestRegions = ["大兴安岭", "小兴安岭", "北海道", "黑森林", "Hokkaido", "Black Forest"];
+
+    private static readonly string[] ForestCities =
     [
-        "哈尔滨", "长春", "沈阳", "伊春", "大兴安岭", "小兴安岭", "长白山", "延边",
-        "牡丹江", "神农架", "武夷山", "北海道", "札幌", "西雅图", "波特兰", "温哥华",
-        "奥斯陆", "斯德哥尔摩", "赫尔辛基", "魁北克", "蒙特利尔", "慕尼黑", "黑森林",
-        "Harbin", "Changchun", "Shenyang", "Yichun", "Hokkaido", "Sapporo",
+        "哈尔滨", "长春", "沈阳", "伊春", "长白山", "延边",
+        "牡丹江", "神农架", "武夷山", "札幌", "西雅图", "波特兰", "温哥华",
+        "奥斯陆", "斯德哥尔摩", "赫尔辛基", "魁北克", "蒙特利尔", "慕尼黑",
+        "Harbin", "Changchun", "Shenyang", "Yichun", "Sapporo",
         "Seattle", "Portland", "Vancouver", "Oslo", "Stockholm", "Helsinki", "Tampere",
-        "Quebec", "Montreal", "Munich", "Black Forest", "Forest", "Pine", "Wood"
+        "Quebec", "Montreal", "Munich"
     ];
+
+    private static readonly string[] ForestLandforms = ["Forest", "Pine", "Wood"];
 
     private static readonly string[] WaterfrontMetros =
     [
         "上海", "深圳", "广州", "香港", "东京", "大阪", "新加坡", "纽约", "伦敦", "芝加哥", "多伦多", "迪拜", "天津", "墨尔本", "孟买", "雅加达", "威尼斯", "伊斯坦布尔",
         "Shanghai", "Shenzhen", "Guangzhou", "Hong Kong", "Tokyo", "Osaka", "Singapore",
         "New York", "Manhattan", "London", "Chicago", "Toronto", "Dubai", "Melbourne", "Mumbai", "Venice", "Istanbul"
+    ];
+
+    private static readonly string[] VolcanicWaterfrontPlaces =
+    [
+        "济州", "夏威夷", "西西里", "圣托里尼", "特内里费", "奥克兰", "那不勒斯", "雷克雅未克",
+        "Jeju", "Hawaii", "Sicily", "Santorini", "Tenerife", "Auckland", "Naples", "Reykjavik"
+    ];
+
+    private static readonly string[] OldTownWaterfrontPlaces =
+    [
+        "威尼斯", "伊斯坦布尔", "布鲁日", "Venice", "Istanbul", "Bruges"
     ];
 
     private static readonly string[] WaterTokens = ["湖", "江", "河", "海", "湾", "港", "岛", "滨", "浦", "滩", "洲", "泉", "溪", "潭"];
@@ -368,31 +423,31 @@ public static class WeatherTerrainAnalyzer
     {
         byte seed = ComputeSeed(cityName, latitude, longitude);
         string text = (cityName ?? "").Trim();
-        string primary = City.FirstOf(text);
+        var (primary, cityLevels, regionLevels) = SplitNameHierarchy(text);
         bool hasCoords = latitude is { } lat && longitude is { } lon
             && double.IsFinite(lat) && double.IsFinite(lon)
             && Math.Abs(lat) <= 90 && Math.Abs(lon) <= 180
             && !(lat == 0 && lon == 0);
         double absLat = hasCoords ? Math.Abs(latitude!.Value) : 30.0;
 
-        bool isPolar = ContainsAny(text, PolarPlaces) || (hasCoords && absLat >= 62.5);
-        bool isVolcanic = ContainsAny(text, VolcanicPlaces);
-        bool isTropicalIsland = ContainsAny(text, TropicalIslandPlaces);
-        bool isOldTown = ContainsAny(text, OldTownPlaces);
-        bool isCanyonMesa = ContainsAny(text, CanyonMesaPlaces);
-        bool isSavanna = ContainsAny(text, SavannaPlaces);
-        bool isMetro = ContainsAny(text, SkylineMetros);
-        bool isCoastal = ContainsAny(text, CoastalPlaces);
-        bool isAlpine = ContainsAny(text, AlpinePlaces);
-        bool isDesert = ContainsAny(text, DesertPlaces);
-        bool isKarst = ContainsAny(text, KarstMountainPlaces);
-        bool isLakeRiver = ContainsAny(text, LakeRiverPlaces);
-        bool isForest = ContainsAny(text, ForestPlaces);
+        bool isPolar = MatchesAny(cityLevels, PolarCities) || MatchesAny(cityLevels, PolarRegions) || MatchesAny(regionLevels, PolarRegions) || (hasCoords && absLat >= 62.5);
+        bool isVolcanic = MatchesAny(cityLevels, VolcanicCities) || MatchesAny(cityLevels, VolcanicRegions) || MatchesAny(regionLevels, VolcanicRegions) || MatchesAny(cityLevels, VolcanicLandforms);
+        bool isTropicalIsland = MatchesAny(cityLevels, TropicalIslandCities) || MatchesAny(cityLevels, TropicalIslandRegions) || MatchesAny(regionLevels, TropicalIslandRegions);
+        bool isOldTown = MatchesAny(cityLevels, OldTownCities) || MatchesAny(cityLevels, OldTownLandforms);
+        bool isCanyonMesa = MatchesAny(cityLevels, CanyonMesaCities) || MatchesAny(cityLevels, CanyonMesaRegions) || MatchesAny(regionLevels, CanyonMesaRegions) || MatchesAny(cityLevels, CanyonMesaLandforms);
+        bool isSavanna = MatchesAny(cityLevels, SavannaCities) || MatchesAny(cityLevels, SavannaLandforms);
+        bool isMetro = MatchesAny(cityLevels, SkylineMetros);
+        bool isCoastal = MatchesAny(cityLevels, CoastalCities) || MatchesAny(cityLevels, CoastalLandforms);
+        bool isAlpine = MatchesAny(cityLevels, AlpineCities) || MatchesAny(cityLevels, AlpineRegions) || MatchesAny(regionLevels, AlpineRegions) || MatchesAny(cityLevels, AlpineLandforms);
+        bool isDesert = MatchesAny(cityLevels, DesertCities) || MatchesAny(cityLevels, DesertRegions) || MatchesAny(regionLevels, DesertRegions) || MatchesAny(cityLevels, DesertLandforms);
+        bool isKarst = MatchesAny(cityLevels, KarstMountainCities) || MatchesAny(cityLevels, KarstRegions) || MatchesAny(regionLevels, KarstRegions) || MatchesAny(cityLevels, KarstLandforms);
+        bool isLakeRiver = MatchesAny(cityLevels, LakeRiverCities) || MatchesAny(cityLevels, LakeRiverLandforms);
+        bool isForest = MatchesAny(cityLevels, ForestCities) || MatchesAny(cityLevels, ForestRegions) || MatchesAny(regionLevels, ForestRegions) || MatchesAny(cityLevels, ForestLandforms);
 
-        bool hasWaterToken = ContainsAny(primary, WaterTokens) || ContainsAny(text, WaterfrontMetros);
-        bool hasMountainToken = ContainsAny(primary, MountainTokens);
-        bool hasForestToken = ContainsAny(primary, ForestTokens);
-        bool hasUrban = isMetro || isOldTown || ContainsAny(text, UrbanTokens);
+        bool hasWaterToken = MatchesSegment(primary, WaterTokens) || MatchesAny(cityLevels, WaterfrontMetros);
+        bool hasMountainToken = MatchesSegment(primary, MountainTokens);
+        bool hasForestToken = MatchesSegment(primary, ForestTokens);
+        bool hasUrban = isMetro || isOldTown || MatchesAny(cityLevels, UrbanTokens);
 
         // Coarse continental biome priors for arbitrary coordinates without explicit toponym matches.
         bool anyNamed = isPolar || isVolcanic || isTropicalIsland || isOldTown || isCanyonMesa || isSavanna
@@ -420,7 +475,7 @@ public static class WeatherTerrainAnalyzer
             kind = WeatherTerrainKind.Volcanic;
             relief = 3;
             snowCap = absLat >= 32.0 || (tempC is <= 10);
-            hasWater = hasWater || absLat >= 55.0 || ContainsAny(text, ["济州", "夏威夷", "西西里", "圣托里尼", "特内里费", "奥克兰", "那不勒斯", "雷克雅未克", "Jeju", "Hawaii", "Sicily", "Santorini", "Tenerife", "Auckland", "Naples", "Reykjavik"]);
+            hasWater = hasWater || absLat >= 55.0 || MatchesAny(cityLevels, VolcanicWaterfrontPlaces) || MatchesAny(regionLevels, VolcanicRegions);
         }
         else if (isTropicalIsland)
         {
@@ -451,14 +506,14 @@ public static class WeatherTerrainAnalyzer
             kind = WeatherTerrainKind.OldTown;
             relief = 1;
             hasUrban = true;
-            hasWater = hasWater || ContainsAny(text, ["威尼斯", "伊斯坦布尔", "布鲁日", "Venice", "Istanbul", "Bruges"]);
+            hasWater = hasWater || MatchesAny(cityLevels, OldTownWaterfrontPlaces);
         }
         else if (isMetro)
         {
             kind = WeatherTerrainKind.Skyline;
             relief = 2;
             hasUrban = true;
-            hasWater = hasWater || ContainsAny(text, WaterfrontMetros);
+            hasWater = hasWater || MatchesAny(cityLevels, WaterfrontMetros);
         }
         else if (isCoastal)
         {
@@ -549,7 +604,8 @@ public static class WeatherTerrainAnalyzer
         };
 
         string text = (cityName ?? "").Trim();
-        bool isMetro = ContainsAny(text, SkylineMetros);
+        var (_, cityLevels, _) = SplitNameHierarchy(text);
+        bool isMetro = MatchesAny(cityLevels, SkylineMetros);
         bool isCuratedCultural = offline.Kind is WeatherTerrainKind.OldTown or WeatherTerrainKind.Volcanic;
         bool isDesert = offline.Kind == WeatherTerrainKind.Desert;
         bool isCanyon = offline.Kind == WeatherTerrainKind.CanyonMesa;
@@ -694,12 +750,89 @@ public static class WeatherTerrainAnalyzer
             ? WeatherTerrainProfile.UnknownElevation
             : (short)Math.Clamp((int)Math.Round(meters, MidpointRounding.AwayFromZero), -500, 9000);
 
-    private static bool ContainsAny(string text, string[] keywords)
+    // Split full place names via City.SplitLevels into:
+    // - Primary: finest level (district or city)
+    // - CityLevels: city-scope levels (excludes state/province/country so "Albany · New York · United States" does not match New York City)
+    // - RegionLevels: broader administrative levels (province/state/country, used only for region-wide biomes like Tibet/Hokkaido/Iceland)
+    private static (string Primary, string[] CityLevels, string[] RegionLevels) SplitNameHierarchy(string text)
     {
-        if (text.Length == 0) return false;
-        foreach (var kw in keywords)
-            if (text.Contains(kw, StringComparison.OrdinalIgnoreCase))
+        if (text.Length == 0) return ("", [], []);
+        string[] levels = City.SplitLevels(text);
+        if (levels.Length == 0) return ("", [], []);
+        if (levels.Length == 1) return (levels[0], levels, []);
+        if (levels.Length == 2) return (levels[0], [levels[0]], [levels[1]]);
+        if (levels.Length >= 4) return (levels[0], [levels[0], levels[1]], levels[2..]);
+        // 3 levels: distinguish Chinese/sub-city district + municipality + country (e.g. "浦东新区 · 上海市 · 中国")
+        // from city + state/province + country (e.g. "Albany · New York · United States", "青岛市 · 山东省 · 中国").
+        if (IsSubCitySegment(levels[0]))
+            return (levels[0], [levels[0], levels[1]], [levels[2]]);
+        return (levels[0], [levels[0]], levels[1..]);
+    }
+
+    private static bool IsSubCitySegment(string segment)
+    {
+        if (segment.Length == 0) return false;
+        if (segment.EndsWith("新区", StringComparison.Ordinal)
+            || segment.EndsWith("街道", StringComparison.Ordinal)
+            || segment.EndsWith('区')
+            || segment.EndsWith('县')
+            || segment.EndsWith('镇')
+            || segment.EndsWith('乡')
+            || segment.EndsWith('旗'))
+            return true;
+        return MatchesSegment(segment, ["District", "Borough", "Ward"]);
+    }
+
+    private static bool MatchesAny(string[] segments, string[] keywords)
+    {
+        foreach (var seg in segments)
+            if (MatchesSegment(seg, keywords))
                 return true;
+        return false;
+    }
+
+    // Matches keywords within a single hierarchy segment:
+    // - Keywords containing Latin/ASCII letters require letter boundaries on both ends so "Cambridge" does not match "Ridge" and "Bayreuth" does not match "Bay".
+    // - Pure non-Latin (e.g. CJK) keywords match by substring as Chinese does not delimit words with spaces.
+    private static bool MatchesSegment(string segment, string[] keywords)
+    {
+        if (segment.Length == 0) return false;
+        foreach (var kw in keywords)
+        {
+            if (HasAsciiLetter(kw))
+            {
+                if (ContainsWholeWord(segment, kw)) return true;
+            }
+            else if (segment.Contains(kw, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool HasAsciiLetter(string value)
+    {
+        foreach (char ch in value)
+            if (char.IsAsciiLetter(ch)) return true;
+        return false;
+    }
+
+    private static bool IsWordLetter(char ch) => char.IsAsciiLetter(ch) || (ch >= 0x00C0 && ch <= 0x024F && char.IsLetter(ch));
+
+    private static bool ContainsWholeWord(string text, string keyword)
+    {
+        int start = 0;
+        while (start <= text.Length - keyword.Length)
+        {
+            int idx = text.IndexOf(keyword, start, StringComparison.OrdinalIgnoreCase);
+            if (idx < 0) return false;
+            bool leftOk = idx == 0 || !IsWordLetter(text[idx - 1]);
+            int end = idx + keyword.Length;
+            bool rightOk = end == text.Length || !IsWordLetter(text[end]);
+            if (leftOk && rightOk) return true;
+            start = idx + 1;
+        }
         return false;
     }
 
@@ -730,7 +863,8 @@ public static class WeatherTerrainService
         private readonly CancellationTokenSource _cts = new();
         private readonly TaskCompletionSource<WeatherTerrainDem?> _tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _waiters;
-        private bool _completed;
+        private bool _accepting = true;
+        private int _ctsRefs = 1;
 
         public Task<WeatherTerrainDem?> Task => _tcs.Task;
         public CancellationToken Token => _cts.Token;
@@ -739,40 +873,56 @@ public static class WeatherTerrainService
         {
             lock (_gate)
             {
-                if (_completed) return false;
+                if (!_accepting) return false;
                 _waiters++;
                 return true;
             }
         }
 
-        public void ReleaseWaiter()
+        // Closes acceptance inside the lock when the last waiter leaves, then cancels outside the lock without racing Dispose.
+        public bool ReleaseWaiter()
         {
             bool cancel = false;
             lock (_gate)
             {
                 if (_waiters > 0) _waiters--;
-                if (_waiters == 0 && !_completed) cancel = true;
+                if (_waiters == 0 && _accepting)
+                {
+                    _accepting = false;
+                    _ctsRefs++;
+                    cancel = true;
+                }
             }
             if (cancel)
             {
                 try { _cts.Cancel(); } catch { }
+                finally { ReleaseCtsRef(); }
             }
+            return cancel;
         }
 
         public void Complete(WeatherTerrainDem? result)
         {
-            lock (_gate) { _completed = true; }
+            lock (_gate) { _accepting = false; }
             _tcs.TrySetResult(result);
-            _cts.Dispose();
+            ReleaseCtsRef();
+        }
+
+        private void ReleaseCtsRef()
+        {
+            if (Interlocked.Decrement(ref _ctsRefs) == 0)
+                _cts.Dispose();
         }
     }
 
     public const string SourceId = "terrain";
-    private static readonly TimeSpan CacheTtl = TimeSpan.FromDays(90);
-    private static readonly ConcurrentDictionary<string, WeatherTerrainDem> MemoryCache = new(StringComparer.Ordinal);
+    internal static readonly TimeSpan CacheTtl = TimeSpan.FromDays(90);
     private static readonly ConcurrentDictionary<string, SharedFetch> InFlight = new(StringComparer.Ordinal);
-    // Test seam only: defaults to the real Open-Meteo /v1/elevation + WeatherCache fetcher.
+    // Test seams only:
+    // - FetchOverride replaces the whole fetch step (useful for SharedFetch concurrency/cancellation tests).
+    // - RemoteFetchOverride replaces only the HTTP network fetch inside WeatherCache.GetAsync (for TTL & stale fallback tests).
     internal static Func<string, double, double, CancellationToken, Task<WeatherTerrainDem?>>? FetchOverride { get; set; }
+    internal static Func<string, double, double, CancellationToken, Task<WeatherTerrainDem?>>? RemoteFetchOverride { get; set; }
 
     public static string GridKey(double latitude, double longitude)
     {
@@ -786,14 +936,17 @@ public static class WeatherTerrainService
     }
 
     public static bool TryGetCached(double latitude, double longitude, out WeatherTerrainDem dem)
+        => TryGetCached(latitude, longitude, out dem, out _);
+
+    public static bool TryGetCached(double latitude, double longitude, out WeatherTerrainDem dem, out bool fresh)
     {
-        if (!ValidCoords(latitude, longitude)) { dem = null!; return false; }
-        return MemoryCache.TryGetValue(GridKey(latitude, longitude), out dem!);
+        if (!ValidCoords(latitude, longitude)) { dem = null!; fresh = false; return false; }
+        return WeatherCache.TryPeekMemory(SourceId, GridKey(latitude, longitude), CacheTtl, out dem, out fresh);
     }
 
     internal static void ClearCacheForTest()
     {
-        MemoryCache.Clear();
+        WeatherCache.ReleaseMemory();
         InFlight.Clear();
     }
 
@@ -801,7 +954,10 @@ public static class WeatherTerrainService
     {
         if (!ValidCoords(latitude, longitude) || token.IsCancellationRequested) return null;
         string key = GridKey(latitude, longitude);
-        if (MemoryCache.TryGetValue(key, out var cached)) return cached;
+        if (FetchOverride is null
+            && WeatherCache.TryPeekMemory<WeatherTerrainDem>(SourceId, key, CacheTtl, out var cached, out bool isFresh)
+            && isFresh)
+            return cached;
 
         SharedFetch shared;
         bool owner;
@@ -811,7 +967,10 @@ public static class WeatherTerrainService
             {
                 if (existing.TryAddWaiter()) { shared = existing; owner = false; break; }
                 InFlight.TryRemove(new KeyValuePair<string, SharedFetch>(key, existing));
-                if (MemoryCache.TryGetValue(key, out var fresh)) return fresh;
+                if (FetchOverride is null
+                    && WeatherCache.TryPeekMemory<WeatherTerrainDem>(SourceId, key, CacheTtl, out var fresh, out bool nowFresh)
+                    && nowFresh)
+                    return fresh;
                 continue;
             }
             var created = new SharedFetch();
@@ -838,7 +997,8 @@ public static class WeatherTerrainService
         }
         finally
         {
-            shared.ReleaseWaiter();
+            if (shared.ReleaseWaiter())
+                InFlight.TryRemove(new KeyValuePair<string, SharedFetch>(key, shared));
         }
     }
 
@@ -855,14 +1015,14 @@ public static class WeatherTerrainService
             {
                 dem = await WeatherCache.GetAsync<WeatherTerrainDem>(SourceId, key, CacheTtl, async ct =>
                 {
+                    if (RemoteFetchOverride is { } remote)
+                        return await remote(key, latitude, longitude, ct).ConfigureAwait(false);
                     string url = BuildElevationUrl(latitude, longitude);
                     var resp = await WeatherHttp.GetAsync(SourceId, url, ct, null, 8).ConfigureAwait(false);
                     if (resp.Body is not { Length: > 0 }) return null;
                     return ParseElevationJson(resp.Body);
                 }, shared.Token, allowStale: true).ConfigureAwait(false);
             }
-
-            if (dem is not null) MemoryCache[key] = dem;
         }
         catch (OperationCanceledException) when (shared.Token.IsCancellationRequested) { }
         catch { }

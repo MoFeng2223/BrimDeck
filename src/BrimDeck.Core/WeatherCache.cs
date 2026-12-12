@@ -303,6 +303,19 @@ public static class WeatherCache
         WeatherRoute.ReleaseMemory();
     }
 
+    internal static bool TryPeekMemory<T>(string ns, string key, TimeSpan ttl, out T value, out bool fresh) where T : class
+    {
+        if (Memory.TryGetValue(ns + "/" + key, out var entry) && entry.Value is T hit)
+        {
+            value = hit;
+            fresh = InDate(entry.At, ttl);
+            return true;
+        }
+        value = null!;
+        fresh = false;
+        return false;
+    }
+
     public static void Prune(TimeSpan age)
     {
         if (Interlocked.Exchange(ref _pruned, 1) == 1) return;
