@@ -1,0 +1,66 @@
+src/BrimDeck/WeatherView.Menu.cs
+  s_b7a1846252ead3::t_b206da268de7e9 31
+src/BrimDeck/MainWindow.AgentStrip.cs
+  s_b7a1846252ead3::t_1a83364eb099f4 105
+src/BrimDeck/MainWindow.CompactAgenda.cs
+  s_b7a1846252ead3::t_1a83364eb099f4 133
+src/BrimDeck/WeatherLive.cs
+  s_b7a1846252ead3::t_9c6a418f11d202 115,118
+  s_b7a1846252ead3::t_955bfbabc0c586 116-117
+  s_b7a1846252ead3::t_0e7bc6fd372673 72,89-90,104,106-114,119-128,148,260-261
+src/BrimDeck/WeatherData.cs
+  s_b7a1846252ead3::t_d5a6e6d33e4c9c 59
+tests/BrimDeck.IslandChecks/WeatherPreviewChecks.cs
+  s_b7a1846252ead3::t_955bfbabc0c586 18,24,40-41,48,53-75
+  s_b7a1846252ead3::t_082013fcd16695 23,25-26,29-31
+tests/BrimDeck.Tests/WeatherXiaomiTests.cs
+  s_b7a1846252ead3::t_955bfbabc0c586 216-222
+src/BrimDeck/MainWindow.NoticeStrip.cs
+  s_b7a1846252ead3::t_1a83364eb099f4 82
+src/BrimDeck/MainWindow.CompactColumn.cs
+  s_b7a1846252ead3::t_1a83364eb099f4 171,177,187
+src/BrimDeck.Core/WeatherHourHistory.cs
+  s_b7a1846252ead3::t_d5a6e6d33e4c9c 72,74-75
+  s_b7a1846252ead3::t_9c6a418f11d202 71,73
+src/BrimDeck/MainWindow.Music.cs
+  s_b7a1846252ead3::t_b206da268de7e9 19-20,26,306,308,563,1180,1186
+src/BrimDeck/MusicVisuals.cs
+  s_b7a1846252ead3::t_1a83364eb099f4 1227,1284
+src/BrimDeck/WeatherPanel.cs
+  s_b7a1846252ead3::t_1a83364eb099f4 116
+  s_b7a1846252ead3::t_0e7bc6fd372673 110
+src/BrimDeck.Core/WeatherSources.Xiaomi.cs
+  s_b7a1846252ead3::t_9c6a418f11d202 264,266-269
+  s_b7a1846252ead3::t_d5a6e6d33e4c9c 47,71,76,118,128-130,265,270,276-278
+docs/en-US/weather.md
+  s_b7a1846252ead3::t_2ec86670c12885 30
+src/BrimDeck/MainWindow.Shelf.cs
+  s_b7a1846252ead3::t_1a83364eb099f4 179
+docs/zh-CN/weather.md
+  s_b7a1846252ead3::t_2ec86670c12885 30
+src/BrimDeck/MainWindow.xaml.cs
+  s_b7a1846252ead3::t_1a83364eb099f4 153
+src/BrimDeck/MainWindow.CompactAttention.cs
+  s_b7a1846252ead3::t_1a83364eb099f4 98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.6",
+  "base_commit_sha": "caa2e0b1ca22de603a1bf8a6fd1186abd772c15f",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_b7a1846252ead3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24fa6-3125-7e63-94bc-54126d40650d",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

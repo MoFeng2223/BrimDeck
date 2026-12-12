@@ -1,0 +1,1119 @@
+src/BrimDeck/SettingsMusic.cs
+  s_f1b24ea7e597dd::t_3d91dcd2f3f544 290-293
+  h_77b547a3ff5b7d 1,15-16,26,106-109,120,122-123,399-401,632-641
+.github/workflows/ci.yml
+  s_f1b24ea7e597dd::t_db84124830c843 2,8
+.gitignore
+  s_f1b24ea7e597dd::t_9b59daa778ca91 32
+BrimDeck.sln
+  s_f1b24ea7e597dd::t_829902380b782f 18-23,28-31,90-125,150-173,183-185,188-189
+README.md
+  s_f1b24ea7e597dd::t_a83e84f5fa61ed 153-159,233
+README.zh-CN.md
+  s_f1b24ea7e597dd::t_3fad73b2d9c898 153-159,237
+docs/en-US/agents.md
+  s_f1b24ea7e597dd::t_419da9164412c1 1-171
+docs/en-US/ai-tools.md
+  s_f1b24ea7e597dd::t_f80debf046dd5a 17
+docs/en-US/devices.md
+  s_f1b24ea7e597dd::t_4a3ebccdfc739e 27,29,37,44,67,82
+docs/en-US/mail.md
+  s_f1b24ea7e597dd::t_d5e980b5111d25 1-97
+docs/en-US/notices.md
+  s_f1b24ea7e597dd::t_0defda9d4b040c 1-415
+docs/en-US/privacy.md
+  s_f1b24ea7e597dd::t_1d54927bc30d76 11,37,53,56,59-62,67,69-71,76,87-88
+docs/en-US/system-monitor.md
+  s_f1b24ea7e597dd::t_fec427a6722841 104,108
+docs/en-US/themes.md
+  s_f1b24ea7e597dd::t_cec20bd86070b2 53,63,88
+docs/en-US/weather.md
+  s_f1b24ea7e597dd::t_6c3a7bd8f152b3 1-76
+docs/zh-CN/agents.md
+  s_f1b24ea7e597dd::t_1f1cb5a9c6e7ba 1-171
+docs/zh-CN/ai-tools.md
+  s_f1b24ea7e597dd::t_8248724e7e0837 17
+docs/zh-CN/devices.md
+  s_f1b24ea7e597dd::t_10309e35ab1cc0 27,29,37,44,67,82
+docs/zh-CN/mail.md
+  s_f1b24ea7e597dd::t_8d7b26af5c7ca4 1-97
+docs/zh-CN/notices.md
+  s_f1b24ea7e597dd::t_9ea2ec950fb1d2 1-415
+docs/zh-CN/privacy.md
+  s_f1b24ea7e597dd::t_321fae77446ada 11,37,53,56,59-62,67,69-71,76,87-88
+docs/zh-CN/system-monitor.md
+  s_f1b24ea7e597dd::t_371281c6e1a622 104,108
+docs/zh-CN/themes.md
+  s_f1b24ea7e597dd::t_7a71526be76749 53,63,88
+docs/zh-CN/weather.md
+  s_f1b24ea7e597dd::t_97b623c5f12db2 1-78
+installer/BrimDeck.iss
+  s_f1b24ea7e597dd::t_4c53cf6bb37374 9-11,50-54,142-148,168-169,173-174,450-594,745-749,752,754-755,853-910,925-926,928,932-942
+releases/1.4.0-alpha.1.md
+  s_f1b24ea7e597dd::t_07313fb00ec79f 1-65
+scripts/Publish-Release.ps1
+  s_f1b24ea7e597dd::t_b03d977c76a570 27-33,36-44
+scripts/Test-AppUpdate.ps1
+  s_f1b24ea7e597dd::t_f251e2a8d0b354 23-30,104,113,115-116,149,171,179,183-188,199
+scripts/brim-router/BrimRouter.csproj
+  s_f1b24ea7e597dd::t_e5ad23f486a52a 1-21
+scripts/brim-router/Program.cs
+  s_f1b24ea7e597dd::t_24f9acd8fb4dcb 1-108
+scripts/readme-media/AgendaScene.cs
+  s_f1b24ea7e597dd::t_c5534bebc0b2d8 1-246
+scripts/readme-media/AgendaStripScene.cs
+  s_f1b24ea7e597dd::t_e08d59f5088e76 1-160
+scripts/readme-media/AgentAsksScene.cs
+  s_f1b24ea7e597dd::t_d2debf2d48c8ed 1-23
+scripts/readme-media/AgentConnectScene.cs
+  s_f1b24ea7e597dd::t_866933d003e7fb 1-78
+scripts/readme-media/AgentIconsScene.cs
+  s_f1b24ea7e597dd::t_e84e6cefca62ba 1-65
+scripts/readme-media/AgentStylesScene.cs
+  s_f1b24ea7e597dd::t_9475933f138e29 1-140
+scripts/readme-media/AgentToolsScene.cs
+  s_f1b24ea7e597dd::t_dd78936311a9f2 1-151
+scripts/readme-media/AttentionStripScene.cs
+  s_f1b24ea7e597dd::t_9171259636389b 1-122
+scripts/readme-media/BrimPathScene.cs
+  s_f1b24ea7e597dd::t_f4e2dd1bdc0ceb 1-62
+scripts/readme-media/ChatReadScene.cs
+  s_f1b24ea7e597dd::t_70c5031aea6fdf 1-139
+scripts/readme-media/MailScene.cs
+  s_f1b24ea7e597dd::t_07538456b74236 1-215
+scripts/readme-media/NoticeAgendaScene.cs
+  s_f1b24ea7e597dd::t_e5b173bc89dc0b 1-159
+scripts/readme-media/NoticeAppsScene.cs
+  s_f1b24ea7e597dd::t_171b2320d49224 1-145
+scripts/readme-media/NoticeButtonsScene.cs
+  s_f1b24ea7e597dd::t_18b8a317112ef7 1-104
+scripts/readme-media/NoticeCallScene.cs
+  s_f1b24ea7e597dd::t_cac9ff5aa51cad 1-59
+scripts/readme-media/NoticeFilterScene.cs
+  s_f1b24ea7e597dd::t_1af015338aa70f 1-136
+scripts/readme-media/NoticeGeneralCheckScene.cs
+  s_f1b24ea7e597dd::t_52300da8bb20c3 1-112
+scripts/readme-media/NoticeGlowScene.cs
+  s_f1b24ea7e597dd::t_d09aced17afdee 1-139
+scripts/readme-media/NoticeOwnLooksScene.cs
+  s_f1b24ea7e597dd::t_57cf10a9635bae 1-49
+scripts/readme-media/NoticePerfScene.cs
+  s_f1b24ea7e597dd::t_05ec7772ea639f 1-144
+scripts/readme-media/NoticeRefreshScene.cs
+  s_f1b24ea7e597dd::t_e06ef200f2d7a0 1-66
+scripts/readme-media/NoticeResizeScene.cs
+  s_f1b24ea7e597dd::t_40accf1e56f904 1-96
+scripts/readme-media/NoticeSessionsScene.cs
+  s_f1b24ea7e597dd::t_dc342a09a95079 1-165
+scripts/readme-media/NoticeStripScene.cs
+  s_f1b24ea7e597dd::t_8cefb22b61c881 1-97
+scripts/readme-media/Program.cs
+  s_f1b24ea7e597dd::t_f4c932458a5467 13,186-234,253-255,258-259,265-428,435-436,900-994,1269-1307,2001,2091,2107-2109,2112-2113,2136-2138,2140,2145-2148,2150,2152,2154-2158,2179-2183,2188-2189,2203,2205-2206,2208
+scripts/readme-media/ReadmeMedia.csproj
+  s_f1b24ea7e597dd::t_c55bbc97812344 5
+scripts/readme-media/UsageTrendScene.cs
+  s_f1b24ea7e597dd::t_bc2a114b09d28a 1-120
+src/BrimDeck.Cli/BrimDeck.Cli.csproj
+  s_f1b24ea7e597dd::t_3713f1c591b2b1 1-27
+src/BrimDeck.Core/Agenda/AgendaBook.cs
+  s_f1b24ea7e597dd::t_8999c8e13667c6 1-335
+src/BrimDeck.Core/Agenda/AgendaCalendar.cs
+  s_f1b24ea7e597dd::t_dbf0bf47820f2a 1-91
+src/BrimDeck.Core/Agenda/AgendaModel.cs
+  s_f1b24ea7e597dd::t_1069da60f96eef 1-175
+src/BrimDeck.Core/Agenda/AgendaQuery.cs
+  s_f1b24ea7e597dd::t_eff1a89e80f3e0 1-179
+src/BrimDeck.Core/Agenda/AgendaReminders.cs
+  s_f1b24ea7e597dd::t_c2d782d4319df0 1-178
+src/BrimDeck.Core/Agenda/AgendaStore.cs
+  s_f1b24ea7e597dd::t_bb6f950124ef78 1-222
+src/BrimDeck.Core/Agenda/AgendaStrip.cs
+  s_f1b24ea7e597dd::t_e0e5d731266db8 1-204
+src/BrimDeck.Core/Agenda/AgendaText.cs
+  s_f1b24ea7e597dd::t_5915b1a71c9b12 1-187
+src/BrimDeck.Core/Agents/AgentApps.cs
+  s_f1b24ea7e597dd::t_4429cef3c81363 1-37
+src/BrimDeck.Core/Agents/AgentAsks.cs
+  s_f1b24ea7e597dd::t_6bc17282136003 1-24
+src/BrimDeck.Core/Agents/AgentConnect.cs
+  s_f1b24ea7e597dd::t_088e4987f68cf1 1-112
+src/BrimDeck.Core/Agents/AgentHarnesses.cs
+  s_f1b24ea7e597dd::t_033e5a68c33440 1-695
+src/BrimDeck.Core/Agents/AgentSessions.cs
+  s_f1b24ea7e597dd::t_6489ff61516663 1-300
+src/BrimDeck.Core/Agents/AgentShows.cs
+  s_f1b24ea7e597dd::t_f5290f45348cc1 1-113
+src/BrimDeck.Core/Agents/AgentStacks.cs
+  s_f1b24ea7e597dd::t_344b9902422569 1-65
+src/BrimDeck.Core/Agents/AgentStyles.cs
+  s_f1b24ea7e597dd::t_6f64666f366e9d 1-108
+src/BrimDeck.Core/Agents/AgentTitles.cs
+  s_f1b24ea7e597dd::t_3899ea85b2e9b6 1-96
+src/BrimDeck.Core/Agents/CommandCodeMod.cs
+  s_f1b24ea7e597dd::t_231db7f9fc8fa4 1-104
+src/BrimDeck.Core/Agents/HookBrim.cs
+  s_f1b24ea7e597dd::t_b8b9ef4e21452e 1-19
+src/BrimDeck.Core/Agents/OpenCodePlugin.cs
+  s_f1b24ea7e597dd::t_094ebb8b53053c 1-232
+src/BrimDeck.Core/BrandFamilies.cs
+  s_f1b24ea7e597dd::t_06cb117ad87692 91-98
+src/BrimDeck.Core/Brands/AtkHeadsets.cs
+  s_f1b24ea7e597dd::t_7c5819e4e2e0e3 5-11,36-38,41-43,45,48-51,54
+src/BrimDeck.Core/Brands/Aula.cs
+  s_f1b24ea7e597dd::t_c8cccf3c8b7a7a 15-40,44-127,154-155,157-169,175-176,178,180-181
+src/BrimDeck.Core/Brands/Betop.cs
+  s_f1b24ea7e597dd::t_39413e85fedc22 29-31,56,75
+src/BrimDeck.Core/Brands/Bytech372E.cs
+  s_f1b24ea7e597dd::t_d350a0bfa800dd 1-71
+src/BrimDeck.Core/Brands/Eweadn.cs
+  s_f1b24ea7e597dd::t_65c9a4d6fb5e28 18-20,78,82-84,102
+src/BrimDeck.Core/Brands/Fifine.cs
+  s_f1b24ea7e597dd::t_e5d8f637edde65 8,15-24
+src/BrimDeck.Core/Brands/GravaStar.cs
+  s_f1b24ea7e597dd::t_047c6a7b806d82 109-112,115-137,141,146,165-167,179,185,192,209
+src/BrimDeck.Core/Brands/Gs3104T.cs
+  s_f1b24ea7e597dd::t_11478789559a87 1-49
+src/BrimDeck.Core/Brands/LingbaoM1Pro.cs
+  s_f1b24ea7e597dd::t_e062e081f61ad0 1-30
+src/BrimDeck.Core/Brands/Machenike.cs
+  s_f1b24ea7e597dd::t_9a59e2b208c59a 36
+src/BrimDeck.Core/Brands/MchoseV9Pro.cs
+  s_f1b24ea7e597dd::t_6deb0e683d39db 12-17,30-32,39,41-46,53,63-64
+src/BrimDeck.Core/Brands/Moondrop.cs
+  s_f1b24ea7e597dd::t_67c7a051b3b844 1-34
+src/BrimDeck.Core/Brands/Report04Status.cs
+  s_f1b24ea7e597dd::t_eee3f4df532232 1-93
+src/BrimDeck.Core/Brands/RongyuanStatus.cs
+  s_f1b24ea7e597dd::t_4d4fab8a80d8d4 52-64,67-91,95-97,99,104,132
+src/BrimDeck.Core/Brands/Ryunix.cs
+  s_f1b24ea7e597dd::t_2bb97840e1a4be 14-16,31-37,43-45
+src/BrimDeck.Core/Brands/SonixQuery.cs
+  s_f1b24ea7e597dd::t_6ebf38fa6bfdff 65-67,70,73-74,83-84,86-133,158
+src/BrimDeck.Core/Brands/SonyInzone.cs
+  s_f1b24ea7e597dd::t_6c83a43a6bd27a 4-5,12-17,21,33-34,36,38,41-46,50-65,69,71,77-83
+src/BrimDeck.Core/Brands/SteelSeriesHeadsets.cs
+  s_f1b24ea7e597dd::t_3bc5bfa925af78 4,18-22,26,31,43,51,65-70,75-78,91-93,100-102
+src/BrimDeck.Core/Brands/VgnDragonfly3Se.cs
+  s_f1b24ea7e597dd::t_969c0e6e1f44a1 1-26
+src/BrimDeck.Core/Brands/VgnV108.cs
+  s_f1b24ea7e597dd::t_18988d183d9c44 5-7,12-17,32,34-35,51
+src/BrimDeck.Core/Brands/Xiberia.cs
+  s_f1b24ea7e597dd::t_bdebd98faef62f 4-6,9-10,19-20,27
+src/BrimDeck.Core/Brands/Zhuaudio.cs
+  s_f1b24ea7e597dd::t_ba9878ef310059 27-30,112
+src/BrimDeck.Core/BrimDeck.Core.csproj
+  s_f1b24ea7e597dd::t_240f5c32f3d461 18-20,32-33
+src/BrimDeck.Core/CollapsedGeometry.cs
+  s_f1b24ea7e597dd::t_110d2897bc6c77 17-20,67-69,103,106-108,165-167,170-174,196-197,201-215,230-232
+src/BrimDeck.Core/CollapsedHover.cs
+  s_f1b24ea7e597dd::t_70bb772d4c9d8a 12-13,22,28,42-45
+src/BrimDeck.Core/CollapsedMove.cs
+  s_f1b24ea7e597dd::t_55125414a63e7c 7-9,100-102,104-107,109-119
+src/BrimDeck.Core/ColorMath.cs
+  s_f1b24ea7e597dd::t_13d8348dbf383c 29-60
+src/BrimDeck.Core/CommandPath.cs
+  s_f1b24ea7e597dd::t_de836431ce6fd9 1-62
+src/BrimDeck.Core/ConfigBackup.cs
+  s_f1b24ea7e597dd::t_afbd5aaad4a443 5,10-13,18,21-22,28-31,54,71,78-79,103-113,120,174-268,306-307,324-332,343-344,355-356,358-362,399-403,408-409
+src/BrimDeck.Core/DeckPages.cs
+  s_f1b24ea7e597dd::t_7cb6bad3f16a93 8-9,13,17,39,58,63-64,71,76-77
+src/BrimDeck.Core/DeviceBatteryPace.cs
+  s_f1b24ea7e597dd::t_16ab64f3989d2e 11,19-20,42,95-99,101-104,107,109-119,121,124-125,129-130,133,135,137-146,181-182
+src/BrimDeck.Core/DeviceProtocols.cs
+  s_f1b24ea7e597dd::t_5ddb9b8dab00e7 8-10,44,55-62,85-108,110-121,165-173,175-177,180-181,183-195,197-203,206,226-236,270-279,283-322,325-336,338-367,369,372-376,406-407,412-413,426-435,443-445,447,449-450,452-456,461,464,489-510,528-533,535-548,552-554,560-562,598-635,719-721,728,963-969,971,980-981,988-1016,1018,1038,1042-1043,1049,1051,1066,1068-1069,1077-1079,1092-1094,1100,1133-1139,1155-1161,1163-1164,1166,1168,1182-1195,1228-1231,1248,1250-1253,1266-1276,1305-1308,1378-1384,1387,1416-1418,1468-1476,1485-1514,1535-1539,1544,1551,1560-1565,1575,1612,1617,1619-1620,1631,1704-1705,1792-1793,1796,1821-1822,1939-1942,1948-1950,1952-1954,1984-2012,2042-2052,2066,2069-2074,2078-2079,2111,2115-2118,2122-2123,2224,2226-2229,2232-2233,2247-2249,2254-2278,2291,2307-2312,2316,2333-2347,2350-2353,2374-2378,2386,2459-2461
+src/BrimDeck.Core/Devices.cs
+  s_f1b24ea7e597dd::t_2f86c2ca08a05c 281,283
+src/BrimDeck.Core/DownloadRoutes.cs
+  s_f1b24ea7e597dd::t_2e5ffc12b9cb0d 1-70
+src/BrimDeck.Core/Easing.cs
+  s_f1b24ea7e597dd::t_0da3877ab30c3d 164
+src/BrimDeck.Core/EqualizerLayout.cs
+  s_f1b24ea7e597dd::t_662a06c1bd5698 9-12,20
+src/BrimDeck.Core/GpuDriverReadings.cs
+  s_f1b24ea7e597dd::t_e207814b09df49 18-20,24
+src/BrimDeck.Core/HeFengMonitor.cs
+  s_f1b24ea7e597dd::t_ca6a045ec93345 1-83
+src/BrimDeck.Core/HelperLine.cs
+  s_f1b24ea7e597dd::t_653b721a46345a 1-20
+src/BrimDeck.Core/HotkeyText.cs
+  s_f1b24ea7e597dd::t_47486bf3afa63d 5-7,17-18,27,52-53,83,87
+src/BrimDeck.Core/InstallerUpdates.cs
+  s_f1b24ea7e597dd::t_72d94422efcc9e 3,79,83-84,86-87,89,163,172-175,177-178,180,182,184-213
+src/BrimDeck.Core/Loc.cs
+  s_f1b24ea7e597dd::t_f78227b3de8c7f 35
+src/BrimDeck.Core/LogReader.cs
+  s_f1b24ea7e597dd::t_0399234a527b32 1,358-391
+src/BrimDeck.Core/Mail/MailAccount.cs
+  s_f1b24ea7e597dd::t_c0021c0b798cf5 1-85
+src/BrimDeck.Core/Mail/MailProviders.cs
+  s_f1b24ea7e597dd::t_2e169908c00a8f 1-333
+src/BrimDeck.Core/Mail/MailWatch.cs
+  s_f1b24ea7e597dd::t_967381f0bd2a4d 1-240
+src/BrimDeck.Core/Mail/MicrosoftMail.cs
+  s_f1b24ea7e597dd::t_e293628871d1a4 1-195
+src/BrimDeck.Core/MusicLayout.cs
+  s_f1b24ea7e597dd::t_4b3e61a54bf170 76-83,86-93,96-117,138,159-161
+src/BrimDeck.Core/Notices/AttentionCoordinator.cs
+  s_f1b24ea7e597dd::t_2215b466cab7b8 1-539
+src/BrimDeck.Core/Notices/ChatFlash.cs
+  s_f1b24ea7e597dd::t_9b66a5d90b3cfb 1-100
+src/BrimDeck.Core/Notices/ChatRestore.cs
+  s_f1b24ea7e597dd::t_676cb3164ba9ff 1-51
+src/BrimDeck.Core/Notices/DingTalkPopups.cs
+  s_f1b24ea7e597dd::t_aeee6ff8689cfd 1-75
+src/BrimDeck.Core/Notices/DingTalkStore.cs
+  s_f1b24ea7e597dd::t_b8f6529eb4f230 1-184
+src/BrimDeck.Core/Notices/FeishuBanners.cs
+  s_f1b24ea7e597dd::t_856ea4ec5bcef2 1-59
+src/BrimDeck.Core/Notices/FeishuCalls.cs
+  s_f1b24ea7e597dd::t_a76fd681994525 1-41
+src/BrimDeck.Core/Notices/IntakeGate.cs
+  s_f1b24ea7e597dd::t_d3d3e645bb45b1 1-19
+src/BrimDeck.Core/Notices/IslandLiquid.cs
+  s_f1b24ea7e597dd::t_ecc956c179a0db 1-540
+src/BrimDeck.Core/Notices/NoticeActions.cs
+  s_f1b24ea7e597dd::t_259ce531977d0f 1-69
+src/BrimDeck.Core/Notices/NoticeAgenda.cs
+  s_f1b24ea7e597dd::t_a8cf483c35d916 1-138
+src/BrimDeck.Core/Notices/NoticeAppWindows.cs
+  s_f1b24ea7e597dd::t_68c1998596ae63 1-106
+src/BrimDeck.Core/Notices/NoticeBanners.cs
+  s_f1b24ea7e597dd::t_720d47737e77b3 1-287
+src/BrimDeck.Core/Notices/NoticeCodes.cs
+  s_f1b24ea7e597dd::t_0441f543c55a30 1-119
+src/BrimDeck.Core/Notices/NoticeConversations.cs
+  s_f1b24ea7e597dd::t_a78db6110d0aca 1-21
+src/BrimDeck.Core/Notices/NoticeEntries.cs
+  s_f1b24ea7e597dd::t_1f103eccb3bc0f 1-42
+src/BrimDeck.Core/Notices/NoticeFamilies.cs
+  s_f1b24ea7e597dd::t_ed8b0ea46ea1bd 1-59
+src/BrimDeck.Core/Notices/NoticeGlyphs.cs
+  s_f1b24ea7e597dd::t_69ac3d3ddf8e58 1-254
+src/BrimDeck.Core/Notices/NoticeHistory.cs
+  s_f1b24ea7e597dd::t_5bea037ffdd24c 1-260
+src/BrimDeck.Core/Notices/NoticeHub.cs
+  s_f1b24ea7e597dd::t_2dc0a0b3e9f314 1-593
+src/BrimDeck.Core/Notices/NoticeIconStore.cs
+  s_f1b24ea7e597dd::t_6731c2b29f87ee 1-12
+src/BrimDeck.Core/Notices/NoticeIntake.cs
+  s_f1b24ea7e597dd::t_95d2c262e1d8f9 1-214
+src/BrimDeck.Core/Notices/NoticeLevels.cs
+  s_f1b24ea7e597dd::t_2f80d8ef7d5300 1-64
+src/BrimDeck.Core/Notices/NoticeModel.cs
+  s_f1b24ea7e597dd::t_bf3eabb0953309 1-277
+src/BrimDeck.Core/Notices/NoticeMoments.cs
+  s_f1b24ea7e597dd::t_c3b82a0730e5d9 1-747
+src/BrimDeck.Core/Notices/NoticeMotion.cs
+  s_f1b24ea7e597dd::t_a9f415e5a7de4c 1-17
+src/BrimDeck.Core/Notices/NoticePageFocus.cs
+  s_f1b24ea7e597dd::t_be1767be3d7dd1 1-49
+src/BrimDeck.Core/Notices/NoticeSearch.cs
+  s_f1b24ea7e597dd::t_39d8563d92a8bf 1-129
+src/BrimDeck.Core/Notices/NoticeSoundSynth.cs
+  s_f1b24ea7e597dd::t_1262c8f2b436f5 1-432
+src/BrimDeck.Core/Notices/NoticeSounds.cs
+  s_f1b24ea7e597dd::t_beb329b037271f 1-159
+src/BrimDeck.Core/Notices/NoticeStyles.cs
+  s_f1b24ea7e597dd::t_309c2fd0067d6a 1-74
+src/BrimDeck.Core/Notices/NoticeText.cs
+  s_f1b24ea7e597dd::t_6a9edf194d95f0 1-77
+src/BrimDeck.Core/Notices/NoticeTime.cs
+  s_f1b24ea7e597dd::t_aabb17299d6452 1-336
+src/BrimDeck.Core/Notices/NoticeToolbarFit.cs
+  s_f1b24ea7e597dd::t_c8544aaf921afd 1-39
+src/BrimDeck.Core/Notices/RowBatches.cs
+  s_f1b24ea7e597dd::t_253c0904d821f8 1-47
+src/BrimDeck.Core/Notices/ToastActivation.cs
+  s_f1b24ea7e597dd::t_ed4f8001ad2681 1-96
+src/BrimDeck.Core/Notices/VerificationCode.cs
+  s_f1b24ea7e597dd::t_f089697562e349 1-412
+src/BrimDeck.Core/Notices/WeChatCalls.cs
+  s_f1b24ea7e597dd::t_6b6b7da68a9498 1-38
+src/BrimDeck.Core/Notices/WeChatGateScan.cs
+  s_f1b24ea7e597dd::t_36cec9c4a17c3f 1-135
+src/BrimDeck.Core/Notices/WeChatRows.cs
+  s_f1b24ea7e597dd::t_c0c099632c2d85 1-177
+src/BrimDeck.Core/Notices/WindowsNoticeApps.cs
+  s_f1b24ea7e597dd::t_7cf786d3a41394 1-239
+src/BrimDeck.Core/Notices/WindowsNoticeList.cs
+  s_f1b24ea7e597dd::t_d845ac4c4bcb8a 1-164
+src/BrimDeck.Core/Notices/WindowsNoticeLogBatch.cs
+  s_f1b24ea7e597dd::t_a92e1176c75010 1-166
+src/BrimDeck.Core/Notices/WindowsNoticeLoop.cs
+  s_f1b24ea7e597dd::t_499a7b90120216 1-423
+src/BrimDeck.Core/Notices/WindowsNoticePace.cs
+  s_f1b24ea7e597dd::t_260710279ca551 1-45
+src/BrimDeck.Core/Notices/WindowsNoticeReadScheduler.cs
+  s_f1b24ea7e597dd::t_c17ea5e2d9760d 1-74
+src/BrimDeck.Core/Notices/WindowsNoticeSnapshot.cs
+  s_f1b24ea7e597dd::t_f95e940e9506f5 1-38
+src/BrimDeck.Core/Notices/WindowsNoticeTrigger.cs
+  s_f1b24ea7e597dd::t_2ebd5a551066f1 1-111
+src/BrimDeck.Core/PageSwitchFit.cs
+  s_f1b24ea7e597dd::t_fb153dffacc58c 1-21
+src/BrimDeck.Core/PanelThemeFile.cs
+  s_f1b24ea7e597dd::t_98c87631b733d0 52
+src/BrimDeck.Core/PanelThemes.Build.cs
+  s_f1b24ea7e597dd::t_a3ba2f84ffc60c 87-91
+src/BrimDeck.Core/PanelThemes.Files.cs
+  s_f1b24ea7e597dd::t_de4ef06aa59ec2 126
+src/BrimDeck.Core/PanelThemes.HighContrast.cs
+  s_f1b24ea7e597dd::t_1d2fd7a8161e99 20
+src/BrimDeck.Core/PanelThemes.Matching.cs
+  s_f1b24ea7e597dd::t_41fdf10baa1424 41
+src/BrimDeck.Core/PanelThemes.Template.cs
+  s_f1b24ea7e597dd::t_2aca61e6717501 132
+src/BrimDeck.Core/PanelThemes.cs
+  s_f1b24ea7e597dd::t_4a536a39a54f2a 62-67
+src/BrimDeck.Core/Power.cs
+  s_f1b24ea7e597dd::t_83f607ab9fa12a 8-9,81-89
+src/BrimDeck.Core/Profiles.cs
+  s_f1b24ea7e597dd::t_dc127aabf569ce 8,34-35,46-48,68-69,73,81-88,245-255
+src/BrimDeck.Core/ProviderCatalog.cs
+  s_f1b24ea7e597dd::t_e5da3c4e8c1d7a 45-46
+src/BrimDeck.Core/ScriptProvider.cs
+  s_f1b24ea7e597dd::t_6a105461571275 17-42
+src/BrimDeck.Core/Settings.cs
+  s_f1b24ea7e597dd::t_78099b6daca332 5-6,16-18,75,77,95-235,237-240,243-244,246-248,250-287,334,597-598,631-632,640-642,668-669,674,676-678,721-725,727-728,730,746,831-833,939-949,954-989,1002-1003,1006-1031,1088-1148,1167-1168,1173,1175-1181,1271-1277,1280-1282,1285-1286,1293-1301,1308,1332-1345,1363-1364,1413-1415,1488-1532,1535-1549
+src/BrimDeck.Core/SettingsMigrations.cs
+  s_f1b24ea7e597dd::t_7f1541d16a664c 35-37,131-180
+src/BrimDeck.Core/Templates/theme-template.json
+  s_f1b24ea7e597dd::t_c8d9a379266c43 37-38,81
+src/BrimDeck.Core/Themes/cyberpunk-edgerunners.json
+  s_f1b24ea7e597dd::t_bc539541b40ae6 26-27
+src/BrimDeck.Core/Themes/dark.json
+  s_f1b24ea7e597dd::t_4ac18c40dda249 20-21
+src/BrimDeck.Core/Themes/dracula.json
+  s_f1b24ea7e597dd::t_5e49da63cd654b 20-21
+src/BrimDeck.Core/Themes/github-dark.json
+  s_f1b24ea7e597dd::t_a4ba7349494a5a 15,20-21
+src/BrimDeck.Core/Themes/github-light.json
+  s_f1b24ea7e597dd::t_8c670561e1d0d6 16,20-21
+src/BrimDeck.Core/Themes/island-holiday-2.json
+  s_f1b24ea7e597dd::t_dd0f8f953eb1de 25,29-30,100-101,105-106
+src/BrimDeck.Core/Themes/island-holiday.json
+  s_f1b24ea7e597dd::t_21d051c79be73d 22,26-27,90,94-95
+src/BrimDeck.Core/Themes/light.json
+  s_f1b24ea7e597dd::t_fb3de7caa8f283 20-21
+src/BrimDeck.Core/Themes/night-owl.json
+  s_f1b24ea7e597dd::t_c5d6dda4fdc984 16,20-21
+src/BrimDeck.Core/Themes/one-dark-pro.json
+  s_f1b24ea7e597dd::t_11a0eb57b6a2fe 16,20-21
+src/BrimDeck.Core/Themes/pixel-blocks.json
+  s_f1b24ea7e597dd::t_377b125430f37e 20-21,25-26
+src/BrimDeck.Core/UsageService.cs
+  s_f1b24ea7e597dd::t_3bb1af7b113112 430-431,433-434,1374,2284
+src/BrimDeck.Core/UsageTrend.cs
+  s_f1b24ea7e597dd::t_0daa82391d400a 3-5,7,10,12-15,17-20,22-25,28-32,35-36,38,41-59,64,66,97-109
+src/BrimDeck.Core/WeatherCache.cs
+  s_f1b24ea7e597dd::t_99ae0694d4ab18 1-263
+src/BrimDeck.Core/WeatherHourHistory.cs
+  s_f1b24ea7e597dd::t_72f522e75492ff 1-81
+src/BrimDeck.Core/WeatherHttp.cs
+  s_f1b24ea7e597dd::t_cc921dc1fd7e7b 1-282
+src/BrimDeck.Core/WeatherSources.Aggregator.cs
+  s_f1b24ea7e597dd::t_4993f3b24bb31e 1-391
+src/BrimDeck.Core/WeatherSources.HeFeng.cs
+  s_f1b24ea7e597dd::t_dcd3a9bdfb5b7c 1-869
+src/BrimDeck.Core/WeatherSources.Models.cs
+  s_f1b24ea7e597dd::t_d8b6bf170056c5 1-235
+src/BrimDeck.Core/WeatherSources.OpenMeteo.cs
+  s_f1b24ea7e597dd::t_63598c1d09e66c 1-205
+src/BrimDeck.Core/WeatherSources.Tools.cs
+  s_f1b24ea7e597dd::t_ea1f976f4f9289 1-295
+src/BrimDeck.Core/WeatherSources.cs
+  s_f1b24ea7e597dd::t_58046f977fb046 1-33
+src/BrimDeck.Core/XInputBattery.cs
+  s_f1b24ea7e597dd::t_857bfb62db8337 6-9,14,20,25-26
+src/BrimDeck.Notify/BrimDeck.Notify.csproj
+  s_f1b24ea7e597dd::t_ebe2d9a91b9660 1-27
+src/BrimDeck.Notify/Program.cs
+  s_f1b24ea7e597dd::t_00f59e1bf0d742 1-193
+src/BrimDeck.Protocol/AgentHook.cs
+  s_f1b24ea7e597dd::t_7a1cd6f06ff426 1-639
+src/BrimDeck.Protocol/AgentTranscripts.cs
+  s_f1b24ea7e597dd::t_776f6bda228ad9 1-134
+src/BrimDeck.Protocol/BoundedLines.cs
+  s_f1b24ea7e597dd::t_1c855eb41152b2 1-38
+src/BrimDeck.Protocol/BrimCommandLine.cs
+  s_f1b24ea7e597dd::t_16e92420c20839 1-205
+src/BrimDeck.Protocol/BrimDeck.Protocol.csproj
+  s_f1b24ea7e597dd::t_5e84dafcd3e5dc 1-13
+src/BrimDeck.Protocol/DBus/DBusConnection.cs
+  s_f1b24ea7e597dd::t_a5658da56a4878 1-275
+src/BrimDeck.Protocol/DBus/DBusMessage.cs
+  s_f1b24ea7e597dd::t_99993e031e6baf 1-341
+src/BrimDeck.Protocol/DBus/DBusOversized.cs
+  s_f1b24ea7e597dd::t_861881816c9cf9 1-192
+src/BrimDeck.Protocol/DBus/FreedesktopNotifications.cs
+  s_f1b24ea7e597dd::t_c35e352d9cd71d 1-114
+src/BrimDeck.Protocol/DBus/NotificationService.cs
+  s_f1b24ea7e597dd::t_d844808f7d23a9 1-215
+src/BrimDeck.Protocol/InputText.cs
+  s_f1b24ea7e597dd::t_d0bd5b88569d33 1-42
+src/BrimDeck.Protocol/LinuxIcons.cs
+  s_f1b24ea7e597dd::t_9bd3ca33144ff0 1-73
+src/BrimDeck.Protocol/NoticeTimes.cs
+  s_f1b24ea7e597dd::t_b1c705905455f2 1-125
+src/BrimDeck.Protocol/NoticeWire.cs
+  s_f1b24ea7e597dd::t_98ff7a0909cdb7 1-616
+src/BrimDeck.Protocol/NotifyCli.cs
+  s_f1b24ea7e597dd::t_1112860b9a0f90 1-518
+src/BrimDeck.Protocol/NotifyCommandLine.cs
+  s_f1b24ea7e597dd::t_24e2a2764fbec0 1-345
+src/BrimDeck.Protocol/WslLink.cs
+  s_f1b24ea7e597dd::t_0a15559550386a 1-158
+src/BrimDeck.Protocol/WslPlatform.cs
+  s_f1b24ea7e597dd::t_c379967f4b653e 1-56
+src/BrimDeck.WslAgent/AgentHost.cs
+  s_f1b24ea7e597dd::t_917b2b7980b692 1-531
+src/BrimDeck.WslAgent/BrimDeck.WslAgent.csproj
+  s_f1b24ea7e597dd::t_99ff22ef57009a 1-43
+src/BrimDeck.WslAgent/Program.cs
+  s_f1b24ea7e597dd::t_92169a21b04885 1-348
+src/BrimDeck/AgendaCenter.cs
+  s_f1b24ea7e597dd::t_5c1a9389d42150 1-307
+src/BrimDeck/AgendaFields.cs
+  s_f1b24ea7e597dd::t_e53efdf932fa94 1-1376
+src/BrimDeck/AgendaStripView.cs
+  s_f1b24ea7e597dd::t_957230d8802254 1-258
+src/BrimDeck/AgentCenter.cs
+  s_f1b24ea7e597dd::t_d33fd5f7f8b90e 1-201
+src/BrimDeck/AgentHookPresence.cs
+  s_f1b24ea7e597dd::t_2a9edbcd5028fd 1-42
+src/BrimDeck/AgentIcons.cs
+  s_f1b24ea7e597dd::t_c2447c677c560a 1-74
+src/BrimDeck/App.Backup.cs
+  s_f1b24ea7e597dd::t_f271498c5a626c 6-7,12-14,32-35,50-51,61-62,73,87-89,100,110-115,124-132,146-157,180-184
+src/BrimDeck/App.ClickThroughHold.cs
+  s_f1b24ea7e597dd::t_3d6a6299bf3b03 7-8,10-12,15-20,22,25-26,29-31,33,35,39,41-46,51,54-55,60,68
+src/BrimDeck/App.Hotkeys.cs
+  s_f1b24ea7e597dd::t_e20ff2b415d1f5 33,39,42,56,67,69,87-88,150-157,169,185-190,215-216,223
+src/BrimDeck/App.Memory.cs
+  s_f1b24ea7e597dd::t_95c56b5bcca219 35-41,63-64,85
+src/BrimDeck/App.Profiles.cs
+  s_f1b24ea7e597dd::t_81f0c955d6bf7c 113-114,117-129,173-183,186-191,204,208,211-212
+src/BrimDeck/App.UpdateChecks.cs
+  s_f1b24ea7e597dd::t_e63dd6782845ee 55
+src/BrimDeck/App.xaml
+  s_f1b24ea7e597dd::t_167175da269bce 68-74,154-162
+src/BrimDeck/App.xaml.cs
+  s_f1b24ea7e597dd::t_0a03a72bb4c641 32-38,54-55,68,115-117,119-120,127-128,130,152-159,162,173-176,193-198,262-269,309-314,356-359,486,594-595,710,728-730,733
+src/BrimDeck/AppBrandIcons.cs
+  s_f1b24ea7e597dd::t_c6bd6847f3230e 1-47
+src/BrimDeck/AssemblyInfo.cs
+  s_f1b24ea7e597dd::t_e3e85eda3470a6 11-16
+src/BrimDeck/BrimDeck.csproj
+  s_f1b24ea7e597dd::t_5b36d43f00d2b0 5,16-18,26-28,31-32
+src/BrimDeck/ChatReadWindow.cs
+  s_f1b24ea7e597dd::t_e8badf2338dd02 1-41
+src/BrimDeck/ClockFace.cs
+  s_f1b24ea7e597dd::t_bdd665462544bf 5,10-17,30-33,37,46-47,51,54,69,105-106,114-122,126-148,157,166-251,260-262,266,269-270,272-273,277,280-283,285,287,292-301,303-461,472,479,487-489,492,506-517,521-537,540-541,549,551,553-555,557-558,561,566,571-577,579-580,582,585,595,600-601,610,612-620,622-623,625-626,628,630-643,646,648-649,652-653,656
+src/BrimDeck/ComboLists.cs
+  s_f1b24ea7e597dd::t_89972888cbb085 1-27
+src/BrimDeck/CompactLine.cs
+  s_f1b24ea7e597dd::t_32319cd8fbac8a 1-80
+src/BrimDeck/CompactStacks.cs
+  s_f1b24ea7e597dd::t_c77d4830c9b464 1-367
+src/BrimDeck/ControlDialog.cs
+  s_f1b24ea7e597dd::t_a4dbcee54fe4f2 63-65,69-72
+src/BrimDeck/DeviceStrip.cs
+  s_f1b24ea7e597dd::t_8f8ed23ac755cc 61-62,76,79-80
+src/BrimDeck/DevicesPanel.cs
+  s_f1b24ea7e597dd::t_5072463dbd8983 134
+src/BrimDeck/DragHint.cs
+  s_f1b24ea7e597dd::t_32dd1c839ee59e 25-26
+src/BrimDeck/HelpHeading.cs
+  s_f1b24ea7e597dd::t_de0e9fac31c136 21-28,40,47-53
+src/BrimDeck/InkCentredText.cs
+  s_f1b24ea7e597dd::t_086e6198cd2b67 25,93-95,99-100,104,109-118,128-135
+src/BrimDeck/IslandBorder.cs
+  s_f1b24ea7e597dd::t_da0f2c3277e65c 267-269
+src/BrimDeck/IslandNotice.Marks.cs
+  s_f1b24ea7e597dd::t_80b0351ba10b73 1-101
+src/BrimDeck/IslandNotice.cs
+  s_f1b24ea7e597dd::t_bac5f145264710 1-1332
+src/BrimDeck/MailCenter.cs
+  s_f1b24ea7e597dd::t_e910b007627920 1-122
+src/BrimDeck/MainWindow.Agenda.cs
+  s_f1b24ea7e597dd::t_ed756b3f4cf4e3 1-201
+src/BrimDeck/MainWindow.AgentStrip.cs
+  s_f1b24ea7e597dd::t_dd5ce177daedb2 1-155
+src/BrimDeck/MainWindow.ClickThrough.cs
+  s_f1b24ea7e597dd::t_c136a0215d3d87 7-8,18-20,27
+src/BrimDeck/MainWindow.CompactAgenda.cs
+  s_f1b24ea7e597dd::t_3050c065500c4f 1-173
+src/BrimDeck/MainWindow.CompactAttention.cs
+  s_f1b24ea7e597dd::t_f0b3b710c54204 1-112
+src/BrimDeck/MainWindow.CompactColumn.cs
+  s_f1b24ea7e597dd::t_5f3a890a687668 1,36-38,41-47,85,117,119-120,125-128,146,148,150
+src/BrimDeck/MainWindow.CompactLayout.cs
+  s_f1b24ea7e597dd::t_afa92d206e1dbd 128-131,133-135,149,164-165,173-175,181-183
+src/BrimDeck/MainWindow.DropHelper.cs
+  s_f1b24ea7e597dd::t_83dfd5911a6873 1-79
+src/BrimDeck/MainWindow.Edge.cs
+  s_f1b24ea7e597dd::t_0f9de9d3958fd0 88
+src/BrimDeck/MainWindow.Hotkeys.cs
+  s_f1b24ea7e597dd::t_6a0bf2ac743ec9 13-15,32-34,38,43,54,57-58,69-70
+src/BrimDeck/MainWindow.Hover.cs
+  s_f1b24ea7e597dd::t_a9a4e053f6ac23 55-57,122-148
+src/BrimDeck/MainWindow.Lifecycle.cs
+  s_f1b24ea7e597dd::t_9e40b0f2c29fcf 110,190
+src/BrimDeck/MainWindow.Music.cs
+  s_f1b24ea7e597dd::t_e60ed2bf0be24c 1,53,96,133-134,138-145,157,169-172,176-177,181-187,200,235,250,259,266,271-273,275-278,317-318,322-324,333-351,504,531,540-541,545-570,589,625-626,631-636,641,643-646,651,673-674,684,691,983,1002,1008,1016-1021,1131,1140,1143,1157,1160,1195,1226-1233,1236-1242,1245-1246,1323-1331,1340-1359,1368-1369,1388-1389,1392,1399-1408,1411,1416-1442,1444-1447,1451-1452,1460,1476,1485-1487,1515,1523-1524,1536-1537,1542,1545,1551-1554,1572-1578,1677,1714
+src/BrimDeck/MainWindow.MusicGestures.cs
+  s_f1b24ea7e597dd::t_3be215e6d4910d 1,49
+src/BrimDeck/MainWindow.NoticeAgenda.cs
+  s_f1b24ea7e597dd::t_77073fec4c1310 1-471
+src/BrimDeck/MainWindow.NoticeFilter.cs
+  s_f1b24ea7e597dd::t_a33309d2f7aa75 1-430
+src/BrimDeck/MainWindow.NoticeForm.cs
+  s_f1b24ea7e597dd::t_5864332e0e692b 1-301
+src/BrimDeck/MainWindow.NoticeQuestions.cs
+  s_f1b24ea7e597dd::t_74e701afc62b89 1-207
+src/BrimDeck/MainWindow.NoticeReply.cs
+  s_f1b24ea7e597dd::t_8da19e145a1382 1-83
+src/BrimDeck/MainWindow.NoticeSessions.cs
+  s_f1b24ea7e597dd::t_740414859bbe83 1-442
+src/BrimDeck/MainWindow.NoticeStrip.cs
+  s_f1b24ea7e597dd::t_976e1814e166e6 1-107
+src/BrimDeck/MainWindow.NoticeTime.cs
+  s_f1b24ea7e597dd::t_6ed5e900cfdcec 1-44
+src/BrimDeck/MainWindow.Notices.cs
+  s_f1b24ea7e597dd::t_c9a4a491116e48 1-1795
+src/BrimDeck/MainWindow.PageMore.cs
+  s_f1b24ea7e597dd::t_56a75574fa90da 1-166
+src/BrimDeck/MainWindow.PageSwitch.cs
+  s_f1b24ea7e597dd::t_7de06854e77629 14-16,20,42-47,52,55,59,66-73
+src/BrimDeck/MainWindow.Peek.cs
+  s_f1b24ea7e597dd::t_31d8c40eb90291 71,73,82,84-85
+src/BrimDeck/MainWindow.Resize.cs
+  s_f1b24ea7e597dd::t_77c846db4283ba 343-346,349-359,363,418-422
+src/BrimDeck/MainWindow.Shadow.cs
+  s_f1b24ea7e597dd::t_99a01d8ac2eae9 79
+src/BrimDeck/MainWindow.Shelf.cs
+  s_f1b24ea7e597dd::t_a3711a8a35be08 52-53,57,128,135,151,282,1223
+src/BrimDeck/MainWindow.ShelfArrange.cs
+  s_f1b24ea7e597dd::t_0aac61fedbf23b 228,240
+src/BrimDeck/MainWindow.ShelfDetail.cs
+  s_f1b24ea7e597dd::t_b70629b145f738 197,598-599,608
+src/BrimDeck/MainWindow.SourceMenu.cs
+  s_f1b24ea7e597dd::t_f23e45b261adfe 3,11-12,19-22,24,39,53-55,66,71-87,90,93,101,114-115,135-138,141,143,156,158-161,175
+src/BrimDeck/MainWindow.xaml
+  s_f1b24ea7e597dd::t_5b7eace85bdb43 39-40,42,60,63,65-66,101-103,107-136,142,145-146,170-188,209-240,250
+src/BrimDeck/MainWindow.xaml.cs
+  s_f1b24ea7e597dd::t_c1e6386f13f8d7 13,69,151-153,170,172-173,181,183-185,189,191,211-213,224,229,261,424,437,475-478,499,568,572-573,577,580,584,587-600,613-615,618-619,632-634,656-657,664,727,740,765-766,814,857-861,863-864,868-875,879-886,928-929,932-933,937-950,964-966,974-977,983,1021,1034-1044,1061-1065,1098-1101,1188-1195,1210,1213,1272,1274-1275,1326-1328,1350-1351,1360-1362,1372,1376-1377,1384
+src/BrimDeck/ModelDateWindow.cs
+  s_f1b24ea7e597dd::t_ebbdad0a434b14 30-31
+src/BrimDeck/ModelDetails.cs
+  s_f1b24ea7e597dd::t_a8951253a0e450 24-28,54,68,73,167-170,204-208,247,393-408,510,530-532,534-536,545,549-550,561-567,569-573
+src/BrimDeck/MonitorDraw.cs
+  s_f1b24ea7e597dd::t_4da9f08daaba83 22-23,26-27,31-32,94-95,99-101,103,107
+src/BrimDeck/MonitorPanel.cs
+  s_f1b24ea7e597dd::t_3d43b5092e30fc 222
+src/BrimDeck/MonitorStrip.cs
+  s_f1b24ea7e597dd::t_93f467933f80bb 256-263,325-326,374,408-410,446-448,468,481-485,511,527,550,558,560,567,569-573,595
+src/BrimDeck/MoveOverlay.cs
+  s_f1b24ea7e597dd::t_92ff3aed2b8724 202
+src/BrimDeck/MusicVisuals.cs
+  s_f1b24ea7e597dd::t_c19435a8200504 44,48,55-60,95,120-136,229-232,245,253,293-295,380,396,431,433-444,467-493,495-505,515,521-528,532-540,546,552-554,580-595,604-605,650,828-830,1053-1054,1056
+src/BrimDeck/Native/AppIdentity.cs
+  s_f1b24ea7e597dd::t_87514b0bed6dbe 43-70,197-204
+src/BrimDeck/Native/AppWindowSystem.cs
+  s_f1b24ea7e597dd::t_893e2fe595e88a 1-80
+src/BrimDeck/Native/AudioLevelMeter.cs
+  s_f1b24ea7e597dd::t_bb4b39febb740f 12-13,22-23,37-38,41,51-52,84-86,90-96,106,109,111-118,127,132,141,146,168,192-213
+src/BrimDeck/Native/BluetoothBatteries.cs
+  s_f1b24ea7e597dd::t_427999ba80590a 396
+src/BrimDeck/Native/BrimCommand.cs
+  s_f1b24ea7e597dd::t_43877180e9e5e2 1-56
+src/BrimDeck/Native/CallWindowWatch.cs
+  s_f1b24ea7e597dd::t_72222057ad79b1 1-292
+src/BrimDeck/Native/ChatAppIcons.cs
+  s_f1b24ea7e597dd::t_20e5028e06f44d 1-49
+src/BrimDeck/Native/CorsairReader.cs
+  s_f1b24ea7e597dd::t_40e5e4bcedfb66 50,57
+src/BrimDeck/Native/DesktopSources.cs
+  s_f1b24ea7e597dd::t_d5e29f6ccd2a68 72
+src/BrimDeck/Native/DeviceBatteries.cs
+  s_f1b24ea7e597dd::t_47a1a9eb29c9f9 124-125,148-149,200-207,210-237
+src/BrimDeck/Native/DeviceBatteryPaceStore.cs
+  s_f1b24ea7e597dd::t_116a3d2eac53fa 7-8,49,55-56,58-59
+src/BrimDeck/Native/DingTalkMessages.cs
+  s_f1b24ea7e597dd::t_e230b29f76ba9c 1-186
+src/BrimDeck/Native/DingTalkVfs.cs
+  s_f1b24ea7e597dd::t_95eea9230b3cdb 1-260
+src/BrimDeck/Native/Direct3D9Block.cs
+  s_f1b24ea7e597dd::t_05ec0cd11533ee 1-96
+src/BrimDeck/Native/DropHelper.cs
+  s_f1b24ea7e597dd::t_278355e02c37f4 1-326
+src/BrimDeck/Native/DropRelay.cs
+  s_f1b24ea7e597dd::t_5994f109bce279 55-92
+src/BrimDeck/Native/FeishuWatch.cs
+  s_f1b24ea7e597dd::t_d9f63de1231253 1-227
+src/BrimDeck/Native/GamingBatteries.cs
+  s_f1b24ea7e597dd::t_5d87024c3d1003 32-33
+src/BrimDeck/Native/GlobalHotkeys.cs
+  s_f1b24ea7e597dd::t_e8a4fdea879059 11-14,18-20,23,25-26,53-90,96,105-110,118-122
+src/BrimDeck/Native/GpuDrivers.cs
+  s_f1b24ea7e597dd::t_6253a7dc72022b 10-14,23-25,40,105-106
+src/BrimDeck/Native/HelperRights.cs
+  s_f1b24ea7e597dd::t_cd622c14f4759d 1-132
+src/BrimDeck/Native/Hid.cs
+  s_f1b24ea7e597dd::t_22d3dbddfe1400 27-29,121,170-189
+src/BrimDeck/Native/HidBatteries.cs
+  s_f1b24ea7e597dd::t_8715e090e56018 27-28,93,238,268-269,314-315,321-322,324,403-405,413-415,451-455,645,681,684-688,706,732-837,840-842,845-847,867-872,878,943,947,960-971,1000-1001,1038,1064-1065,1069-1070,1072,1209-1210,1303-1319,1328-1331,1360-1364,1375-1382,1389-1393,1395-1409,1411,1415,1432-1433,1439,1527-1547,1549,1591,1602,1610-1633,1635-1643,1647-1663,1666,1758,1815,1856-1857,1859,1866-1868,1881,1885,1918-1921,1924-1925,1927-1945,1947-1948,1956-1957,1960-1962,1964,1967-1969,2009-2011,2018,2047,2070,2104-2106,2109-2114
+src/BrimDeck/Native/MediaAppWindows.cs
+  s_f1b24ea7e597dd::t_ef16589c84257c 17-19,25,76
+src/BrimDeck/Native/MediaSessions.cs
+  s_f1b24ea7e597dd::t_45f42c1017b9f7 385,387,440-444,766-768,896-899,904
+src/BrimDeck/Native/NoticeBannerRegistry.cs
+  s_f1b24ea7e597dd::t_7bf9a491f9e757 1-139
+src/BrimDeck/Native/NoticePipeServer.cs
+  s_f1b24ea7e597dd::t_25c6e295318d0c 1-239
+src/BrimDeck/Native/NoticeProtection.cs
+  s_f1b24ea7e597dd::t_293d09225cf5f3 1-15
+src/BrimDeck/Native/NoticeQuiet.cs
+  s_f1b24ea7e597dd::t_23f9e6de35f139 1-144
+src/BrimDeck/Native/NoticeSenderIds.cs
+  s_f1b24ea7e597dd::t_700de1d8a240cc 1-90
+src/BrimDeck/Native/NoticeSoundPlayer.cs
+  s_f1b24ea7e597dd::t_27c87fb05f7d60 1-264
+src/BrimDeck/Native/PasteHelper.cs
+  s_f1b24ea7e597dd::t_234bf2d1cadccc 1-149
+src/BrimDeck/Native/PhoneLinkBatteries.cs
+  s_f1b24ea7e597dd::t_e19edccdb95b2d 19
+src/BrimDeck/Native/PlayerVolume.cs
+  s_f1b24ea7e597dd::t_8ba7a925b53a06 15,39
+src/BrimDeck/Native/PowerSensors.cs
+  s_f1b24ea7e597dd::t_f8f2221850607b 107-108
+src/BrimDeck/Native/ProcessWindows.cs
+  s_f1b24ea7e597dd::t_107eef72edecf0 24-26,86
+src/BrimDeck/Native/ProtocolLaunch.cs
+  s_f1b24ea7e597dd::t_30409a7edce6e0 1-39
+src/BrimDeck/Native/RunningApps.cs
+  s_f1b24ea7e597dd::t_3d510eb693208b 17-19,33
+src/BrimDeck/Native/SettingsChrome.cs
+  s_f1b24ea7e597dd::t_605dfc1a605581 23-24
+src/BrimDeck/Native/ShellAppIcon.cs
+  s_f1b24ea7e597dd::t_fc12c69c25443f 1-163
+src/BrimDeck/Native/SystemSampler.cs
+  s_f1b24ea7e597dd::t_56d45b95ca6892 437
+src/BrimDeck/Native/TaskbarFlashWatch.cs
+  s_f1b24ea7e597dd::t_ea6207e0d69407 1-81
+src/BrimDeck/Native/TimeSourceDetection.cs
+  s_f1b24ea7e597dd::t_ad7ca5559ee6f4 1-56
+src/BrimDeck/Native/TrayIcon.cs
+  s_f1b24ea7e597dd::t_6c261e6f73f979 54-55,90-94
+src/BrimDeck/Native/WeChatGate.cs
+  s_f1b24ea7e597dd::t_2d347156306495 1-153
+src/BrimDeck/Native/WeChatReader.cs
+  s_f1b24ea7e597dd::t_fbdd2ffd0c0cde 1-208
+src/BrimDeck/Native/WeChatSource.cs
+  s_f1b24ea7e597dd::t_4c125bd7dc03f8 1-191
+src/BrimDeck/Native/WindowsHost.cs
+  s_f1b24ea7e597dd::t_460879da247a2b 84,94-96,464-466,471,484
+src/BrimDeck/Native/WindowsLocation.cs
+  s_f1b24ea7e597dd::t_bf87888fef17c7 1-81
+src/BrimDeck/Native/WindowsNoticeDatabase.cs
+  s_f1b24ea7e597dd::t_7579f34e3b20d9 1-69
+src/BrimDeck/Native/WindowsNoticeLog.cs
+  s_f1b24ea7e597dd::t_1c023dff6ac771 1-100
+src/BrimDeck/Native/WindowsNoticeSource.cs
+  s_f1b24ea7e597dd::t_56c593e675d829 1-637
+src/BrimDeck/Native/WindowsToastPicture.cs
+  s_f1b24ea7e597dd::t_2698042ce1829e 1-54
+src/BrimDeck/Native/WslNoticeBridge.cs
+  s_f1b24ea7e597dd::t_9e77c16a7f2f02 1-586
+src/BrimDeck/NoticeBadges.cs
+  s_f1b24ea7e597dd::t_fc19b032e4f4cc 1-187
+src/BrimDeck/NoticeCenter.DingTalk.cs
+  s_f1b24ea7e597dd::t_87e4ff5615e8d0 1-42
+src/BrimDeck/NoticeCenter.Feishu.cs
+  s_f1b24ea7e597dd::t_13b5dad7607079 1-35
+src/BrimDeck/NoticeCenter.WeChat.cs
+  s_f1b24ea7e597dd::t_b1fbd5b6ae4fb1 1-93
+src/BrimDeck/NoticeCenter.cs
+  s_f1b24ea7e597dd::t_861f662e4000e2 1-1466
+src/BrimDeck/NoticeCodeClipboard.cs
+  s_f1b24ea7e597dd::t_d968de396cde97 1-29
+src/BrimDeck/NoticeIcons.cs
+  s_f1b24ea7e597dd::t_864733a32c0706 1-399
+src/BrimDeck/NoticeLetter.cs
+  s_f1b24ea7e597dd::t_01eaa02c3b8f2e 1-71
+src/BrimDeck/NoticePanels.cs
+  s_f1b24ea7e597dd::t_bbd95c910d0497 1-438
+src/BrimDeck/NoticeStorage.cs
+  s_f1b24ea7e597dd::t_154a2648c983dd 1-213
+src/BrimDeck/NoticeVisuals.cs
+  s_f1b24ea7e597dd::t_f36ab9e8fe849f 1-49
+src/BrimDeck/PanelTheme.cs
+  s_f1b24ea7e597dd::t_0a1fd8862558c7 79-82,85
+src/BrimDeck/PlannerPage.Day.cs
+  s_f1b24ea7e597dd::t_8f585ebb8bebab 1-926
+src/BrimDeck/PlannerPage.cs
+  s_f1b24ea7e597dd::t_9807c367621cc9 1-503
+src/BrimDeck/PopupMotion.cs
+  s_f1b24ea7e597dd::t_f68af82abffc8a 29-30,39-50,190-196
+src/BrimDeck/Program.cs
+  s_f1b24ea7e597dd::t_496589053f2a01 8-16,26-29
+src/BrimDeck/SettingsAgenda.cs
+  s_f1b24ea7e597dd::t_2ce9d5108c62c9 1-243
+src/BrimDeck/SettingsAgents.Connect.cs
+  s_f1b24ea7e597dd::t_9b146a17552b51 1-280
+src/BrimDeck/SettingsAgents.Styles.cs
+  s_f1b24ea7e597dd::t_1f7af698739ca4 1-641
+src/BrimDeck/SettingsAgents.Tools.cs
+  s_f1b24ea7e597dd::t_7d89e4bd214423 1-547
+src/BrimDeck/SettingsAgents.cs
+  s_f1b24ea7e597dd::t_4ccacb84eb2312 1-121
+src/BrimDeck/SettingsBackup.cs
+  s_f1b24ea7e597dd::t_345637a754ec41 42,44-46,63,78-79,82-84,96,114,117,125,144-145,147,168-177,179,181-183,224-233,236-250,261-265,346-348
+src/BrimDeck/SettingsClickThrough.cs
+  s_f1b24ea7e597dd::t_16c0061021655a 8,28-29
+src/BrimDeck/SettingsClock.cs
+  s_f1b24ea7e597dd::t_e98f8323fbca89 7,83-123,127-128,130-136,139-141
+src/BrimDeck/SettingsCollapsedSize.cs
+  s_f1b24ea7e597dd::t_413f32c0faac35 90,99-102
+src/BrimDeck/SettingsControls.cs
+  s_f1b24ea7e597dd::t_e68b3c0dde866b 86-88,130,133-135,137-142,144,153,155-156,159,162-163,165,167,183-184,193-204,207,209-210,217-218
+src/BrimDeck/SettingsDevices.cs
+  s_f1b24ea7e597dd::t_b7c39d7ffbff29 76,99-128,352-359
+src/BrimDeck/SettingsFullscreen.cs
+  s_f1b24ea7e597dd::t_7c1cdf5b0de77f 190,194
+src/BrimDeck/SettingsHotkeys.cs
+  s_f1b24ea7e597dd::t_9ca9f79c59d795 40,49-50,56,66-68,74-75,96-97,99
+src/BrimDeck/SettingsMail.cs
+  s_f1b24ea7e597dd::t_1dcad0f7706442 1-865
+src/BrimDeck/SettingsNotices.Apps.cs
+  s_f1b24ea7e597dd::t_b681b955e2af42 1-601
+src/BrimDeck/SettingsNotices.DingTalk.cs
+  s_f1b24ea7e597dd::t_3ad2eb4c530c64 1-66
+src/BrimDeck/SettingsNotices.Feishu.cs
+  s_f1b24ea7e597dd::t_336a17159f0df7 1-57
+src/BrimDeck/SettingsNotices.WeChat.cs
+  s_f1b24ea7e597dd::t_2f387e84dd8c08 1-77
+src/BrimDeck/SettingsNotices.cs
+  s_f1b24ea7e597dd::t_ee497d78ac9629 1-884
+src/BrimDeck/SettingsPalette.cs
+  s_f1b24ea7e597dd::t_1024fc44cf4d4c 20-21,31-33,68
+src/BrimDeck/SettingsProfiles.cs
+  s_f1b24ea7e597dd::t_3e5c782e3d65c9 276-277,336-345
+src/BrimDeck/SettingsProviders.cs
+  s_f1b24ea7e597dd::t_0b2a5f9b2dd63b 159-160
+src/BrimDeck/SettingsResources.xaml
+  s_f1b24ea7e597dd::t_c892d2720b4575 445-466,591-592,597-621,632-641
+src/BrimDeck/SettingsShelf.cs
+  s_f1b24ea7e597dd::t_a9abafd9d45d24 190-193,196-202,215,272
+src/BrimDeck/SettingsSyncDialogs.cs
+  s_f1b24ea7e597dd::t_17c58f02c616ba 27-28,38,43,48-55
+src/BrimDeck/SettingsThemeEditor.cs
+  s_f1b24ea7e597dd::t_3ec685f5d54050 29,274
+src/BrimDeck/SettingsWeather.cs
+  s_f1b24ea7e597dd::t_2f31a9c0b86889 1-761
+src/BrimDeck/SettingsWindow.cs
+  s_f1b24ea7e597dd::t_f12c07c9cc2aa0 1,33,36-38,48-49,324,342,344,359,365,394-405,503,540,542-543,561,565,567,667-668,683,686-687,690,693-695,700,707,717-727,817-820,1256-1261,1264-1270,1272-1275,1277-1279,1284-1301,1309,1353-1359,1364,1412-1415
+src/BrimDeck/ShelfResources.xaml
+  s_f1b24ea7e597dd::t_4a54d92157e3de 57-69
+src/BrimDeck/ShelfService.cs
+  s_f1b24ea7e597dd::t_1bbb1697ea8fac 519-520,525-527,529,545-546,551-559
+src/BrimDeck/Soft.cs
+  s_f1b24ea7e597dd::t_da4e7308c3852f 92-106
+src/BrimDeck/StepLine.cs
+  s_f1b24ea7e597dd::t_a98cf3b46b47a8 1-136
+src/BrimDeck/TextClarity.cs
+  s_f1b24ea7e597dd::t_b4c0895908375d 1-47
+src/BrimDeck/ThirdPartyNotices.txt
+  s_f1b24ea7e597dd::t_cc66af7d1b4a67 983-1009,1094-1123,1563,1566-1567,1579-1601,1880-1906,1911-1922
+src/BrimDeck/TrackNoticeContent.cs
+  s_f1b24ea7e597dd::t_9d9cfd7d659b43 1-7
+src/BrimDeck/Tracks.cs
+  s_f1b24ea7e597dd::t_387cc7ba51a81b 1-34
+src/BrimDeck/UI.cs
+  s_f1b24ea7e597dd::t_7a4197eb5d539b 95-106,211
+src/BrimDeck/Updates/GitHubUpdates.cs
+  s_f1b24ea7e597dd::t_1792c17ba9f28b 18,21,24-26
+src/BrimDeck/UsagePanel.cs
+  s_f1b24ea7e597dd::t_1392d5eb168c91 119,124,161-162,167,170
+src/BrimDeck/UsageSynchronization.cs
+  s_f1b24ea7e597dd::t_dc79cf4754ca56 35-36
+src/BrimDeck/UsageTrendGraph.cs
+  s_f1b24ea7e597dd::t_5758470c11c2dc 6,11-15,19-21,33,35,40-44,47-61,63-72,74-75,77-79,81-90,123,125-126,128,132-144,146-160,162-194
+src/BrimDeck/WeatherData.cs
+  s_f1b24ea7e597dd::t_c89b006ca236bc 1-339
+src/BrimDeck/WeatherLive.cs
+  s_f1b24ea7e597dd::t_d43ce2d6131407 1-206
+src/BrimDeck/WeatherNotices.cs
+  s_f1b24ea7e597dd::t_c2d2528c6fb211 1-38
+src/BrimDeck/WeatherPanel.cs
+  s_f1b24ea7e597dd::t_999d5dd5f8c88f 1-328
+src/BrimDeck/WeatherView.Celestial.cs
+  s_f1b24ea7e597dd::t_de623afe869654 1-208
+src/BrimDeck/WeatherView.Charts.cs
+  s_f1b24ea7e597dd::t_7ea06f1c5b7cdb 1-187
+src/BrimDeck/WeatherView.City.cs
+  s_f1b24ea7e597dd::t_0209959edff452 1-55
+src/BrimDeck/WeatherView.Forecast.cs
+  s_f1b24ea7e597dd::t_5367c0f17dd563 1-432
+src/BrimDeck/WeatherView.Minute.cs
+  s_f1b24ea7e597dd::t_214f3eb75d3f14 1-146
+src/BrimDeck/WeatherView.Summary.cs
+  s_f1b24ea7e597dd::t_63688436551917 1-397
+src/BrimDeck/WeatherView.cs
+  s_f1b24ea7e597dd::t_e3d588ab02199b 1-777
+src/BrimDeck/WeatherVisuals.cs
+  s_f1b24ea7e597dd::t_8ab21bf785c121 1-370
+tests/BrimDeck.GlyphPreview/BrimDeck.GlyphPreview.csproj
+  s_f1b24ea7e597dd::t_5e1513c276c5c7 1-20
+tests/BrimDeck.GlyphPreview/Program.cs
+  s_f1b24ea7e597dd::t_d738032d3d3942 1-124
+tests/BrimDeck.IslandChecks/BrimDeck.IslandChecks.csproj
+  s_f1b24ea7e597dd::t_ac2e02faa1bd17 1-21
+tests/BrimDeck.IslandChecks/CompactLineChecks.cs
+  s_f1b24ea7e597dd::t_d979a4d9436123 1-230
+src/BrimDeck/MainWindow.Release.cs
+  h_77b547a3ff5b7d 32,48-60
+tests/BrimDeck.IslandChecks/Program.cs
+  h_77b547a3ff5b7d 1-51
+tests/BrimDeck.MediaTests/Program.cs
+  h_77b547a3ff5b7d 17
+tests/BrimDeck.Tests/AgendaHabitTests.cs
+  h_77b547a3ff5b7d 1-138
+tests/BrimDeck.Tests/AgendaReminderTests.cs
+  h_77b547a3ff5b7d 1-184
+tests/BrimDeck.Tests/AgendaStripTests.cs
+  h_77b547a3ff5b7d 1-277
+tests/BrimDeck.Tests/AgendaTests.cs
+  h_77b547a3ff5b7d 1-638
+tests/BrimDeck.Tests/AgentConnectTests.cs
+  h_77b547a3ff5b7d 1-107
+tests/BrimDeck.Tests/AgentHookTests.More.cs
+  h_77b547a3ff5b7d 1-207
+tests/BrimDeck.Tests/AgentHookTests.Table.cs
+  h_77b547a3ff5b7d 1-59
+tests/BrimDeck.Tests/AgentHookTests.cs
+  h_77b547a3ff5b7d 1-695
+tests/BrimDeck.Tests/AgentShowTests.cs
+  h_77b547a3ff5b7d 1-237
+tests/BrimDeck.Tests/AuditCore2Tests.cs
+  h_77b547a3ff5b7d 1-212
+tests/BrimDeck.Tests/AuditCoreTests.cs
+  h_77b547a3ff5b7d 1-225
+tests/BrimDeck.Tests/AuditFollowupTests.cs
+  h_77b547a3ff5b7d 1-42
+tests/BrimDeck.Tests/AuditR3Tests.cs
+  h_77b547a3ff5b7d 1-141
+tests/BrimDeck.Tests/AuditWin2Tests.cs
+  h_77b547a3ff5b7d 1-40
+tests/BrimDeck.Tests/AuditWinTests.cs
+  h_77b547a3ff5b7d 1-130
+tests/BrimDeck.Tests/AuditWsl2Tests.cs
+  h_77b547a3ff5b7d 1-245
+tests/BrimDeck.Tests/AuditWslTests.cs
+  h_77b547a3ff5b7d 1-123
+tests/BrimDeck.Tests/BrandFamilyTests.cs
+  h_77b547a3ff5b7d 124-153,184,189-191,208-209,230,233-234,236
+tests/BrimDeck.Tests/BrandsControllerTests.cs
+  h_77b547a3ff5b7d 181-182
+tests/BrimDeck.Tests/BrandsGapTests.cs
+  h_77b547a3ff5b7d 83,117-118,126-129,137-141,143-144,153-154,168,172-175,181-183,215
+tests/BrimDeck.Tests/BrandsHeadsetTests.cs
+  h_77b547a3ff5b7d 255,257,259,261,317,321-322,330-332,334,452
+tests/BrimDeck.Tests/BrandsMouseTests.cs
+  h_77b547a3ff5b7d 42-46,185,187-188,191,218-288
+tests/BrimDeck.Tests/BrandsReferenceTests.cs
+  h_77b547a3ff5b7d 1-239
+tests/BrimDeck.Tests/BrandsZhuaudioGravaStarTests.cs
+  h_77b547a3ff5b7d 92-93,99,128-148,152-154,157,161,167,171-174,179-199,216,218,221-237,239-250
+tests/BrimDeck.Tests/BrimCliTests.cs
+  h_77b547a3ff5b7d 1-313
+tests/BrimDeck.Tests/CollapsedGeometryTests.cs
+  h_77b547a3ff5b7d 33,39,59-64,80,89-95,178
+tests/BrimDeck.Tests/CollapsedMoveTests.cs
+  h_77b547a3ff5b7d 61,63,65,67,69-70,72,74,77-88,93,97-103
+tests/BrimDeck.Tests/ColorMathTests.cs
+  h_77b547a3ff5b7d 32-52
+tests/BrimDeck.Tests/CommandPathTests.cs
+  h_77b547a3ff5b7d 1-36
+tests/BrimDeck.Tests/CompactReadingTests.cs
+  h_77b547a3ff5b7d 1,289-293,297,300,323
+tests/BrimDeck.Tests/ConfigBackupTests.cs
+  h_77b547a3ff5b7d 4,145-149,154-219
+tests/BrimDeck.Tests/DashboardUsageTests.cs
+  h_77b547a3ff5b7d 118-142,205,230
+tests/BrimDeck.Tests/DevicePollingTests.cs
+  h_77b547a3ff5b7d 1-67
+tests/BrimDeck.Tests/DeviceProtocolTests.cs
+  h_77b547a3ff5b7d 43-47,51-52,66,69,81,179-183,187,198-199,201,205,232,234-235,253-255,257-261,317,376-383,478-480,491,496,519-533,536-547,560,563,599-601,616-618,624-625,627,644
+tests/BrimDeck.Tests/DevicesPageTests.cs
+  h_77b547a3ff5b7d 1,77,88,202-203
+tests/BrimDeck.Tests/DevicesTests.cs
+  h_77b547a3ff5b7d 154-194
+tests/BrimDeck.Tests/DownloadRouteTests.cs
+  h_77b547a3ff5b7d 1-111
+tests/BrimDeck.Tests/FullscreenRuleTests.cs
+  h_77b547a3ff5b7d 157-166
+tests/BrimDeck.Tests/GpuAdapterTests.cs
+  h_77b547a3ff5b7d 107-109
+tests/BrimDeck.Tests/HelperLineTests.cs
+  h_77b547a3ff5b7d 1-20
+tests/BrimDeck.Tests/HotkeyTests.cs
+  h_77b547a3ff5b7d 16,21-24,61-78
+tests/BrimDeck.Tests/IslandLiquidTests.cs
+  h_77b547a3ff5b7d 1-181
+tests/BrimDeck.Tests/MailTests.cs
+  h_77b547a3ff5b7d 1-517
+tests/BrimDeck.Tests/MusicTests.cs
+  h_77b547a3ff5b7d 40,290-310
+tests/BrimDeck.Tests/NoticeAgendaTests.cs
+  h_77b547a3ff5b7d 1-103
+tests/BrimDeck.Tests/NoticeArchTests.cs
+  h_77b547a3ff5b7d 1-82
+tests/BrimDeck.Tests/NoticeBannerTests.cs
+  h_77b547a3ff5b7d 1-331
+tests/BrimDeck.Tests/NoticeChatRestoreTests.cs
+  h_77b547a3ff5b7d 1-91
+tests/BrimDeck.Tests/NoticeCodeCorpus.cs
+  h_77b547a3ff5b7d 1-187
+tests/BrimDeck.Tests/NoticeCodeTests.cs
+  h_77b547a3ff5b7d 1-244
+tests/BrimDeck.Tests/NoticeCoreTests.cs
+  h_77b547a3ff5b7d 1-654
+tests/BrimDeck.Tests/NoticeDingTalkTests.cs
+  h_77b547a3ff5b7d 1-163
+tests/BrimDeck.Tests/NoticeEventLogTests.cs
+  h_77b547a3ff5b7d 1-701
+tests/BrimDeck.Tests/NoticeFeishuTests.cs
+  h_77b547a3ff5b7d 1-102
+tests/BrimDeck.Tests/NoticeFilterTests.cs
+  h_77b547a3ff5b7d 1-182
+tests/BrimDeck.Tests/NoticeFlashTests.cs
+  h_77b547a3ff5b7d 1-201
+tests/BrimDeck.Tests/NoticeFocusTests.cs
+  h_77b547a3ff5b7d 1-120
+tests/BrimDeck.Tests/NoticeGlyphTests.cs
+  h_77b547a3ff5b7d 1-160
+tests/BrimDeck.Tests/NoticeLevelTests.cs
+  h_77b547a3ff5b7d 1-249
+tests/BrimDeck.Tests/NoticeLoopFollowupTests.cs
+  h_77b547a3ff5b7d 1-378
+tests/BrimDeck.Tests/NoticeMomentsTests.cs
+  h_77b547a3ff5b7d 1-330
+tests/BrimDeck.Tests/NoticeOpsTests.cs
+  h_77b547a3ff5b7d 1-136
+tests/BrimDeck.Tests/NoticePageFocusTests.cs
+  h_77b547a3ff5b7d 1-45
+tests/BrimDeck.Tests/NoticeProtocolTests.cs
+  h_77b547a3ff5b7d 1-213
+tests/BrimDeck.Tests/NoticeRobustTests.cs
+  h_77b547a3ff5b7d 1-306
+tests/BrimDeck.Tests/NoticeSoundTests.cs
+  h_77b547a3ff5b7d 1-162
+tests/BrimDeck.Tests/NoticeThemeFitTests.cs
+  h_77b547a3ff5b7d 1-131
+tests/BrimDeck.Tests/NoticeTimeTests.cs
+  h_77b547a3ff5b7d 1-307
+tests/BrimDeck.Tests/NoticeWindowsAppTests.cs
+  h_77b547a3ff5b7d 1-211
+tests/BrimDeck.Tests/NoticeWindowsSyncTests.cs
+  h_77b547a3ff5b7d 1-54
+tests/BrimDeck.Tests/NoticeWsl2OpsTests.cs
+  h_77b547a3ff5b7d 1-229
+tests/BrimDeck.Tests/NoticeWslOpsTests.cs
+  h_77b547a3ff5b7d 1-220
+tests/BrimDeck.Tests/OfficialDriverTests.cs
+  h_77b547a3ff5b7d 42-48,99,105,153-157
+tests/BrimDeck.Tests/PageSwitchFitTests.cs
+  h_77b547a3ff5b7d 1-22
+tests/BrimDeck.Tests/PixelBlocksTests.cs
+  h_77b547a3ff5b7d 19-20
+tests/BrimDeck.Tests/PowerTests.cs
+  h_77b547a3ff5b7d 48-57
+tests/BrimDeck.Tests/ProfileTests.cs
+  h_77b547a3ff5b7d 204-226
+tests/BrimDeck.Tests/Program.cs
+  h_77b547a3ff5b7d 16-35,37,53-93,105,115,126,145-146,154-160,192,216-219
+tests/BrimDeck.Tests/ReferenceHeadsetTests.cs
+  h_77b547a3ff5b7d 1-171
+tests/BrimDeck.Tests/ReferenceKeyboardTests.cs
+  h_77b547a3ff5b7d 1-211
+tests/BrimDeck.Tests/ReferenceLogitechTests.cs
+  h_77b547a3ff5b7d 1-120
+tests/BrimDeck.Tests/ReferenceMchoseTests.cs
+  h_77b547a3ff5b7d 1-222
+tests/BrimDeck.Tests/ReferenceMouseTests.cs
+  h_77b547a3ff5b7d 1-175
+tests/BrimDeck.Tests/ReferenceRazerTests.cs
+  h_77b547a3ff5b7d 1-86
+tests/BrimDeck.Tests/RowBatchesTests.cs
+  h_77b547a3ff5b7d 1-55
+tests/BrimDeck.Tests/SettingsMigrationTests.cs
+  h_77b547a3ff5b7d 43-75
+tests/BrimDeck.Tests/ShelfTests.cs
+  h_77b547a3ff5b7d 344
+tests/BrimDeck.Tests/SystemMonitorTests.cs
+  h_77b547a3ff5b7d 319,339,341-342,344,348,351,362,364
+tests/BrimDeck.Tests/TextClarityTests.cs
+  h_77b547a3ff5b7d 1-57
+tests/BrimDeck.Tests/ThemeCoverageTests.cs
+  h_77b547a3ff5b7d 35-40
+tests/BrimDeck.Tests/ToastActivationTests.cs
+  h_77b547a3ff5b7d 1-123
+tests/BrimDeck.Tests/UsageTrendTests.cs
+  h_77b547a3ff5b7d 23-25,33,78-104
+tests/BrimDeck.Tests/WeChatTests.cs
+  h_77b547a3ff5b7d 1-203
+tests/BrimDeck.Tests/WeatherCacheTests.cs
+  h_77b547a3ff5b7d 1-144
+tests/BrimDeck.WindowsTests/AppIdentityChecks.cs
+  h_77b547a3ff5b7d 22-36
+tests/BrimDeck.WindowsTests/BrimDeck.WindowsTests.csproj
+  h_77b547a3ff5b7d 26,30-33,54,77,86-89
+tests/BrimDeck.WindowsTests/DropRelayChecks.cs
+  h_77b547a3ff5b7d 56-73
+tests/BrimDeck.WindowsTests/NoticeBannerRegistryTests.cs
+  h_77b547a3ff5b7d 1-59
+tests/BrimDeck.WindowsTests/NoticeChatRestoreTests.cs
+  h_77b547a3ff5b7d 1-19
+tests/BrimDeck.WindowsTests/NoticeFlashWatchTests.cs
+  h_77b547a3ff5b7d 1-23
+tests/BrimDeck.WindowsTests/NoticeFocusChecks.cs
+  h_77b547a3ff5b7d 1-27
+tests/BrimDeck.WindowsTests/NoticePanelTests.cs
+  h_77b547a3ff5b7d 1-232
+tests/BrimDeck.WindowsTests/NoticeProtectionTests.cs
+  h_77b547a3ff5b7d 1-26
+tests/BrimDeck.WindowsTests/NoticeRowBatchTests.cs
+  h_77b547a3ff5b7d 1-24
+tests/BrimDeck.WindowsTests/NoticeSoundChecks.cs
+  h_77b547a3ff5b7d 1-182
+tests/BrimDeck.WindowsTests/PageCapsuleTests.cs
+  h_77b547a3ff5b7d 27,29-32,46
+tests/BrimDeck.WindowsTests/Program.cs
+  h_77b547a3ff5b7d 28,32,37-38,40-41,47-48,56-61,65-68,77,93,108-121,169,171,174
+tests/BrimDeck.WindowsTests/ShellLaunchChecks.cs
+  h_77b547a3ff5b7d 1-19
+tests/BrimDeck.WindowsTests/TextClarityChecks.cs
+  h_77b547a3ff5b7d 1-78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.6",
+  "base_commit_sha": "261c02ee0a53008d47bc5eddf57328660a779bf9",
+  "prompts": {},
+  "humans": {
+    "h_77b547a3ff5b7d": {
+      "author": "y00812621 <yuhao84@huawei.com>"
+    }
+  },
+  "sessions": {
+    "s_f1b24ea7e597dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "38ee8ba0-827c-4a52-9956-96511deca3ca",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "y00812621 <yuhao84@huawei.com>"
+    }
+  }
+}
