@@ -27,7 +27,7 @@ public sealed partial class SettingsWindow
     {
         if (!IsLoaded) return;
         if (_preview) EndPreview();
-        ShowPage(_page);
+        ShowRoute(_currentRoute);
     }
 
     private void ProfilesSettings()
@@ -63,7 +63,7 @@ public sealed partial class SettingsWindow
         }
         create.Child = pair;
         SectionTitle(Loc.T("配置", "Profiles"), create);
-        Group([.. shared.Profiles.Select(profile => ProfileRow(shared, profile))]);
+        AnchorGroup("profiles.manage.list", [.. shared.Profiles.Select(profile => ProfileRow(shared, profile))]);
         DisplayProfiles(shared);
         ProfileRules(shared);
         BackupSettings();
@@ -203,7 +203,15 @@ public sealed partial class SettingsWindow
         var displays = Displays.Current();
         bool chosenMode = shared.Display == DisplayPlacement.Chosen;
         var missing = chosenMode ? shared.DisplayMonitors.Where(c => displays.All(d => d.Id != c.Id)).ToList() : [];
-        if (displays.Count < 2 && missing.Count == 0) return;
+        if (displays.Count < 2 && missing.Count == 0)
+        {
+            SectionTitle(Loc.T("显示器", "Displays"));
+            var note = TextLine(Loc.T("当前仅连接一台显示器；接入多台显示器后可在此为每台显示器单独指定配置档。", "Only one display is currently connected. Connect additional displays to assign per-display profiles here."), 12.5, TextSecondary);
+            note.TextWrapping = TextWrapping.Wrap;
+            note.Margin = new Thickness(0, 8, 0, 8);
+            AnchorGroup("profiles.display.placement", note);
+            return;
+        }
         SectionTitle(Loc.T("显示器", "Displays"));
         var modes = new UniformGrid { Columns = 2, Width = 240 };
         foreach (var (placement, name) in new[] { (DisplayPlacement.Primary, Loc.T("仅主显示器", "Primary only")), (DisplayPlacement.Chosen, Loc.T("自选显示器", "Choose displays")) })
@@ -257,7 +265,7 @@ public sealed partial class SettingsWindow
                 rows.Add(DisplayLine(Row(label, RemoveButton(label, () => ChangeShared(s => s.DisplayMonitors.RemoveAll(c => c.Id == gone.Id))))));
             }
         }
-        Group([.. rows]);
+        AnchorGroup("profiles.display.placement", [.. rows]);
     }
 
     // The displays are items under "显示在", so their names are not set as headings.
@@ -289,11 +297,11 @@ public sealed partial class SettingsWindow
         Grid.SetColumn(controls, 1); head.Children.Add(controls);
         var displays = Displays.Current();
         _ruleOptions.Clear();
-        if (n == 0) { Group(head); return; }
+        if (n == 0) { AnchorGroup("profiles.rules.autoSwitch", head); return; }
         var rows = new StackPanel();
         foreach (var rule in shared.ProfileRules) rows.Children.Add(RuleRow(shared, rule, rows, displays));
         UpdateDividers(rows);
-        Group(head, rows);
+        AnchorGroup("profiles.rules.autoSwitch", head, rows);
     }
 
     private const double RuleRowHeight = 44;

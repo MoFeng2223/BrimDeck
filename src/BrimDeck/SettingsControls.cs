@@ -147,6 +147,7 @@ public sealed partial class SettingsWindow
             SmallChange=tick,LargeChange=tick*2,TickFrequency=tick,IsSnapToTickEnabled=true,IsMoveToPointEnabled=true,VerticalAlignment=VerticalAlignment.Center };
         var box = new TextBox { Style=(Style)FindResource("SettingsNumber"),Width=40,Text=Shown(slider.Value),VerticalAlignment=VerticalAlignment.Center };
         input = box;
+        InputMethod.SetIsInputMethodEnabled(box, false);
         AutomationProperties.SetName(slider,title); AutomationProperties.SetName(box,Loc.T(title+"数值", title+" value"));
         var units=TextLine(unit,10,TextTertiary);units.Margin=new Thickness(4,0,6,0);units.VerticalAlignment=VerticalAlignment.Center;
         var minus=new RepeatButton { Style=(Style)FindResource("SettingsStepper"),Content="−" };
@@ -188,13 +189,18 @@ public sealed partial class SettingsWindow
     // (in the accent color when it is not a danger). subject: what the action is done to, shown between the title and the message.
     private bool Confirm(string title, string message, string action, bool danger = true, FrameworkElement? subject = null)
     {
+        var screen = Native.WindowsHost.WindowScreen(this);
         var dialog = new Window { Title = title, Owner = this, Width = 400, SizeToContent = SizeToContent.Height,
+            MaxHeight = Math.Max(260, screen.Work.Height / screen.Scale - 48),
             WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, FontFamily = SettingsFont(UiFontRole.Panel),
             Background = UI.Brush(Surface), Foreground = UI.Brush(TextPrimary), ResizeMode = ResizeMode.NoResize };
         dialog.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/BrimDeck;component/SettingsResources.xaml", UriKind.Relative) });
         _palette.Apply(dialog.Resources); Native.SettingsChrome.Apply(dialog);
         dialog.SourceInitialized += (_, _) => Native.SettingsChrome.SetTheme(dialog, _palette.Dark);
-        TextOptions.SetTextFormattingMode(dialog, TextFormattingMode.Display);
+        TextOptions.SetTextFormattingMode(dialog, TextFormattingMode.Ideal);
+        void RefreshDialogTheme() { _palette.Apply(dialog.Resources); dialog.Background = UI.Brush(Surface); dialog.Foreground = UI.Brush(TextPrimary); Native.SettingsChrome.SetTheme(dialog, _palette.Dark); }
+        PaletteChanged += RefreshDialogTheme;
+        dialog.Closed += (_, _) => PaletteChanged -= RefreshDialogTheme;
         bool confirmed = false;
         dialog.Content = ConfirmFrame(dialog, title, message, action, danger, subject, chosen => { confirmed = chosen; dialog.Close(); }, out var cancel);
         // Cancel has the focus, so Enter alone does not delete.
@@ -207,17 +213,29 @@ public sealed partial class SettingsWindow
     // buttons' styles are found; done: true for the action, false for Cancel.
     private Border ConfirmFrame(FrameworkElement styles, string title, string message, string action, bool danger, FrameworkElement? subject, Action<bool> done, out Button cancel)
     {
-        var panel = new StackPanel { Margin = new Thickness(24, 20, 24, 20) };
-        var heading = TextLine(title, 16, TextPrimary, FontWeights.SemiBold); heading.Margin = new Thickness(0, 0, 0, 10); panel.Children.Add(heading);
-        if (subject is not null) { subject.Margin = new Thickness(0, 4, 0, 14); panel.Children.Add(subject); }
-        var text = TextLine(message, 12.5, TextSecondary); text.TextWrapping = TextWrapping.Wrap; panel.Children.Add(text);
+        var content = new StackPanel();
+        var heading = TextLine(title, 16, TextPrimary, FontWeights.SemiBold); heading.Margin = new Thickness(0, 0, 0, 10); content.Children.Add(heading);
+        if (subject is not null) { subject.Margin = new Thickness(0, 4, 0, 14); content.Children.Add(subject); }
+        var text = TextLine(message, 12.5, TextSecondary); text.TextWrapping = TextWrapping.Wrap; content.Children.Add(text);
+        var scroller = new ScrollViewer
+        {
+            Content = content,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Focusable = false,
+        };
         cancel = ActionButton(Loc.T("取消", "Cancel"), () => done(false)); cancel.Style = (Style)styles.FindResource("SettingsOutlineButton"); cancel.IsCancel = true;
         var confirm = ActionButton(action, () => done(true)); confirm.Style = (Style)styles.FindResource(danger ? "SettingsDangerButton" : "SettingsPrimaryButton");
         foreach (var button in new[] { cancel, confirm }) { button.MinWidth = 84; button.Padding = new Thickness(14, 6, 14, 6); }
         confirm.Margin = new Thickness(8, 0, 0, 0);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 20, 0, 0) };
-        buttons.Children.Add(cancel); buttons.Children.Add(confirm); panel.Children.Add(buttons);
-        var frame = new Border { BorderThickness = new Thickness(1), Child = panel };
+        buttons.Children.Add(cancel); buttons.Children.Add(confirm);
+        var layout = new Grid { Margin = new Thickness(24, 20, 24, 20) };
+        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        layout.Children.Add(scroller);
+        Grid.SetRow(buttons, 1); layout.Children.Add(buttons);
+        var frame = new Border { BorderThickness = new Thickness(1), Child = layout };
         frame.SetResourceReference(Border.BorderBrushProperty, "SettingsBorder");
         frame.SetResourceReference(Border.BackgroundProperty, "SettingsSurface");
         return frame;
