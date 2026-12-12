@@ -63,6 +63,13 @@ public sealed class IslandBorder : Border
         nameof(Pixel), typeof(double), typeof(IslandBorder), new FrameworkPropertyMetadata(0d, FrameworkPropertyMetadataOptions.AffectsRender | FrameworkPropertyMetadataOptions.AffectsArrange));
     public static readonly DependencyProperty BevelBrushProperty = DependencyProperty.Register(
         nameof(BevelBrush), typeof(Brush), typeof(IslandBorder), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+    // Liquid glass's optical edge (GlassEdge), drawn in place of the rim; MainWindow.Glass sets it while the glass shows.
+    private GlassEdge? _edge;
+    internal GlassEdge? Edge
+    {
+        get => _edge;
+        set { if (ReferenceEquals(_edge, value)) return; _edge = value; _rings = null; InvalidateVisual(); }
+    }
 
     private Pen? _rim;
     private (Size Size, double Shoulder, CornerRadius Corners, double Inset, double Step, double Rim)? _outlineKey;
@@ -120,10 +127,11 @@ public sealed class IslandBorder : Border
             return;
         }
         // See-through: the base color and the layers together take the surface's opacity, and the rim its own, so the outline can
-        // stay readable over a clear surface or go with it.
+        // stay readable over a clear surface or go with it. The base is drawn even fully clear (liquid glass or 100% transparent) at
+        // LeastSurface so its outline keeps taking the pointer; theme layers are skipped when SurfaceOpacity is 0.
         if (surface < 1) drawingContext.PushOpacity(surface);
         drawingContext.DrawGeometry(Background, null, outline);
-        if (material > 0)
+        if (material > 0 && SurfaceOpacity > 0)
         {
             if (fading) drawingContext.PushOpacity(material);
             Layers(drawingContext, outline);
@@ -152,6 +160,7 @@ public sealed class IslandBorder : Border
 
     private void Rim(DrawingContext drawingContext, Geometry outline)
     {
+        if (_edge is { Count: > 0 } edge && Pixel <= 0) { DrawEdge(drawingContext, edge); return; }
         if (RimWidth <= 0) return;
         double topRim = EffectiveTopRim();
         if (_bevel is { } bevel && BevelBrush is { } shade)
@@ -197,6 +206,35 @@ public sealed class IslandBorder : Border
             }
         }
     }
+
+    // The optical edge as its rings (GlassEdge): ring k lies between the outline drawn k and k + 1 steps inside, so each pixel of
+    // the edge is covered by one ring once. Each ring is the two outlines written into one StreamGeometry filled even-odd (BuildRing):
+    // no widened or combined geometry to compute, and its bounds, which the render pass reads, need no conversion to a path (a
+    // GeometryGroup's cost about 18 KB of path objects per ring on every frame of an animation).
+    private void DrawEdge(DrawingContext drawingContext, GlassEdge edge)
+    {
+        // The rings for this frame's size, before they are drawn: an animation's frame is drawn once, with its own rings.
+        edge.Fit?.Invoke(RenderSize.Height);
+        var key = (_outline, edge.Count, edge.Step, edge.Width);
+        if (_rings is null || _ringsKey != key)
+        {
+            _ringsKey = key;
+            _rings ??= new Geometry[GlassEdge.MaxBands];
+            double outer = Inset;
+            for (int k = 0; k < edge.Count; k++)
+            {
+                double inner = Inset + Math.Min((k + 1) * edge.Step, edge.Width);
+                _rings[k] = BuildRing(RenderSize.Width, RenderSize.Height, ShoulderRadius, CornerRadius, outer, inner);
+                outer = inner;
+            }
+        }
+        for (int k = 0; k < edge.Count; k++) drawingContext.DrawGeometry(edge.Brushes[k], null, _rings[k]);
+    }
+    private Geometry[]? _rings;
+    private (Geometry Outline, int Count, double Step, double Width)? _ringsKey;
+    // The rings drawn last and the edge width they were made for (for the checks).
+    internal Geometry? Ring(int k) => _rings is { } rings && _ringsKey is { } key && k < key.Count ? rings[k] : null;
+    internal double RingsWidth => _ringsKey?.Width ?? double.NaN;
 
     private (Geometry Rim, Geometry Top) OpenRim()
     {
@@ -440,12 +478,37 @@ public sealed class IslandBorder : Border
         return (light, topLight, shade);
     }
 
+    // The band between the outline drawn outerInset and innerInset inside the bounds: both outlines as two figures of one
+    // StreamGeometry, filled even-odd, each placed where BuildOutline's own transform puts it. Frozen.
+    internal static Geometry BuildRing(double w, double h, double shoulderRadius, CornerRadius corners, double outerInset, double innerInset)
+    {
+        if (!(w > 0) || !(h > 0)) return Geometry.Empty;
+        var geometry = new StreamGeometry { FillRule = FillRule.EvenOdd };
+        using (var path = geometry.Open())
+        {
+            WriteOutline(path, GlassBoundaryMath.Measure(w, h, shoulderRadius, corners.TopLeft, corners.TopRight, corners.BottomRight, corners.BottomLeft, outerInset), true);
+            WriteOutline(path, GlassBoundaryMath.Measure(w, h, shoulderRadius, corners.TopLeft, corners.TopRight, corners.BottomRight, corners.BottomLeft, innerInset), true);
+        }
+        geometry.Freeze();
+        return geometry;
+    }
+
     // The island's smooth outline for a size, shoulder and corners; insetBy draws it that far inside the bounds (Inset). Dynamic
     // notices draw the same outline (IslandNotice), so that they start and end exactly on the island. openTop leaves out the
     // top edge between the shoulders or the top corners, as a line for the rim to be drawn along: it starts where that edge
     // ends and stops where it began (BuildTopEdge gives the edge alone). Frozen.
     internal static Geometry BuildOutline(double w, double h, double shoulderRadius, CornerRadius corners, double insetBy = 0, bool openTop = false)
     {
+        if (!openTop)
+        {
+            if (!(w > 0) || !(h > 0)) return Geometry.Empty;
+            var o = GlassBoundaryMath.Measure(w, h, shoulderRadius, corners.TopLeft, corners.TopRight, corners.BottomRight, corners.BottomLeft, insetBy);
+            var closed = new StreamGeometry();
+            using (var path = closed.Open()) WriteOutline(path, o, false);
+            if (o.Inset > 0) closed.Transform = new TranslateTransform(o.Inset, o.Top);
+            closed.Freeze();
+            return closed;
+        }
         if (OutlineFrame.Of(w, h, shoulderRadius, corners, insetBy) is not { } f) return Geometry.Empty;
         (w, h) = (f.W, f.H);
         double shoulder = f.Shoulder, shoulderDepth = f.Depth, left = f.Left, right = f.Right, bl = f.Bl, br = f.Br, tl = f.Tl, tr = f.Tr;
@@ -453,23 +516,14 @@ public sealed class IslandBorder : Border
         var geometry = new StreamGeometry();
         using (var path = geometry.Open())
         {
-            if (openTop) path.BeginFigure(new Point(f.TopTo, 0), false, false);
-            else
-            {
-                path.BeginFigure(new Point(f.TopFrom, 0), true, true);
-                path.LineTo(new Point(f.TopTo, 0), true, false);
-            }
+            path.BeginFigure(new Point(f.TopTo, 0), false, false);
             if (shoulder > 0)
             {
-                // Two C2-joined cubics: curvature starts and ends at zero, matching
-                // the straight edges. Independent width/depth avoids a circular cutout.
                 path.BezierTo(new Point(w - shoulder * .28, 0), new Point(w - shoulder * .64, 0),
                     new Point(w - shoulder * .82, shoulderDepth * .18), true, true);
                 path.BezierTo(new Point(right, shoulderDepth * .36), new Point(right, shoulderDepth * .72),
                     new Point(right, shoulderDepth), true, true);
             }
-            // A square corner has no curve: an open outline would otherwise start on a curve of no length, which gives its
-            // end no direction.
             else if (tr > 0)
                 path.BezierTo(new Point(w - tr * (1 - k), 0), new Point(w, tr * (1 - k)),
                     new Point(w, tr), true, true);
@@ -517,19 +571,100 @@ public sealed class IslandBorder : Border
         public static OutlineFrame? Of(double w, double h, double shoulderRadius, CornerRadius corners, double insetBy)
         {
             if (!(w > 0) || !(h > 0)) return null;
-            // The shoulders are sized on the full bounds, so an inset outline has the same shoulders moved in by the inset: its
-            // curves then lie inside the full outline's. The corners keep their centres and lose the inset from their radii.
             double shoulder = Math.Clamp(shoulderRadius, 0, Math.Min(w / 4, h / 2));
             double depth = shoulder * (7d / 16);
             double inset = Math.Clamp(insetBy, 0, Math.Min(w, h) / 4), top = shoulder > 0 ? 0 : inset;
             w -= 2 * inset; h -= top + inset;
             double left = shoulder, right = w - shoulder;
-            // With shoulders the bottom corners also stay within half the height, so the limit does not jump when a shoulder
-            // shrinking to nothing on a low surface (a notch becoming the line) ends; a notch at rest never reaches either bound.
             double limit = Math.Max(0, Math.Min(shoulder > 0 ? Math.Min(h - depth, h / 2) : h / 2, (right - left) / 2));
             return new(w, h, shoulder, depth, inset, top, left, right,
                 Math.Clamp(corners.BottomLeft - inset, 0, limit), Math.Clamp(corners.BottomRight - inset, 0, limit),
                 Math.Clamp(corners.TopLeft - inset, 0, Math.Min(w, h) / 2), Math.Clamp(corners.TopRight - inset, 0, Math.Min(w, h) / 2));
+        }
+    }
+
+    // One outline as a closed figure (GlassBoundaryMath.WriteOutline, which the glass layer's clip is written from too); placed:
+    // moved by the inset in its points, where BuildOutline gives the geometry that move as its transform instead.
+    private static void WriteOutline(StreamGeometryContext path, GlassBoundaryMath.Layout o, bool placed)
+    {
+        var sink = new StreamSink(path);
+        GlassBoundaryMath.WriteOutline(o, placed, ref sink);
+    }
+
+    private readonly struct StreamSink(StreamGeometryContext path) : GlassBoundaryMath.IOutlineSink
+    {
+        public void Begin(double x, double y) => path.BeginFigure(new(x, y), true, true);
+        public void Line(double x, double y) => path.LineTo(new(x, y), true, false);
+        public void Curve(double x1, double y1, double x2, double y2, double x3, double y3)
+            => path.BezierTo(new(x1, y1), new(x2, y2), new(x3, y3), true, true);
+    }
+}
+
+// Liquid glass's optical edge (GlassBoundaryMath.Bands): up to MaxBands rings a step (one device pixel) wide inward from the outline,
+// ring k drawn with Brushes[k]. The brushes are the light's gradient across the island at each ring's strength; they stay mutable,
+// so the light's direction, the opening and the palette move them in place on any frame without a new brush. IslandBorder draws
+// anew only for new rings (Shape returns true); a new height is shaped for (Fit) as it is drawn.
+internal sealed class GlassEdge
+{
+    public const int MaxBands = 16;
+    public readonly LinearGradientBrush[] Brushes = new LinearGradientBrush[MaxBands];
+    private readonly GradientStopCollection _stops = [];
+    private readonly double[] _alphas = new double[MaxBands];
+    public int Count { get; private set; }
+    public double Step { get; private set; }
+    public double Width { get; private set; }
+    internal Action<double>? Fit { get; set; }
+
+    public GlassEdge()
+    {
+        for (int k = 0; k < MaxBands; k++) Brushes[k] = new LinearGradientBrush { GradientStops = _stops, Opacity = 0 };
+    }
+
+    public bool Shape(double widthDip, double step, double peak, double baseline, double strength)
+    {
+        if (!(widthDip > 0) || !(step > 0)) widthDip = 0;
+        double ring = 1;
+        int count = widthDip > 0 ? GlassBoundaryMath.Bands(widthDip / step, peak, baseline, _alphas, out ring) : 0;
+        double width = Math.Min(Math.Round(widthDip / step * 100) / 100, count * ring) * step;
+        bool changed = count != Count || ring * step != Step || Math.Abs(width - Width) > 1e-9;
+        Count = count; Step = ring * step; Width = width;
+        for (int k = 0; k < MaxBands; k++)
+        {
+            double opacity = k < count ? Math.Clamp(_alphas[k] * strength, 0, 1) : 0;
+            if (Brushes[k].Opacity != opacity) Brushes[k].Opacity = opacity;
+        }
+        return changed;
+    }
+
+    public void Stops(IReadOnlyList<Color> colors)
+    {
+        double brightest = 0;
+        foreach (var c in colors) brightest = Math.Max(brightest, c.A);
+        if (colors.Count < 2 || brightest <= 0) { colors = [Colors.White, Colors.White]; brightest = 255; }
+        if (_stops.Count != colors.Count)
+        {
+            _stops.Clear();
+            for (int i = 0; i < colors.Count; i++) _stops.Add(new GradientStop(Colors.Transparent, (double)i / (colors.Count - 1)));
+        }
+        var relative = new double[colors.Count];
+        for (int i = 0; i < colors.Count; i++) relative[i] = colors[i].A / brightest;
+        var shown = new double[colors.Count];
+        GlassBoundaryMath.LightStops(relative, shown);
+        for (int i = 0; i < colors.Count; i++)
+        {
+            var c = colors[i];
+            var color = Color.FromArgb((byte)Math.Round(shown[i] * 255), c.R, c.G, c.B);
+            if (_stops[i].Color != color) _stops[i].Color = color;
+        }
+    }
+
+    public void Light((double X, double Y) start, (double X, double Y) end)
+    {
+        Point a = new(start.X, start.Y), b = new(end.X, end.Y);
+        foreach (var brush in Brushes)
+        {
+            if (brush.StartPoint != a) brush.StartPoint = a;
+            if (brush.EndPoint != b) brush.EndPoint = b;
         }
     }
 }

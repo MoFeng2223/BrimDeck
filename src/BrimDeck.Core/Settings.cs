@@ -811,6 +811,7 @@ public sealed class DeckSettings
     public int ExpandedRimTransparency { get; set; }
     public int CompactContentTransparency { get; set; }
     public int ExpandedContentTransparency { get; set; }
+    public int GlassTransparency { get; set; } = GlassMaterial.DefaultTransparency;
     public const int MaxSurfaceTransparency = 100;
     // Fainter content cannot be read.
     public const int MaxContentTransparency = 70;
@@ -1409,6 +1410,7 @@ public sealed class DeckSettings
         ExpandedRimTransparency = Math.Clamp(ExpandedRimTransparency, 0, 100);
         CompactContentTransparency = Math.Clamp(CompactContentTransparency, 0, MaxContentTransparency);
         ExpandedContentTransparency = Math.Clamp(ExpandedContentTransparency, 0, MaxContentTransparency);
+        GlassTransparency = GlassMaterial.NormalizeTransparency(GlassTransparency);
         if (!Enum.IsDefined(MonitorPalette)) MonitorPalette = MonitorPalette.Theme;
         MonitorCustomColors ??= new();
         MonitorCustomColors.Normalize();
@@ -1456,7 +1458,16 @@ public sealed class DeckSettings
         CloseDelay = Math.Clamp(CloseDelay, 0, 2000);
         AnimationDuration = Math.Clamp(AnimationDuration, 100, 1000);
         if (!Enum.IsDefined(Theme)) Theme = SettingsTheme.System;
-        PanelTheme = PanelThemes.NormalizeId(PanelTheme) is { Length: > 0 } panelTheme ? panelTheme : PanelThemes.Dark;
+        var previousTheme = PanelThemes.NormalizeId(PanelTheme);
+        PanelTheme = previousTheme switch
+        {
+            PanelThemes.GlassLight or PanelThemes.GlassDark => PanelThemes.GlassAuto,
+            "" => PanelThemes.Dark,
+            _ => previousTheme
+        };
+        if (PanelTheme != previousTheme && PanelTheme == PanelThemes.GlassAuto
+            && !ThemeChoices.ContainsKey(PanelTheme) && ThemeChoices.TryGetValue(previousTheme, out var legacyGlass))
+            ThemeChoices[PanelTheme] = legacyGlass.Copy();
         // "system" or two valid, different times; anything else keeps the theme's own choice.
         ThemeDaylight = PanelThemes.NormalizeDaylightSetting(ThemeDaylight);
         Language = Loc.Normalize(Language);

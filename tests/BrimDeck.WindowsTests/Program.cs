@@ -34,7 +34,8 @@ internal static class Program
             if (args is ["--only", "popup"]) { PopupGhostChecks.Run(Check); return Finish(); }
             if (args is ["--only", "clarity"]) { TextClarityChecks.Run(Check); return Finish(); }
             if (args is ["--only", "themecards"]) { ThemeCardChecks.Run(Check); return Finish(); }
-            if (args is ["--only", "glass"]) { SurfaceGlassChecks.Run(Check); return Finish(); }
+            if (args is ["--only", "glass"]) { SurfaceGlassChecks.Run(Check); GlassChecks.Run(Check); AcrylicProbeChecks.Run(Check); return Finish(); }
+            if (args is ["--only", "edge"]) { EdgeRingChecks.Run(Check); return Finish(); }
             if (args is ["--only", "hoverowners"]) { HoverOwnerChecks.Run(Check); return Finish(); }
             if (args is ["--only", "fonts"]) { FontFollowTests.Run(Check); return Finish(); }
             // "--only notices": the notice checks alone. They lay out panels and call Windows; none sends input or captures the screen.
@@ -93,6 +94,8 @@ internal static class Program
             SurfaceGlassChecks.Run(Check);
             HoverOwnerChecks.Run(Check);
             PopupGhostChecks.Run(Check);
+            GlassChecks.Run(Check);
+            EdgeRingChecks.Run(Check);
             HandoverScaleChecks.Run(Check);
             TextClarityChecks.Run(Check);
             PanelKeyboardTests.Run(Check);
@@ -111,6 +114,7 @@ internal static class Program
                 var (bounds, work, scale) = WindowsHost.PrimaryScreen();
                 Check("primary display has usable bounds and DPI", bounds.Width > 0 && bounds.Height > 0
                     && work.Width > 0 && work.Height > 0 && scale > 0);
+                AcrylicProbeChecks.Run(Check);
                 SettingsMaximizeChecks.Run(Check);
                 AppIdentityChecks.Run(Check);
                 NoticeFocusChecks.Run(Check);
