@@ -1,0 +1,70 @@
+name: Issue stage
+# Keeps the Stage issue field and the issue's open or closed state in step:
+# - a new issue starts at Triage;
+# - closing an issue sets Stage to Done (completed) or Not planned (not planned, duplicate);
+# - reopening an issue whose Stage is Done or Not planned sets it back to Triage;
+# - setting Stage to Done or Not planned closes an open issue with that reason, and setting any
+#   other Stage reopens a closed issue.
+# Changes made by this workflow's own token start no further runs, so the two directions do not loop.
+on:
+  issues:
+    types: [opened, closed, reopened, field_added]
+permissions:
+  issues: write
+concurrency:
+  group: issue-stage-${{ github.event.issue.number }}
+jobs:
+  sync:
+    if: github.event.action != 'field_added' || github.event.issue_field.name == 'Stage'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      # The Stage field is defined on the repository owner's account (Settings > Planning > Issue fields).
+      STAGE_FIELD_ID: '51400507'
+      ACTION: ${{ github.event.action }}
+      ISSUE: ${{ github.event.issue.number }}
+      STATE: ${{ github.event.issue.state }}
+      REASON: ${{ github.event.issue.state_reason }}
+      NEW_STAGE: ${{ github.event.issue_field_value.option.name }}
+    steps:
+      - name: Sync Stage and issue state
+        run: |
+          set -euo pipefail
+          api_version='X-GitHub-Api-Version: 2026-03-10'
+
+          current_stage() {
+            gh api -H "$api_version" "repos/$GH_REPO/issues/$ISSUE/issue-field-values" \
+              --jq ".[] | select(.issue_field_id == $STAGE_FIELD_ID) | .single_select_option.name"
+          }
+
+          set_stage() {
+            jq -n --argjson id "$STAGE_FIELD_ID" --arg value "$1" \
+              '{issue_field_values: [{field_id: $id, value: $value}]}' |
+              gh api -X POST -H "$api_version" "repos/$GH_REPO/issues/$ISSUE/issue-field-values" --input - > /dev/null
+            echo "Stage of #$ISSUE set to $1"
+          }
+
+          case "$ACTION" in
+            opened)
+              if [ -z "$(current_stage)" ]; then set_stage Triage; fi
+              ;;
+            closed)
+              if [ "$REASON" = completed ]; then set_stage Done; else set_stage 'Not planned'; fi
+              ;;
+            reopened)
+              stage="$(current_stage)"
+              if [ "$stage" = Done ] || [ "$stage" = 'Not planned' ]; then set_stage Triage; fi
+              ;;
+            field_added)
+              if [ "$NEW_STAGE" = Done ] || [ "$NEW_STAGE" = 'Not planned' ]; then
+                if [ "$STATE" = open ]; then
+                  if [ "$NEW_STAGE" = Done ]; then reason=completed; else reason='not planned'; fi
+                  gh issue close "$ISSUE" --reason "$reason"
+                fi
+              elif [ "$STATE" = closed ]; then
+                gh issue reopen "$ISSUE"
+              fi
+              ;;
+          esac
