@@ -376,6 +376,17 @@ internal static class MusicTests
             && columns is { Cover: 0, SideCover: 0, InfoWidth: > 0, LyricLines: > 0 }
             && withoutTimeline.ProgressHeight == 0);
 
+        foreach (var preset in new[] { PanelSize.Compact, PanelSize.Standard, PanelSize.Spacious })
+        {
+            var size = MusicSizes.For(preset);
+            var page = MusicLayout.Calculate(size.Width, size.Height, true, true);
+            var c = page.Metrics;
+            check($"{preset} music times fit the seek row without overlapping lyrics or the play target",
+                page.ProgressHeight == c.SeekRow && c.TimeLine <= c.SeekRow && c.Bar < c.BarHover && c.BarHover <= c.SeekRow
+                && page.UpperHeight < page.ProgressY && page.ProgressY + page.ProgressHeight <= page.ControlsY - MusicLayout.ControlPadding
+                && page.ControlsY == MusicLayout.Calculate(size.Width, size.Height, true, false).ControlsY);
+        }
+
         // Shrinking the panel used to make a third lyric line reappear between two shorter layouts.
         var previous = MusicLayout.Calculate(width, DeckPages.MaxHeight, true, true);
         double? heightWithExtraLine = null;

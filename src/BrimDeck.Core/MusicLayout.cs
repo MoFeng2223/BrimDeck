@@ -20,7 +20,7 @@ public enum MusicLyricsState { Ready, Loading, None, Unavailable, Offline }
 // Bottom is the margin below the transport glyphs and equals Side, so the page has the same inset on three sides.
 public sealed record MusicMetrics(double Toolbar, double Top, double Bottom, double Side, double Gap, double MinColumn,
     double Title, double TitleLine, double Artist, double ArtistLine, double Lyric, double LyricLine, double MiddleGap,
-    double Time, double TimeLine, double SeekRow, double Bar, double BarHover, double SectionGap, double ControlsGap,
+    double Time, double TimeLine, double SeekRow, double Bar, double BarHover, double SectionGap, double ProgressGap,
     double Play, double Skip, double Mode, double Equalizer)
 {
     public static MusicMetrics At(double density)
@@ -40,21 +40,20 @@ public sealed record MusicMetrics(double Toolbar, double Top, double Bottom, dou
             Gap: Whole(18, 24, 30, 36), MinColumn: Whole(200, 220, 260, 300),
             Title: Half(15.5, 19, 25, 31), TitleLine: Whole(21, 25, 32, 40), Artist: Half(12, 13, 15.5, 19), ArtistLine: Whole(16, 18, 21, 26),
             Lyric: Half(12, 12.5, 14, 16.5), LyricLine: Whole(16, 19, 23, 28), MiddleGap: Whole(4, 8, 12, 16),
-            Time: Half(10, 11, 11.5, 12.5), TimeLine: Whole(12, 15, 16, 18), SeekRow: Whole(12, 16, 18, 20), Bar: Half(3, 4, 4, 5), BarHover: Whole(6, 8, 8, 10),
-            SectionGap: Whole(6, 10, 14, 18), ControlsGap: Whole(2, 6, 8, 10),
+            Time: Half(10, 11, 11.5, 12.5), TimeLine: Whole(12, 15, 16, 18), SeekRow: Whole(12, 16, 18, 20), Bar: Half(2, 2.5, 3, 3.5), BarHover: Whole(6, 8, 8, 10),
+            SectionGap: Whole(6, 10, 14, 18), ProgressGap: Whole(2, 4, 6, 8),
             Play: Whole(24, 30, 38, 44), Skip: Whole(18, 22, 28, 32), Mode: Whole(14, 17, 21, 24), Equalizer: Whole(12, 15, 19, 23));
     }
 }
 
-// The music page has two parts. The upper part holds the cover with the title, artist and lyrics beside it; the lower
-// part holds the progress bar with the times below its ends, then the transport buttons. Everything shares one left
-// and one right edge: the cover, the bar and the elapsed time start at the left; the text, the bar and the duration end
-// at the right. Positions are relative to the page body, the panel without its toolbar and margins.
+// The cover, title, artist and lyrics sit above a single progress row with a time at each end, then the transport buttons.
+// Positions are relative to the page body, the panel without its toolbar and margins.
 public sealed record MusicLayout(MusicMetrics Metrics, double Density, double BodyWidth, double BodyHeight, double Cover, double CoverY, double CoverRadius,
     double TextX, double TextWidth, bool MergeTitle, double HeaderHeight, double MiddleHeight, int LyricLines, bool ShowMessage,
-    double ProgressY, double ProgressHeight, double TimesY, double ControlsY, double ControlGap, double TripletX, double TripletWidth,
+    double ProgressY, double ProgressHeight, double ControlsY, double ControlGap, double TripletX, double TripletWidth,
     double ModeX, bool ShowFullControl, double FullControlRoom)
 {
+    public const double ControlPadding = 8;
     // The entry label shortens step by step to the room right of the transport.
     // In English the second step keeps the meaning in two words; "En…" in Segoe UI is narrower than "启…".
     public static string[] FullControlLabels => Loc.IsEnglish ? ["Enable full control", "Full control", "Enable…", "En…"] : ["启用完整控制", "启用完整…", "启用…", "启…"];
@@ -122,10 +121,10 @@ public sealed record MusicLayout(MusicMetrics Metrics, double Density, double Bo
         double bodyW = width - 2 * c.Side, bodyH = height - c.Toolbar - c.Top - c.Bottom;
         // The transport glyphs occupy 3..21 of a 24-unit square; their ink ends at the body bottom.
         double controlsY = Math.Round(bodyH - c.Play * 7 / 8), inkTop = controlsY + c.Play / 8;
-        // The times sit just below the bar, clear of it while the hovered bar is thicker.
-        double timesY = Math.Round(inkTop - c.ControlsGap - c.TimeLine);
-        double progressY = Math.Round(timesY - c.BarHover / 2 - 2 - c.SeekRow / 2), barTop = progressY + (c.SeekRow - c.Bar) / 2;
-        double upper = Math.Floor((timeline ? barTop : inkTop) - c.SectionGap);
+        // Keep the full seek target clear of the play button, including its transparent padding.
+        double progressHeight = timeline ? Math.Max(c.TimeLine, c.SeekRow) : 0;
+        double progressY = timeline ? controlsY - ControlPadding - progressHeight : 0;
+        double upper = Math.Floor(timeline ? progressY - c.ProgressGap : inkTop - c.SectionGap);
         double cover = Math.Max(40, Math.Min(upper, bodyW - c.Gap - c.MinColumn));
         double coverY = Math.Floor((upper - cover) / 2), textX = cover + c.Gap, textW = bodyW - textX;
         // The text beside the cover is as tall as the cover. Title and artist take a line each unless the lyrics or the
@@ -154,7 +153,7 @@ public sealed record MusicLayout(MusicMetrics Metrics, double Density, double Bo
         if (!enable) fullControlRoom = 0;
         double radius = Math.Clamp(Math.Round(cover * .08), 5, 16);
         return new(c, density, bodyW, bodyH, cover, coverY, radius, textX, textW, merge, headH, cover - headH, lines, showMessage,
-            timeline ? progressY : 0, timeline ? c.SeekRow : 0, timesY, controlsY, gap, tripletX, tripletW, modeX, enable, fullControlRoom) { UpperHeight = upper };
+            progressY, progressHeight, controlsY, gap, tripletX, tripletW, modeX, enable, fullControlRoom) { UpperHeight = upper };
     }
 
     // In the column layout the upper part has two columns, so the titles and the lyrics are not read as one block: the title,

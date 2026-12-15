@@ -74,6 +74,8 @@ public partial class MainWindow
         var point = e.GetPosition(GestureLayer);
         if (!_dragging)
         {
+            // Inside the lyric viewport a vertical drag scrolls the text. Horizontal gestures still use the page.
+            if (_lyricView?.Parent is Grid { IsMouseCaptured: true } && Math.Abs(point.Y - start.Y) >= Math.Abs(point.X - start.X)) return;
             if ((point - start).Length < MusicGestures.DragStart) return;
             _dragging = true;
             _releaseCoverPress?.Invoke();
