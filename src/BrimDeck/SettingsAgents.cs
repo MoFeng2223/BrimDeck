@@ -106,10 +106,14 @@ public sealed partial class SettingsWindow
             $"支持：{SupportedAgents()}。\n不支持：{UnsupportedAgents()}。\n开启时，多数工具在设置文件中加入 Hooks，关闭时删除；豆包在你的账号中安装插件；Dola、Grok Bot、小米 MiMo 桌面版只读取本机记录，不修改工具。",
             $"Supported: {SupportedAgents()}.\nNot supported: {UnsupportedAgents()}.\nMost tools get hooks in their settings file when turned on, removed when turned off. Doubao gets a plugin in your account. Dola, Grok Bot and Xiaomi MiMo desktop are only read from their local records; nothing of theirs is changed."));
         WatchAgents(targets, [.. desktop.Select(tool => tool.Id)]);
-        AgentToolsGroup(targets, states, brim, desktop);
+        var toolsBlock = Collect(() => AgentToolsGroup(targets, states, brim, desktop));
+        var toolsAnchor = Anchor("notices.agents.tools", toolsBlock);
+        Panel.SetZIndex(toolsAnchor, 1);
+        Target.Children.Add(toolsAnchor);
 
-        AgentStylesSection([.. targets.Where(t => IsOn(states[t.Key])).Select(t => t.Harness).DistinctBy(h => h.Id),
-            .. desktop.Where(tool => S.AgentDesktopOn.Contains(tool.Id))]);
+        var stylesBlock = Collect(() => AgentStylesSection([.. targets.Where(t => IsOn(states[t.Key])).Select(t => t.Harness).DistinctBy(h => h.Id),
+            .. desktop.Where(tool => S.AgentDesktopOn.Contains(tool.Id))]));
+        Target.Children.Add(Anchor("notices.agents.styles", stylesBlock));
         OtherToolsSection();
     }
 
