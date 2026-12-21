@@ -42,12 +42,16 @@ internal static class IndicatorFillTests
         var read = SettingsMigrations.Read(JsonSerializer.Serialize(saved));
         check("Indicator fill: chosen source round-trips through settings", read.ShownIndicatorFill == IndicatorFillSource.Gpu && !read.MusicIndicatorProgress);
         var appId = Guid.NewGuid();
-        var savedPick = new DeckSettings { IndicatorFill = IndicatorFillSource.Devices, IndicatorFillApp = appId, IndicatorFillDevice = "  bt:AA  " }; savedPick.Normalize();
+        var longKey = "hid:046D:C52B:" + new string('a', 140);
+        var savedPick = new DeckSettings { IndicatorFill = IndicatorFillSource.Devices, IndicatorFillApp = appId, IndicatorFillDevice = "  " + longKey + "  " }; savedPick.Normalize();
         var readPick = SettingsMigrations.Read(JsonSerializer.Serialize(savedPick));
         var blank = new DeckSettings { IndicatorFillDevice = "   " }; blank.Normalize();
         check("Indicator fill: the chosen app and device round-trip through settings, and a blank device key is no choice",
-            readPick.IndicatorFill == IndicatorFillSource.Devices && readPick.IndicatorFillApp == appId && readPick.IndicatorFillDevice == "bt:AA"
+            readPick.IndicatorFill == IndicatorFillSource.Devices && readPick.IndicatorFillApp == appId && readPick.IndicatorFillDevice == longKey
             && defaults.IndicatorFillApp is null && defaults.IndicatorFillDevice is null && blank.IndicatorFillDevice is null);
+        check("Indicator fill: its source and choices belong to the profile, as the rest of the collapsed style does",
+            Profiles.IsProfileKey(nameof(DeckSettings.IndicatorFill)) && Profiles.IsProfileKey(nameof(DeckSettings.IndicatorFillApp))
+            && Profiles.IsProfileKey(nameof(DeckSettings.IndicatorFillDevice)) && Profiles.IsProfileKey(nameof(DeckSettings.MusicIndicatorProgress)));
     }
 
     private static void Values(Action<string, bool> check)
@@ -75,6 +79,16 @@ internal static class IndicatorFillTests
             && Near(IndicatorFillValues.Quota(claudeApp, [claude, codex]), .88)
             && Near(IndicatorFillValues.Quota(new AppEntry { QuotaSource = ProviderId.Claude, SingleRingQuota = "5 小时额度" }, [claude, codex]), .35)
             && IndicatorFillValues.Quota(claudeApp, [new ProviderSnapshot(ProviderId.Claude), new ProviderSnapshot(ProviderId.Codex)]) is null);
+        // Two rows of one provider (two logins): the choice is the row, and its share comes from that login's snapshot only.
+        var firstLogin = new AppEntry { QuotaSource = ProviderId.Copilot, LoginRevision = Guid.NewGuid() };
+        var secondLogin = new AppEntry { QuotaSource = ProviderId.Copilot, LoginRevision = Guid.NewGuid() };
+        var logins = new List<AppEntry> { firstLogin, secondLogin };
+        var firstReading = new ProviderSnapshot(ProviderId.Copilot) { LoginKey = firstLogin.LoginKey, Quotas = [new("每周额度", 20, null, 10080)] };
+        var secondReading = new ProviderSnapshot(ProviderId.Copilot) { LoginKey = secondLogin.LoginKey, Quotas = [new("每周额度", 70, null, 10080)] };
+        check("Indicator fill: two logins of one provider keep their own quotas, chosen and read by row",
+            IndicatorFillValues.QuotaApp(logins, secondLogin.InstanceId)?.InstanceId == secondLogin.InstanceId
+            && Near(IndicatorFillValues.Quota(IndicatorFillValues.QuotaApp(logins, firstLogin.InstanceId)!, [firstReading, secondReading]), .2)
+            && Near(IndicatorFillValues.Quota(IndicatorFillValues.QuotaApp(logins, secondLogin.InstanceId)!, [firstReading, secondReading]), .7));
 
         var cpu = new CpuSample([new CoreSample(0, 0, CoreTier.Unknown, 1, .25, Reading<double>.Unavailable(""), null)], Reading<double>.Unavailable(""));
         var drive = new StorageDrive(0, "NVMe", [new StorageVolume(Storage.WindowsLetter ?? "C:", "", 1000, 250)]);
@@ -83,6 +97,7 @@ internal static class IndicatorFillTests
         { Storage = [drive], Battery = new BatterySample(73, BatteryState.Discharging, 1) };
         var empty = new MonitorSnapshot(DateTimeOffset.UtcNow, 8, Reading<CpuSample>.Unavailable(""), Reading<MemorySample>.Unavailable(""),
             Reading<NetworkSample>.Unavailable(""), Reading<GpuSample>.Unavailable(""), Reading<ProcessList>.Unavailable(""));
+        var sleepingGpu = snapshot with { Gpu = new GpuSample(0, Reading<ulong>.Unavailable("")) { NoReadings = true } };
         check("Indicator fill: monitor sources give CPU, memory, GPU, system drive and battery shares, and none without a reading",
             Near(IndicatorFillValues.Monitor(IndicatorFillSource.Cpu, snapshot), .25)
             && Near(IndicatorFillValues.Monitor(IndicatorFillSource.Memory, snapshot), .4)
@@ -91,6 +106,7 @@ internal static class IndicatorFillTests
             && Near(IndicatorFillValues.Monitor(IndicatorFillSource.Battery, snapshot), .73)
             && IndicatorFillValues.Monitor(IndicatorFillSource.Cpu, null) is null
             && IndicatorFillValues.Monitor(IndicatorFillSource.Storage, empty) is null
+            && IndicatorFillValues.Monitor(IndicatorFillSource.Gpu, sleepingGpu) is null
             && IndicatorFillValues.Monitor(IndicatorFillSource.Music, snapshot) is null);
 
         var mouse = new DeviceBattery("a", "Mouse", DeviceKind.Mouse, DeviceSource.Logitech, 82);

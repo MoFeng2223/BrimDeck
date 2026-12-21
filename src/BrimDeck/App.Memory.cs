@@ -623,7 +623,7 @@ public partial class App
             if (!monitor.Resting) later = true;
             else { Monitor = null; monitor.Dispose(); released = true; }
         }
-        if (Devices is { } devices && !devicesWanted && _devicePages.Count + _deviceStrips.Count == 0 && !_deviceSettings)
+        if (Devices is { } devices && !devicesWanted && _devicePages.Count + _deviceStrips.Count == 0 && _deviceWatchers.Count == 0)
         {
             if (devices.Demand != DeviceDemand.None) later = true;
             else { Devices = null; _deviceNotices = null; devices.Changed -= DeviceBatteriesChanged; devices.Dispose(); released = true; }

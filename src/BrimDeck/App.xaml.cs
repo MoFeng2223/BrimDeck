@@ -743,8 +743,8 @@ public partial class App : Application
     }
     private void UpdateDeviceDemand()
     {
-        // The settings page is not read for with the display off, as a panel is not (its own demand drops then).
-        var demand = _devicePages.Count + _deviceStrips.Count > 0 || _deviceSettings && !DisplayPower.Off ? DeviceDemand.Watch : DeviceDemand.None;
+        // The settings are not read for with the display off, as a panel is not (its own demand drops then).
+        var demand = _devicePages.Count + _deviceStrips.Count > 0 || _deviceWatchers.Count > 0 && !DisplayPower.Off ? DeviceDemand.Watch : DeviceDemand.None;
         if (Exiting || Devices is null && demand == DeviceDemand.None) return;
         if (Devices is null) { EnsureDevicePaceLoaded(); Devices = new DeviceBatteries(Dispatcher); Devices.UsePlan(MemoryPlan); Devices.Changed += DeviceBatteriesChanged; _deviceNotices = new DeviceNotices(this); }
         Devices.SetDemand(demand);
@@ -761,15 +761,26 @@ public partial class App : Application
         if (Exiting) return;
         foreach (var deck in Decks.ToList()) deck.OnDisplayPowerChanged();
     }
-    // The settings' devices page lists what is connected, so it reads the devices while it is open.
-    private bool _deviceSettings;
+    // The settings' devices page and the progress fill's device list read the devices while they show, so every connected device
+    // is listed; each owner keeps its own demand, so one page closing does not stop what another still shows.
+    private readonly HashSet<object> _deviceWatchers = [];
     private DeviceNotices? _deviceNotices;
     private ClipboardNotices? _clipboardNotices;
-    internal void WatchDevicesForSettings(bool open) { _deviceSettings = open; UpdateDeviceDemand(); }
+    internal void WatchDevicesForSettings(object owner, bool open)
+    {
+        bool changed = open ? _deviceWatchers.Add(owner) : _deviceWatchers.Remove(owner);
+        if (changed) UpdateDeviceDemand();
+    }
     private void DeviceBatteriesChanged()
     {
         if (Devices is { } devices && Settings.DeviceChoices.Count > 0 && DeviceLists.Adopt(devices.All, Settings.DeviceChoices) is { } adopted)
         {
+            // A chosen fill device whose remembered entry moved onto the key it came back under (Adopt) stays chosen.
+            if (Settings.IndicatorFillDevice is { Length: > 0 } chosen)
+            {
+                int at = Settings.DeviceChoices.FindIndex(choice => choice.Key == chosen);
+                if (at >= 0 && adopted.Count == Settings.DeviceChoices.Count && adopted[at].Key != chosen) Settings.IndicatorFillDevice = adopted[at].Key;
+            }
             Settings.DeviceChoices = adopted;
             _profileSettings.Clear();
             DeviceReadSwitches.Use(Settings.DeviceChoices);

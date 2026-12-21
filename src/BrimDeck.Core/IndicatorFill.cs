@@ -34,7 +34,7 @@ public static class IndicatorFillValues
         {
             IndicatorFillSource.Cpu => snapshot.Cpu.TryGet(out var cpu) ? Math.Clamp(cpu.Usage, 0, 1) : null,
             IndicatorFillSource.Memory => snapshot.Memory.TryGet(out var memory) ? Math.Clamp(memory.UsedFraction, 0, 1) : null,
-            IndicatorFillSource.Gpu => snapshot.Gpu.TryGet(out var gpu) ? Math.Clamp(gpu.Usage, 0, 1) : null,
+            IndicatorFillSource.Gpu => snapshot.Gpu.TryGet(out var gpu) && !gpu.NoReadings ? Math.Clamp(gpu.Usage, 0, 1) : null,
             IndicatorFillSource.Storage => Storage.System(snapshot.Storage, Storage.WindowsLetter) is { } drive ? Math.Clamp(drive.UsedFraction, 0, 1) : null,
             IndicatorFillSource.Battery => snapshot.Battery.TryGet(out var battery) ? Math.Clamp(battery.Percent / 100, 0, 1) : null,
             _ => null

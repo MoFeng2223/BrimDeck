@@ -1549,7 +1549,7 @@ public sealed class DeckSettings
         if (IndicatorFill is { } fill && !Enum.IsDefined(fill)) IndicatorFill = null;
         if (IndicatorFill is { } chosen) MusicIndicatorProgress = chosen == IndicatorFillSource.Music;
         var fillDevice = IndicatorFillDevice?.Trim();
-        IndicatorFillDevice = string.IsNullOrEmpty(fillDevice) ? null : fillDevice.Length > 128 ? fillDevice[..128] : fillDevice;
+        IndicatorFillDevice = string.IsNullOrEmpty(fillDevice) ? null : fillDevice;
         if (!Enum.IsDefined(MusicLyricsLayout)) MusicLyricsLayout = MusicLyricsLayout.Columns;
         if (!Enum.IsDefined(MusicLyricsAlign)) MusicLyricsAlign = MusicLyricsAlign.Left;
         if (!Enum.IsDefined(MusicCaptionOrder)) MusicCaptionOrder = MusicCaptionOrder.TitleArtist;
