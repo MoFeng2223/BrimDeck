@@ -1,8 +1,9 @@
 using System.Text.Json;
 using BrimDeck.Core;
 
-// The indicator's inner fill: the chosen source and the share each source gives (IndicatorFillValues), the readings the
-// monitor and the devices are asked for, and the old MusicIndicatorProgress switch kept for files saved before IndicatorFill.
+// The indicator's inner fill: the chosen source and the share each source gives (IndicatorFillValues), the chosen application
+// and device, the readings the monitor and the devices are asked for, and the old MusicIndicatorProgress switch kept for files
+// saved before IndicatorFill.
 internal static class IndicatorFillTests
 {
     internal static void Run(Action<string, bool> check)
@@ -40,6 +41,13 @@ internal static class IndicatorFillTests
         var saved = new DeckSettings { IndicatorFill = IndicatorFillSource.Gpu }; saved.Normalize();
         var read = SettingsMigrations.Read(JsonSerializer.Serialize(saved));
         check("Indicator fill: chosen source round-trips through settings", read.ShownIndicatorFill == IndicatorFillSource.Gpu && !read.MusicIndicatorProgress);
+        var appId = Guid.NewGuid();
+        var savedPick = new DeckSettings { IndicatorFill = IndicatorFillSource.Devices, IndicatorFillApp = appId, IndicatorFillDevice = "  bt:AA  " }; savedPick.Normalize();
+        var readPick = SettingsMigrations.Read(JsonSerializer.Serialize(savedPick));
+        var blank = new DeckSettings { IndicatorFillDevice = "   " }; blank.Normalize();
+        check("Indicator fill: the chosen app and device round-trip through settings, and a blank device key is no choice",
+            readPick.IndicatorFill == IndicatorFillSource.Devices && readPick.IndicatorFillApp == appId && readPick.IndicatorFillDevice == "bt:AA"
+            && defaults.IndicatorFillApp is null && defaults.IndicatorFillDevice is null && blank.IndicatorFillDevice is null);
     }
 
     private static void Values(Action<string, bool> check)
@@ -53,11 +61,20 @@ internal static class IndicatorFillTests
 
         var claude = new ProviderSnapshot(ProviderId.Claude) { Quotas = [new("5 小时额度", 35, null, 300), new("每周额度", 88, null, 10080)] };
         var codex = new ProviderSnapshot(ProviderId.Codex) { Quotas = [new("每周额度", 40, null, 10080)] };
-        var apps = new List<AppEntry> { new() { QuotaSource = ProviderId.Claude }, new() { QuotaSource = ProviderId.Codex } };
-        check("Indicator fill: AI quota takes the highest used share of the enabled applications and ignores those without one",
-            Near(IndicatorFillValues.Quota(apps, [claude, codex]), .88)
-            && Near(IndicatorFillValues.Quota([apps[1]], [claude, codex]), .4)
-            && IndicatorFillValues.Quota(apps, [new ProviderSnapshot(ProviderId.Claude), new ProviderSnapshot(ProviderId.Codex)]) is null);
+        var claudeApp = new AppEntry { QuotaSource = ProviderId.Claude };
+        var codexApp = new AppEntry { QuotaSource = ProviderId.Codex };
+        var apps = new List<AppEntry> { claudeApp, codexApp };
+        check("Indicator fill: AI quota follows the chosen enabled app (else the first), never another app's higher share",
+            IndicatorFillValues.QuotaApp(apps, codexApp.InstanceId)?.InstanceId == codexApp.InstanceId
+            && IndicatorFillValues.QuotaApp(apps, null)?.InstanceId == claudeApp.InstanceId
+            && IndicatorFillValues.QuotaApp(apps, Guid.NewGuid())?.InstanceId == claudeApp.InstanceId
+            && IndicatorFillValues.QuotaApp([codexApp], claudeApp.InstanceId)?.InstanceId == codexApp.InstanceId
+            && IndicatorFillValues.QuotaApp([], codexApp.InstanceId) is null);
+        check("Indicator fill: the quota shown is the chosen app's own ring quota, as used, and none without a share",
+            Near(IndicatorFillValues.Quota(codexApp, [claude, codex]), .4)
+            && Near(IndicatorFillValues.Quota(claudeApp, [claude, codex]), .88)
+            && Near(IndicatorFillValues.Quota(new AppEntry { QuotaSource = ProviderId.Claude, SingleRingQuota = "5 小时额度" }, [claude, codex]), .35)
+            && IndicatorFillValues.Quota(claudeApp, [new ProviderSnapshot(ProviderId.Claude), new ProviderSnapshot(ProviderId.Codex)]) is null);
 
         var cpu = new CpuSample([new CoreSample(0, 0, CoreTier.Unknown, 1, .25, Reading<double>.Unavailable(""), null)], Reading<double>.Unavailable(""));
         var drive = new StorageDrive(0, "NVMe", [new StorageVolume(Storage.WindowsLetter ?? "C:", "", 1000, 250)]);
@@ -82,9 +99,14 @@ internal static class IndicatorFillTests
             Parts = [new PartBattery(BatteryPart.Left, 35, false), new PartBattery(BatteryPart.Right, 50, false), new PartBattery(BatteryPart.Case, 100, false)]
         };
         var noReading = new DeviceBattery("c", "Keyboard", DeviceKind.Keyboard, DeviceSource.Gatt, null);
-        check("Indicator fill: devices take the lowest charge, earbuds by their lowest bud, and none without readings",
-            Near(IndicatorFillValues.Devices([mouse, buds, noReading]), .35)
-            && Near(IndicatorFillValues.Devices([mouse]), .82)
-            && IndicatorFillValues.Devices([noReading]) is null && IndicatorFillValues.Devices([]) is null);
+        check("Indicator fill: devices follow the chosen connected device (else the first), and a chosen device that is away gives none",
+            IndicatorFillValues.Device([mouse, buds], buds.Key)?.Key == buds.Key
+            && IndicatorFillValues.Device([mouse, buds], null)?.Key == mouse.Key
+            && IndicatorFillValues.Device([mouse, buds], "gone") is null
+            && IndicatorFillValues.Device([], mouse.Key) is null && IndicatorFillValues.Device([], null) is null);
+        check("Indicator fill: one device's charge is its own (earbuds by their lowest bud) and none without a reading",
+            Near(IndicatorFillValues.DeviceCharge(buds), .35)
+            && Near(IndicatorFillValues.DeviceCharge(mouse), .82)
+            && IndicatorFillValues.DeviceCharge(noReading) is null);
     }
 }

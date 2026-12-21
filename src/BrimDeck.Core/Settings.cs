@@ -773,6 +773,11 @@ public sealed class DeckSettings
     // step with the chosen source, so earlier versions still see the playback progress on or off as they did.
     public bool MusicIndicatorProgress { get; set; } = true;
     public IndicatorFillSource? IndicatorFill { get; set; }
+    // Which application and which device the indicator's inner fill shows while its source is Quota or Devices
+    // (IndicatorFillValues): the application's InstanceId and the device's Key (DeviceBattery.Key). Null shows the first enabled
+    // application or the first connected device; a chosen device that is away shows nothing until it is back.
+    public Guid? IndicatorFillApp { get; set; }
+    public string? IndicatorFillDevice { get; set; }
     public bool LyricsEnabled { get; set; } = true;
     public bool MusicLyricsTranslation { get; set; }
     public bool MusicSimulatedKaraoke { get; set; }
@@ -1543,6 +1548,8 @@ public sealed class DeckSettings
         if (!Enum.IsDefined(MusicText)) MusicText = CompactMusicText.None;
         if (IndicatorFill is { } fill && !Enum.IsDefined(fill)) IndicatorFill = null;
         if (IndicatorFill is { } chosen) MusicIndicatorProgress = chosen == IndicatorFillSource.Music;
+        var fillDevice = IndicatorFillDevice?.Trim();
+        IndicatorFillDevice = string.IsNullOrEmpty(fillDevice) ? null : fillDevice.Length > 128 ? fillDevice[..128] : fillDevice;
         if (!Enum.IsDefined(MusicLyricsLayout)) MusicLyricsLayout = MusicLyricsLayout.Columns;
         if (!Enum.IsDefined(MusicLyricsAlign)) MusicLyricsAlign = MusicLyricsAlign.Left;
         if (!Enum.IsDefined(MusicCaptionOrder)) MusicCaptionOrder = MusicCaptionOrder.TitleArtist;

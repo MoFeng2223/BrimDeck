@@ -78,27 +78,112 @@ public sealed partial class SettingsWindow
             {
                 (IndicatorFillSource.Off, Loc.T("不显示", "Off")),
                 (IndicatorFillSource.Music, Loc.T("音乐播放进度", "Music playback")),
-                (IndicatorFillSource.Quota, Loc.T("AI 配额（最高已用）", "AI quota (highest used)")),
+                (IndicatorFillSource.Quota, Loc.T("AI 配额", "AI quota")),
                 (IndicatorFillSource.Cpu, Loc.T("CPU 使用率", "CPU usage")),
                 (IndicatorFillSource.Memory, Loc.T("内存使用率", "Memory usage")),
                 (IndicatorFillSource.Gpu, Loc.T("GPU 使用率", "GPU usage")),
                 (IndicatorFillSource.Storage, Loc.T("系统盘占用", "System drive")),
                 (IndicatorFillSource.Battery, Loc.T("本机电池电量", "Battery")),
-                (IndicatorFillSource.Devices, Loc.T("无线设备电量（最低）", "Device battery (lowest)")),
+                (IndicatorFillSource.Devices, Loc.T("无线设备电量", "Device battery")),
             };
+            // The application whose quota shows, and the device whose charge shows, each chosen by name: never whichever is used
+            // the most or charged the least. Without a choice the first enabled application or first connected device shows
+            // (IndicatorFillValues).
+            var apps = S.ConfiguredApps;
+            var appOptions = apps.Select(app => (app.InstanceId, app.Name)).ToList();
+            var chosenApp = IndicatorFillValues.QuotaApp(apps, S.IndicatorFillApp);
+            List<string> appLabels = appOptions.Count > 0 ? appOptions.Select(option => option.Name).ToList() : [Loc.T("没有启用的应用", "No app enabled")];
+            var appChoice = new ComboBox
+            {
+                Width = 220, Style = (Style)FindResource("SettingsCombo"), ItemsSource = appLabels,
+                SelectedIndex = Math.Max(0, appOptions.FindIndex(option => option.InstanceId == chosenApp?.InstanceId)), IsEnabled = appOptions.Count > 0
+            };
+            AutomationProperties.SetName(appChoice, Loc.T("AI 应用", "AI app")); PopupMotion.Attach(appChoice);
+            appChoice.SelectionChanged += (_, _) =>
+            {
+                if (appChoice.SelectedIndex < 0 || appChoice.SelectedIndex >= appOptions.Count) return;
+                var id = appOptions[appChoice.SelectedIndex].InstanceId;
+                if (id == S.IndicatorFillApp) return;
+                Change(s => s.IndicatorFillApp = id);
+            };
+            var appRow = Row(Loc.T("应用", "App"), appChoice, help: () => Loc.T(
+                "选择显示哪个已启用应用的配额；显示该应用配额环所用的那项额度（未指定时为已用比例最高的一项），按已用比例填充。",
+                "Choose the enabled app whose quota shows; it is the quota the app's ring shows (its most used one when none is chosen), filled by the used share."));
+
+            var deviceChoice = new ComboBox { Width = 220, Style = (Style)FindResource("SettingsCombo") };
+            AutomationProperties.SetName(deviceChoice, Loc.T("设备", "Device")); PopupMotion.Attach(deviceChoice);
+            var deviceKeys = new List<string?>();
+            bool fillingDevices = false;
+            void FillDevices()
+            {
+                fillingDevices = true;
+                var all = _app.Devices?.Showing ?? [];
+                var items = new List<(string? Key, string Label)>();
+                foreach (var device in DeviceLists.Remember(all, S.DeviceChoices))
+                {
+                    string name = device.Label is { Length: > 0 } label ? label : device.Name is { Length: > 0 } own ? own : device.Key;
+                    var connected = all.FirstOrDefault(entry => entry.Key == device.Key);
+                    string detail = connected is null ? Loc.T("未连接", "Not connected")
+                        : connected.Lowest is { } percent ? Devices.Figure(percent) : Loc.T("无读数", "No reading");
+                    items.Add((device.Key, name + " · " + detail));
+                }
+                if (S.IndicatorFillDevice is { Length: > 0 } saved && items.All(item => item.Key != saved))
+                    items.Add((saved, Loc.T("已移除的设备", "Removed device")));
+                if (items.Count == 0)
+                    items.Add((null, _app.Devices?.Settled == true ? Loc.T("没有已连接的无线设备", "No wireless devices connected") : Loc.T("正在查找设备…", "Looking for devices…")));
+                deviceKeys.Clear(); deviceKeys.AddRange(items.Select(item => item.Key));
+                deviceChoice.ItemsSource = items.Select(item => item.Label).ToList();
+                deviceChoice.IsEnabled = items.Any(item => item.Key is not null);
+                int at = items.FindIndex(item => item.Key is not null && item.Key == S.IndicatorFillDevice);
+                deviceChoice.SelectedIndex = at >= 0 ? at : items.FindIndex(item => item.Key is not null);
+                fillingDevices = false;
+            }
+            FillDevices();
+            deviceChoice.SelectionChanged += (_, _) =>
+            {
+                if (fillingDevices || deviceChoice.SelectedIndex < 0 || deviceChoice.SelectedIndex >= deviceKeys.Count) return;
+                if (deviceKeys[deviceChoice.SelectedIndex] is not { } key || key == S.IndicatorFillDevice) return;
+                Change(s => s.IndicatorFillDevice = key);
+            };
+            // Devices are listed again while the page is open; the chosen device stays chosen under its key.
+            void DevicesChanged() => Dispatcher.BeginInvoke(FillDevices);
+            deviceChoice.Loaded += (_, _) => _app.DevicesChanged += DevicesChanged;
+            deviceChoice.Unloaded += (_, _) => _app.DevicesChanged -= DevicesChanged;
+            var deviceRow = Row(Loc.T("设备", "Device"), deviceChoice, help: () => Loc.T(
+                "选择显示哪个无线设备的电量；耳机按左右耳中较低的一只计算。所选设备未连接时不显示。",
+                "Choose the wireless device whose charge shows; earbuds count by their lowest bud. Hidden while the chosen device is not connected."));
+
             var choice = new ComboBox { Width = 220, Style = (Style)FindResource("SettingsCombo"), ItemsSource = options.Select(option => option.Label).ToList(),
                 SelectedIndex = Math.Max(0, Array.FindIndex(options, option => option.Value == S.ShownIndicatorFill)) };
             AutomationProperties.SetName(choice, title); PopupMotion.Attach(choice);
+            void SyncFillRows()
+            {
+                appRow.Visibility = S.ShownIndicatorFill == IndicatorFillSource.Quota ? Visibility.Visible : Visibility.Collapsed;
+                deviceRow.Visibility = S.ShownIndicatorFill == IndicatorFillSource.Devices ? Visibility.Visible : Visibility.Collapsed;
+            }
             choice.SelectionChanged += (_, _) =>
             {
                 if (choice.SelectedIndex < 0) return;
                 var source = options[choice.SelectedIndex].Value;
                 if (source == S.ShownIndicatorFill) return;
-                Change(s => { s.IndicatorFill = source; s.MusicIndicatorProgress = source == IndicatorFillSource.Music; });
+                string? firstDevice = DeviceLists.Remember(_app.Devices?.Showing ?? [], S.DeviceChoices).FirstOrDefault()?.Key;
+                Change(s =>
+                {
+                    s.IndicatorFill = source; s.MusicIndicatorProgress = source == IndicatorFillSource.Music;
+                    // The source just chosen starts on the first application or device, saved as the choice; a choice saved
+                    // earlier is kept while it still exists.
+                    if (source == IndicatorFillSource.Quota && !s.ConfiguredApps.Any(app => app.InstanceId == s.IndicatorFillApp))
+                        s.IndicatorFillApp = s.ConfiguredApps.FirstOrDefault()?.InstanceId;
+                    if (source == IndicatorFillSource.Devices && !DeviceLists.Remember(_app.Devices?.Showing ?? [], s.DeviceChoices).Any(device => device.Key == s.IndicatorFillDevice))
+                        s.IndicatorFillDevice = firstDevice;
+                });
+                SyncFillRows();
             };
-            Group(Row(title, choice, help: () => Loc.T(
-                "在指示条内部按百分比填充一段，颜色跟随面板主题；一次显示一个来源，没有读数时不显示。",
-                "Fills a segment of the indicator in proportion to a percentage, in the panel theme's colour. One source at a time; hidden while it has no reading.")));
+            SyncFillRows();
+            GroupShown(Row(title, choice, help: () => Loc.T(
+                "在指示条内部按百分比填充一段，颜色跟随面板主题；一次显示一个来源，没有读数时不显示。AI 配额与无线设备电量可以指定应用或设备。",
+                "Fills a segment of the indicator in proportion to a percentage, in the panel theme's colour. One source at a time; hidden while it has no reading. AI quota and device battery can name the app or the device.")),
+                appRow, deviceRow);
             SectionTitle(Loc.T("展开 · ", "Opening · ") + StyleName(style));
             Group(LineOpensRow());
             return;
