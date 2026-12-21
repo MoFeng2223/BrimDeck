@@ -152,6 +152,8 @@ public sealed partial class SettingsWindow
                 }
                 int at = items.FindIndex(item => item.Key is not null && item.Key == S.IndicatorFillDevice);
                 int selected = at >= 0 ? at : items.FindIndex(item => item.Key is not null);
+                // With no device listed the placeholder (key null) still shows as the face of the disabled box.
+                if (selected < 0 && items.Count > 0) selected = 0;
                 if (deviceChoice.SelectedIndex != selected) deviceChoice.SelectedIndex = selected;
                 fillingDevices = false;
             }
