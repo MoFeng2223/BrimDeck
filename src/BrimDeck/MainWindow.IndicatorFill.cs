@@ -11,6 +11,14 @@ namespace BrimDeck;
 // source has no reading.
 public partial class MainWindow
 {
+    // The share the fill currently draws, eased to each new reading as the collapsed readings' dials are (MonitorStrip): over
+    // Eased.Seconds on the row clock at the memory mode's rate, with no motion when animations are off or the mode eases
+    // nothing. The first reading of a filling indicator is taken at once, as a dial's first reading is.
+    private Eased _indicatorFillShare;
+    private bool _indicatorFillHas;
+    private readonly object _indicatorFillFrames = new();
+    private static readonly Func<MemoryPlan, int> FillEaseRate = static plan => Math.Max((int)CompactSmoothing.Ten, (int)plan.Smoothing);
+
     private void UpdateIndicatorFill()
     {
         if (_expanded || EffectiveStyle != CompactStyle.Line)
@@ -35,13 +43,42 @@ public partial class MainWindow
             return;
         }
         IndicatorFill.Visibility = Visibility.Visible;
-        // The fill runs along the indicator's own length, whatever length is set; a side edge turns it down the screen.
+        double now = Eased.Now;
+        bool moving;
+        if (!_indicatorFillHas) { _indicatorFillShare = new Eased(value); _indicatorFillHas = true; moving = false; }
+        else moving = _indicatorFillShare.Set(value, Animates && !_islandCovered && _app.MemoryPlan.Smoothing != CompactSmoothing.Off, now);
+        if (moving)
+        {
+            RowFrames.Start(_indicatorFillFrames, IndicatorFillFrame, FillEaseRate);
+            ApplyIndicatorFill(_indicatorFillShare.At(now));
+        }
+        else ApplyIndicatorFill(value);
+    }
+
+    // One frame of the fill's move on the row clock (RowFrames). A hidden window takes the target at once, so no frame is left
+    // holding a half-way width for when it shows again.
+    private bool IndicatorFillFrame(double now)
+    {
+        if (!_indicatorFillHas || _expanded || EffectiveStyle != CompactStyle.Line) return false;
+        if (!IsVisible) { ApplyIndicatorFill(_indicatorFillShare.Target); return false; }
+        ApplyIndicatorFill(_indicatorFillShare.At(now));
+        return _indicatorFillShare.Moving(now);
+    }
+
+    // The fill runs along the indicator's own length, whatever length is set; a side edge turns it down the screen.
+    private void ApplyIndicatorFill(double share)
+    {
         double length = double.IsFinite(Collapsed.Surface.Width) ? Math.Max(0, Collapsed.Surface.Width) : 0;
-        if (_frame.Across) IndicatorFill.Height = length * value; else IndicatorFill.Width = length * value;
+        if (_frame.Across) IndicatorFill.Height = length * share; else IndicatorFill.Width = length * share;
     }
 
     private void HideIndicatorFill()
     {
         if (IndicatorFill.Visibility != Visibility.Collapsed) IndicatorFill.Visibility = Visibility.Collapsed;
+        if (_indicatorFillHas)
+        {
+            _indicatorFillHas = false;
+            RowFrames.Stop(_indicatorFillFrames);
+        }
     }
 }
