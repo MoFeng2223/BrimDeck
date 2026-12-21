@@ -54,7 +54,8 @@ static class BrandsMouseTests
             && Named(kc, "Keychron mouse", "keychron.status")
             && Named(Shape(0x3434, 0xD060, 0xC1FF, 0x0100, outputIds: [0xB3], featureIds: [0xB3]), "Keychron mouse", "keychron.status", "keychron.status-feature")
             && Untaken(Shape(0x3434, 0xD077, 0xFFC1, 1, outputIds: [0xB3])) && Untaken(Shape(0x0BDA, 0xFFF1, 0xFFC1, 1, outputIds: [0xB3]))
-            && Named(Shape(0x362D, 0xD107, 0x008C, 1, outputIds: [0xB3]), "JD Jingzao mouse", "jingzao.status")
+            && Named(Shape(0x362D, 0xD107, 0xFFC1, 1, outputIds: [0xB3, 0xB5]), "JD Jingzao mouse", "jingzao.status")
+            && Untaken(Shape(0x362D, 0xD107, 0x008C, 1, input: 33, output: 33, outputIds: [0xB2]))
             && Named(Shape(0x391D, 0x1A22, 0xFFC1, 1, outputIds: [0xB3]), "VGN mouse", "vgn.b3")
             && KeychronMice.Battery(reply) == new BatteryRead(85) && KeychronMice.Battery(charging) == new BatteryRead(85, true)
             && KeychronMice.Battery(Pad(64, 0xB3, 0x06)) is null && KeychronMice.Battery(Pad(64, 0xB4, 0x06)) is null);
