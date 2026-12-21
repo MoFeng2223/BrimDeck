@@ -70,7 +70,7 @@ Colors are `#RRGGBB` or `#AARRGGBB` (AA is the opacity). The minimum in brackets
 | `popup` `popupBorder` `input` `rangeFill` | Menus and pop-ups, date fields and date ranges |
 | `coverPlaceholder` `coverOutline` `scrollThumb` | A missing cover, the cover outline, scroll bars (the thumb 2:1 on the surface) |
 | `rim` `shadow` | The line along the surface's inner edge; the collapsed shadow (a bright color with no depth is a glow) |
-| `indicator` `indicatorProgress` | The Indicator and the playback progress on it (2:1) |
+| `indicator` `indicatorProgress` | The Indicator and the progress fill on it (2:1) |
 | `switchFill` `seekRail` `rowDivider` `rowHover` | The toolbar page switch, the seek bar track, model detail row dividers and hover |
 | `menuDetail` | Song titles in the playback source menu (3:1) |
 | `tooltip` `tooltipBorder` `bubble` `bubbleBorder` | Tooltips on the panel and the time bubble over the seek bar |

@@ -70,7 +70,7 @@ One Dark Pro、GitHub Dark、GitHub Light、Dracula Official、Night Owl 移植�
 | `popup` `popupBorder` `input` `rangeFill` | 菜单与弹出层，日期输入框和日期范围 |
 | `coverPlaceholder` `coverOutline` `scrollThumb` | 无封面占位、封面描边、滚动条（滑块在底色上 2:1） |
 | `rim` `shadow` | 表面内侧描线；收起时的阴影（亮色加零偏移即为辉光） |
-| `indicator` `indicatorProgress` | 指示条与其上的播放进度（2:1） |
+| `indicator` `indicatorProgress` | 指示条与其上的进度填充（2:1） |
 | `switchFill` `seekRail` `rowDivider` `rowHover` | 工具栏页面切换底色、播放进度底轨、模型明细的行分隔与悬停 |
 | `menuDetail` | 播放来源菜单中的歌名（3:1） |
 | `tooltip` `tooltipBorder` `bubble` `bubbleBorder` | 面板上的提示框、拖动进度时的时间气泡 |

@@ -873,6 +873,7 @@ public partial class MainWindow : Window
         Compact.Width = Collapsed.ContentWidth;
         Compact.Height = Math.Max(0, 26 * Collapsed.Scale);
         ApplyCompactGeometry(Collapsed);
+        UpdateIndicatorFill();
     }
     // Brings the surface, its layers, the shadow and every cached piece of content up to the current panel theme. XAML styles
     // follow the theme by themselves (DynamicResource); what code built with the old colors is built again by the renders that
@@ -894,7 +895,7 @@ public partial class MainWindow : Window
         // Pixel art draws the island's text unsmoothed, as on a pixel screen, and casts a stepped shadow.
         Look.Text(Island);
         FitShadowCache(dpi);
-        MusicIndicator.Background = UI.Brush(Look.Hex("indicatorProgress"));
+        IndicatorFill.Background = UI.Brush(Look.Hex("indicatorProgress"));
         PaintLineDot();
         SetImmediate(_surface, SolidColorBrush.ColorProperty, Look.ColorOf(!_expanded && Collapsed.Style == CompactStyle.Line ? "indicator" : "surface"));
         _musicAccent = MusicVisuals.Accent(_mediaCover, out _coverAccent, out _coverGlow, Look);
@@ -988,6 +989,7 @@ public partial class MainWindow : Window
     {
         if (_firstReadEnded) return;
         Snapshots = restored; _usageBuilt = null;
+        UpdateIndicatorFill();
         RenderCompact(); RenderUsage();
     }
     // partial: a first-round list that holds only the sources read so far; the ones still being read keep their waiting look.
@@ -998,6 +1000,7 @@ public partial class MainWindow : Window
         Snapshots = snapshots; _updatedAt = DateTimeOffset.Now;
         if (!partial) FirstReadEnded();
         DetectThresholds();
+        UpdateIndicatorFill();
         // A sync also updates the detailed usage page, even when nothing in the compact row changed.
         // Keep the existing carousels, text rasters and agents alive across those refreshes.
         if (Settings.ShowsSummary(EffectiveStyle) && EffectiveStyle != CompactStyle.Line
@@ -1528,8 +1531,8 @@ public partial class MainWindow : Window
             Animate(CompactScale, ScaleTransform.ScaleXProperty, compactGone ? Soft.Shrunk : 1, duration, compact, easeOut);
             Animate(CompactScale, ScaleTransform.ScaleYProperty, compactGone ? Soft.Shrunk : 1, duration, compact, easeOut);
         }
-        // The line's playback progress, hidden while the surface was the boot's dot, comes back with the compact content.
-        Animate(MusicIndicator, OpacityProperty, 1, duration, compact, easeOut);
+        // The line's fill, hidden while the surface was the boot's dot, comes back with the compact content.
+        Animate(IndicatorFill, OpacityProperty, 1, duration, compact, easeOut);
         // The unread dot past the indicator's end comes and goes with the compact content too (MainWindow.LineDot.cs).
         PlaceLineDot(indicator, width, height, gap, duration, compact, easeOut);
         Animate(ShadowHost, OpacityProperty, !expanded && !line ? 1 : 0, duration, shadow, easeOut);

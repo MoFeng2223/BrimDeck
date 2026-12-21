@@ -158,7 +158,7 @@ public partial class MainWindow
         SetImmediate(Island, IslandBorder.ShoulderRadiusProperty, 0d);
         SetImmediate(Island, IslandBorder.TopRimOpacityProperty, 1d);
         SetImmediate(Compact, OpacityProperty, 0d);
-        SetImmediate(MusicIndicator, OpacityProperty, 0d);
+        SetImmediate(IndicatorFill, OpacityProperty, 0d);
         SetImmediate(ShadowHost, OpacityProperty, 0d);
         return true;
     }
@@ -176,8 +176,8 @@ public partial class MainWindow
         SetImmediate(Island, IslandBorder.TopRimOpacityProperty, 1d);
         SetImmediate(Island, OpacityProperty, 1d);
         SetImmediate(_surface, SolidColorBrush.ColorProperty, Look.ColorOf("surface"));
-        // The line's playback progress lies inside the surface: it is not part of the dot (SetExpanded brings it back).
-        SetImmediate(MusicIndicator, OpacityProperty, 0d);
+        // The line's fill lies inside the surface: it is not part of the dot (SetExpanded brings it back).
+        SetImmediate(IndicatorFill, OpacityProperty, 0d);
         ResetDotPose();
     }
 
@@ -204,8 +204,8 @@ public partial class MainWindow
         Track compact = new(0, .35), surface = new(.1, 1), corners = new(.1, .55), shadow = new(0, .45), tone = new(0, .5);
         // The content leaves as every exit does (Soft.Out): it starts at once and slows into nothing.
         Animate(Compact, OpacityProperty, 0, shrink, compact, Soft.Out);
-        // The line's playback progress leaves with the content: kept, it showed as a grey bar inside the shrinking dot.
-        Animate(MusicIndicator, OpacityProperty, 0, shrink, compact, Soft.Out);
+        // The line's fill leaves with the content: kept, it showed as a grey bar inside the shrinking dot.
+        Animate(IndicatorFill, OpacityProperty, 0, shrink, compact, Soft.Out);
         Animate(CompactScale, ScaleTransform.ScaleXProperty, Soft.Shrunk, shrink, compact, Soft.Out);
         Animate(CompactScale, ScaleTransform.ScaleYProperty, Soft.Shrunk, shrink, compact, Soft.Out);
         Animate(ShadowHost, OpacityProperty, 0, shrink, shadow, Soft.Out);

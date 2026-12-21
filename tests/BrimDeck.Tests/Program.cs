@@ -107,6 +107,7 @@ try
     ExpandedMonitorTests.Run(Check);
     TrafficTotalTests.Run(Check);
     CompactReadingTests.Run(Check);
+    IndicatorFillTests.Run(Check);
     TemperatureTests.Run(Check);
     VramFigureTests.Run(Check);
     StorageTests.Run(Check);

@@ -1,0 +1,90 @@
+using System.Text.Json;
+using BrimDeck.Core;
+
+// The indicator's inner fill: the chosen source and the share each source gives (IndicatorFillValues), the readings the
+// monitor and the devices are asked for, and the old MusicIndicatorProgress switch kept for files saved before IndicatorFill.
+internal static class IndicatorFillTests
+{
+    internal static void Run(Action<string, bool> check)
+    {
+        Settings(check);
+        Values(check);
+    }
+
+    private static void Settings(Action<string, bool> check)
+    {
+        var defaults = new DeckSettings(); defaults.Normalize();
+        var legacyOff = SettingsMigrations.Read("""{"AppVersion":"1.4.3","MusicIndicatorProgress":false}""");
+        var explicitCpu = SettingsMigrations.Read("""{"AppVersion":"1.4.3","MusicIndicatorProgress":false,"IndicatorFill":3}""");
+        var odd = SettingsMigrations.Read("""{"AppVersion":"1.4.3","IndicatorFill":99}""");
+        var off = new DeckSettings { IndicatorFill = IndicatorFillSource.Off, MusicIndicatorProgress = false }; off.Normalize();
+        var quota = new DeckSettings { IndicatorFill = IndicatorFillSource.Quota }; quota.Normalize();
+        var quotaLine = new DeckSettings { Style = CompactStyle.Line, UsagePage = false, MusicPage = false, NotchMusic = false, CapsuleMusic = false, NotchEqualizer = false, CapsuleEqualizer = false, IndicatorFill = IndicatorFillSource.Quota };
+        var quotaNotch = new DeckSettings { Style = CompactStyle.Notch, UsagePage = false, NotchSummary = false, CapsuleSummary = false, Maximized = WindowBehavior.Normal, Borderless = WindowBehavior.Normal, Exclusive = WindowBehavior.Normal, Occupied = WindowBehavior.Normal, IndicatorFill = IndicatorFillSource.Quota };
+        var musicLine = new DeckSettings { Style = CompactStyle.Line, MusicPage = false, NotchMusic = false, CapsuleMusic = false, NotchEqualizer = false, CapsuleEqualizer = false, IndicatorFill = IndicatorFillSource.Music };
+        var cpuLine = new DeckSettings { Style = CompactStyle.Line, MusicPage = false, NotchMusic = false, CapsuleMusic = false, NotchEqualizer = false, CapsuleEqualizer = false, IndicatorFill = IndicatorFillSource.Cpu };
+        check("Indicator fill: defaults to the old playback switch, legacy off stays off, explicit source wins, invalid falls back",
+            defaults.ShownIndicatorFill == IndicatorFillSource.Music && legacyOff.ShownIndicatorFill == IndicatorFillSource.Off
+            && explicitCpu.ShownIndicatorFill == IndicatorFillSource.Cpu && odd.ShownIndicatorFill == IndicatorFillSource.Music
+            && off.ShownIndicatorFill == IndicatorFillSource.Off && !off.MusicIndicatorProgress
+            && quota.ShownIndicatorFill == IndicatorFillSource.Quota && !quota.MusicIndicatorProgress);
+        check("Indicator fill: line sources want their readings, and only the playback source wants media",
+            quotaLine.QuotaWanted && !quotaNotch.QuotaWanted && !quotaLine.MediaWanted && musicLine.MediaWanted && !cpuLine.MediaWanted
+            && cpuLine.IndicatorFillMonitorReads == CompactMonitorItems.Cpu
+            && new DeckSettings { IndicatorFill = IndicatorFillSource.Memory }.IndicatorFillMonitorReads == CompactMonitorItems.Memory
+            && new DeckSettings { IndicatorFill = IndicatorFillSource.Gpu }.IndicatorFillMonitorReads == CompactMonitorItems.Gpu
+            && new DeckSettings { IndicatorFill = IndicatorFillSource.Storage }.IndicatorFillMonitorReads == CompactMonitorItems.Storage
+            && new DeckSettings { IndicatorFill = IndicatorFillSource.Battery }.IndicatorFillMonitorReads == CompactMonitorItems.Charge
+            && new DeckSettings { IndicatorFill = IndicatorFillSource.Devices }.IndicatorFillNeedsDevices
+            && !new DeckSettings { IndicatorFill = IndicatorFillSource.Cpu }.IndicatorFillNeedsDevices);
+        var saved = new DeckSettings { IndicatorFill = IndicatorFillSource.Gpu }; saved.Normalize();
+        var read = SettingsMigrations.Read(JsonSerializer.Serialize(saved));
+        check("Indicator fill: chosen source round-trips through settings", read.ShownIndicatorFill == IndicatorFillSource.Gpu && !read.MusicIndicatorProgress);
+    }
+
+    private static void Values(Action<string, bool> check)
+    {
+        static bool Near(double? value, double expected) => value is { } got && Math.Abs(got - expected) < 1e-9;
+
+        check("Indicator fill: music position is a share of the timeline, clamped, and no timeline gives none",
+            Near(IndicatorFillValues.Music(TimeSpan.FromSeconds(25), TimeSpan.FromSeconds(100)), .25)
+            && Near(IndicatorFillValues.Music(TimeSpan.FromSeconds(120), TimeSpan.FromSeconds(100)), 1)
+            && IndicatorFillValues.Music(TimeSpan.FromSeconds(10), TimeSpan.Zero) is null);
+
+        var claude = new ProviderSnapshot(ProviderId.Claude) { Quotas = [new("5 小时额度", 35, null, 300), new("每周额度", 88, null, 10080)] };
+        var codex = new ProviderSnapshot(ProviderId.Codex) { Quotas = [new("每周额度", 40, null, 10080)] };
+        var apps = new List<AppEntry> { new() { QuotaSource = ProviderId.Claude }, new() { QuotaSource = ProviderId.Codex } };
+        check("Indicator fill: AI quota takes the highest used share of the enabled applications and ignores those without one",
+            Near(IndicatorFillValues.Quota(apps, [claude, codex]), .88)
+            && Near(IndicatorFillValues.Quota([apps[1]], [claude, codex]), .4)
+            && IndicatorFillValues.Quota(apps, [new ProviderSnapshot(ProviderId.Claude), new ProviderSnapshot(ProviderId.Codex)]) is null);
+
+        var cpu = new CpuSample([new CoreSample(0, 0, CoreTier.Unknown, 1, .25, Reading<double>.Unavailable(""), null)], Reading<double>.Unavailable(""));
+        var drive = new StorageDrive(0, "NVMe", [new StorageVolume(Storage.WindowsLetter ?? "C:", "", 1000, 250)]);
+        var snapshot = new MonitorSnapshot(DateTimeOffset.UtcNow, 8, cpu, new MemorySample(1000, 400, 0, 0), Reading<NetworkSample>.Unavailable(""),
+            new GpuSample(.6, Reading<ulong>.Unavailable("")), Reading<ProcessList>.Unavailable(""))
+        { Storage = [drive], Battery = new BatterySample(73, BatteryState.Discharging, 1) };
+        var empty = new MonitorSnapshot(DateTimeOffset.UtcNow, 8, Reading<CpuSample>.Unavailable(""), Reading<MemorySample>.Unavailable(""),
+            Reading<NetworkSample>.Unavailable(""), Reading<GpuSample>.Unavailable(""), Reading<ProcessList>.Unavailable(""));
+        check("Indicator fill: monitor sources give CPU, memory, GPU, system drive and battery shares, and none without a reading",
+            Near(IndicatorFillValues.Monitor(IndicatorFillSource.Cpu, snapshot), .25)
+            && Near(IndicatorFillValues.Monitor(IndicatorFillSource.Memory, snapshot), .4)
+            && Near(IndicatorFillValues.Monitor(IndicatorFillSource.Gpu, snapshot), .6)
+            && Near(IndicatorFillValues.Monitor(IndicatorFillSource.Storage, snapshot), .75)
+            && Near(IndicatorFillValues.Monitor(IndicatorFillSource.Battery, snapshot), .73)
+            && IndicatorFillValues.Monitor(IndicatorFillSource.Cpu, null) is null
+            && IndicatorFillValues.Monitor(IndicatorFillSource.Storage, empty) is null
+            && IndicatorFillValues.Monitor(IndicatorFillSource.Music, snapshot) is null);
+
+        var mouse = new DeviceBattery("a", "Mouse", DeviceKind.Mouse, DeviceSource.Logitech, 82);
+        var buds = new DeviceBattery("b", "Buds", DeviceKind.Earbuds, DeviceSource.Gatt, 60)
+        {
+            Parts = [new PartBattery(BatteryPart.Left, 35, false), new PartBattery(BatteryPart.Right, 50, false), new PartBattery(BatteryPart.Case, 100, false)]
+        };
+        var noReading = new DeviceBattery("c", "Keyboard", DeviceKind.Keyboard, DeviceSource.Gatt, null);
+        check("Indicator fill: devices take the lowest charge, earbuds by their lowest bud, and none without readings",
+            Near(IndicatorFillValues.Devices([mouse, buds, noReading]), .35)
+            && Near(IndicatorFillValues.Devices([mouse]), .82)
+            && IndicatorFillValues.Devices([noReading]) is null && IndicatorFillValues.Devices([]) is null);
+    }
+}

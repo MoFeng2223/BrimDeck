@@ -72,7 +72,9 @@ public partial class MainWindow
         bool strip = !_expanded && Settings.ShowsDevices(EffectiveStyle) && seen;
         // The line that opens into the capsule or the notch keeps that style's devices read, as it would (MonitorPanel.UpdateMonitorDemand).
         bool ahead = !_expanded && LineIsland is { } island && Settings.ShowsDevices(island) && EffectiveStyle == CompactStyle.Line && seen;
-        _app.PresentDevices(this, page, strip || ahead);
+        // The indicator's inner fill shows the lowest device charge (IndicatorFill): the devices are read for it while it shows.
+        bool fill = !_expanded && EffectiveStyle == CompactStyle.Line && Settings.IndicatorFillNeedsDevices && seen;
+        _app.PresentDevices(this, page, strip || ahead || fill);
         // Opened again, the page shows the readings as they are now, not as it left them. Devices that came or went while it was
         // closed (DevicesChanged skips the page then) can need another layout step: one device's layout puts every device in the
         // same place, so a second one found while the panel was closed was drawn over the first. The page is built again for the
@@ -101,6 +103,7 @@ public partial class MainWindow
 
     private void DevicesChanged()
     {
+        UpdateIndicatorFill();
         if (!_expanded)
         {
             if (!Settings.ShowsDevices(EffectiveStyle)) return;

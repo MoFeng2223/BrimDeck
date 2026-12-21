@@ -73,7 +73,32 @@ public sealed partial class SettingsWindow
         SectionTitle(Loc.T("显示内容 · ", "Content · ") + StyleName(style));
         if (style == CompactStyle.Line)
         {
-            Group(Toggle(Loc.T("显示播放进度", "Show playback progress"), S.MusicIndicatorProgress, v => Change(s => s.MusicIndicatorProgress = v)));
+            var title = Loc.T("进度填充", "Progress fill");
+            var options = new (IndicatorFillSource Value, string Label)[]
+            {
+                (IndicatorFillSource.Off, Loc.T("不显示", "Off")),
+                (IndicatorFillSource.Music, Loc.T("音乐播放进度", "Music playback")),
+                (IndicatorFillSource.Quota, Loc.T("AI 配额（最高已用）", "AI quota (highest used)")),
+                (IndicatorFillSource.Cpu, Loc.T("CPU 使用率", "CPU usage")),
+                (IndicatorFillSource.Memory, Loc.T("内存使用率", "Memory usage")),
+                (IndicatorFillSource.Gpu, Loc.T("GPU 使用率", "GPU usage")),
+                (IndicatorFillSource.Storage, Loc.T("系统盘占用", "System drive")),
+                (IndicatorFillSource.Battery, Loc.T("本机电池电量", "Battery")),
+                (IndicatorFillSource.Devices, Loc.T("无线设备电量（最低）", "Device battery (lowest)")),
+            };
+            var choice = new ComboBox { Width = 220, Style = (Style)FindResource("SettingsCombo"), ItemsSource = options.Select(option => option.Label).ToList(),
+                SelectedIndex = Math.Max(0, Array.FindIndex(options, option => option.Value == S.ShownIndicatorFill)) };
+            AutomationProperties.SetName(choice, title); PopupMotion.Attach(choice);
+            choice.SelectionChanged += (_, _) =>
+            {
+                if (choice.SelectedIndex < 0) return;
+                var source = options[choice.SelectedIndex].Value;
+                if (source == S.ShownIndicatorFill) return;
+                Change(s => { s.IndicatorFill = source; s.MusicIndicatorProgress = source == IndicatorFillSource.Music; });
+            };
+            Group(Row(title, choice, help: () => Loc.T(
+                "在指示条内部按百分比填充一段，颜色跟随面板主题；一次显示一个来源，没有读数时不显示。",
+                "Fills a segment of the indicator in proportion to a percentage, in the panel theme's colour. One source at a time; hidden while it has no reading.")));
             SectionTitle(Loc.T("展开 · ", "Opening · ") + StyleName(style));
             Group(LineOpensRow());
             return;

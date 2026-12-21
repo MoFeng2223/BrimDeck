@@ -64,7 +64,11 @@ public partial class MainWindow
         // The power is read for a page that shows its line (a page too small for it, or with the setting off, reads none of it).
         bool power = page && _monitorView?.ShowsPower == true;
         _powerPage = power;
-        _app.PresentMonitor(this, page, strip || ahead, power, heldStrip || ahead, PageDemand());
+        // The indicator's inner fill reads one of the monitor's shares (IndicatorFill): the sampler runs for it while it shows.
+        // A machine without its own battery has nothing for the battery source to show.
+        var fill = canRead && !_expanded && EffectiveStyle == CompactStyle.Line ? Settings.IndicatorFillMonitorReads : CompactMonitorItems.None;
+        if (fill == CompactMonitorItems.Charge && !Native.BatteryProvider.SystemHasBattery) fill = CompactMonitorItems.None;
+        _app.PresentMonitor(this, page, strip || ahead, power, heldStrip || ahead, PageDemand(), fill);
         // Neither took readings while hidden: they show the current ones, or dashes once the sampler has paused, never the
         // figures they showed last time.
         if (page && !_monitorShowing) _monitorView?.Update(_app.Monitor?.Latest ?? WaitingSnapshot, motion: false);
@@ -105,6 +109,7 @@ public partial class MainWindow
 
     private void MonitorUpdated(MonitorSnapshot snapshot)
     {
+        UpdateIndicatorFill();
         Motion.Enabled = MonitorMotion;
         bool admitted = AdmitStrip(snapshot);
         if (!_expanded)

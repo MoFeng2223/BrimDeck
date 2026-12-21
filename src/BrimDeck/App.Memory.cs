@@ -617,7 +617,7 @@ public partial class App
         bool noticesWanted = shown.Any(s => s.NoticesEnabled);
         bool released = false, later = false;
         foreach (var deck in Decks) released |= deck.ReleaseHiddenPages();
-        if (Monitor is { } monitor && !monitorWanted && _presentingMonitor.Count + _stripMonitor.Count + _heldStrip.Count == 0 && !_pageExtras)
+        if (Monitor is { } monitor && !monitorWanted && _presentingMonitor.Count + _stripMonitor.Count + _heldStrip.Count + _indicatorFillMonitor.Count == 0 && !_pageExtras)
         {
             // Still lingering after its last reading: once it has paused, its thread waits and ends at once.
             if (!monitor.Resting) later = true;
