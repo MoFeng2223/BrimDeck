@@ -30,7 +30,7 @@ internal static class IndicatorFillTests
             && off.ShownIndicatorFill == IndicatorFillSource.Off && !off.MusicIndicatorProgress
             && quota.ShownIndicatorFill == IndicatorFillSource.Quota && !quota.MusicIndicatorProgress);
         check("Indicator fill: line sources want their readings, and only the playback source wants media",
-            quotaLine.QuotaWanted && !quotaNotch.QuotaWanted && !quotaLine.MediaWanted && musicLine.MediaWanted && !cpuLine.MediaWanted
+            !quotaLine.QuotaWanted && quotaLine.EnabledApps.Count == 0 && !quotaNotch.QuotaWanted && !quotaLine.MediaWanted && musicLine.MediaWanted && !cpuLine.MediaWanted
             && cpuLine.IndicatorFillMonitorReads == CompactMonitorItems.Cpu
             && new DeckSettings { IndicatorFill = IndicatorFillSource.Memory }.IndicatorFillMonitorReads == CompactMonitorItems.Memory
             && new DeckSettings { IndicatorFill = IndicatorFillSource.Gpu }.IndicatorFillMonitorReads == CompactMonitorItems.Gpu
@@ -38,6 +38,17 @@ internal static class IndicatorFillTests
             && new DeckSettings { IndicatorFill = IndicatorFillSource.Battery }.IndicatorFillMonitorReads == CompactMonitorItems.Charge
             && new DeckSettings { IndicatorFill = IndicatorFillSource.Devices }.IndicatorFillNeedsDevices
             && !new DeckSettings { IndicatorFill = IndicatorFillSource.Cpu }.IndicatorFillNeedsDevices);
+        var chosen = new AppEntry { QuotaSource = ProviderId.Codex };
+        var other = new AppEntry { QuotaSource = ProviderId.Claude };
+        var fillOnly = new DeckSettings { Style = CompactStyle.Line, UsagePage = false, NotchSummary = false, CapsuleSummary = false,
+            Maximized = WindowBehavior.Normal, Borderless = WindowBehavior.Normal, Exclusive = WindowBehavior.Normal, Occupied = WindowBehavior.Normal,
+            Apps = [chosen, other], IndicatorFill = IndicatorFillSource.Quota };
+        fillOnly.Normalize();
+        var scoped = fillOnly.Copy();
+        scoped.QuotaReadApps = [scoped.ConfiguredApps.Single(app => app.InstanceId == chosen.InstanceId)];
+        check("Indicator fill: a fill-only read is limited to the chosen application, not every enabled one",
+            !fillOnly.QuotaWanted && fillOnly.EnabledApps.Count == 0 && scoped.EnabledApps.Count == 1
+            && scoped.EnabledApps[0].InstanceId == chosen.InstanceId && scoped.RequiredProviders.SetEquals([chosen.QuotaSource, chosen.UsageSource]));
         var saved = new DeckSettings { IndicatorFill = IndicatorFillSource.Gpu }; saved.Normalize();
         var read = SettingsMigrations.Read(JsonSerializer.Serialize(saved));
         check("Indicator fill: chosen source round-trips through settings", read.ShownIndicatorFill == IndicatorFillSource.Gpu && !read.MusicIndicatorProgress);

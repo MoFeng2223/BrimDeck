@@ -27,6 +27,8 @@ public partial class MainWindow
         }
     }
     internal bool AutomaticSyncEnabled => _app.QuotaWantedAnywhere && Settings.UsageAutoSync;
+    // The app's quota demand changed (the indicator's fill appeared, left or chose another application).
+    internal void QuotaDemandChanged() => ApplySyncSchedule();
     // The panel that reads the data; the panels of other monitors show its sync state.
     private MainWindow Lead => _lead ?? this;
     private bool Refreshing => Lead._refreshing;

@@ -973,8 +973,8 @@ public partial class MainWindow : Window
     // a few milliseconds at most (its size is capped), and a missing or damaged one holds nothing.
     private void RestoreLastSeen()
     {
-        // Usage that is not wanted keeps nothing on disk.
-        if (!Settings.QuotaWanted) { try { _app.LastSeen.Clear(); } catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); } return; }
+        // Usage that is not wanted keeps nothing on disk. A fill that reads its chosen application alone keeps the saved full round.
+        if (!Settings.QuotaWanted) { if (!_app.QuotaFillWanted) { try { _app.LastSeen.Clear(); } catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); } } return; }
         if (Snapshots.Count > 0) return;
         List<ProviderSnapshot> restored;
         try { restored = _app.LastSeen.Load(Settings); }
@@ -1832,7 +1832,12 @@ public partial class MainWindow : Window
     {
         var settings = Settings.Copy();
         var store = _app.LastSeen;
-        if (!settings.QuotaWanted) { _app.KeepUsage(store.Clear); return; }
+        if (!settings.QuotaWanted)
+        {
+            // A round read for the indicator's fill alone holds the chosen application only: it leaves the saved full round alone.
+            if (!_app.QuotaFillWanted) _app.KeepUsage(store.Clear);
+            return;
+        }
         _app.KeepUsage(() => store.Save(round, settings));
     }
     // Only the main panel reads; every panel shows the result. The history goes back as far as any panel's model details need.

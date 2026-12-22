@@ -75,12 +75,47 @@ public partial class App
 
     // The settings of every panel on screen; each profile once.
     internal IEnumerable<DeckSettings> ShownSettings => Decks.Select(deck => deck.PanelSettings).Distinct();
-    internal bool QuotaWantedAnywhere => ShownSettings.Any(settings => settings.QuotaWanted);
-    // The settings the usage is read with: the applications are shared, and they are read when any panel shows quotas.
+    // The panels whose indicator fill shows the chosen application's quota now, by panel (PresentQuotaFill): the shown
+    // application is what the fill resolves among the enabled ones while it actually shows.
+    private readonly Dictionary<MainWindow, AppEntry> _quotaFill = [];
+    internal bool QuotaFillWanted => _quotaFill.Count > 0;
+    // The usage page or a compact summary asks for every enabled application's quotas; the fill asks for one while it shows.
+    internal bool QuotaFullWanted => ShownSettings.Any(settings => settings.QuotaWanted);
+    internal bool QuotaWantedAnywhere => QuotaFullWanted || _quotaFill.Count > 0;
+    // A panel's indicator fill shows (or stops showing) the chosen application's quota: the usage is read for that application
+    // alone while no panel asks for all of them, and the automatic schedule starts or stops with the actual display, not with
+    // whether the settings could turn into a line.
+    internal void PresentQuotaFill(MainWindow deck, AppEntry? app)
+    {
+        bool had = _quotaFill.TryGetValue(deck, out var shown);
+        if (app is null)
+        {
+            if (!had) return;
+            _quotaFill.Remove(deck);
+        }
+        else if (had && shown!.InstanceId == app.InstanceId && shown.ConfigurationKey == app.ConfigurationKey && shown.Enabled == app.Enabled) return;
+        else _quotaFill[deck] = app;
+        if (Deck is null) return;
+        string key = DataKey(); bool data = key != _dataKey;
+        if (data)
+        {
+            _dataKey = key;
+            Dispatcher.BeginInvoke(() => { if (!Exiting && Deck is { IsLoaded: true } panel) _ = panel.RefreshAutomaticallyAsync(queueIfBusy: true); });
+        }
+        foreach (var panel in Decks.ToList()) panel.QuotaDemandChanged();
+    }
+    // The settings the usage is read with: the applications are shared, and they are read when any panel shows quotas; a
+    // fill-only panel has the usage read for the chosen applications alone (QuotaReadApps).
     internal DeckSettings DataSettings()
     {
         var settings = Settings.Copy();
-        if (!settings.QuotaWanted && QuotaWantedAnywhere) settings.UsagePage = true;
+        if (!settings.QuotaWanted && QuotaFullWanted) settings.UsagePage = true;
+        if (!settings.QuotaWanted && _quotaFill.Count > 0)
+        {
+            var chosen = _quotaFill.Values.Select(app => app.InstanceId).ToHashSet();
+            var apps = settings.ConfiguredApps.Where(app => chosen.Contains(app.InstanceId)).ToList();
+            if (apps.Count > 0) settings.QuotaReadApps = apps;
+        }
         return settings;
     }
     private string DataKey()
