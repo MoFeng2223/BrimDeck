@@ -1,0 +1,31 @@
+docs/en-US/system-monitor.md
+  s_b077436e10f2d0::t_c8eade57dd08a3 41
+tests/BrimDeck.WindowsTests/CpuProviderChecks.cs
+  s_b077436e10f2d0::t_c8eade57dd08a3 4,29,46-47,64,81,88,111-120,122
+  s_b077436e10f2d0::t_336587500b7576 121
+src/BrimDeck/Native/CpuProvider.cs
+  s_b077436e10f2d0::t_c8eade57dd08a3 9-12,22,24-25,33,37,74
+docs/zh-CN/system-monitor.md
+  s_b077436e10f2d0::t_c8eade57dd08a3 41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "1d7b077ca3df939b10b0bdcdf94cc54f7d3dc0a1",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_b077436e10f2d0": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "0caea5c6-eefe-4c83-b049-50bf7a664ee4",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
