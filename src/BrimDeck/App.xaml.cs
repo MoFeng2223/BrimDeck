@@ -775,11 +775,19 @@ public partial class App : Application
     {
         if (Devices is { } devices && Settings.DeviceChoices.Count > 0 && DeviceLists.Adopt(devices.All, Settings.DeviceChoices) is { } adopted)
         {
-            // A chosen fill device whose remembered entry moved onto the key it came back under (Adopt) stays chosen.
-            if (Settings.IndicatorFillDevice is { Length: > 0 } chosen)
+            // A chosen fill device whose remembered entry moved onto the key it came back under (Adopt) stays chosen, in every
+            // profile: the choices are shared while each profile keeps its own choice.
+            var moves = new Dictionary<string, string>(StringComparer.Ordinal);
+            for (int i = 0; i < Math.Min(adopted.Count, Settings.DeviceChoices.Count); i++)
+                if (adopted[i].Key != Settings.DeviceChoices[i].Key) moves[Settings.DeviceChoices[i].Key] = adopted[i].Key;
+            if (moves.Count > 0)
             {
-                int at = Settings.DeviceChoices.FindIndex(choice => choice.Key == chosen);
-                if (at >= 0 && adopted.Count == Settings.DeviceChoices.Count && adopted[at].Key != chosen) Settings.IndicatorFillDevice = adopted[at].Key;
+                if (Settings.IndicatorFillDevice is { Length: > 0 } chosen && moves.TryGetValue(chosen, out var moved)) Settings.IndicatorFillDevice = moved;
+                foreach (var profile in Settings.Profiles)
+                {
+                    if (profile.Values is not { } values || values[nameof(DeckSettings.IndicatorFillDevice)] is not System.Text.Json.Nodes.JsonValue value) continue;
+                    if (value.TryGetValue<string>(out var picked) && moves.TryGetValue(picked, out var next)) values[nameof(DeckSettings.IndicatorFillDevice)] = next;
+                }
             }
             Settings.DeviceChoices = adopted;
             _profileSettings.Clear();

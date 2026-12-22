@@ -35,7 +35,7 @@ public static class IndicatorFillValues
             IndicatorFillSource.Cpu => snapshot.Cpu.TryGet(out var cpu) ? Math.Clamp(cpu.Usage, 0, 1) : null,
             IndicatorFillSource.Memory => snapshot.Memory.TryGet(out var memory) ? Math.Clamp(memory.UsedFraction, 0, 1) : null,
             IndicatorFillSource.Gpu => snapshot.Gpu.TryGet(out var gpu) && !gpu.NoReadings ? Math.Clamp(gpu.Usage, 0, 1) : null,
-            IndicatorFillSource.Storage => Storage.System(snapshot.Storage, Storage.WindowsLetter) is { } drive ? Math.Clamp(drive.UsedFraction, 0, 1) : null,
+            IndicatorFillSource.Storage => Storage.System(snapshot.Storage, Storage.WindowsLetter, fallback: false) is { } drive ? Math.Clamp(drive.UsedFraction, 0, 1) : null,
             IndicatorFillSource.Battery => snapshot.Battery.TryGet(out var battery) ? Math.Clamp(battery.Percent / 100, 0, 1) : null,
             _ => null
         };
@@ -43,9 +43,18 @@ public static class IndicatorFillValues
 
     // The device whose charge the fill shows among the connected ones: the chosen device (DeckSettings.IndicatorFillDevice, by
     // DeviceBattery.Key) while it is connected, otherwise the first connected device while nothing is chosen. A chosen device
-    // that is away gives none, so another device's charge never shows in its place.
+    // that is away gives none, so another device's charge never shows in its place. A reading kept from the last time while the
+    // devices are read again (DeviceBattery.Earlier) is not a reading now and gives none either.
     public static DeviceBattery? Device(IReadOnlyList<DeviceBattery> devices, string? chosen)
-        => chosen is { Length: > 0 } key ? devices.FirstOrDefault(device => device.Key == key) : devices.FirstOrDefault();
+    {
+        bool pick = chosen is { Length: > 0 };
+        foreach (var device in devices)
+        {
+            if (device.Earlier) continue;
+            if (!pick || device.Key == chosen) return device;
+        }
+        return null;
+    }
 
     // One device's charge, 0 to 1 (earbuds count by their lowest bud, not the case: DeviceBattery.Lowest). Null while the
     // device reports none.

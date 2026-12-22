@@ -91,7 +91,9 @@ internal static class IndicatorFillTests
             && Near(IndicatorFillValues.Quota(IndicatorFillValues.QuotaApp(logins, secondLogin.InstanceId)!, [firstReading, secondReading]), .7));
 
         var cpu = new CpuSample([new CoreSample(0, 0, CoreTier.Unknown, 1, .25, Reading<double>.Unavailable(""), null)], Reading<double>.Unavailable(""));
-        var drive = new StorageDrive(0, "NVMe", [new StorageVolume(Storage.WindowsLetter ?? "C:", "", 1000, 250)]);
+        string systemLetter = Storage.WindowsLetter ?? "C:";
+        var drive = new StorageDrive(0, "NVMe", [new StorageVolume(systemLetter, "", 1000, 250)]);
+        var otherDrive = new StorageDrive(1, "SATA", [new StorageVolume(systemLetter == "D:" ? "E:" : "D:", "", 2000, 1800)]);
         var snapshot = new MonitorSnapshot(DateTimeOffset.UtcNow, 8, cpu, new MemorySample(1000, 400, 0, 0), Reading<NetworkSample>.Unavailable(""),
             new GpuSample(.6, Reading<ulong>.Unavailable("")), Reading<ProcessList>.Unavailable(""))
         { Storage = [drive], Battery = new BatterySample(73, BatteryState.Discharging, 1) };
@@ -103,9 +105,11 @@ internal static class IndicatorFillTests
             && Near(IndicatorFillValues.Monitor(IndicatorFillSource.Memory, snapshot), .4)
             && Near(IndicatorFillValues.Monitor(IndicatorFillSource.Gpu, snapshot), .6)
             && Near(IndicatorFillValues.Monitor(IndicatorFillSource.Storage, snapshot), .75)
-            && Near(IndicatorFillValues.Monitor(IndicatorFillSource.Battery, snapshot), .73)
+            && Near(IndicatorFillValues.Monitor(IndicatorFillSource.Storage, snapshot with { Storage = [otherDrive, drive] }), .75)
+            && IndicatorFillValues.Monitor(IndicatorFillSource.Battery, snapshot) is { } battery && Near(battery, .73)
             && IndicatorFillValues.Monitor(IndicatorFillSource.Cpu, null) is null
             && IndicatorFillValues.Monitor(IndicatorFillSource.Storage, empty) is null
+            && IndicatorFillValues.Monitor(IndicatorFillSource.Storage, snapshot with { Storage = [otherDrive] }) is null
             && IndicatorFillValues.Monitor(IndicatorFillSource.Gpu, sleepingGpu) is null
             && IndicatorFillValues.Monitor(IndicatorFillSource.Music, snapshot) is null);
 
@@ -115,11 +119,17 @@ internal static class IndicatorFillTests
             Parts = [new PartBattery(BatteryPart.Left, 35, false), new PartBattery(BatteryPart.Right, 50, false), new PartBattery(BatteryPart.Case, 100, false)]
         };
         var noReading = new DeviceBattery("c", "Keyboard", DeviceKind.Keyboard, DeviceSource.Gatt, null);
+        var stale = mouse with { Earlier = true };
         check("Indicator fill: devices follow the chosen connected device (else the first), and a chosen device that is away gives none",
             IndicatorFillValues.Device([mouse, buds], buds.Key)?.Key == buds.Key
             && IndicatorFillValues.Device([mouse, buds], null)?.Key == mouse.Key
             && IndicatorFillValues.Device([mouse, buds], "gone") is null
             && IndicatorFillValues.Device([], mouse.Key) is null && IndicatorFillValues.Device([], null) is null);
+        check("Indicator fill: a reading kept from the last time while the devices are read again is not shown",
+            IndicatorFillValues.Device([stale], stale.Key) is null
+            && IndicatorFillValues.Device([stale], null) is null
+            && IndicatorFillValues.Device([stale, buds], buds.Key)?.Key == buds.Key
+            && IndicatorFillValues.Device([stale, buds], null)?.Key == buds.Key);
         check("Indicator fill: one device's charge is its own (earbuds by their lowest bud) and none without a reading",
             Near(IndicatorFillValues.DeviceCharge(buds), .35)
             && Near(IndicatorFillValues.DeviceCharge(mouse), .82)
