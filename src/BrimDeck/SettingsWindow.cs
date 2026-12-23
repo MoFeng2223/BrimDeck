@@ -1154,7 +1154,7 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
                     {
                         current.LoginRevision = ProviderCatalog.HasLogin(id) ? Guid.NewGuid() : Guid.Empty;
                         current.CopilotAccountId = "";
-                        current.QuotaSource = id; current.Site = ""; current.Script = id == ProviderId.Custom ? ProviderScripts.Example : ""; current.SecretRevision = Guid.Empty;
+                        current.QuotaSource = id; current.Site = id == ProviderId.Magpie ? ProviderCatalog.MagpieDefaultGateway : ""; current.Script = id == ProviderId.Custom ? ProviderScripts.Example : ""; current.SecretRevision = Guid.Empty;
                     }
                     else current.UsageSource = id;
                 });

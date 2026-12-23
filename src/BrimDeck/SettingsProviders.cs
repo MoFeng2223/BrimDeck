@@ -468,8 +468,12 @@ public sealed partial class SettingsWindow
         if (ProviderCatalog.NeedsSite(entry.QuotaSource))
         {
             bool custom = entry.QuotaSource == ProviderId.Custom;
-            var site = Plain("site", Loc.T("站点地址", "Site address")); site.Text = entry.Site;
+            bool magpie = entry.QuotaSource == ProviderId.Magpie;
+            string siteTitle = magpie ? Loc.T("Magpie 网关地址", "Magpie gateway address") : Loc.T("站点地址", "Site address");
+            var site = Plain("site", siteTitle); site.Text = entry.Site;
+            if (magpie && site.Text.Trim().Length == 0) site.Text = ProviderCatalog.MagpieDefaultGateway;
             string usage = custom ? Loc.T("可选，作为 ctx.site 传给脚本", "Optional. Passed to the script as ctx.site")
+                : magpie ? Loc.T("默认 http://127.0.0.1:3425；端口以 Magpie 网关设置为准，末尾路径会自动去掉", "Default http://127.0.0.1:3425; the port is set by your Magpie gateway, and a trailing path is removed")
                 : Loc.T("末尾的 /、/v1 和控制台路径会自动去掉", "A trailing /, /v1 or console path is removed automatically");
             var hint = TextLine(usage, 12.5, TextTertiary);
             // An HTTP address the row does not allow (one saved by an earlier version included) is not read; the line under
@@ -508,7 +512,7 @@ public sealed partial class SettingsWindow
             site.TextChanged += (_, _) => { Hint(); InvalidateTest(); };
             site.LostKeyboardFocus += (_, _) => CommitSite();
             site.KeyDown += (_, e) => { if (e.Key == Key.Enter) { CommitSite(); e.Handled = true; } };
-            Line(Loc.T("站点地址", "Site address"), Field(site, hint));
+            Line(siteTitle, Field(site, hint));
             Line("", warning);
 
             string allowTitle = Loc.T("允许 HTTP", "Allow HTTP");
@@ -663,11 +667,13 @@ public sealed partial class SettingsWindow
         }
         else
         {
+            string secretLabel = entry.QuotaSource == ProviderId.Magpie ? Loc.T("网关密钥（可选）", "Gateway key (optional)")
+                : ProviderCatalog.HasOptionalSecret(entry.QuotaSource) ? Loc.T("API 密钥（可选）", "API key (optional)") : Loc.T("API 密钥", "API key");
             var password = new PasswordBox { FontSize = 12.5, MaxLength = 4096, Padding = new Thickness(0), BorderThickness = new Thickness(0),
                 Background = Brushes.Transparent, Foreground = UI.Brush(TextPrimary), CaretBrush = UI.Brush(_palette.Accent),
                 VerticalAlignment = VerticalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
-            AutomationProperties.SetAutomationId(password, "secret-" + entry.InstanceId.ToString("N")); AutomationProperties.SetName(password, Loc.T("API 密钥", "API key"));
-            var visible = Plain("secret-text", Loc.T("API 密钥", "API key")); visible.MaxLength = 4096; visible.Visibility = Visibility.Collapsed;
+            AutomationProperties.SetAutomationId(password, "secret-" + entry.InstanceId.ToString("N")); AutomationProperties.SetName(password, secretLabel);
+            var visible = Plain("secret-text", secretLabel); visible.MaxLength = 4096; visible.Visibility = Visibility.Collapsed;
             string emptyHint = entry.QuotaSource switch
             {
                 ProviderId.GlmChina or ProviderId.GlmGlobal => Loc.T("GLM 套餐密钥，加密保存在本机", "GLM plan key, stored encrypted on this PC"),
@@ -679,6 +685,7 @@ public sealed partial class SettingsWindow
                 ProviderId.MiMoApi => Loc.T("小米 MiMo 开放平台按量计费 API 密钥（sk-…），加密保存在本机", "Xiaomi MiMo Open Platform pay-as-you-go API key (sk-…), stored encrypted on this PC"),
                 ProviderId.MiMoTokenPlan => Loc.T("小米 MiMo Token Plan 密钥（tp-…），加密保存在本机", "Xiaomi MiMo Token Plan key (tp-…), stored encrypted on this PC"),
                 ProviderId.OpenRouter => Loc.T("OpenRouter API 密钥（sk-or-v1-…），加密保存在本机", "OpenRouter API key (sk-or-v1-…), stored encrypted on this PC"),
+                ProviderId.Magpie => Loc.T("可选，本机 Magpie 网关通常不需要；加密保存在本机", "Optional; a local Magpie gateway usually needs none; stored encrypted on this PC"),
                 ProviderId.Custom => Loc.T("可选，加密保存在本机", "Optional, stored encrypted on this PC"),
                 _ => Loc.T("填写 API 密钥，加密保存在本机", "Enter the API key; it is stored encrypted on this PC")
             };
@@ -750,7 +757,7 @@ public sealed partial class SettingsWindow
             }
             password.LostKeyboardFocus += (_, _) => { if (!swapping) SaveSecret(); };
             visible.LostKeyboardFocus += (_, _) => { if (!swapping) SaveSecret(); };
-            Line(entry.QuotaSource == ProviderId.Custom ? Loc.T("API 密钥（可选）", "API key (optional)") : Loc.T("API 密钥", "API key"), Field(inputs, keyHint, reveal));
+            Line(secretLabel, Field(inputs, keyHint, reveal));
             commitSecret = () => { SaveSecret(); return !dirty; };
         }
 

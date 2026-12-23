@@ -507,6 +507,7 @@ public sealed class ConfiguredProviders : IDisposable
         await gate.WaitAsync(ct);
         try
         {
+            if (entry.QuotaSource == ProviderId.Magpie) return await FetchMagpieAsync(entry, secret, requestKey, ct);
             await _parallel.WaitAsync(ct);
             try
             {
@@ -564,6 +565,56 @@ public sealed class ConfiguredProviders : IDisposable
             finally { _parallel.Release(); }
         }
         finally { gate.Release(); }
+    }
+    // A Magpie gateway reads all of its accounts in one response. The response becomes one root snapshot with
+    // an AccountQuota for each account, so the existing dashboard columns and compact rings handle the rest.
+    private async Task<ProviderTestResult> FetchMagpieAsync(AppEntry entry, string secret, string requestKey, CancellationToken ct)
+    {
+        await _parallel.WaitAsync(ct);
+        try
+        {
+            var now = _clock(); var timer = Stopwatch.StartNew();
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct); timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            _lastGood.TryGetValue(requestKey, out var previous);
+            ProviderSnapshot snapshot;
+            try
+            {
+                var site = MagpieUsage.Gateway(entry.Site);
+                try
+                {
+                    if (Uri.TryCreate(site, UriKind.Absolute, out var saved) && ProviderCatalog.NeedsHttps(saved, entry.AllowHttp))
+                        throw new InvalidDataException(ProviderCatalog.HttpsRequired);
+                    var uri = ProviderCatalog.ValidateUrl(site, entry.AllowHttp);
+                    if (uri.Query.Length > 0) throw new InvalidDataException(Loc.T("Magpie 网关地址不应包含查询参数。", "The Magpie gateway address must not include query parameters."));
+                }
+                catch (InvalidDataException ex)
+                {
+                    throw new MagpieException(ex.Message == ProviderCatalog.HttpsRequired ? Loc.T("需要 HTTPS", "HTTPS required") : Loc.T("地址无效", "Invalid address"), ex.Message);
+                }
+                var report = await MagpieUsage.ReadAsync(_http, site, secret, now, timeout.Token);
+                snapshot = MagpieUsage.ToSnapshot(entry, report, previous, now);
+                _lastGood[requestKey] = MagpieUsage.Copy(snapshot);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (OperationCanceledException)
+            {
+                snapshot = MagpieUsage.Failure(entry, previous, Loc.T("读取超时", "Timed out"), Loc.T("读取超时，稍后重试。", "Reading timed out. Retrying later."), now);
+            }
+            catch (MagpieException ex)
+            {
+                snapshot = MagpieUsage.Failure(entry, previous, ex.Label, ex.Message, now);
+            }
+            catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException or HttpRequestException or ArgumentException or InvalidOperationException)
+            {
+                snapshot = MagpieUsage.Failure(entry, previous, Loc.T("读取失败", "Read failed"), Loc.T("暂时无法读取 Magpie 额度，稍后重试。", "The Magpie quota cannot be read right now. Retrying later."), now);
+            }
+            catch (Exception)
+            {
+                snapshot = MagpieUsage.Failure(entry, previous, Loc.T("读取失败", "Read failed"), Loc.T("暂时无法读取 Magpie 额度，稍后重试。", "The Magpie quota cannot be read right now. Retrying later."), now);
+            }
+            return new(snapshot, timer.Elapsed.TotalSeconds, []);
+        }
+        finally { _parallel.Release(); }
     }
     // An error thrown inside the async script arrives as a rejected promise; its own message is what the user should read.
     private static string ScriptMessage(Exception ex)
