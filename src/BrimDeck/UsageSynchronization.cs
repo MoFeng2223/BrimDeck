@@ -27,8 +27,6 @@ public partial class MainWindow
         }
     }
     internal bool AutomaticSyncEnabled => _app.QuotaWantedAnywhere && Settings.UsageAutoSync;
-    // The app's quota demand changed (the indicator's fill appeared, left or chose another application).
-    internal void QuotaDemandChanged() => ApplySyncSchedule();
     // The panel that reads the data; the panels of other monitors show its sync state.
     private MainWindow Lead => _lead ?? this;
     private bool Refreshing => Lead._refreshing;
@@ -47,7 +45,7 @@ public partial class MainWindow
     }
 
     internal Task RefreshAutomaticallyAsync(bool queueIfBusy = false, bool backgroundCompletion = false)
-        => AutomaticSyncEnabled ? RefreshAsync(queueIfBusy, backgroundCompletion, automatic: true) : Task.CompletedTask;
+        => AutomaticSyncEnabled ? RefreshAsync(queueIfBusy, backgroundCompletion) : Task.CompletedTask;
 
     // A read asked for by hand (the sync-now shortcut, a column's sync button): the arrows spin until it ends, also with the
     // automatic sync off, so the request shows. A read already under way counts as the one asked for.
@@ -55,8 +53,7 @@ public partial class MainWindow
     {
         Lead._syncAsked = true;
         foreach (var deck in _app.Decks) deck.RenderSyncButton();
-        // A fill-only round in flight lacks the token statistics: follow it with the manual round asked for.
-        _ = RefreshAsync(queueIfBusy: Lead._roundOnlyQuotas);
+        _ = RefreshAsync(queueIfBusy: false);
     }
 
     // From another page the switch shows the usage page out of the model details (ShowPage leaves them). The tab is hidden in the

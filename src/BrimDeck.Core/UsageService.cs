@@ -261,24 +261,12 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
             deadline.CancelAfter(Deadline);
             // Grok Bot has no usage records, so it is read only for its online quota rows.
-            // A fill-only read asks for quotas alone: not token statistics (a UsageSource that merely defaults to Claude, or a
-            // provider whose local logs would be scanned), nor the extra statistic sources a full round adds.
-            bool quotaOnly = settings.QuotaOnly;
-            IReadOnlyList<ProviderId> fetchSources = [ProviderId.GrokBot, ProviderId.MiMoLinked, ProviderId.CodeBuddyCn, ProviderId.Qianwen, ProviderId.QwenCloud, ProviderId.Doubao, ProviderId.Dola];
-            IEnumerable<ProviderId> sources;
-            if (quotaOnly)
-                sources = settings.EnabledApps.Select(app => app.QuotaSource).Where(id =>
-                    (id != ProviderId.GrokBot || grokBotOnline)
-                    && ((ProviderCatalog.IsUsageSource(id) && id is not (ProviderId.Pi or ProviderId.Hermes)) || fetchSources.Contains(id))).Distinct();
-            else
-            {
-                sources = ProviderCatalog.UsageSources.Where(required.Contains);
-                if (grokBotOnline) sources = sources.Append(ProviderId.GrokBot);
-                // Xiaomi MiMo's linked keys have no records of their own: their statistics are MiMo's.
-                if (required.Contains(ProviderId.MiMoLinked)) sources = sources.Append(ProviderId.MiMoLinked);
-                // Quota-only built-in sources with browser sign-ins have no local usage records; they are read only for their quota rows.
-                sources = sources.Concat(new[] { ProviderId.CodeBuddyCn, ProviderId.Qianwen, ProviderId.QwenCloud, ProviderId.Doubao, ProviderId.Dola }.Where(required.Contains));
-            }
+            var sources = ProviderCatalog.UsageSources.Where(required.Contains);
+            if (grokBotOnline) sources = sources.Append(ProviderId.GrokBot);
+            // Xiaomi MiMo's linked keys have no records of their own: their statistics are MiMo's.
+            if (required.Contains(ProviderId.MiMoLinked)) sources = sources.Append(ProviderId.MiMoLinked);
+            // Quota-only built-in sources with browser sign-ins have no local usage records; they are read only for their quota rows.
+            sources = sources.Concat(new[] { ProviderId.CodeBuddyCn, ProviderId.Qianwen, ProviderId.QwenCloud, ProviderId.Doubao, ProviderId.Dola }.Where(required.Contains));
             using var publisher = progress is not null && !_published ? new SnapshotPublisher(progress, ProgressInterval) : null;
             var finished = new Dictionary<string, ProviderSnapshot>();
             void Finished(string key, ProviderSnapshot snapshot)
@@ -295,15 +283,15 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                 for (int i = 0; i < Math.Max(1, logins.Count); i++)
                 {
                     var row = logins.ElementAtOrDefault(i);
-                    tasks.Add(FetchAsync(id, usageStart, claudeOnline, deadline.Token, cancellation, row, !quotaOnly && i == 0,
-                        snapshot => Finished($"source:{id}:{snapshot.LoginKey:N}", snapshot), quotaOnly));
+                    tasks.Add(FetchAsync(id, usageStart, claudeOnline, deadline.Token, cancellation, row, i == 0,
+                        snapshot => Finished($"source:{id}:{snapshot.LoginKey:N}", snapshot)));
                 }
             }
             // The sign-ins of custom sources are read on the calling thread before their tasks start; none of that holds up the others.
             var configured = Task.Run(async () =>
             {
                 List<ProviderSnapshot> read;
-                try { read = await _configured.RefreshAsync(settings.EnabledApps, deadline.Token, prune: !quotaOnly); }
+                try { read = await _configured.RefreshAsync(settings.EnabledApps, deadline.Token); }
                 // The deadline, not the application's end: the sources that were still being read show a timeout, and the others stay.
                 catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
                 {
@@ -325,6 +313,76 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             List<ProviderSnapshot> results = [.. tasks.Select(t => t.Result), .. configured.Result, .. locals.Select(t => t.Result)];
             _published = true;
             return results;
+        }
+        finally { _gate.Release(); }
+    }
+
+    // The indicator's quota fill when no usage page or summary asks for quotas (App's sidecar): reads only the chosen
+    // applications' quotas. Never reads token histories, prices or UsageLastSeen, never drops Retry-After memory of
+    // unselected sites (prune: false), and respects the online switch of Claude and Grok Bot (local snapshots instead).
+    public async Task<List<ProviderSnapshot>> RefreshFillQuotasAsync(IReadOnlyList<AppEntry> apps, CancellationToken cancellation = default)
+    {
+        var wanted = apps.DistinctBy(app => app.InstanceId).ToList();
+        if (wanted.Count == 0) return [];
+        await _gate.WaitAsync(cancellation);
+        try
+        {
+            _backgroundCompletion = false;
+            bool claudeOnline = wanted.Any(app => app.QuotaSource == ProviderId.Claude && app.QuotaOnline);
+            bool grokBotOnline = wanted.Any(app => app.QuotaSource == ProviderId.GrokBot && app.QuotaOnline);
+            bool claudeLocal = wanted.Any(app => app.QuotaSource == ProviderId.Claude && ProviderCatalog.ReadsLocalQuota(app));
+            bool grokBotLocal = wanted.Any(app => app.QuotaSource == ProviderId.GrokBot && ProviderCatalog.ReadsLocalQuota(app));
+            var antigravityCli = wanted.Any(app => app.QuotaSource == ProviderId.Antigravity && app.AntigravityCli);
+            CancellationTokenSource? cancelAntigravityCli = null;
+            lock (_antigravityState)
+            {
+                _antigravityCli = antigravityCli;
+                if (!antigravityCli)
+                {
+                    cancelAntigravityCli = _antigravityState.CliCancel;
+                    _antigravityState.CliCancel = null;
+                    _antigravityState.CliRunning = false;
+                    _antigravityState.Unshown = false;
+                    if (_antigravityState.Reading is { FromCli: true }) _antigravityState.Reading = null;
+                    _antigravityState.LastAttempt = null;
+                    _antigravityState.LastFailure = null;
+                }
+            }
+            try { cancelAntigravityCli?.Cancel(); } catch (ObjectDisposedException) { }
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            deadline.CancelAfter(Deadline);
+            var tasks = new List<Task<ProviderSnapshot>>();
+            foreach (var id in wanted.Select(app => app.QuotaSource).Where(ProviderCatalog.IsBuiltIn).Distinct())
+            {
+                if (id is ProviderId.GrokBot && !grokBotOnline) continue;
+                if (id is ProviderId.Claude && !claudeOnline) continue;
+                List<AppEntry?> rows = ProviderCatalog.HasLogin(id)
+                    ? wanted.Where(app => app.QuotaSource == id).DistinctBy(app => app.LoginKey).Cast<AppEntry?>().ToList()
+                    : new List<AppEntry?> { null };
+                foreach (var row in rows)
+                    tasks.Add(FetchAsync(id, null, claudeOnline, deadline.Token, cancellation, row, readUsage: false, finished: null, quotaOnly: true));
+            }
+            async Task<List<ProviderSnapshot>> ReadCustomAsync()
+            {
+                var custom = wanted.Where(app => !ProviderCatalog.IsBuiltIn(app.QuotaSource)).ToList();
+                if (custom.Count == 0) return [];
+                try { return await _configured.RefreshAsync(custom, deadline.Token, prune: false); }
+                catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
+                {
+                    return [.. custom.Select(app => new ProviderSnapshot(app.QuotaSource)
+                    {
+                        Configurations = [app.ConfigurationKey], Source = ProviderCatalog.Name(app.QuotaSource),
+                        StatusLabel = Loc.T("读取超时", "Timed out"), Status = Loc.T("读取超时，稍后重试", "Reading timed out. Retrying later.")
+                    })];
+                }
+            }
+            var customTask = ReadCustomAsync();
+            var locals = new List<Task<ProviderSnapshot>>();
+            if (claudeLocal) locals.Add(Task.Run(() => ReadClaudeLocal(null), CancellationToken.None));
+            if (grokBotLocal) locals.Add(Task.Run(() => ReadGrokBotLocal(null), CancellationToken.None));
+            await Task.WhenAll(tasks.Concat(locals));
+            var customSnapshots = await customTask;
+            return [.. tasks.Select(task => task.Result), .. customSnapshots, .. locals.Select(task => task.Result)];
         }
         finally { _gate.Release(); }
     }

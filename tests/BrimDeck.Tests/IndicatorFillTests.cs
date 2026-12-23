@@ -38,30 +38,6 @@ internal static class IndicatorFillTests
             && new DeckSettings { IndicatorFill = IndicatorFillSource.Battery }.IndicatorFillMonitorReads == CompactMonitorItems.Charge
             && new DeckSettings { IndicatorFill = IndicatorFillSource.Devices }.IndicatorFillNeedsDevices
             && !new DeckSettings { IndicatorFill = IndicatorFillSource.Cpu }.IndicatorFillNeedsDevices);
-        var chosen = new AppEntry { QuotaSource = ProviderId.Codex };
-        var other = new AppEntry { QuotaSource = ProviderId.Claude };
-        var fillOnly = new DeckSettings { Style = CompactStyle.Line, UsagePage = false, NotchSummary = false, CapsuleSummary = false,
-            Maximized = WindowBehavior.Normal, Borderless = WindowBehavior.Normal, Exclusive = WindowBehavior.Normal, Occupied = WindowBehavior.Normal,
-            Apps = [chosen, other], IndicatorFill = IndicatorFillSource.Quota };
-        fillOnly.Normalize();
-        var scoped = fillOnly.Copy();
-        scoped.QuotaReadApps = [scoped.ConfiguredApps.Single(app => app.InstanceId == chosen.InstanceId)];
-        check("Indicator fill: a fill-only read is limited to the chosen application, not every enabled one",
-            !fillOnly.QuotaWanted && fillOnly.EnabledApps.Count == 0 && scoped.QuotaOnly && scoped.EnabledApps.Count == 1
-            && scoped.EnabledApps[0].InstanceId == chosen.InstanceId && scoped.RequiredProviders.SetEquals([chosen.QuotaSource]) && scoped.StatisticsProviders.Count == 0);
-        var apiQuota = new AppEntry { QuotaSource = ProviderId.DeepSeek }; // UsageSource defaults to Claude when not a statistics source
-        var apiSettings = new DeckSettings { Style = CompactStyle.Line, UsagePage = false, NotchSummary = false, CapsuleSummary = false,
-            Maximized = WindowBehavior.Normal, Borderless = WindowBehavior.Normal, Exclusive = WindowBehavior.Normal, Occupied = WindowBehavior.Normal,
-            Apps = [apiQuota, other], IndicatorFill = IndicatorFillSource.Quota };
-        apiSettings.Normalize();
-        var apiScope = apiSettings.Copy();
-        apiScope.QuotaReadApps = [apiScope.ConfiguredApps.Single(app => app.InstanceId == apiQuota.InstanceId)];
-        string savedScope = JsonSerializer.Serialize(apiScope);
-        var fullUsage = apiSettings.Copy(); fullUsage.QuotaReadApps = null; fullUsage.UsagePage = true;
-        check("Indicator fill: a fill-only quota read asks neither the default statistics source nor StatisticsProviders, and saves none of its scope",
-            apiQuota.UsageSource == ProviderId.Claude && apiScope.RequiredProviders.SetEquals([ProviderId.DeepSeek]) && apiScope.StatisticsProviders.Count == 0
-            && fullUsage.RequiredProviders.Contains(ProviderId.Claude) && fullUsage.RequiredProviders.Contains(ProviderId.DeepSeek)
-            && !savedScope.Contains("QuotaReadApps", StringComparison.Ordinal) && !savedScope.Contains("QuotaOnly", StringComparison.Ordinal));
         var saved = new DeckSettings { IndicatorFill = IndicatorFillSource.Gpu }; saved.Normalize();
         var read = SettingsMigrations.Read(JsonSerializer.Serialize(saved));
         check("Indicator fill: chosen source round-trips through settings", read.ShownIndicatorFill == IndicatorFillSource.Gpu && !read.MusicIndicatorProgress);
@@ -158,39 +134,56 @@ internal static class IndicatorFillTests
             Near(IndicatorFillValues.DeviceCharge(buds), .35)
             && Near(IndicatorFillValues.DeviceCharge(mouse), .82)
             && IndicatorFillValues.DeviceCharge(noReading) is null);
-        var entryToken = new TokenEntry("k", DateTimeOffset.UtcNow, "model", 10, 0, 0, 0, 2, .5m);
-        var fullCodex = new ProviderSnapshot(ProviderId.Codex) { Quotas = [new("5 小时额度", 20, null, 300)], Entries = [entryToken], UsageAvailable = true, UsageStart = DateTime.Today.AddDays(-5), Plan = "Plus" };
-        fullCodex.Metrics = [UsageMetric.FromQuota(fullCodex.Quotas[0])];
-        var fullClaude = new ProviderSnapshot(ProviderId.Claude) { Quotas = [new("5 小时额度", 10, null, 300)] };
-        var fillCodex = new ProviderSnapshot(ProviderId.Codex) { Quotas = [new("5 小时额度", 55, null, 300)], Plan = "Pro", StatusLabel = "ok" };
-        var extraSnapshot = new ProviderSnapshot(ProviderId.GlmChina) { Quotas = [new("余额", 60, null, 0)] };
-        var mergedRounds = ProviderRounds.MergeQuotas([fullCodex, fullClaude], [fillCodex, extraSnapshot]);
-        var mergedCodex = mergedRounds.Single(snapshot => snapshot.Id == ProviderId.Codex);
-        check("Indicator fill: a fill-only round updates only quotas and keeps token statistics and other sources",
-            mergedRounds.Count == 3 && ReferenceEquals(mergedRounds.Single(s => s.Id == ProviderId.Claude), fullClaude)
-            && mergedCodex.Entries.Count == 1 && mergedCodex.Entries[0] == entryToken && mergedCodex.UsageAvailable && mergedCodex.UsageStart == fullCodex.UsageStart
-            && mergedCodex.Plan == "Pro" && mergedCodex.Quotas[0].UsedPercent == 55
-            && Near(IndicatorFillValues.Quota(new AppEntry { QuotaSource = ProviderId.Codex }, mergedRounds), .55));
+        ServiceChecks(check).GetAwaiter().GetResult();
+    }
 
-        var siteA = new AppEntry { QuotaSource = ProviderId.Custom, Site = "https://a.example" };
-        var siteB = new AppEntry { QuotaSource = ProviderId.Custom, Site = "https://b.example" };
-        var oldA = new ProviderSnapshot(ProviderId.Custom) { Configurations = [siteA.ConfigurationKey], Quotas = [new("配额", 10, null, 0)] };
-        var oldB = new ProviderSnapshot(ProviderId.Custom) { Configurations = [siteB.ConfigurationKey], Quotas = [new("配额", 20, null, 0)] };
-        var freshB = new ProviderSnapshot(ProviderId.Custom) { Configurations = [siteB.ConfigurationKey], Quotas = [new("配额", 80, null, 0)] };
-        var customMerged = ProviderRounds.MergeQuotas([oldA, oldB], [freshB]);
-        check("Indicator fill: a fill-only merge never confuses two custom configurations that share a provider and no login key",
-            customMerged.Count == 2
-            && Near(IndicatorFillValues.Quota(siteA, customMerged), .1)
-            && Near(IndicatorFillValues.Quota(siteB, customMerged), .8)
-            && customMerged.All(snapshot => snapshot.Configurations.Count == 1));
+    private static async Task ServiceChecks(Action<string, bool> check)
+    {
+        string root = Path.Combine(Path.GetTempPath(), "bd-fill-quota-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var handler = new FillWeb();
+            var secrets = new FillSecrets();
+            var locations = DataLocations.Resolve(Path.Combine(root, "home"), Path.Combine(root, "roam"), Path.Combine(root, "local"), null, "");
+            using var http = new HttpClient(handler);
+            using var service = new UsageService(new FillDesktop(), locations, http, secrets: secrets);
+            var siteA = new AppEntry { QuotaSource = ProviderId.Custom, Script = """async function fetchUsage(ctx) { await ctx.http.get("https://a.test/usage"); return [{ title: "配额", percent: 25 }]; }""" };
+            var siteB = new AppEntry { QuotaSource = ProviderId.Custom, Script = """async function fetchUsage(ctx) { await ctx.http.get("https://b.test/usage"); return [{ title: "配额", percent: 60 }]; }""" };
+            var readA = await service.RefreshFillQuotasAsync([siteA]);
+            handler.Uris.Clear();
+            var readB = await service.RefreshFillQuotasAsync([siteB]);
+            bool onlyB = handler.Uris.Contains("https://b.test/usage") && !handler.Uris.Contains("https://a.test/usage");
+            static bool Near(double? value, double expected) => value is { } got && Math.Abs(got - expected) < 1e-9;
+            handler.Uris.Clear();
+            var offlineGrok = new AppEntry { QuotaSource = ProviderId.GrokBot, QuotaOnline = false };
+            var grok = await service.RefreshFillQuotasAsync([offlineGrok]);
+            bool grokLocalOnly = handler.Uris.Count == 0 && grok.Any(snapshot => snapshot.Configurations.Contains(ProviderCatalog.LocalQuota));
+            check("Indicator fill: the sidecar reads only the chosen custom application, and offline Grok Bot makes no online request",
+                Near(IndicatorFillValues.Quota(siteA, readA), .25) && Near(IndicatorFillValues.Quota(siteB, readB), .6)
+                && onlyB && grokLocalOnly);
+        }
+        finally { try { Directory.Delete(root, recursive: true); } catch (IOException) { } }
+    }
 
-        var cursorOld = new ProviderSnapshot(ProviderId.Cursor) { Quotas = [new("本月", 30, null, 0)], Entries = [entryToken], UsageAvailable = true };
-        var cursorFresh = new ProviderSnapshot(ProviderId.Cursor) { Quotas = [new("本月", 40, null, 0)] };
-        var restoredCodex = new ProviderSnapshot(ProviderId.Codex) { Quotas = [new("5 小时额度", 20, null, 300)], Entries = [entryToken], UsageAvailable = true, LastSeenAt = DateTimeOffset.UtcNow.AddHours(-3) };
-        var cursorMerged = ProviderRounds.MergeQuotas([cursorOld], [cursorFresh]).Single();
-        var restoredMerged = ProviderRounds.MergeQuotas([restoredCodex], [fillCodex]).Single();
-        check("Indicator fill: a fill-only merge keeps neither Cursor billing tokens nor restored stale token entries as fresh",
-            cursorMerged.Quotas[0].UsedPercent == 40 && cursorMerged.Entries.Count == 0 && !cursorMerged.UsageAvailable
-            && restoredMerged.Quotas[0].UsedPercent == 55 && restoredMerged.Entries.Count == 0 && !restoredMerged.UsageAvailable);
+    private sealed class FillDesktop : IDesktopSources
+    {
+        public string? ReadCursorToken(string database) => null;
+        public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) => Task.FromResult<IReadOnlyList<LocalEndpoint>>([]);
+    }
+    private sealed class FillSecrets : IProviderSecrets
+    {
+        private readonly Dictionary<Guid, string> _values = [];
+        public string Read(Guid id) => _values.GetValueOrDefault(id, "");
+        public void Write(Guid id, string key) => _values[id] = key;
+        public void Delete(Guid id) => _values.Remove(id);
+    }
+    private sealed class FillWeb : HttpMessageHandler
+    {
+        public List<string> Uris { get; } = [];
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Uris.Add(request.RequestUri?.AbsoluteUri ?? "");
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent("{}") });
+        }
     }
 }

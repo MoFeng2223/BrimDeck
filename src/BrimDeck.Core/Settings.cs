@@ -1323,22 +1323,13 @@ public sealed class DeckSettings
     [JsonIgnore] public CompactStyle? IslandFromIndicator => !IndicatorMayShow ? null
         : LineOpens switch { IndicatorOpens.Capsule => CompactStyle.Capsule, IndicatorOpens.Notch => CompactStyle.Notch, _ => null };
     // The switched-on applications. Their quotas are read for the AI usage page or for the rings of the chosen compact
-    // style; the indicator's quota fill reads its chosen application alone (QuotaReadApps).
+    // style; the two are shown independently, so either one keeps the data current.
     [JsonIgnore] public IReadOnlyList<AppEntry> ConfiguredApps => Apps.Where(app => app.Enabled).Take(AppPresets.MaximumShownApps).ToList();
     [JsonIgnore] public bool ShownAppsFull => ConfiguredApps.Count >= AppPresets.MaximumShownApps;
     [JsonIgnore] public bool QuotaWanted => UsagePage || ShowsSummary(Style) || IslandFromIndicator is { } island && ShowsSummary(island);
-    // The applications a copy of these settings asks the usage service to read when only the indicator's quota fill shows
-    // quotas (App.DataSettings): the chosen ones alone, so other applications' providers, logins and usage are not read. Null
-    // follows QuotaWanted.
-    [JsonIgnore] public IReadOnlyList<AppEntry>? QuotaReadApps { get; set; }
-    // True for a settings copy that reads only the fill's chosen applications' quotas: neither token statistics (UsageSource)
-    // nor price-driven usage pages are asked for (UsageService).
-    [JsonIgnore] public bool QuotaOnly => QuotaReadApps is not null;
-    [JsonIgnore] public IReadOnlyList<AppEntry> EnabledApps => QuotaReadApps ?? (QuotaWanted ? ConfiguredApps : []);
-    [JsonIgnore] public IReadOnlySet<ProviderId> RequiredProviders => QuotaOnly
-        ? EnabledApps.Select(app => app.QuotaSource).ToHashSet()
-        : EnabledApps.SelectMany(app => new[] { app.QuotaSource, app.UsageSource }).ToHashSet();
-    [JsonIgnore] public IReadOnlyList<ProviderId> StatisticsProviders => QuotaOnly ? [] : EnabledApps.Select(app => app.UsageSource).Distinct().ToList();
+    [JsonIgnore] public IReadOnlyList<AppEntry> EnabledApps => QuotaWanted ? ConfiguredApps : [];
+    [JsonIgnore] public IReadOnlySet<ProviderId> RequiredProviders => EnabledApps.SelectMany(app => new[] { app.QuotaSource, app.UsageSource }).ToHashSet();
+    [JsonIgnore] public IReadOnlyList<ProviderId> StatisticsProviders => EnabledApps.Select(app => app.UsageSource).Distinct().ToList();
     [JsonIgnore] public double MinimumWidth => Math.Clamp(Math.Max(440, AppPresets.MinimumColumnWidth * Math.Max(1, ConfiguredApps.Count) + 40), 440, 1200);
     public (double Width, double Height) PresetSize(PanelSize size)
     {

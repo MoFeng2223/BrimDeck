@@ -214,14 +214,9 @@ public partial class App : Application
         Usage.BackgroundReadFinished += first => Dispatcher.BeginInvoke(() =>
         {
             if (Exiting || Deck is not { } deck) return;
-            // The first read always shows when a page or summary wants quotas. For a fill alone, only a delayed result for the
-            // same still-shown fill application is shown (no price catalog), and later completions follow automatic sync.
-            if (first)
-            {
-                if (QuotaFullWanted) _ = deck.RefreshAsync(backgroundCompletion: true);
-                else if (DataSettings() is { QuotaOnly: true } data && FillBackgroundTargetCurrent(data))
-                    _ = deck.RefreshAsync(queueIfBusy: true, backgroundCompletion: true);
-            }
+            // Full rounds only when a page or summary asks for quotas; a fill-only background result is picked up by the
+            // fill's own sidecar tick, never by starting a full usage round (and its price/cache side effects).
+            if (first) { if (QuotaWantedAnywhere) _ = deck.RefreshAsync(backgroundCompletion: true); }
             else _ = deck.RefreshAutomaticallyAsync(queueIfBusy: true, backgroundCompletion: true);
         });
         LastSeen = new UsageLastSeen(Path.Combine(folder, UsageLastSeen.FileName));
@@ -517,6 +512,7 @@ public partial class App : Application
         ClipboardSync.Apply();
         // A panel whose collapsed row changes asks again as it is built (PresentMonitor).
         UpdateMonitorExtras();
+        SyncFillQuotaSchedule();
         if (refresh == DeckRefresh.All) ApplyToDecks(styles);
         else if (refresh == DeckRefresh.PanelOnly) foreach (var deck in Decks.ToList()) deck.ApplySettingsKeepingRow();
         else if (refresh == DeckRefresh.ClickThrough) foreach (var deck in Decks.ToList()) deck.ClickThroughChanged();

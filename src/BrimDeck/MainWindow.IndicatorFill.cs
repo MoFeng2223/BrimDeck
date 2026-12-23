@@ -19,6 +19,8 @@ public partial class MainWindow
     private readonly object _indicatorFillFrames = new();
     private static readonly Func<MemoryPlan, int> FillEaseRate = static plan => Math.Max((int)CompactSmoothing.Ten, (int)plan.Smoothing);
 
+    internal void RefreshIndicatorFill() => UpdateIndicatorFill();
+
     private void UpdateIndicatorFill()
     {
         if (_expanded || EffectiveStyle != CompactStyle.Line)
@@ -31,7 +33,7 @@ public partial class MainWindow
             IndicatorFillSource.Music => _mediaTrack is { HasTimeline: true, State: not MediaState.Stopped } track
                 ? IndicatorFillValues.Music(_seekPreview.Position(track, DateTimeOffset.UtcNow), track.Duration) : null,
             IndicatorFillSource.Quota => IndicatorFillValues.QuotaApp(Settings.ConfiguredApps, Settings.IndicatorFillApp) is { } app
-                ? IndicatorFillValues.Quota(app, Snapshots) : null,
+                ? _app.IndicatorFillQuota(app, Snapshots) : null,
             IndicatorFillSource.Devices => IndicatorFillValues.Device(DeviceLists.Ordered(_app.Devices?.Showing ?? [], Settings.DeviceChoices), Settings.IndicatorFillDevice) is { } device
                 ? IndicatorFillValues.DeviceCharge(device) : null,
             IndicatorFillSource.Off => null,
