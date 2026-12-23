@@ -193,18 +193,50 @@ internal static class MagpieUsageTests
             && timing[1].Metrics.Single().ExpiresAt is null && timing[1].Metrics.Single().Note.Contains("2026")
             && timing[1].Details["renew"] == "auto" && epoch.ResetAt == DateTimeOffset.Parse("2025-01-01T00:00:00Z"));
 
-        // Pin is the stable account identity; missing pins fall back to distinct local keys, duplicate pins also stay apart.
-        var identities = MagpieUsage.Parse(Quotas("""
-            [{"provider":"p","name":"duplicate","pin":"p/same","windows":[]},
-             {"provider":"p","name":"duplicate","pin":"p/same","windows":[]},
-             {"provider":"p","name":"no pin","windows":[]},
-             {"provider":"p","name":"no pin","windows":[]}]
+        // Account identity does not depend on array position or on plan: unique pins and the stable fallback fields map the
+        // same account to the same key after a reorder; duplicate pins are told apart by stable secondary fields.
+        var pinned = MagpieUsage.Parse(Quotas("""
+            [{"provider":"p","kind":"subscription","name":"dup","plan":"Plus","user":"u1","pin":"p/same","windows":[{"name":"w","used":11}]},
+             {"provider":"p","kind":"subscription","name":"dup","plan":"Plus","user":"u2","pin":"p/same","windows":[{"name":"w","used":22}]}]
             """), now).Accounts;
-        var again = MagpieUsage.Parse(Quotas("""[{"provider":"p","name":"duplicate","pin":"p/same","windows":[]}]"""), now).Accounts.Single();
-        check("Magpie 账户标识以 pin 的稳定哈希为准，重复或无 pin 的账户则使用不同键且同名标题有区分",
-            identities.Select(a => a.Key).Distinct().Count() == 4 && identities[0].Key == again.Key
-            && identities.Take(2).All(a => a.Title.StartsWith("p · duplicate"))
-            && identities[0].Title != identities[1].Title && identities[2].Title != identities[3].Title);
+        var pinnedAgain = MagpieUsage.Parse(Quotas("""
+            [{"provider":"p","kind":"subscription","name":"dup","plan":"Plus","user":"u2","pin":"p/same","windows":[{"name":"w","used":33}]},
+             {"provider":"p","kind":"subscription","name":"dup","plan":"Plus","user":"u1","pin":"p/same","windows":[{"name":"w","used":44}]}]
+            """), now).Accounts;
+        check("Magpie 重复 pin 的账户按稳定的次要字段区分，重排后各自仍对应原来的键并可继承旧读数",
+            pinned[0].Key != pinned[1].Key && pinned.All(a => a.Inheritable)
+            && pinned[0].Key == pinnedAgain[1].Key && pinned[1].Key == pinnedAgain[0].Key
+            && pinned.All(a => a.Title.StartsWith("p · dup")) && pinned[0].Title != pinned[1].Title);
+
+        // Without a pin, changing plan or position must not move an account to a new identity.
+        var unpinned = MagpieUsage.Parse(Quotas("""
+            [{"provider":"p","kind":"subscription","name":"agent","plan":"Plus","user":"u","windows":[{"name":"w","used":5}]},
+             {"provider":"p","kind":"subscription","name":"other","plan":"Plus","user":"u","windows":[{"name":"w","used":6}]}]
+            """), now).Accounts;
+        var unpinnedReordered = MagpieUsage.Parse(Quotas("""
+            [{"provider":"p","kind":"subscription","name":"other","plan":"Pro","user":"u","windows":[{"name":"w","used":7}]},
+             {"provider":"p","kind":"subscription","name":"agent","plan":"Pro","user":"u","windows":[{"name":"w","used":8}]}]
+            """), now).Accounts;
+        check("Magpie 无 pin 的账户按稳定字段识别，套餐变化与数组重排不改变账户键且仍可继承旧读数",
+            unpinned.All(a => a.Inheritable) && unpinned[0].Key == unpinnedReordered[1].Key
+            && unpinned[1].Key == unpinnedReordered[0].Key && unpinned[0].Key != unpinned[1].Key);
+
+        // Accounts that cannot be told apart never share keys or inherit another account's reading.
+        var twins = MagpieUsage.Parse(Quotas("""
+            [{"provider":"p","kind":"subscription","name":"dup","plan":"Plus","user":"u","pin":"p/same","windows":[]},
+             {"provider":"p","kind":"subscription","name":"dup","plan":"Plus","user":"u","pin":"p/same","windows":[]}]
+            """), now).Accounts;
+        var twin = MagpieUsage.Parse(Quotas("""[{"provider":"p","kind":"subscription","name":"dup","plan":"Plus","user":"u","pin":"p/same","windows":[]}]"""), now).Accounts.Single();
+        var unpinnedTwins = MagpieUsage.Parse(Quotas("""
+            [{"provider":"p","kind":"subscription","name":"same","user":"u","windows":[]},
+             {"provider":"p","kind":"subscription","name":"same","user":"u","windows":[]}]
+            """), now).Accounts;
+        var unpinnedOne = MagpieUsage.Parse(Quotas("""[{"provider":"p","kind":"subscription","name":"same","user":"u","plan":"Plus","windows":[]}]"""), now).Accounts.Single();
+        check("Magpie 完全无法区分的重复账户使用不同键并禁止继承，单条同 pin 账户的稳定键不受重复项影响",
+            twins.Select(a => a.Key).Distinct().Count() == 2 && twins.All(a => !a.Inheritable) && twin.Inheritable
+            && twins.All(a => a.Key != twin.Key) && twins[0].Title != twins[1].Title
+            && unpinnedTwins.Select(a => a.Key).Distinct().Count() == 2 && unpinnedTwins.All(a => !a.Inheritable)
+            && unpinnedOne.Inheritable && unpinnedTwins.All(a => a.Key != unpinnedOne.Key));
 
         // Provider ids that repeat the product name collapse to one title segment; different names keep both segments.
         var titlesReport = MagpieUsage.Parse(Quotas("""
@@ -303,6 +335,86 @@ internal static class MagpieUsageTests
             && errorColumn.Status.Contains("upstream timeout") && errorColumn.Status.Contains("读取失败")
             && !errorWithDataSnapshot.LiveQuota && errorWithDataSnapshot.StatusLabel == "读取失败");
 
+        // An error that still carries values falls back to a trusted older reading; otherwise it is shown once as stale and
+        // never becomes the last good snapshot.
+        var fallbackState = 0;
+        var fallbackHandler = new Handler(req => req.RequestUri!.AbsolutePath.EndsWith("/api/hello") ? Reply(Hello) : fallbackState switch
+        {
+            0 => Reply("""[{"provider":"p","name":"agent","pin":"p/f","windows":[{"name":"w","used":20,"remaining":80}]}]"""),
+            _ => Reply("""[{"provider":"p","name":"agent","pin":"p/f","error":"upstream timeout","windows":[{"name":"w","used":70,"remaining":30}]}]""")
+        });
+        using var fallbackHttp = new HttpClient(fallbackHandler);
+        using var fallbackProviders = new ConfiguredProviders(null, fallbackHttp, () => now);
+        var fallbackEntry = new AppEntry { QuotaSource = ProviderId.Magpie };
+        var fallbackFirst = (await fallbackProviders.TestAsync(fallbackEntry)).Snapshot;
+        fallbackState = 1; var fallbackSecond = (await fallbackProviders.TestAsync(fallbackEntry)).Snapshot;
+        check("Magpie 账户带 error 返回指标时优先保留上次可信读数，不把失败响应里的新数值覆盖旧数据",
+            fallbackFirst.LiveQuota && fallbackFirst.AccountQuotas.Single().Metrics.Single().Percent == 20
+            && fallbackSecond.AccountQuotas.Single() is { LiveQuota: false, IsStale: true, Unverified: false } fallbackColumn
+            && fallbackColumn.Metrics.Single().Percent == 20 && fallbackColumn.Status.Contains("upstream timeout")
+            && fallbackColumn.Status.Contains("显示") && fallbackSecond.StatusLabel == "读取失败");
+
+        var unverifiedState = 0;
+        var unverifiedHandler = new Handler(req => req.RequestUri!.AbsolutePath.EndsWith("/api/hello") ? Reply(Hello) : unverifiedState switch
+        {
+            0 => Reply("""[{"provider":"p","name":"agent","pin":"p/u","error":"upstream timeout","windows":[{"name":"w","used":70,"remaining":30}]}]"""),
+            _ => Reply("""{"error":"boom"}""", HttpStatusCode.InternalServerError)
+        });
+        using var unverifiedHttp = new HttpClient(unverifiedHandler);
+        using var unverifiedProviders = new ConfiguredProviders(null, unverifiedHttp, () => now);
+        var unverifiedEntry = new AppEntry { QuotaSource = ProviderId.Magpie };
+        var unverifiedShown = (await unverifiedProviders.TestAsync(unverifiedEntry)).Snapshot;
+        unverifiedState = 1; var unverifiedNext = (await unverifiedProviders.TestAsync(unverifiedEntry)).Snapshot;
+        check("Magpie 没有旧读数时带 error 的指标只显示一次且不可信，后续整体失败不会回退到这份未验证数据",
+            unverifiedShown.AccountQuotas.Single() is { LiveQuota: false, IsStale: true, Unverified: true, StatusLabel: "读取失败" } unverifiedColumn
+            && unverifiedColumn.Metrics.Single().Percent == 70 && !unverifiedShown.LiveQuota
+            && unverifiedNext.AccountQuotas.Count == 0 && unverifiedNext.Metrics.Count == 0 && unverifiedNext.StatusLabel == "读取失败");
+
+        // Accounts that cannot be told apart never inherit old readings from each other.
+        var ambiguousState = 0;
+        var ambiguousHandler = new Handler(req => req.RequestUri!.AbsolutePath.EndsWith("/api/hello") ? Reply(Hello) : ambiguousState == 0
+            ? Reply("""[{"provider":"p","name":"dup","pin":"p/same","windows":[{"name":"w","used":11}]},{"provider":"p","name":"dup","pin":"p/same","windows":[{"name":"w","used":22}]}]""")
+            : Reply("""[{"provider":"p","name":"dup","pin":"p/same","error":"upstream timeout","windows":[]},{"provider":"p","name":"dup","pin":"p/same","error":"upstream timeout","windows":[]}]"""));
+        using var ambiguousHttp = new HttpClient(ambiguousHandler);
+        using var ambiguousProviders = new ConfiguredProviders(null, ambiguousHttp, () => now);
+        var ambiguousEntry = new AppEntry { QuotaSource = ProviderId.Magpie };
+        var ambiguousFirst = (await ambiguousProviders.TestAsync(ambiguousEntry)).Snapshot;
+        ambiguousState = 1; var ambiguousSecond = (await ambiguousProviders.TestAsync(ambiguousEntry)).Snapshot;
+        check("Magpie 无法区分的重复账户即使旧读数存在，失败时也不会互相继承或串用旧值",
+            ambiguousFirst.LiveQuota && ambiguousFirst.AccountQuotas.Count == 2 && ambiguousFirst.AccountQuotas.All(c => c.Metrics.Single().Percent is 11 or 22)
+            && ambiguousSecond.AccountQuotas.Count == 2 && ambiguousSecond.AccountQuotas.All(c => c.Metrics.Count == 0 && c.StatusLabel == "读取失败" && !c.LiveQuota && !c.IsStale)
+            && !ambiguousSecond.LiveQuota);
+
+        // A non-empty list with no recognizable object is a malformed answer, not an empty gateway; cancellation and many
+        // duplicate entries are handled inside Parse.
+        string? malformedLabel = null;
+        try { MagpieUsage.Parse(Json("""{"object":"list","data":[1,2]}"""), now); }
+        catch (MagpieException ex) { malformedLabel = ex.Label; }
+        var mixed = MagpieUsage.Parse(Quotas("""[1,"x",{"provider":"p","name":"ok","pin":"p/ok","windows":[{"name":"w","used":5}]},null]"""), now);
+        using var cancelSource = new CancellationTokenSource(); cancelSource.Cancel();
+        bool canceled = false;
+        try { MagpieUsage.Parse(Quotas("""[{"provider":"p","name":"c","pin":"p/c","windows":[{"name":"w","used":1}]}]"""), now, null, cancelSource.Token); }
+        catch (OperationCanceledException) { canceled = true; }
+        var many = string.Join(",", Enumerable.Range(0, 300).Select(_ => """{"provider":"p","name":"dup","pin":"p/same","windows":[]}"""));
+        var manyAccounts = MagpieUsage.Parse(Quotas("[" + many + "]"), now).Accounts;
+        check("Magpie 把无法识别的非空列表当作数据不可用，混合列表保留有效账户并记录警告，Parse 响应取消且大量重复账户生成唯一键",
+            malformedLabel == "数据不可用" && mixed.Accounts.Count == 1 && mixed.Warnings.Count == 3 && mixed.Accounts[0].Metrics.Single().Percent == 5
+            && canceled && manyAccounts.Count == 300 && manyAccounts.Select(a => a.Key).Distinct().Count() == 300 && manyAccounts.All(a => !a.Inheritable));
+
+        var malformedState = 0;
+        var malformedHandler = new Handler(req => req.RequestUri!.AbsolutePath.EndsWith("/api/hello") ? Reply(Hello) : malformedState == 0
+            ? Reply("""[{"provider":"p","name":"keep","pin":"p/k","windows":[{"name":"w","used":15,"remaining":85}]}]""")
+            : Reply("""{"object":"list","data":[1,2]}"""));
+        using var malformedHttp = new HttpClient(malformedHandler);
+        using var malformedProviders = new ConfiguredProviders(null, malformedHttp, () => now);
+        var malformedEntry = new AppEntry { QuotaSource = ProviderId.Magpie };
+        var keptFirst = (await malformedProviders.TestAsync(malformedEntry)).Snapshot;
+        malformedState = 1; var keptAfterMalformed = (await malformedProviders.TestAsync(malformedEntry)).Snapshot;
+        check("Magpie 返回全是非对象的畸形账户列表时按读取失败处理并保留上次有效快照，不显示成没有额度",
+            keptFirst.LiveQuota && keptAfterMalformed.StatusLabel == "数据不可用" && keptAfterMalformed.IsStale && !keptAfterMalformed.LiveQuota
+            && keptAfterMalformed.AccountQuotas.Single().Metrics.Single().Percent == 15
+            && keptAfterMalformed.AccountQuotas.Single() is { LiveQuota: false, IsStale: true } && keptAfterMalformed.Status.Contains("显示"));
+
         // Grouping and the default/custom gateway through refresh: one hello+quotas pair for identical rows, no secret required.
         var refreshHandler = new Handler(req => req.RequestUri!.AbsolutePath.EndsWith("/api/hello") ? Reply(Hello) : Reply(SampleQuotas));
         using var refreshHttp = new HttpClient(refreshHandler);
@@ -316,7 +428,7 @@ internal static class MagpieUsageTests
 
         // Credentials and gateway validation: the key goes only in headers, never in the result; remote HTTP needs opt-in.
         var secret = "test-magpie-key";
-        var sec = new MemorySecrets(); var keyed = new AppEntry { QuotaSource = ProviderId.Magpie, Site = "http://example.test:3425", SecretRevision = Guid.NewGuid() }; sec.Write(keyed.InstanceId, secret);
+        var sec = new MemorySecrets(); var keyed = new AppEntry { QuotaSource = ProviderId.Magpie, Site = "http://example.test:3425", SecretRevision = Guid.NewGuid(), SecretSite = "http://example.test:3425/v1/" }; sec.Write(keyed.InstanceId, secret);
         var seen = new List<Seen>();
         var authHandler = new Handler(req => { seen.Add(new Seen(req.Method.Method, req.RequestUri!, req.Headers.Authorization?.ToString(),
             req.Headers.TryGetValues("x-api-key", out var x) ? x.Single() : null, req.Headers.Accept.ToString())); return req.RequestUri!.AbsolutePath.EndsWith("/api/hello") ? Reply(Hello) : Reply(SampleQuotas); });
@@ -330,6 +442,39 @@ internal static class MagpieUsageTests
             blockedWithoutRequest && allowed.LiveQuota && authHandler.Calls.Count == 2
             && authHandler.Calls.All(c => c.Authorization == "Bearer " + secret && c.XApiKey == secret)
             && !allowed.Status.Contains(secret) && !allowed.StatusLabel.Contains(secret) && allowed.Details.Values.All(v => !v.Contains(secret)));
+
+        // A saved key belongs to the gateway address it was entered for; a key of a moved row is not read and no request is sent.
+        var movedSecrets = new MemorySecrets();
+        var moved = new AppEntry { QuotaSource = ProviderId.Magpie, Site = "http://127.0.0.1:4000", SecretRevision = Guid.NewGuid(), SecretSite = "http://127.0.0.1:3425" };
+        movedSecrets.Write(moved.InstanceId, "old-gateway-key");
+        int movedCalls = 0;
+        var movedHandler = new Handler(_ => { movedCalls++; return Reply(Hello); });
+        using var movedHttp = new HttpClient(movedHandler);
+        using var movedProviders = new ConfiguredProviders(movedSecrets, movedHttp, () => now);
+        var movedSnapshot = (await movedProviders.TestAsync(moved)).Snapshot;
+        check("Magpie 网关地址变更后旧密钥不会发往新地址，也不读取旧密钥，并提示重新填写",
+            movedCalls == 0 && movedSnapshot.StatusLabel == "网关密钥需重新填写" && !movedSnapshot.LiveQuota
+            && !movedSnapshot.Status.Contains("old-gateway-key") && movedSnapshot.Details.Values.All(v => !v.Contains("old-gateway-key")));
+
+        // Gateway text is redacted before it reaches any snapshot field, in raw and URL-escaped forms.
+        var echoKey = "echo key/ABC+123";
+        var echoHandler = new Handler(req => req.RequestUri!.AbsolutePath.EndsWith("/api/hello")
+            ? Reply("{\"name\":\"magpie\",\"version\":\"1.8.2-" + Uri.EscapeDataString(echoKey) + "\"}")
+            : Reply("{\"object\":\"list\",\"data\":[{\"provider\":\"p\",\"name\":\"acct\",\"pin\":\"p/1\",\"error\":\"upstream failed for " + echoKey + "\",\"balance\":\"$12.34 " + echoKey + " left\",\"windows\":[{\"name\":\"w " + echoKey + "\",\"used\":10,\"remaining\":90,\"display\":\"" + echoKey + "\",\"unit\":\"" + echoKey + "\"}]}]}"));
+        using var echoHttp = new HttpClient(echoHandler);
+        var echoReport = await MagpieUsage.ReadAsync(echoHttp, "http://127.0.0.1:3425", echoKey, now, default);
+        var echoSnapshot = MagpieUsage.ToSnapshot(new AppEntry { QuotaSource = ProviderId.Magpie }, echoReport, null, now);
+        IEnumerable<string> SnapshotText(ProviderSnapshot s) => new[] { s.Status, s.StatusLabel, s.Plan, s.PlanSource, s.Source, s.AccountTitle, s.UsageNote, s.Scope, s.AccountKey }
+            .Concat(s.Details.Keys).Concat(s.Details.Values)
+            .Concat(s.Metrics.SelectMany(m => new[] { m.Label, m.Value, m.Suffix, m.Note, m.Unit, m.Currency, m.ResetText, m.Id }))
+            .Concat(s.AccountQuotas.SelectMany(q => SnapshotText(q)));
+        var echoTexts = SnapshotText(echoSnapshot).ToList();
+        check("Magpie 网关回显的密钥（原样或 URL 编码）在进入快照前隐藏，版本、错误、窗口与余额都不泄露密钥",
+            echoReport.Version.Contains("[密钥已隐藏]") && echoSnapshot.Details["version"].Contains("[密钥已隐藏]")
+            && echoSnapshot.AccountQuotas.Count == 1 && echoSnapshot.AccountQuotas[0].Metrics.Count == 2
+            && echoSnapshot.Status.Contains("[密钥已隐藏]")
+            && echoTexts.All(v => !v.Contains(echoKey) && !v.Contains(Uri.EscapeDataString(echoKey)) && !v.Contains("ABC"))
+            && echoTexts.Any(v => v.Contains("[密钥已隐藏]")));
 
         // Error mapping: statuses, invalid JSON, wrong service, connection failure, timeout and oversize.
         async Task<ProviderSnapshot> With(Func<HttpRequestMessage, HttpResponseMessage> reply, TimeSpan? timeout = null)
@@ -378,6 +523,49 @@ internal static class MagpieUsageTests
         check("Magpie 的 429 遵循 Retry-After 退避，在等待期内不再反复请求网关",
             limited.StatusLabel == "请求频繁" && held.StatusLabel == "请求频繁" && heldBeforeRetry
             && retryHandler.Calls.Count > limitedCalls && triedAgain.StatusLabel == "请求频繁");
+
+        // Retry-After counts from the clock when the response arrived, not from when the request started.
+        var slowRetryNow = now;
+        var slowRetryHandler = new Handler(req =>
+        {
+            if (req.RequestUri!.AbsolutePath.EndsWith("/api/hello")) return Reply(Hello);
+            slowRetryNow = slowRetryNow.AddSeconds(300);
+            return new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+            {
+                Content = new StringContent("{}"),
+                Headers = { RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(180)) }
+            };
+        });
+        using var slowRetryHttp = new HttpClient(slowRetryHandler);
+        using var slowRetryProviders = new ConfiguredProviders(null, slowRetryHttp, () => slowRetryNow);
+        var slowLimited = (await slowRetryProviders.TestAsync(new AppEntry { QuotaSource = ProviderId.Magpie })).Snapshot;
+        int slowCalls = slowRetryHandler.Calls.Count;
+        slowRetryNow = now.AddSeconds(470); var slowHeld = (await slowRetryProviders.TestAsync(new AppEntry { QuotaSource = ProviderId.Magpie })).Snapshot;
+        bool slowHeldBeforeRetry = slowRetryHandler.Calls.Count == slowCalls;
+        slowRetryNow = now.AddSeconds(481); var slowTriedAgain = (await slowRetryProviders.TestAsync(new AppEntry { QuotaSource = ProviderId.Magpie })).Snapshot;
+        check("Magpie 慢响应的 429 从响应到达时计时 Retry-After，等待期覆盖响应时刻之后的 180 秒",
+            slowLimited.StatusLabel == "请求频繁" && slowHeld.StatusLabel == "请求频繁" && slowHeldBeforeRetry
+            && slowRetryHandler.Calls.Count > slowCalls && slowTriedAgain.StatusLabel == "请求频繁");
+
+        // Magpie gateway addresses keep a deployment path prefix; only the endpoints the reader appends are stripped.
+        // The saved key's target is normalized the same way so harmless suffix differences do not drop the key.
+        var magpieEntry = new AppEntry
+        {
+            QuotaSource = ProviderId.Magpie, Site = " https://gw.example.test/deploy/v1/magpie/quotas/ ",
+            SecretRevision = Guid.NewGuid(), SecretSite = "https://gw.example.test/deploy/api/hello"
+        };
+        magpieEntry.Normalize();
+        var legacyKey = new AppEntry { QuotaSource = ProviderId.Magpie, Site = "http://127.0.0.1:3425/v1/", SecretRevision = Guid.NewGuid() };
+        legacyKey.Normalize();
+        var magpiePath = new AppEntry { QuotaSource = ProviderId.Magpie, Site = "https://gw.example.test/deploy/dashboard" };
+        magpiePath.Normalize();
+        check("Magpie 网关地址保留部署路径前缀，只移除读取端追加的接口后缀；旧设置中缺少目标地址的密钥归到当前地址",
+            magpieEntry.Site == "https://gw.example.test/deploy" && magpieEntry.SecretSite == "https://gw.example.test/deploy"
+            && ProviderCatalog.MagpieKeyApplies(magpieEntry)
+            && legacyKey.Site == "http://127.0.0.1:3425" && legacyKey.SecretSite == "http://127.0.0.1:3425"
+            && magpiePath.Site == "https://gw.example.test/deploy/dashboard"
+            && ProviderCatalog.MagpieGatewayTarget("http://localhost:5555/v1/") == "http://localhost:5555"
+            && ProviderCatalog.MagpieGatewayTarget("https://gw.example.test/deploy/api/hello/") == "https://gw.example.test/deploy");
 
         // Enum/catalog/serialization round-trip protects saved settings and makes Magpie a native source option.
         var defaultEntry = new AppEntry { QuotaSource = ProviderId.Magpie, Site = " http://127.0.0.1:3425/v1/ " };

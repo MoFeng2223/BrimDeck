@@ -307,6 +307,8 @@ public sealed class AppEntry
     public string Site { get; set; } = "";
     public string Script { get; set; } = "";
     public Guid SecretRevision { get; set; }
+    // Magpie only: the gateway target the saved key was entered for; a changed address does not receive the old key.
+    public string SecretSite { get; set; } = "";
     // A new login gets a new storage key and cache lifetime, separate from any API key on the row.
     // Empty keeps the old shared session until this particular row signs in or out.
     // Sharing the original grant avoids renewing the same refresh token twice.
@@ -391,7 +393,17 @@ public sealed class AppEntry
     public void Normalize()
     {
         UsageSource = ProviderCatalog.IsUsageSource(UsageSource) ? UsageSource : ProviderId.Claude;
-        Site = ProviderCatalog.NormalizeSite(Site ?? "", QuotaSource != ProviderId.Custom);
+        // Magpie keeps a deployment path prefix; only the endpoints the reader appends are removed.
+        Site = QuotaSource == ProviderId.Magpie
+            ? ProviderCatalog.MagpieGatewayTarget(Site)
+            : ProviderCatalog.NormalizeSite(Site ?? "", QuotaSource != ProviderId.Custom);
+        if (QuotaSource == ProviderId.Magpie)
+        {
+            SecretSite = ProviderCatalog.MagpieGatewayTarget(SecretSite ?? "");
+            // Keys saved before SecretSite existed belong to the address the row had when it was read.
+            if (SecretRevision != Guid.Empty && SecretSite.Length == 0) SecretSite = ProviderCatalog.MagpieGatewayTarget(Site);
+        }
+        else SecretSite = "";
         Script ??= "";
         // A custom row always starts from the template, which is the only place its return format is described.
         if (QuotaSource == ProviderId.Custom && Script.Trim().Length == 0) Script = ProviderScripts.Example;

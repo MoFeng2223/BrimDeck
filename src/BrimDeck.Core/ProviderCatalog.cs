@@ -8,6 +8,19 @@ namespace BrimDeck.Core;
 public static class ProviderCatalog
 {
     public const string MagpieDefaultGateway = "http://127.0.0.1:3425";
+    // The gateway address a Magpie key was entered for. Only the endpoints the reader appends are dropped; a deployment path
+    // prefix is kept, and an empty address stays empty instead of becoming the default gateway.
+    public static string MagpieGatewayTarget(string? site)
+    {
+        var text = (site ?? "").Trim().TrimEnd('/');
+        foreach (var suffix in new[] { "/api/hello", "/v1/magpie/quotas", "/v1" })
+            if (text.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) text = text[..^suffix.Length].TrimEnd('/');
+        return text;
+    }
+    // A saved Magpie key is only sent to the gateway address it was entered for; a changed address needs the key again.
+    public static bool MagpieKeyApplies(AppEntry entry)
+        => entry.QuotaSource != ProviderId.Magpie || entry.SecretRevision == Guid.Empty
+            || string.Equals(MagpieGatewayTarget(entry.Site), MagpieGatewayTarget(entry.SecretSite), StringComparison.Ordinal);
     public static readonly ProviderId[] BuiltIns = [ProviderId.Claude, ProviderId.Codex, ProviderId.Antigravity, ProviderId.Cursor];
     // Sources read automatically from local applications; only the first four are added to new settings by default.
     public static readonly ProviderId[] AutomaticSources = [.. BuiltIns, ProviderId.GrokBot, ProviderId.ZCode, ProviderId.Dsh, ProviderId.Copilot, ProviderId.Kimi, ProviderId.OpenCode, ProviderId.CodeAgent, ProviderId.CommandCode, ProviderId.WorkBuddy, ProviderId.WorkBuddyAi, ProviderId.CodeBuddy, ProviderId.CodeBuddyCn, ProviderId.MiMo, ProviderId.MiMoLinked, ProviderId.Qoder, ProviderId.QoderCn, ProviderId.QwenWorkCn, ProviderId.QwenWork, ProviderId.Trae, ProviderId.TraeCn, ProviderId.Qianwen, ProviderId.QwenCloud, ProviderId.Doubao, ProviderId.Dola];

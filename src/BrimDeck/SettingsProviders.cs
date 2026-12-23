@@ -427,6 +427,7 @@ public sealed partial class SettingsWindow
         var result = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(6, 4, 6, 4) };
         Func<bool> commitSite = () => true;
         Action commitScript = () => { };
+        Action resetSecretForNewTarget = () => { };
         void InvalidateTest() { result.Visibility = Visibility.Collapsed; _sourceTestCancellation?.Cancel(); }
         TextBlock? Line(string label, FrameworkElement control, int span = 5)
         {
@@ -473,7 +474,8 @@ public sealed partial class SettingsWindow
             var site = Plain("site", siteTitle); site.Text = entry.Site;
             if (magpie && site.Text.Trim().Length == 0) site.Text = ProviderCatalog.MagpieDefaultGateway;
             string usage = custom ? Loc.T("可选，作为 ctx.site 传给脚本", "Optional. Passed to the script as ctx.site")
-                : magpie ? Loc.T("默认 http://127.0.0.1:3425；端口以 Magpie 网关设置为准，末尾路径会自动去掉", "Default http://127.0.0.1:3425; the port is set by your Magpie gateway, and a trailing path is removed")
+                : magpie ? Loc.T("默认 http://127.0.0.1:3425；端口以 Magpie 网关设置为准，保留部署路径前缀，只移除末尾的 /、/v1、/api/hello 或 /v1/magpie/quotas",
+                    "Default http://127.0.0.1:3425; the port is set by your Magpie gateway. A deployment path prefix is kept; only a trailing /, /v1, /api/hello or /v1/magpie/quotas is removed")
                 : Loc.T("末尾的 /、/v1 和控制台路径会自动去掉", "A trailing /, /v1 or console path is removed automatically");
             var hint = TextLine(usage, 12.5, TextTertiary);
             // An HTTP address the row does not allow (one saved by an earlier version included) is not read; the line under
@@ -489,7 +491,7 @@ public sealed partial class SettingsWindow
             bool CommitSite()
             {
                 if (S.Entry(entry.InstanceId) is not { } current) return false;
-                var normalized = ProviderCatalog.NormalizeSite(site.Text, !custom);
+                var normalized = magpie ? ProviderCatalog.MagpieGatewayTarget(site.Text) : ProviderCatalog.NormalizeSite(site.Text, !custom);
                 if (normalized.Length > 0)
                 {
                     try
@@ -504,7 +506,30 @@ public sealed partial class SettingsWindow
                         return false;
                     }
                 }
-                if (normalized != current.Site) Change(s => s.Entry(entry.InstanceId)!.Site = normalized);
+                if (normalized != current.Site)
+                {
+                    // A saved Magpie key belongs to the gateway address it was entered for; moving the row to another address
+                    // drops the key before the new address can receive it.
+                    bool keyMoved = magpie && current.SecretRevision != Guid.Empty
+                        && ProviderCatalog.MagpieGatewayTarget(current.Site) != ProviderCatalog.MagpieGatewayTarget(normalized);
+                    if (keyMoved)
+                    {
+                        try { _app.Secrets.Delete(entry.InstanceId); }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+                        { SaveStatus(Loc.T("密钥文件无法更新，请检查本机设置目录后重试。", "The key file could not be updated. Check the local settings folder and try again."), true); return false; }
+                    }
+                    Change(s =>
+                    {
+                        var row = s.Entry(entry.InstanceId)!;
+                        row.Site = normalized;
+                        if (keyMoved) { row.SecretRevision = Guid.Empty; row.SecretSite = ""; }
+                    });
+                    if (keyMoved)
+                    {
+                        resetSecretForNewTarget();
+                        SaveStatus(Loc.T("Magpie 网关地址已更改，原网关密钥已清除，请重新填写。", "The Magpie gateway address changed. The old gateway key was cleared; enter it again."));
+                    }
+                }
                 site.Text = normalized;
                 return true;
             }
@@ -690,7 +715,9 @@ public sealed partial class SettingsWindow
                 _ => Loc.T("填写 API 密钥，加密保存在本机", "Enter the API key; it is stored encrypted on this PC")
             };
             string savedHint = Loc.T("已加密保存在本机，输入新密钥以更换", "Stored encrypted on this PC. Enter a new key to replace it");
-            var keyHint = TextLine(entry.SecretRevision != Guid.Empty ? savedHint : emptyHint, 12.5, TextTertiary);
+            bool HasSavedKey() => S.Entry(entry.InstanceId) is { } row && row.SecretRevision != Guid.Empty
+                && (row.QuotaSource != ProviderId.Magpie || ProviderCatalog.MagpieKeyApplies(row));
+            var keyHint = TextLine(HasSavedKey() ? savedHint : emptyHint, 12.5, TextTertiary);
             var inputs = new Grid(); inputs.Children.Add(password); inputs.Children.Add(visible);
             bool syncing = false, dirty = false, swapping = false;
             Button? reveal = null;
@@ -711,10 +738,15 @@ public sealed partial class SettingsWindow
                 {
                     var secret = password.Password.Trim();
                     _app.Secrets.Write(entry.InstanceId, secret);
-                    Change(s => s.Entry(entry.InstanceId)!.SecretRevision = secret.Length == 0 ? Guid.Empty : Guid.NewGuid());
+                    Change(s =>
+                    {
+                        var row = s.Entry(entry.InstanceId)!;
+                        row.SecretRevision = secret.Length == 0 ? Guid.Empty : Guid.NewGuid();
+                        if (row.QuotaSource == ProviderId.Magpie) row.SecretSite = secret.Length == 0 ? "" : ProviderCatalog.MagpieGatewayTarget(row.Site);
+                    });
                     dirty = false;
                     syncing = true; password.Clear(); visible.Clear(); syncing = false;
-                    keyHint.Text = S.Entry(entry.InstanceId)!.SecretRevision == Guid.Empty ? emptyHint : savedHint;
+                    keyHint.Text = HasSavedKey() ? savedHint : emptyHint;
                     keyHint.Visibility = Visibility.Visible;
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException or System.Text.Json.JsonException)
@@ -727,7 +759,7 @@ public sealed partial class SettingsWindow
                 swapping = true;
                 syncing = true;
                 // With nothing typed, revealing shows the saved key and hiding puts the saved hint back.
-                if (!dirty && show && S.Entry(entry.InstanceId)?.SecretRevision is { } revision && revision != Guid.Empty)
+                if (!dirty && show && HasSavedKey())
                 {
                     string saved = "";
                     try { saved = _app.Secrets.Read(entry.InstanceId); }
@@ -755,6 +787,14 @@ public sealed partial class SettingsWindow
                 ((Shape)reveal!.Content).SetValue(System.Windows.Shapes.Path.DataProperty, Geometry.Parse(show ? eye : eyeOff));
                 AutomationProperties.SetName(reveal, show ? Loc.T("隐藏密钥", "Hide key") : Loc.T("显示密钥", "Show key"));
             }
+            resetSecretForNewTarget = () =>
+            {
+                dirty = false;
+                syncing = true; password.Clear(); visible.Clear(); syncing = false;
+                keyHint.Text = emptyHint;
+                keyHint.Visibility = Visibility.Visible;
+                InvalidateTest();
+            };
             password.LostKeyboardFocus += (_, _) => { if (!swapping) SaveSecret(); };
             visible.LostKeyboardFocus += (_, _) => { if (!swapping) SaveSecret(); };
             Line(secretLabel, Field(inputs, keyHint, reveal));

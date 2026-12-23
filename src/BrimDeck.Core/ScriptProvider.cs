@@ -492,7 +492,12 @@ public sealed class ConfiguredProviders : IDisposable
     }
     private string ReadSecret(AppEntry entry)
     {
-        try { return _secrets?.Read(entry.InstanceId) ?? ""; }
+        try
+        {
+            // A Magpie key is only valid for the gateway address it was entered for; a cleared or moved key is not read.
+            if (entry.QuotaSource == ProviderId.Magpie && (entry.SecretRevision == Guid.Empty || !ProviderCatalog.MagpieKeyApplies(entry))) return "";
+            return _secrets?.Read(entry.InstanceId) ?? "";
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException or JsonException or FormatException)
         { return ""; }
     }
@@ -583,6 +588,13 @@ public sealed class ConfiguredProviders : IDisposable
                     Loc.T($"Magpie 网关要求在 {retry.LocalDateTime:HH:mm:ss} 后重试。", $"The Magpie gateway asks to retry after {retry.LocalDateTime:HH:mm:ss}."), now);
                 return new(snapshot, timer.Elapsed.TotalSeconds, []);
             }
+            if (entry.SecretRevision != Guid.Empty && !MagpieUsage.KeyApplies(entry))
+            {
+                snapshot = MagpieUsage.Failure(entry, previous, Loc.T("网关密钥需重新填写", "Gateway key needs re-entering"),
+                    Loc.T("Magpie 网关地址已更改，请在设置中重新填写这个 Magpie 行的网关密钥。",
+                        "The Magpie gateway address changed. Enter the gateway key again for this Magpie row in Settings."), now);
+                return new(snapshot, timer.Elapsed.TotalSeconds, []);
+            }
             try
             {
                 var site = MagpieUsage.Gateway(entry.Site);
@@ -599,7 +611,8 @@ public sealed class ConfiguredProviders : IDisposable
                 }
                 var report = await MagpieUsage.ReadAsync(_http, site, secret, now, timeout.Token);
                 snapshot = MagpieUsage.ToSnapshot(entry, report, previous, now);
-                _lastGood[requestKey] = MagpieUsage.Copy(snapshot);
+                // Failed rows without a trusted older reading are shown once but never kept as the last good snapshot.
+                _lastGood[requestKey] = MagpieUsage.Trusted(MagpieUsage.Copy(snapshot));
                 _retryAt.TryRemove(requestKey, out _);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
@@ -609,8 +622,10 @@ public sealed class ConfiguredProviders : IDisposable
             }
             catch (MagpieException ex)
             {
-                snapshot = MagpieUsage.Failure(entry, previous, ex.Label, ex.Message, now);
-                if (ex.RetryAfter is { } retryAfter) _retryAt[requestKey] = (now, now + retryAfter);
+                // Retry-After counts from when the response arrived, which can be later than the start of the request.
+                var failedAt = ex.RetryAfter is not null ? _clock() : now;
+                snapshot = MagpieUsage.Failure(entry, previous, ex.Label, ex.Message, failedAt);
+                if (ex.RetryAfter is { } retryAfter) _retryAt[requestKey] = (failedAt, failedAt + retryAfter);
             }
             catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException or HttpRequestException or ArgumentException or InvalidOperationException)
             {

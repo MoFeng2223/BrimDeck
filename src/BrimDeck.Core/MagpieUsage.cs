@@ -10,7 +10,7 @@ namespace BrimDeck.Core;
 internal sealed record MagpieAccount(
     string Key, string Title, string Provider, string Plan, IReadOnlyList<UsageMetric> Metrics,
     IReadOnlyDictionary<string, string> Details, IReadOnlyList<string> Warnings, string Error,
-    DateTimeOffset? ReadAt);
+    DateTimeOffset? ReadAt, bool Inheritable = true);
 
 internal sealed record MagpieReport(string Version, IReadOnlyList<MagpieAccount> Accounts, IReadOnlyList<string> Warnings);
 
@@ -35,10 +35,25 @@ internal static class MagpieUsage
 
     public static string Gateway(string? site)
     {
-        var text = (site ?? "").Trim().TrimEnd('/');
-        foreach (var suffix in new[] { "/api/hello", "/v1/magpie/quotas", "/v1" })
-            if (text.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) text = text[..^suffix.Length].TrimEnd('/');
+        var text = Target(site);
         return text.Length == 0 ? DefaultGateway : text;
+    }
+
+    // The gateway address a key was entered for. An empty address stays empty instead of becoming the default gateway. Only
+    // the endpoints this reader appends are dropped; a deployment path prefix is kept.
+    internal static string Target(string? site) => ProviderCatalog.MagpieGatewayTarget(site);
+
+    // A saved key is only sent to the gateway address it was entered for; a changed address needs the key again.
+    internal static bool KeyApplies(AppEntry entry) => ProviderCatalog.MagpieKeyApplies(entry);
+
+    internal static string Redact(string text, string? apiKey)
+    {
+        var key = (apiKey ?? "").Trim();
+        if (key.Length == 0 || text.Length == 0) return text;
+        var hidden = Loc.T("[密钥已隐藏]", "[key hidden]");
+        text = text.Replace(key, hidden, StringComparison.Ordinal);
+        var escaped = Uri.EscapeDataString(key);
+        return escaped.Length > 0 && escaped != key ? text.Replace(escaped, hidden, StringComparison.Ordinal) : text;
     }
 
     public static async Task<MagpieReport> ReadAsync(HttpClient http, string gateway, string apiKey, DateTimeOffset now, CancellationToken ct)
@@ -46,7 +61,7 @@ internal static class MagpieUsage
         gateway = Gateway(gateway);
         var version = await HelloAsync(http, gateway, apiKey, ct).ConfigureAwait(false);
         using var doc = await GetJsonAsync(http, gateway, QuotasPath, apiKey, ct).ConfigureAwait(false);
-        return Parse(doc.RootElement, now) with { Version = version };
+        return Parse(doc.RootElement, now, apiKey, ct) with { Version = version };
     }
 
     public static async Task<string> HelloAsync(HttpClient http, string gateway, string apiKey, CancellationToken ct)
@@ -56,30 +71,39 @@ internal static class MagpieUsage
         if (root.ValueKind != JsonValueKind.Object || !string.Equals(Text(root, "name"), "magpie", StringComparison.Ordinal))
             throw new MagpieException(Loc.T("不是 Magpie", "Not Magpie"),
                 Loc.T("这个地址应答了，但不是 Magpie 网关。请检查 Magpie 网关地址与端口。", "This address answered, but it is not a Magpie gateway. Check the gateway address and port."));
-        var version = Text(root, "version");
+        var version = Text(root, "version", apiKey);
         if (version.Length == 0)
             throw new MagpieException(Loc.T("版本未知", "Unknown version"),
                 Loc.T("Magpie 网关没有返回版本号，无法确认是否兼容。", "The Magpie gateway did not report its version, so compatibility cannot be confirmed."));
         return Short(version, 80);
     }
 
-    internal static MagpieReport Parse(JsonElement root, DateTimeOffset now)
+    internal static MagpieReport Parse(JsonElement root, DateTimeOffset now, string? apiKey = null, CancellationToken ct = default)
     {
         var items = QuotaItems(root);
-
-        var accounts = new List<MagpieAccount>();
+        var objects = new List<JsonElement>();
+        var skipped = new List<int>();
         var reportWarnings = new List<string>();
-        var keys = new HashSet<string>(StringComparer.Ordinal);
-        var titles = new Dictionary<string, int>(StringComparer.Ordinal);
-        int index = 0;
+        int position = 0;
         foreach (var item in items.EnumerateArray())
         {
-            int at = index++;
-            if (item.ValueKind != JsonValueKind.Object)
-            {
-                reportWarnings.Add(Loc.T($"第 {at + 1} 项不是对象，已跳过。", $"Item {at + 1} is not an object and was skipped."));
-                continue;
-            }
+            ct.ThrowIfCancellationRequested();
+            int at = position++;
+            if (item.ValueKind == JsonValueKind.Object) objects.Add(item); else skipped.Add(at);
+        }
+        // An array with nothing recognizable is a malformed answer, not a gateway that reported no accounts; failing keeps
+        // the last trusted snapshot instead of replacing it with an empty one.
+        if (items.GetArrayLength() > 0 && objects.Count == 0)
+            throw new MagpieException(Loc.T("数据不可用", "Data unavailable"),
+                Loc.T("Magpie 返回的账户列表没有可识别的账户，可能版本不兼容。", "The account list from Magpie has no recognizable account; its version may be incompatible."));
+        foreach (int at in skipped)
+            reportWarnings.Add(Loc.T($"第 {at + 1} 项不是对象，已跳过。", $"Item {at + 1} is not an object and was skipped."));
+
+        // Read every account's stable fields first, so identities do not depend on the order the gateway lists them in.
+        var parsed = new List<Pending>();
+        foreach (var item in objects)
+        {
+            ct.ThrowIfCancellationRequested();
             var warnings = new List<string>();
             string Field(string name)
             {
@@ -89,29 +113,63 @@ internal static class MagpieUsage
                     warnings.Add(Loc.T($"{name} 不是字符串，已忽略。", $"{name} is not a string and was ignored."));
                     return "";
                 }
-                return Short(value.GetString()!.Trim(), 500);
+                return Short(Redact(value.GetString()!.Trim(), apiKey), 500);
             }
+            var itemProvider = Field("provider");
+            var itemName = Field("name");
+            var itemKind = Field("kind");
+            var itemPlan = Field("plan");
+            var itemUser = Field("user");
+            var itemPin = Field("pin");
+            var itemSeat = Field("seat");
+            var itemError = Field("error");
+            var itemReadError = Field("readError");
+            if (itemError.Length == 0) itemError = itemReadError;
+            var primary = itemPin.Length > 0 ? "pin:" + itemPin
+                : string.Join("\u001f", "fallback", itemProvider, itemKind, itemName, itemUser, itemSeat);
+            // Stable secondary fields tell duplicate pins apart without depending on their order in the array.
+            var secondary = string.Join("\u001f", itemProvider, itemKind, itemName, itemUser, itemSeat);
+            parsed.Add(new Pending(item, warnings, itemProvider, itemName, itemKind, itemPlan, itemUser, itemPin, itemError,
+                Field("renew").ToLowerInvariant(), ReadDate(item, "until"), ReadDate(item, "readAt") ?? ReadDate(item, "asOf"),
+                ReadDate(item, "lastServedAt"), primary, secondary));
+        }
+        var primaryCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var account in parsed)
+            primaryCounts[account.Primary] = primaryCounts.GetValueOrDefault(account.Primary) + 1;
+        var secondaryCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var account in parsed)
+            if (primaryCounts[account.Primary] > 1 && account.Pin.Length > 0)
+            {
+                var pair = account.Primary + "\u001f" + account.Secondary;
+                secondaryCounts[pair] = secondaryCounts.GetValueOrDefault(pair) + 1;
+            }
+        foreach (var account in parsed)
+        {
+            if (primaryCounts[account.Primary] == 1) account.Identity = account.Primary;
+            else if (account.Pin.Length > 0)
+            {
+                var pair = account.Primary + "\u001f" + account.Secondary;
+                if (secondaryCounts[pair] == 1) account.Identity = pair;
+                else { account.Identity = "ambiguous\u001f" + pair; account.Inheritable = false; }
+            }
+            else { account.Identity = "ambiguous\u001f" + account.Primary; account.Inheritable = false; }
+        }
 
-            var provider = Field("provider");
-            var name = Field("name");
-            var kind = Field("kind");
-            var plan = Field("plan");
-            var user = Field("user");
-            var pin = Field("pin");
-            var seat = Field("seat");
-            var error = Field("error");
-            var readError = Field("readError");
-            if (error.Length == 0) error = readError;
-            var renew = Field("renew").ToLowerInvariant();
-            var until = ReadDate(item, "until");
-            var readAt = ReadDate(item, "readAt") ?? ReadDate(item, "asOf");
-            var lastServedAt = ReadDate(item, "lastServedAt");
-
-            var identity = pin.Length > 0 ? "pin:" + pin : string.Join("\u001f", "fallback", provider, kind, name, user, plan, seat, at.ToString(CultureInfo.InvariantCulture));
-            var accountKey = HashKey(identity, keys);
+        var accounts = new List<MagpieAccount>();
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        var nextSalt = new Dictionary<string, int>(StringComparer.Ordinal);
+        var titles = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var pending in parsed)
+        {
+            ct.ThrowIfCancellationRequested();
+            var warnings = pending.Warnings;
+            var provider = pending.Provider; var name = pending.Name; var kind = pending.Kind; var plan = pending.Plan;
+            var user = pending.User; var pin = pending.Pin; var error = pending.Error; var renew = pending.Renew;
+            var until = pending.Until; var readAt = pending.ReadAt; var lastServedAt = pending.LastServedAt;
+            var accountKey = HashKey(pending.Identity, keys, nextSalt);
             var metrics = new List<UsageMetric>();
 
-            if (item.TryGetProperty("windows", out var windows) && windows.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined))
+            if (pending.Item.TryGetProperty("windows", out var windows) && windows.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined))
             {
                 if (windows.ValueKind != JsonValueKind.Array)
                     warnings.Add(Loc.T("windows 不是数组，已忽略。", "windows is not an array and was ignored."));
@@ -120,19 +178,20 @@ internal static class MagpieUsage
                     int windowIndex = 0;
                     foreach (var window in windows.EnumerateArray())
                     {
+                        ct.ThrowIfCancellationRequested();
                         int current = windowIndex++;
-                        var metric = ParseWindow(window, accountKey, current, warnings);
+                        var metric = ParseWindow(window, accountKey, current, warnings, apiKey);
                         if (metric is not null) metrics.Add(WithTerm(metric, until, renew));
                     }
                 }
             }
 
-            if (item.TryGetProperty("balance", out var balanceValue) && balanceValue.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined))
+            if (pending.Item.TryGetProperty("balance", out var balanceValue) && balanceValue.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined))
             {
                 if (balanceValue.ValueKind != JsonValueKind.String)
                     warnings.Add(Loc.T("balance 不是字符串，已忽略。", "balance is not a string and was ignored."));
                 else if (balanceValue.GetString() is { } balanceText && balanceText.Trim().Length > 0)
-                    metrics.Add(WithTerm(ParseBalance(balanceText.Trim(), accountKey), until, renew));
+                    metrics.Add(WithTerm(ParseBalance(Short(Redact(balanceText.Trim(), apiKey), 500), accountKey), until, renew));
             }
 
             var display = name.Length > 0 ? name : user.Length > 0 ? user : plan.Length > 0 ? plan : kind.Length > 0 ? kind : Loc.T("未命名账户", "Unnamed account");
@@ -153,9 +212,32 @@ internal static class MagpieUsage
             if (until is { } end) details["until"] = end.ToString("O", CultureInfo.InvariantCulture);
             if (renew.Length > 0) details["renew"] = renew;
 
-            accounts.Add(new MagpieAccount(accountKey, title, provider, plan, metrics, details, warnings, error, readAt));
+            accounts.Add(new MagpieAccount(accountKey, title, provider, plan, metrics, details, warnings, error, readAt, pending.Inheritable));
         }
         return new MagpieReport("", accounts, reportWarnings);
+    }
+
+    private sealed class Pending(JsonElement item, List<string> warnings, string provider, string name, string kind, string plan,
+        string user, string pin, string error, string renew, DateTimeOffset? until, DateTimeOffset? readAt, DateTimeOffset? lastServedAt,
+        string primary, string secondary)
+    {
+        public JsonElement Item { get; } = item;
+        public List<string> Warnings { get; } = warnings;
+        public string Provider { get; } = provider;
+        public string Name { get; } = name;
+        public string Kind { get; } = kind;
+        public string Plan { get; } = plan;
+        public string User { get; } = user;
+        public string Pin { get; } = pin;
+        public string Error { get; } = error;
+        public string Renew { get; } = renew;
+        public DateTimeOffset? Until { get; } = until;
+        public DateTimeOffset? ReadAt { get; } = readAt;
+        public DateTimeOffset? LastServedAt { get; } = lastServedAt;
+        public string Primary { get; } = primary;
+        public string Secondary { get; } = secondary;
+        public string Identity { get; set; } = "";
+        public bool Inheritable { get; set; } = true;
     }
 
     // GET /v1/magpie/quotas is an object list: {"object":"list","data":[...]}. The data array is the
@@ -173,21 +255,21 @@ internal static class MagpieUsage
             Loc.T("Magpie 返回的响应里没有 data 数组，可能版本不兼容。", "The Magpie response has no data array; its version may be incompatible."));
     }
 
-    private static UsageMetric? ParseWindow(JsonElement window, string accountKey, int index, List<string> warnings)
+    private static UsageMetric? ParseWindow(JsonElement window, string accountKey, int index, List<string> warnings, string? apiKey = null)
     {
         if (window.ValueKind != JsonValueKind.Object)
         {
             warnings.Add(Loc.T($"第 {index + 1} 个额度窗口不是对象，已跳过。", $"Quota window {index + 1} is not an object and was skipped."));
             return null;
         }
-        var name = Text(window, "name");
+        var name = Text(window, "name", apiKey);
         if (name.Length == 0) name = Loc.T($"额度 {index + 1}", $"Quota {index + 1}");
         var id = accountKey + "." + index.ToString(CultureInfo.InvariantCulture);
         var reset = ReadDate(window, "resetsAt");
         var unlimited = ReadBool(window, "unlimited");
         var text = ReadBool(window, "text");
-        var display = Short(Text(window, "display"), 200);
-        var unit = Short(Text(window, "unit"), 40);
+        var display = Short(Text(window, "display", apiKey), 200);
+        var unit = Short(Text(window, "unit", apiKey), 40);
         var amount = Number(window, "amount");
         var limit = Number(window, "limit");
         var balance = Number(window, "balance");
@@ -288,9 +370,9 @@ internal static class MagpieUsage
         return double.IsNaN(seconds) ? null : DateTimeOffset.FromUnixTimeSeconds((long)seconds).ToUniversalTime();
     }
 
-    private static string Text(JsonElement item, string name)
+    private static string Text(JsonElement item, string name, string? apiKey = null)
         => item.ValueKind == JsonValueKind.Object && item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
-            ? Short(value.GetString()!.Trim(), 500) : "";
+            ? Short(Redact(value.GetString()!.Trim(), apiKey), 500) : "";
 
     private static bool ReadBool(JsonElement item, string name)
         => item.ValueKind == JsonValueKind.Object && item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
@@ -305,13 +387,13 @@ internal static class MagpieUsage
 
     private static string NameKey(string text) => string.Concat(text.Where(char.IsLetterOrDigit)).ToLowerInvariant();
 
-    private static string HashKey(string identity, HashSet<string> used)
+    private static string HashKey(string identity, HashSet<string> used, Dictionary<string, int> next)
     {
-        for (int salt = 1; ; salt++)
+        for (int salt = next.GetValueOrDefault(identity, 1); ; salt++)
         {
             var candidate = salt == 1 ? identity : identity + "\0" + salt.ToString(CultureInfo.InvariantCulture);
             var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(candidate)))[..24];
-            if (used.Add(hash)) return hash;
+            if (used.Add(hash)) { next[identity] = salt + 1; return hash; }
         }
     }
 
@@ -414,13 +496,17 @@ internal static class MagpieUsage
         foreach (var account in report.Accounts)
         {
             ProviderSnapshot column;
-            if (account.Metrics.Count == 0 && old.TryGetValue(account.Key, out var prior) && prior.Metrics.Count > 0)
+            // A failed reading, with or without values of its own, keeps the account's last trusted reading when there is one.
+            // Identities that could not be told apart never inherit another account's data.
+            if ((account.Metrics.Count == 0 || account.Error.Length > 0) && account.Inheritable
+                && old.TryGetValue(account.Key, out var prior) && prior.Metrics.Count > 0 && !prior.Unverified)
             {
                 column = Copy(prior);
                 column.AccountTitle = account.Title;
                 column.Plan = account.Plan.Length > 0 ? account.Plan : prior.Plan;
                 column.IsStale = true;
                 column.LiveQuota = false;
+                column.Unverified = false;
                 column.QuotaTime = prior.QuotaTime;
                 column.StatusLabel = account.Error.Length > 0 ? Loc.T("读取失败", "Read failed") : Loc.T("没有新读数", "No new reading");
                 column.Status = (account.Error.Length > 0 ? account.Error : Loc.T("这次没有返回这个账户的额度。", "This account returned no quota this time."))
@@ -438,6 +524,9 @@ internal static class MagpieUsage
                 bool hasError = account.Error.Length > 0;
                 column.LiveQuota = account.Metrics.Count > 0 && !hasError;
                 column.IsStale = hasError && account.Metrics.Count > 0;
+                // Values that came with an error and had no trusted older reading are shown as stale once, but never cached
+                // as the account's last good reading.
+                column.Unverified = hasError && account.Metrics.Count > 0;
                 column.StatusLabel = hasError ? Loc.T("读取失败", "Read failed")
                     : account.Metrics.Count > 0 ? Loc.T("已连接", "Connected") : Loc.T("没有额度", "No quota");
                 column.Status = column.StatusLabel;
@@ -470,6 +559,31 @@ internal static class MagpieUsage
         if (root.LiveQuota && report.Warnings.Count > 0) root.Status = Join(root.Status, string.Join(Loc.T("；", "; "), report.Warnings));
         if (root.Status.Length > 500) root.Status = root.Status[..500];
         return root;
+    }
+
+    // The part of a reading that may be kept as the last good snapshot: failed responses whose values could not be matched
+    // to a trusted older reading are dropped. Root metrics and status follow the columns that remain.
+    internal static ProviderSnapshot Trusted(ProviderSnapshot source)
+    {
+        if (source.AccountQuotas.Count == 0) return source;
+        var copy = Copy(source);
+        copy.AccountQuotas = copy.AccountQuotas.Where(column => !column.Unverified).ToList();
+        copy.Metrics = [];
+        copy.LiveQuota = false;
+        copy.IsStale = false;
+        foreach (var column in copy.AccountQuotas)
+        {
+            copy.Metrics.AddRange(column.Metrics.Select(metric => metric with { Label = column.AccountTitle + " · " + metric.Label }));
+            if (column.LiveQuota) copy.LiveQuota = true;
+            if (column.IsStale) copy.IsStale = true;
+        }
+        if (copy.AccountQuotas.Count == 0) return copy;
+        copy.StatusLabel = copy.LiveQuota ? Loc.T("已连接", "Connected") : copy.AccountQuotas[0].StatusLabel;
+        copy.Status = copy.LiveQuota ? Loc.T("已连接", "Connected") : copy.AccountQuotas[0].Status;
+        int failed = copy.AccountQuotas.Count(column => column.StatusLabel == Loc.T("读取失败", "Read failed"));
+        if (copy.LiveQuota && failed > 0) copy.Status = Join(copy.Status, Loc.T($"{failed} 个账户读取失败", $"{failed} account(s) failed to read"));
+        if (copy.Status.Length > 500) copy.Status = copy.Status[..500];
+        return copy;
     }
 
     internal static ProviderSnapshot Failure(AppEntry entry, ProviderSnapshot? previous, string label, string message, DateTimeOffset now)
