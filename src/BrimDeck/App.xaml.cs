@@ -214,7 +214,10 @@ public partial class App : Application
         Usage.BackgroundReadFinished += first => Dispatcher.BeginInvoke(() =>
         {
             if (Exiting || Deck is not { } deck) return;
-            _ = first ? deck.RefreshAsync(backgroundCompletion: true) : deck.RefreshAutomaticallyAsync(queueIfBusy: true, backgroundCompletion: true);
+            // The first read always shows when a page or summary wants quotas; a background read a fill-only round started
+            // follows the automatic sync switch (and never reads after the fill itself has stopped).
+            if (first && QuotaFullWanted) _ = deck.RefreshAsync(backgroundCompletion: true);
+            else _ = deck.RefreshAutomaticallyAsync(queueIfBusy: true, backgroundCompletion: true);
         });
         LastSeen = new UsageLastSeen(Path.Combine(folder, UsageLastSeen.FileName));
         WindowDrags = new WindowDrags();

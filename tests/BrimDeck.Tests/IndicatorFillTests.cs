@@ -158,5 +158,18 @@ internal static class IndicatorFillTests
             Near(IndicatorFillValues.DeviceCharge(buds), .35)
             && Near(IndicatorFillValues.DeviceCharge(mouse), .82)
             && IndicatorFillValues.DeviceCharge(noReading) is null);
+        var entryToken = new TokenEntry("k", DateTimeOffset.UtcNow, "model", 10, 0, 0, 0, 2, .5m);
+        var fullCodex = new ProviderSnapshot(ProviderId.Codex) { Quotas = [new("5 小时额度", 20, null, 300)], Entries = [entryToken], UsageAvailable = true, UsageStart = DateTime.Today.AddDays(-5), Plan = "Plus" };
+        fullCodex.Metrics = [UsageMetric.FromQuota(fullCodex.Quotas[0])];
+        var fullClaude = new ProviderSnapshot(ProviderId.Claude) { Quotas = [new("5 小时额度", 10, null, 300)] };
+        var fillCodex = new ProviderSnapshot(ProviderId.Codex) { Quotas = [new("5 小时额度", 55, null, 300)], Plan = "Pro", StatusLabel = "ok" };
+        var extraSnapshot = new ProviderSnapshot(ProviderId.GlmChina) { Quotas = [new("余额", 60, null, 0)] };
+        var mergedRounds = ProviderRounds.MergeQuotas([fullCodex, fullClaude], [fillCodex, extraSnapshot]);
+        var mergedCodex = mergedRounds.Single(snapshot => snapshot.Id == ProviderId.Codex);
+        check("Indicator fill: a fill-only round updates only quotas and keeps token statistics and other sources",
+            mergedRounds.Count == 3 && ReferenceEquals(mergedRounds.Single(s => s.Id == ProviderId.Claude), fullClaude)
+            && mergedCodex.Entries.Count == 1 && mergedCodex.Entries[0] == entryToken && mergedCodex.UsageAvailable && mergedCodex.UsageStart == fullCodex.UsageStart
+            && mergedCodex.Plan == "Pro" && mergedCodex.Quotas[0].UsedPercent == 55
+            && Near(IndicatorFillValues.Quota(new AppEntry { QuotaSource = ProviderId.Codex }, mergedRounds), .55));
     }
 }

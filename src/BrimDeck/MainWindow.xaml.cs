@@ -74,7 +74,7 @@ public partial class MainWindow : Window
     private EscapeDismissal? _escapeDismissal;
     private bool _queuedCompletionOnly = true;
     private bool _queuedOnlyAuto = true;
-    private bool _expanded, _refreshing, _syncAsked, _preview, _refreshRequested, _pointerInside;
+    private bool _expanded, _refreshing, _syncAsked, _preview, _refreshRequested, _pointerInside, _roundOnlyQuotas;
     private bool _compactWeatherDirty;   // 展开期间的天气变更先记下，收起时重建紧凑徽标
     // A preview from the settings window either holds the panel open or keeps it collapsed while a collapsed size is adjusted.
     private bool _previewExpanded;
@@ -1822,9 +1822,8 @@ public partial class MainWindow : Window
         if (Snapshots.Count == 0 || !_firstReadEnded) return;
         _usageBuilt = null; RenderUsage();
     }
-    private Task<List<ProviderSnapshot>> LoadSnapshotsAsync(DateTime? historyStart, bool backgroundCompletion, Action<IReadOnlyList<ProviderSnapshot>> progress)
+    private Task<List<ProviderSnapshot>> LoadSnapshotsAsync(DeckSettings settings, DateTime? historyStart, bool backgroundCompletion, Action<IReadOnlyList<ProviderSnapshot>> progress)
     {
-        var settings = _app.DataSettings();
         // Token costs are a usage page's concern: the fill's own quota reads never fetch the third-party price catalog.
         if (!settings.QuotaOnly) RefreshPrices();
         return Task.Run(() => _app.Usage.RefreshAsync(settings, _app.Lifetime.Token, historyStart, progress, backgroundCompletion));
@@ -1854,26 +1853,31 @@ public partial class MainWindow : Window
             return;
         }
         _refreshing = true;
+        // One settings snapshot for the whole round: a fill-only round updates only quotas in what the panels show, so a
+        // full round's token statistics and other sources stay until a full round replaces them.
+        var roundSettings = _app.DataSettings();
+        bool roundQuotaOnly = _roundOnlyQuotas = roundSettings.QuotaOnly;
         int round = ++_round; bool whole = false;
         var decks = _app.Decks.ToList();
         foreach (var deck in decks) deck.RenderSyncButton();
         try
         {
             // The first read hands over what each source has as it ends (UsageService.RefreshAsync throttles this); the whole result follows.
-            var result = await LoadSnapshotsAsync(decks.Min(deck => deck._historyStart), backgroundCompletion, partial =>
+            var result = await LoadSnapshotsAsync(roundSettings, decks.Min(deck => deck._historyStart), backgroundCompletion, partial =>
                 // Background priority keeps input and animation ahead of the partial renders; one that runs after the whole result, or
                 // after the next read began, is of an older round and does nothing.
                 Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,
                     () =>
                     {
                         if (_round != round || whole) return;
-                        var shown = UsageLastSeen.Display(partial, _app.RestoredUsage, false);
+                        var shown = roundQuotaOnly ? ProviderRounds.MergeQuotas(Snapshots, partial) : UsageLastSeen.Display(partial, _app.RestoredUsage, false);
                         foreach (var deck in _app.Decks) deck.SetSnapshots(shown, true);
                     }));
             whole = true;
-            // The whole result replaces what the previous run showed, source by source or not at all.
+            // The whole result replaces what the previous run showed (a fill-only round merges its quotas and keeps the rest).
             _app.RestoredUsage = [];
-            foreach (var deck in _app.Decks) deck.SetSnapshots(result);
+            var finished = roundQuotaOnly ? ProviderRounds.MergeQuotas(Snapshots, result) : result;
+            foreach (var deck in _app.Decks) deck.SetSnapshots(finished);
             _app.SnapshotsChanged();
             KeepLastSeen(result);
         }
@@ -1882,7 +1886,7 @@ public partial class MainWindow : Window
         catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
         finally
         {
-            _refreshing = false; _syncAsked = false; foreach (var deck in _app.Decks) deck.FirstReadEnded();
+            _refreshing = false; _roundOnlyQuotas = false; _syncAsked = false; foreach (var deck in _app.Decks) deck.FirstReadEnded();
             RestartSyncCycle();
             foreach (var deck in _app.Decks) { deck.RenderUsage(); deck.RenderSyncButton(); }
             if (_refreshRequested)

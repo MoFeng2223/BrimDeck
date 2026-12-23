@@ -121,7 +121,7 @@ public partial class App
     {
         var settings = DataSettings();
         bool antigravityCli = settings.EnabledApps.Any(e => e.QuotaSource == ProviderId.Antigravity && e.AntigravityCli);
-        return string.Join("|", settings.IncludeWsl, antigravityCli, string.Join(",", settings.RequiredProviders.Order()), string.Join(",", settings.EnabledApps.Select(e => e.ConfigurationKey).Order()));
+        return string.Join("|", settings.QuotaOnly ? "quotas-only" : "full", settings.IncludeWsl, antigravityCli, string.Join(",", settings.RequiredProviders.Order()), string.Join(",", settings.EnabledApps.Select(e => e.ConfigurationKey).Order()));
     }
 
     // Makes another profile current, by the user's choice (the profiles page, the tray, the hotkey). A rule that holds no longer

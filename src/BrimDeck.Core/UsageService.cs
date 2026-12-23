@@ -268,7 +268,8 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             IEnumerable<ProviderId> sources;
             if (quotaOnly)
                 sources = settings.EnabledApps.Select(app => app.QuotaSource).Where(id =>
-                    (ProviderCatalog.IsUsageSource(id) && id is not (ProviderId.Pi or ProviderId.Hermes)) || fetchSources.Contains(id)).Distinct();
+                    (id != ProviderId.GrokBot || grokBotOnline)
+                    && ((ProviderCatalog.IsUsageSource(id) && id is not (ProviderId.Pi or ProviderId.Hermes)) || fetchSources.Contains(id))).Distinct();
             else
             {
                 sources = ProviderCatalog.UsageSources.Where(required.Contains);
@@ -427,7 +428,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                 ProviderId.CommandCode => _locations.CommandCodeHome, ProviderId.WorkBuddy => _locations.WorkBuddyHome, ProviderId.WorkBuddyAi => _locations.WorkBuddyAiHome,
                 ProviderId.Qoder => _locations.QoderHome, ProviderId.QoderCn => _locations.QoderCnHome, _ => _locations.ClaudeHome },
                 now, start.LocalDateTime) : new ProviderSnapshot(id) { UsageStart = start.LocalDateTime.Date };
-        if (localStats && id == ProviderId.CodeBuddy)
+        if (readUsage && id == ProviderId.CodeBuddy)
             snapshot = _logs.GetOrAdd(id, _ => new()).ReadCodeBuddy(_locations.CodeBuddyHome, _locations.Local, now, start.LocalDateTime);
         var claudeAccount = id == ProviderId.Claude ? ReadClaudeProfile(snapshot) : ("", "");
         var wslRead = localStats && _includeWsl && id is ProviderId.Claude or ProviderId.Codex ? StartWsl(snapshot, now, start.LocalDateTime) : null;
@@ -513,7 +514,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                     if (claudeOnline) await ReadClaudeAsync(snapshot, claudeAccount, now, ct);
                     break;
                 case ProviderId.Cursor:
-                    await ReadCursorAsync(snapshot, now, start, ct);
+                    await ReadCursorAsync(snapshot, now, start, ct, localStats);
                     break;
                 case ProviderId.Antigravity:
                     await ReadAntigravityAsync(snapshot, now, start, ct, lifetime);
@@ -1037,7 +1038,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         return snapshot;
     }
 
-    private async Task ReadCursorAsync(ProviderSnapshot snapshot, DateTimeOffset now, DateTimeOffset start, CancellationToken ct)
+    private async Task ReadCursorAsync(ProviderSnapshot snapshot, DateTimeOffset now, DateTimeOffset start, CancellationToken ct, bool localStats = true)
     {
         var folder = desktop.UserDataDirectory("Cursor") ?? (_locations.EditorAppData is { } root ? Path.Combine(root, "Cursor") : null);
         var token = desktop.ReadCursorToken(folder is null ? _locations.CursorDatabase : Path.Combine(folder, "User", "globalStorage", "state.vscdb"));
@@ -1090,6 +1091,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         if (!unified && grokBot is not null) snapshot.Quotas.Add(grokBot);
         if (unified) snapshot.UsageNote = Loc.T("Cursor Token 明细来自账户账单记录，包含 Grok Bot 与其他设备上的用量。", "Cursor token details come from the account billing records and include Grok Bot usage and usage on other devices.");
         Connected(snapshot, unified ? Loc.T("Cursor 账户 · 每周额度", "Cursor account · weekly allowance") : Loc.T("Cursor 当前账期", "Cursor current billing period"), now);
+        if (!localStats) return; // A fill's quota read leaves the account's token/billing history alone.
         // The week's included usage in whole cents, which prices a merged plan's records (CursorPrices).
         (DateTimeOffset Start, long Cents)? spend = null;
         if (unified)

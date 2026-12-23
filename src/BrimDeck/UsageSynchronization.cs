@@ -55,7 +55,8 @@ public partial class MainWindow
     {
         Lead._syncAsked = true;
         foreach (var deck in _app.Decks) deck.RenderSyncButton();
-        _ = RefreshAsync(queueIfBusy: false);
+        // A fill-only round in flight lacks the token statistics: follow it with the manual round asked for.
+        _ = RefreshAsync(queueIfBusy: Lead._roundOnlyQuotas);
     }
 
     // From another page the switch shows the usage page out of the model details (ShowPage leaves them). The tab is hidden in the
