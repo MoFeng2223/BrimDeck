@@ -467,14 +467,15 @@ public sealed class ConfiguredProviders : IDisposable
         _http = http ?? new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
         _clock = clock ?? (() => DateTimeOffset.Now);
     }
-    public async Task<List<ProviderSnapshot>> RefreshAsync(IEnumerable<AppEntry> entries, CancellationToken ct)
+    public async Task<List<ProviderSnapshot>> RefreshAsync(IEnumerable<AppEntry> entries, CancellationToken ct, bool prune = true)
     {
         var configurations = entries.Where(e => !ProviderCatalog.IsBuiltIn(e.QuotaSource)).Select(e => (Entry: e.Copy(), Secret: ReadSecret(e))).ToList();
         var groups = configurations.GroupBy(p => ProviderCatalog.RequestKey(p.Entry, p.Secret)).ToList();
-        // State kept for a site or key that is no longer configured is dropped, so edits do not accumulate it.
+        // State kept for a site or key that is no longer configured is dropped, so edits do not accumulate it. A fill-only
+        // subset leaves other configured sites' Retry-After and last readings alone (prune: false).
         var current = groups.Select(g => g.Key).ToHashSet();
         static void Prune<T>(ConcurrentDictionary<string, T> map, HashSet<string> keep) { foreach (var key in map.Keys) if (!keep.Contains(key)) map.TryRemove(key, out _); }
-        Prune(_lastGood, current); Prune(_retryAt, current); Prune(_memory, current);
+        if (prune) { Prune(_lastGood, current); Prune(_retryAt, current); Prune(_memory, current); }
         var tasks = groups.Select(async group =>
         {
             var first = group.First();

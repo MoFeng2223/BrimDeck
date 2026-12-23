@@ -74,6 +74,7 @@ public partial class MainWindow : Window
     private EscapeDismissal? _escapeDismissal;
     private bool _queuedCompletionOnly = true;
     private bool _queuedOnlyAuto = true;
+    private DeckSettings? _queuedManualSettings;
     private bool _expanded, _refreshing, _syncAsked, _preview, _refreshRequested, _pointerInside, _roundOnlyQuotas;
     private bool _compactWeatherDirty;   // 展开期间的天气变更先记下，收起时重建紧凑徽标
     // A preview from the settings window either holds the panel open or keeps it collapsed while a collapsed size is adjusted.
@@ -1825,7 +1826,7 @@ public partial class MainWindow : Window
     private Task<List<ProviderSnapshot>> LoadSnapshotsAsync(DeckSettings settings, DateTime? historyStart, bool backgroundCompletion, Action<IReadOnlyList<ProviderSnapshot>> progress)
     {
         // Token costs are a usage page's concern: the fill's own quota reads never fetch the third-party price catalog.
-        if (!settings.QuotaOnly) RefreshPrices();
+        if (settings.QuotaOnly) _app.NoteFillRound(settings); else RefreshPrices();
         return Task.Run(() => _app.Usage.RefreshAsync(settings, _app.Lifetime.Token, historyStart, progress, backgroundCompletion));
     }
     // The finished round is kept for the next start, off the UI thread; the snapshots are not changed once published.
@@ -1837,9 +1838,9 @@ public partial class MainWindow : Window
         _app.KeepUsage(() => store.Save(round, settings));
     }
     // Only the main panel reads; every panel shows the result. The history goes back as far as any panel's model details need.
-    public async Task RefreshAsync(bool queueIfBusy = true, bool backgroundCompletion = false, bool automatic = false)
+    public async Task RefreshAsync(bool queueIfBusy = true, bool backgroundCompletion = false, bool automatic = false, DeckSettings? settings = null)
     {
-        if (_lead is { } lead) { await lead.RefreshAsync(queueIfBusy, backgroundCompletion, automatic); return; }
+        if (_lead is { } lead) { await lead.RefreshAsync(queueIfBusy, backgroundCompletion, automatic, settings); return; }
         // Timer requests reuse the current read. Changed settings or a wider
         // date range still require one follow-up, and automatic requests must not clear it.
         if (_refreshing)
@@ -1849,13 +1850,15 @@ public partial class MainWindow : Window
                 _refreshRequested = true;
                 _queuedCompletionOnly &= backgroundCompletion;
                 _queuedOnlyAuto &= automatic;
+                // A manual request keeps the target it asked for, even if settings change while it waits.
+                if (!automatic) _queuedManualSettings ??= settings ?? _app.DataSettings();
             }
             return;
         }
         _refreshing = true;
         // One settings snapshot for the whole round: a fill-only round updates only quotas in what the panels show, so a
         // full round's token statistics and other sources stay until a full round replaces them.
-        var roundSettings = _app.DataSettings();
+        var roundSettings = settings ?? _app.DataSettings();
         bool roundQuotaOnly = _roundOnlyQuotas = roundSettings.QuotaOnly;
         int round = ++_round; bool whole = false;
         var decks = _app.Decks.ToList();
@@ -1886,17 +1889,19 @@ public partial class MainWindow : Window
         catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
         finally
         {
-            _refreshing = false; _roundOnlyQuotas = false; _syncAsked = false; foreach (var deck in _app.Decks) deck.FirstReadEnded();
+            bool requested = _refreshRequested;
+            bool follow = requested && (!_queuedOnlyAuto || AutomaticSyncEnabled);
+            bool manualFollow = follow && !_queuedOnlyAuto;
+            bool keepAsked = _syncAsked && manualFollow;
+            var completionOnly = _queuedCompletionOnly;
+            var queuedSettings = _queuedManualSettings;
+            _refreshing = false; _roundOnlyQuotas = false; _syncAsked = keepAsked; _refreshRequested = false;
+            _queuedCompletionOnly = true; _queuedOnlyAuto = true; _queuedManualSettings = null;
+            foreach (var deck in _app.Decks) deck.FirstReadEnded();
             RestartSyncCycle();
             foreach (var deck in _app.Decks) { deck.RenderUsage(); deck.RenderSyncButton(); }
-            if (_refreshRequested)
-            {
-                var completionOnly = _queuedCompletionOnly;
-                // Automatic follow-ups (such as a queued fill read) stop once automatic sync is off; a manual request still runs.
-                bool follow = !_queuedOnlyAuto || AutomaticSyncEnabled;
-                _queuedCompletionOnly = true; _queuedOnlyAuto = true; _refreshRequested = false;
-                if (follow) _ = RefreshAsync(backgroundCompletion: completionOnly);
-            }
+            if (follow)
+                _ = RefreshAsync(backgroundCompletion: completionOnly, settings: queuedSettings);
             else _app.TidyAfterUsageRefresh();
         }
     }

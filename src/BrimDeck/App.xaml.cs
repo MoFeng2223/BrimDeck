@@ -214,9 +214,14 @@ public partial class App : Application
         Usage.BackgroundReadFinished += first => Dispatcher.BeginInvoke(() =>
         {
             if (Exiting || Deck is not { } deck) return;
-            // The first read always shows when a page or summary wants quotas; a background read a fill-only round started
-            // follows the automatic sync switch (and never reads after the fill itself has stopped).
-            if (first && QuotaFullWanted) _ = deck.RefreshAsync(backgroundCompletion: true);
+            // The first read always shows when a page or summary wants quotas. For a fill alone, only a delayed result for the
+            // same still-shown fill application is shown (no price catalog), and later completions follow automatic sync.
+            if (first)
+            {
+                if (QuotaFullWanted) _ = deck.RefreshAsync(backgroundCompletion: true);
+                else if (DataSettings() is { QuotaOnly: true } data && FillBackgroundTargetCurrent(data))
+                    _ = deck.RefreshAsync(queueIfBusy: true, backgroundCompletion: true);
+            }
             else _ = deck.RefreshAutomaticallyAsync(queueIfBusy: true, backgroundCompletion: true);
         });
         LastSeen = new UsageLastSeen(Path.Combine(folder, UsageLastSeen.FileName));

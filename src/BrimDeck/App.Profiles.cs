@@ -123,6 +123,12 @@ public partial class App
         bool antigravityCli = settings.EnabledApps.Any(e => e.QuotaSource == ProviderId.Antigravity && e.AntigravityCli);
         return string.Join("|", settings.QuotaOnly ? "quotas-only" : "full", settings.IncludeWsl, antigravityCli, string.Join(",", settings.RequiredProviders.Order()), string.Join(",", settings.EnabledApps.Select(e => e.ConfigurationKey).Order()));
     }
+    // The applications a fill-only round last asked quotas for: a delayed background result is shown only to the same choice.
+    private string _fillBackgroundKey = "";
+    internal void NoteFillRound(DeckSettings settings) { if (settings.QuotaOnly) _fillBackgroundKey = FillKey(settings); }
+    internal bool FillBackgroundTargetCurrent(DeckSettings settings) => _fillBackgroundKey.Length > 0 && _fillBackgroundKey == FillKey(settings);
+    private static string FillKey(DeckSettings settings) => settings.QuotaOnly
+        ? string.Join(",", settings.EnabledApps.Select(app => app.InstanceId.ToString("N") + ":" + app.ConfigurationKey).Order()) : "";
 
     // Makes another profile current, by the user's choice (the profiles page, the tray, the hotkey). A rule that holds no longer
     // brings the profile it replaced back.

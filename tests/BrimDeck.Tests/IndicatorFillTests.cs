@@ -171,5 +171,26 @@ internal static class IndicatorFillTests
             && mergedCodex.Entries.Count == 1 && mergedCodex.Entries[0] == entryToken && mergedCodex.UsageAvailable && mergedCodex.UsageStart == fullCodex.UsageStart
             && mergedCodex.Plan == "Pro" && mergedCodex.Quotas[0].UsedPercent == 55
             && Near(IndicatorFillValues.Quota(new AppEntry { QuotaSource = ProviderId.Codex }, mergedRounds), .55));
+
+        var siteA = new AppEntry { QuotaSource = ProviderId.Custom, Site = "https://a.example" };
+        var siteB = new AppEntry { QuotaSource = ProviderId.Custom, Site = "https://b.example" };
+        var oldA = new ProviderSnapshot(ProviderId.Custom) { Configurations = [siteA.ConfigurationKey], Quotas = [new("配额", 10, null, 0)] };
+        var oldB = new ProviderSnapshot(ProviderId.Custom) { Configurations = [siteB.ConfigurationKey], Quotas = [new("配额", 20, null, 0)] };
+        var freshB = new ProviderSnapshot(ProviderId.Custom) { Configurations = [siteB.ConfigurationKey], Quotas = [new("配额", 80, null, 0)] };
+        var customMerged = ProviderRounds.MergeQuotas([oldA, oldB], [freshB]);
+        check("Indicator fill: a fill-only merge never confuses two custom configurations that share a provider and no login key",
+            customMerged.Count == 2
+            && Near(IndicatorFillValues.Quota(siteA, customMerged), .1)
+            && Near(IndicatorFillValues.Quota(siteB, customMerged), .8)
+            && customMerged.All(snapshot => snapshot.Configurations.Count == 1));
+
+        var cursorOld = new ProviderSnapshot(ProviderId.Cursor) { Quotas = [new("本月", 30, null, 0)], Entries = [entryToken], UsageAvailable = true };
+        var cursorFresh = new ProviderSnapshot(ProviderId.Cursor) { Quotas = [new("本月", 40, null, 0)] };
+        var restoredCodex = new ProviderSnapshot(ProviderId.Codex) { Quotas = [new("5 小时额度", 20, null, 300)], Entries = [entryToken], UsageAvailable = true, LastSeenAt = DateTimeOffset.UtcNow.AddHours(-3) };
+        var cursorMerged = ProviderRounds.MergeQuotas([cursorOld], [cursorFresh]).Single();
+        var restoredMerged = ProviderRounds.MergeQuotas([restoredCodex], [fillCodex]).Single();
+        check("Indicator fill: a fill-only merge keeps neither Cursor billing tokens nor restored stale token entries as fresh",
+            cursorMerged.Quotas[0].UsedPercent == 40 && cursorMerged.Entries.Count == 0 && !cursorMerged.UsageAvailable
+            && restoredMerged.Quotas[0].UsedPercent == 55 && restoredMerged.Entries.Count == 0 && !restoredMerged.UsageAvailable);
     }
 }
