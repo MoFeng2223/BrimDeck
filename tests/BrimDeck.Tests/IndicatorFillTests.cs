@@ -161,6 +161,12 @@ internal static class IndicatorFillTests
             check("Indicator fill: the sidecar reads only the chosen custom application, and offline Grok Bot makes no online request",
                 Near(IndicatorFillValues.Quota(siteA, readA), .25) && Near(IndicatorFillValues.Quota(siteB, readB), .6)
                 && onlyB && grokLocalOnly);
+            using var cancelled = new CancellationTokenSource(); cancelled.Cancel();
+            bool cancelledBeforeRead = false; int callsBefore = handler.Uris.Count;
+            try { await service.RefreshFillQuotasAsync([siteB], cancelled.Token); }
+            catch (OperationCanceledException) { cancelledBeforeRead = true; }
+            check("Indicator fill: a revoked sidecar read waiting for the usage lock sends no requests after revocation",
+                cancelledBeforeRead && handler.Uris.Count == callsBefore);
         }
         finally { try { Directory.Delete(root, recursive: true); } catch (IOException) { } }
     }

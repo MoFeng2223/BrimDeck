@@ -291,7 +291,8 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             var configured = Task.Run(async () =>
             {
                 List<ProviderSnapshot> read;
-                try { read = await _configured.RefreshAsync(settings.EnabledApps, deadline.Token); }
+                // An empty full round (only a sidecar asks for quotas) must not prune the sidecar's Retry-After memory.
+                try { read = settings.EnabledApps.Count > 0 ? await _configured.RefreshAsync(settings.EnabledApps, deadline.Token) : []; }
                 // The deadline, not the application's end: the sources that were still being read show a timeout, and the others stay.
                 catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
                 {
@@ -332,23 +333,10 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             bool grokBotOnline = wanted.Any(app => app.QuotaSource == ProviderId.GrokBot && app.QuotaOnline);
             bool claudeLocal = wanted.Any(app => app.QuotaSource == ProviderId.Claude && ProviderCatalog.ReadsLocalQuota(app));
             bool grokBotLocal = wanted.Any(app => app.QuotaSource == ProviderId.GrokBot && ProviderCatalog.ReadsLocalQuota(app));
-            var antigravityCli = wanted.Any(app => app.QuotaSource == ProviderId.Antigravity && app.AntigravityCli);
-            CancellationTokenSource? cancelAntigravityCli = null;
-            lock (_antigravityState)
-            {
-                _antigravityCli = antigravityCli;
-                if (!antigravityCli)
-                {
-                    cancelAntigravityCli = _antigravityState.CliCancel;
-                    _antigravityState.CliCancel = null;
-                    _antigravityState.CliRunning = false;
-                    _antigravityState.Unshown = false;
-                    if (_antigravityState.Reading is { FromCli: true }) _antigravityState.Reading = null;
-                    _antigravityState.LastAttempt = null;
-                    _antigravityState.LastFailure = null;
-                }
-            }
-            try { cancelAntigravityCli?.Cancel(); } catch (ObjectDisposedException) { }
+            // Only set the mode flag for the fill's own read; never cancel or clear an Antigravity background task or
+            // reading a full round started (its completion may still be owed to that round).
+            bool antigravityCli = wanted.Any(app => app.QuotaSource == ProviderId.Antigravity && app.AntigravityCli);
+            lock (_antigravityState) _antigravityCli = antigravityCli;
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
             deadline.CancelAfter(Deadline);
             var tasks = new List<Task<ProviderSnapshot>>();
@@ -376,7 +364,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                     })];
                 }
             }
-            var customTask = ReadCustomAsync();
+            var customTask = Task.Run(ReadCustomAsync, CancellationToken.None); // ReadSecret (DPAPI) off the UI thread
             var locals = new List<Task<ProviderSnapshot>>();
             if (claudeLocal) locals.Add(Task.Run(() => ReadClaudeLocal(null), CancellationToken.None));
             if (grokBotLocal) locals.Add(Task.Run(() => ReadGrokBotLocal(null), CancellationToken.None));

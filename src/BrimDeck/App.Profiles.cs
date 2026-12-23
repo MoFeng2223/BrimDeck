@@ -84,6 +84,7 @@ public partial class App
     private string _fillTargetKey = "", _fillCacheKey = "";
     private DispatcherTimer? _fillQuotaTimer;
     private bool _fillReading, _fillDirty;
+    private CancellationTokenSource? _fillRoundCts;
     internal bool QuotaFullWanted => ShownSettings.Any(settings => settings.QuotaWanted);
     internal bool QuotaWantedAnywhere => ShownSettings.Any(settings => settings.QuotaWanted);
 
@@ -114,6 +115,9 @@ public partial class App
         if (!active || changed) _fillDirty = true;
         if (!active || changed)
         {
+            // Revoke the queued or running round now, so one waiting on the usage lock cannot start after the fill hid or changed.
+            _fillRoundCts?.Cancel();
+            _fillRoundCts = null;
             _fillCacheKey = "";
             if (_fillQuotaSnapshots.Count > 0) { _fillQuotaSnapshots.Clear(); RefreshFillViews(); }
         }
@@ -138,11 +142,13 @@ public partial class App
         if (key.Length == 0 || QuotaFullWanted || !Settings.UsageAutoSync || _fillReading) return;
         _fillReading = true;
         _fillDirty = false;
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(Lifetime.Token);
+        _fillRoundCts = cts;
         try
         {
-            var snapshots = await Usage.RefreshFillQuotasAsync(targets, Lifetime.Token);
+            var snapshots = await Usage.RefreshFillQuotasAsync(targets, cts.Token);
             var nowTargets = FillTargets();
-            if (Settings.UsageAutoSync && !QuotaFullWanted && nowTargets.Count > 0 && FillKey(nowTargets) == key)
+            if (!cts.IsCancellationRequested && Settings.UsageAutoSync && !QuotaFullWanted && nowTargets.Count > 0 && FillKey(nowTargets) == key)
             {
                 _fillQuotaSnapshots.Clear(); _fillQuotaSnapshots.AddRange(snapshots);
                 _fillCacheKey = key;
@@ -154,7 +160,8 @@ public partial class App
         finally
         {
             _fillReading = false;
-            if (_fillDirty) { _ = ReadFillQuotasAsync(); }
+            if (ReferenceEquals(_fillRoundCts, cts)) _fillRoundCts = null;
+            if (_fillDirty) _ = ReadFillQuotasAsync();
         }
     }
 
