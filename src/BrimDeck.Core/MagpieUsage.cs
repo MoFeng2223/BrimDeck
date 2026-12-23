@@ -14,10 +14,11 @@ internal sealed record MagpieAccount(
 
 internal sealed record MagpieReport(string Version, IReadOnlyList<MagpieAccount> Accounts, IReadOnlyList<string> Warnings);
 
-internal sealed class MagpieException(string label, string message, HttpStatusCode? status = null) : Exception(message)
+internal sealed class MagpieException(string label, string message, HttpStatusCode? status = null, TimeSpan? retryAfter = null) : Exception(message)
 {
     public string Label { get; } = label;
     public HttpStatusCode? Status { get; } = status;
+    public TimeSpan? RetryAfter { get; } = retryAfter;
 }
 
 // The read-only client and parser for a Magpie gateway. Magpie returns every account, plan, key and
@@ -178,7 +179,11 @@ internal static class MagpieUsage
 
         if (balance is { } wallet)
         {
-            if (Math.Abs(wallet) > 1_000_000_000_000_000_000d) return null;
+            if (Math.Abs(wallet) > 1_000_000_000_000_000_000d)
+            {
+                warnings.Add(Loc.T($"额度窗口 {Short(name, 80)} 的 balance 超出范围，已跳过。", $"Quota window {Short(name, 80)} has an out-of-range balance and was skipped."));
+                return null;
+            }
             var currency = CurrencyOf(unit);
             var label = Short(name, 200) + (currency.Length == 0 && unit.Length > 0 ? " · " + unit : "");
             return new UsageMetric(MetricKind.Balance, Short(label, 200))
@@ -310,7 +315,18 @@ internal static class MagpieUsage
         using (response)
         {
             var status = (int)response.StatusCode;
-            if (status is < 200 or >= 300) throw HttpError(status);
+            if (status is < 200 or >= 300)
+            {
+                TimeSpan? retryAfter = null;
+                if (status == 429)
+                {
+                    var retry = response.Headers.RetryAfter;
+                    var wait = retry?.Delta ?? (retry?.Date is { } until ? until - (response.Headers.Date ?? DateTimeOffset.UtcNow) : null);
+                    if (wait is not { } told || told > RateLimitBackoff.MaxPlausibleRetryAfter) wait = TimeSpan.FromSeconds(60);
+                    retryAfter = wait < TimeSpan.Zero ? TimeSpan.Zero : wait;
+                }
+                throw HttpError(status, retryAfter);
+            }
             if (response.Content.Headers.ContentLength is > MaxResponseBytes)
                 throw new MagpieException(Loc.T("数据不可用", "Data unavailable"), Loc.T("Magpie 返回的额度超过大小上限。", "The quota response from Magpie exceeds the size limit."));
             try
@@ -337,7 +353,7 @@ internal static class MagpieUsage
         }
     }
 
-    private static MagpieException HttpError(int status) => status switch
+    private static MagpieException HttpError(int status, TimeSpan? retryAfter = null) => status switch
     {
         401 => new(Loc.T("网关密钥无效", "Invalid gateway key"),
             Loc.T("Magpie 拒绝了网关密钥，请在设置中检查这个 Magpie 行的网关密钥，或清空它（本机网关不需要密钥）。",
@@ -348,7 +364,7 @@ internal static class MagpieUsage
         404 => new(Loc.T("地址不正确", "Incorrect address"),
             Loc.T("这个地址没有 Magpie 的额度接口。请检查网关地址、端口，以及是否已启动 Magpie。",
                 "This address has no Magpie quota endpoint. Check the gateway address and port, and that Magpie is running."), HttpStatusCode.NotFound),
-        429 => new(Loc.T("请求频繁", "Too many requests"), Loc.T("Magpie 请求频繁，稍后自动重试。", "Magpie is receiving too many requests. Retrying automatically later."), (HttpStatusCode)429),
+        429 => new(Loc.T("请求频繁", "Too many requests"), Loc.T("Magpie 请求频繁，稍后自动重试。", "Magpie is receiving too many requests. Retrying automatically later."), (HttpStatusCode)429, retryAfter),
         >= 500 => new(Loc.T("读取失败", "Read failed"), Loc.T($"Magpie 网关暂时出错（HTTP {status}），稍后重试。", $"The Magpie gateway failed temporarily (HTTP {status}). Retrying later."), (HttpStatusCode)status),
         >= 300 and < 400 => new(Loc.T("地址不正确", "Incorrect address"), Loc.T("Magpie 网关地址发生了跳转，请填写最终地址。", "The Magpie gateway address redirected; enter the final address."), (HttpStatusCode)status),
         _ => new(Loc.T("读取失败", "Read failed"), Loc.T($"读取 Magpie 额度失败（HTTP {status}）。", $"Reading Magpie quotas failed (HTTP {status})."), (HttpStatusCode)status)
@@ -392,8 +408,8 @@ internal static class MagpieUsage
                 bool hasError = account.Error.Length > 0;
                 column.LiveQuota = account.Metrics.Count > 0 && !hasError;
                 column.IsStale = hasError && account.Metrics.Count > 0;
-                column.StatusLabel = account.Metrics.Count > 0 ? Loc.T("已连接", "Connected")
-                    : hasError ? Loc.T("读取失败", "Read failed") : Loc.T("没有额度", "No quota");
+                column.StatusLabel = hasError ? Loc.T("读取失败", "Read failed")
+                    : account.Metrics.Count > 0 ? Loc.T("已连接", "Connected") : Loc.T("没有额度", "No quota");
                 column.Status = column.StatusLabel;
                 var message = hasError ? account.Error : account.Metrics.Count == 0 ? Loc.T("Magpie 没有返回这个账户可显示的额度。", "Magpie returned no displayable quota for this account.") : "";
                 if (message.Length > 0) column.Status = Join(column.Status, message);
@@ -436,6 +452,15 @@ internal static class MagpieUsage
             copy.IsStale = true;
             copy.StatusLabel = label;
             copy.Status = message + Loc.T($" 显示 {previous.QuotaTime?.LocalDateTime:MM-dd HH:mm} 读取的数据。", $" Showing the data read at {previous.QuotaTime?.LocalDateTime:MM-dd HH:mm}.");
+            foreach (var column in copy.AccountQuotas)
+            {
+                column.LiveQuota = false;
+                column.IsStale = true;
+                column.StatusLabel = label;
+                var time = column.QuotaTime ?? previous.QuotaTime;
+                column.Status = message + Loc.T($" 显示 {time?.LocalDateTime:MM-dd HH:mm} 读取的数据。", $" Showing the data read at {time?.LocalDateTime:MM-dd HH:mm}.");
+                if (column.Status.Length > 500) column.Status = column.Status[..500];
+            }
             if (copy.Status.Length > 500) copy.Status = copy.Status[..500];
             return copy;
         }

@@ -175,7 +175,16 @@ internal static class MagpieUsageTests
             && partialAccount.Status.Contains("读取失败") && partialAccount.AccountQuotas[1].Status.Contains("token expired")
             && !allFailed.LiveQuota && allFailed.IsStale && allFailed.AccountQuotas.Count == 2 && allFailed.Metrics.Count == 2
             && allFailed.AccountQuotas[0].Metrics[0].Percent == 30 && allFailed.AccountQuotas[1].Metrics[0].Percent == 40
+            && allFailed.AccountQuotas.All(c => !c.LiveQuota && c.IsStale && c.StatusLabel == "读取失败" && c.Status.Contains("显示"))
             && emptyAgain.AccountQuotas.Count == 0 && emptyAgain.Metrics.Count == 0 && !emptyAgain.IsStale && !emptyAgain.LiveQuota);
+
+        var errorWithData = MagpieUsage.Parse(Json("""[{"provider":"p","name":"stale","pin":"p/stale","error":"upstream timeout","windows":[{"name":"w","used":10}]}]"""), now);
+        var errorWithDataSnapshot = MagpieUsage.ToSnapshot(new AppEntry { QuotaSource = ProviderId.Magpie }, errorWithData, null, now);
+        var errorColumn = errorWithDataSnapshot.AccountQuotas.Single();
+        check("账户返回 error 但同时带有旧指标时标记为过期失败，不把状态标签误报为已连接",
+            errorColumn is { LiveQuota: false, IsStale: true, StatusLabel: "读取失败" }
+            && errorColumn.Status.Contains("upstream timeout") && errorColumn.Status.Contains("读取失败")
+            && !errorWithDataSnapshot.LiveQuota && errorWithDataSnapshot.StatusLabel == "读取失败");
 
         // Grouping and the default/custom gateway through refresh: one hello+quotas pair for identical rows, no secret required.
         var refreshHandler = new Handler(req => req.RequestUri!.AbsolutePath.EndsWith("/api/hello") ? Reply(Hello) : Reply(SampleQuotas));
@@ -238,6 +247,20 @@ internal static class MagpieUsageTests
         var querySite = (await badSite.TestAsync(new AppEntry { QuotaSource = ProviderId.Magpie, Site = "https://example.test/?x=1" })).Snapshot;
         check("Magpie 网关地址在发请求前经过现有 URL 校验，非法协议或查询参数给出地址错误",
             invalidSite.StatusLabel == "地址无效" && querySite.StatusLabel == "地址无效" && badSiteHandler.Calls.Count == 0);
+
+        var retryNow = now;
+        var retryHandler = new Handler(req => req.RequestUri!.AbsolutePath.EndsWith("/api/hello") ? Reply(Hello)
+            : new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Content = new StringContent("{}"), Headers = { RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(180)) } });
+        using var retryHttp = new HttpClient(retryHandler);
+        using var retryProviders = new ConfiguredProviders(null, retryHttp, () => retryNow);
+        var limited = (await retryProviders.TestAsync(new AppEntry { QuotaSource = ProviderId.Magpie })).Snapshot;
+        int limitedCalls = retryHandler.Calls.Count;
+        retryNow = retryNow.AddSeconds(60); var held = (await retryProviders.TestAsync(new AppEntry { QuotaSource = ProviderId.Magpie })).Snapshot;
+        bool heldBeforeRetry = retryHandler.Calls.Count == limitedCalls;
+        retryNow = retryNow.AddSeconds(121); var triedAgain = (await retryProviders.TestAsync(new AppEntry { QuotaSource = ProviderId.Magpie })).Snapshot;
+        check("Magpie 的 429 遵循 Retry-After 退避，在等待期内不再反复请求网关",
+            limited.StatusLabel == "请求频繁" && held.StatusLabel == "请求频繁" && heldBeforeRetry
+            && retryHandler.Calls.Count > limitedCalls && triedAgain.StatusLabel == "请求频繁");
 
         // Enum/catalog/serialization round-trip protects saved settings and makes Magpie a native source option.
         var defaultEntry = new AppEntry { QuotaSource = ProviderId.Magpie, Site = " http://127.0.0.1:3425/v1/ " };

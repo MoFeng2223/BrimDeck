@@ -577,6 +577,12 @@ public sealed class ConfiguredProviders : IDisposable
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct); timeout.CancelAfter(TimeSpan.FromSeconds(10));
             _lastGood.TryGetValue(requestKey, out var previous);
             ProviderSnapshot snapshot;
+            if (RetryUntil(requestKey, now) is { } retry)
+            {
+                snapshot = MagpieUsage.Failure(entry, previous, Loc.T("请求频繁", "Too many requests"),
+                    Loc.T($"Magpie 网关要求在 {retry.LocalDateTime:HH:mm:ss} 后重试。", $"The Magpie gateway asks to retry after {retry.LocalDateTime:HH:mm:ss}."), now);
+                return new(snapshot, timer.Elapsed.TotalSeconds, []);
+            }
             try
             {
                 var site = MagpieUsage.Gateway(entry.Site);
@@ -594,6 +600,7 @@ public sealed class ConfiguredProviders : IDisposable
                 var report = await MagpieUsage.ReadAsync(_http, site, secret, now, timeout.Token);
                 snapshot = MagpieUsage.ToSnapshot(entry, report, previous, now);
                 _lastGood[requestKey] = MagpieUsage.Copy(snapshot);
+                _retryAt.TryRemove(requestKey, out _);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (OperationCanceledException)
@@ -603,6 +610,7 @@ public sealed class ConfiguredProviders : IDisposable
             catch (MagpieException ex)
             {
                 snapshot = MagpieUsage.Failure(entry, previous, ex.Label, ex.Message, now);
+                if (ex.RetryAfter is { } retryAfter) _retryAt[requestKey] = (now, now + retryAfter);
             }
             catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException or HttpRequestException or ArgumentException or InvalidOperationException)
             {
