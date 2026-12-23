@@ -136,7 +136,9 @@ internal static class MagpieUsage
             }
 
             var display = name.Length > 0 ? name : user.Length > 0 ? user : plan.Length > 0 ? plan : kind.Length > 0 ? kind : Loc.T("未命名账户", "Unnamed account");
-            var title = (provider.Length > 0 ? provider + " · " : "") + display;
+            // Provider ids often repeat the product name ("workbuddy" vs "WorkBuddy"); keep one segment in that case.
+            var providerKey = NameKey(provider);
+            var title = provider.Length > 0 && (providerKey.Length == 0 || providerKey != NameKey(display)) ? provider + " · " + display : display;
             title = Short(title, 180);
             titles[title] = titles.GetValueOrDefault(title) + 1;
             if (titles[title] > 1) title += " " + titles[title].ToString(CultureInfo.InvariantCulture);
@@ -300,6 +302,8 @@ internal static class MagpieUsage
     private static double? Number(JsonElement item, string name) => HasNumber(item, name) ? item.GetProperty(name).GetDouble() : null;
 
     private static string Short(string text, int max) => text.Length <= max ? text : text[..max];
+
+    private static string NameKey(string text) => string.Concat(text.Where(char.IsLetterOrDigit)).ToLowerInvariant();
 
     private static string HashKey(string identity, HashSet<string> used)
     {

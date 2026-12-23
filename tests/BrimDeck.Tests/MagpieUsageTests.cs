@@ -206,6 +206,27 @@ internal static class MagpieUsageTests
             && identities.Take(2).All(a => a.Title.StartsWith("p · duplicate"))
             && identities[0].Title != identities[1].Title && identities[2].Title != identities[3].Title);
 
+        // Provider ids that repeat the product name collapse to one title segment; different names keep both segments.
+        var titlesReport = MagpieUsage.Parse(Quotas("""
+            [{"provider":"workbuddy","name":"WorkBuddy","pin":"w/1","windows":[]},
+             {"provider":"trae-cn","name":"Trae CN","pin":"t/1","windows":[]},
+             {"provider":"opencode-zen-free","name":"OpenCode Zen Free","pin":"o/1","windows":[]},
+             {"provider":"westlake","name":"Westlake","kind":"balance","pin":"wl/1"},
+             {"provider":"codex","name":"alice@example.com","pin":"c/1","windows":[]},
+             {"provider":"workbuddy","name":"","user":"someone","pin":"w/2","windows":[]},
+             {"provider":"---","name":"···","pin":"x/1","windows":[]},
+             {"provider":"p","name":"same","pin":"p/1","windows":[]},
+             {"provider":"p","name":"same","pin":"p/2","windows":[]}]
+            """), now).Accounts;
+        check("Magpie 的账户标题在 Provider 与账户名规范等价时只显示一段，不同名时保留两段，同名仍追加序号",
+            titlesReport.Count == 9
+            && titlesReport[0].Title == "WorkBuddy" && titlesReport[1].Title == "Trae CN"
+            && titlesReport[2].Title == "OpenCode Zen Free" && titlesReport[3].Title == "Westlake"
+            && titlesReport[4].Title == "codex · alice@example.com" && titlesReport[5].Title == "workbuddy · someone"
+            && titlesReport[6].Title == "--- · ···"
+            && titlesReport[7].Title == "p · same" && titlesReport[8].Title == "p · same 2"
+            && titlesReport[0].Details["provider"] == "workbuddy");
+
         // The root is one ProviderSnapshot with one existing dashboard column per account.
         var snapshot = MagpieUsage.ToSnapshot(new AppEntry { QuotaSource = ProviderId.Magpie }, report, null, now);
         var settings = new DeckSettings { Apps = [new AppEntry { QuotaSource = ProviderId.Magpie, Site = ProviderCatalog.MagpieDefaultGateway }] };
@@ -221,6 +242,31 @@ internal static class MagpieUsageTests
             && snapshot.AccountQuotas[0].Plan == "Plus" && snapshot.AccountQuotas[1].Plan == "Max"
             && columns.Count == 2 && columns[0].Quota.AccountTitle == "codex · alice@example.com" && columns[0].Entry.DisplayName.Contains("alice@example.com")
             && columns[1].Entry.DisplayName.Contains("claude · work") && columns[0].Quota.LiveQuota && columns[1].Quota.LiveQuota);
+
+        // Magpie account columns drop the redundant "Magpie" suffix, while a custom row name still identifies its gateway.
+        var shortReport = MagpieUsage.Parse(Quotas("""
+            [{"provider":"workbuddy","name":"WorkBuddy","pin":"workbuddy/s","windows":[{"name":"Credits","used":100,"remaining":0,"amount":500,"limit":500,"unit":"credits"}]},
+             {"provider":"codex","name":"alice@example.com","pin":"codex/s","windows":[{"name":"weekly","used":10,"remaining":90}]}]
+            """), now);
+        var plainSettings = new DeckSettings { Apps = [new AppEntry { QuotaSource = ProviderId.Magpie, Site = ProviderCatalog.MagpieDefaultGateway }] };
+        plainSettings.Normalize();
+        plainSettings.Apps[0].QuotaSource = ProviderId.Magpie; plainSettings.Apps[0].Site = ProviderCatalog.MagpieDefaultGateway;
+        var plainRoot = MagpieUsage.ToSnapshot(plainSettings.Apps[0], shortReport, null, now);
+        var plainColumns = DashboardUsage.Columns(plainSettings, [plainRoot]);
+        var namedEntry = plainSettings.Apps[0].Copy(); namedEntry.InstanceId = Guid.NewGuid(); namedEntry.DisplayName = "家里网关";
+        var namedSettings = new DeckSettings { Apps = [namedEntry] }; namedSettings.Normalize();
+        namedSettings.Apps[0].QuotaSource = ProviderId.Magpie; namedSettings.Apps[0].Site = ProviderCatalog.MagpieDefaultGateway;
+        var namedColumns = DashboardUsage.Columns(namedSettings, [MagpieUsage.ToSnapshot(namedSettings.Apps[0], shortReport, null, now)]);
+        var workBuddySettings = new DeckSettings { Apps = [new AppEntry { QuotaSource = ProviderId.WorkBuddy }] }; workBuddySettings.Normalize();
+        var workBuddyRoot = new ProviderSnapshot(ProviderId.WorkBuddy) { Configurations = [workBuddySettings.Apps[0].ConfigurationKey], LiveQuota = true };
+        workBuddyRoot.AccountQuotas.Add(new ProviderSnapshot(ProviderId.WorkBuddy) { AccountKey = "a", AccountTitle = "个人版", LiveQuota = true, Metrics = [new(MetricKind.Percent, "Credits") { Percent = 5 }] });
+        var workBuddyColumns = DashboardUsage.Columns(workBuddySettings, [workBuddyRoot]);
+        check("Magpie 多账户列默认不再追加 Magpie，自定义行名仍追加，根指标同步缩短；其他来源仍保留账户与来源两段",
+            plainColumns.Count == 2
+            && plainColumns[0].Entry.DisplayName == "WorkBuddy" && plainColumns[1].Entry.DisplayName == "codex · alice@example.com"
+            && plainRoot.Metrics.Select(m => m.Label).SequenceEqual(["WorkBuddy · Credits", "codex · alice@example.com · weekly"])
+            && namedColumns.Count == 2 && namedColumns[0].Entry.DisplayName == "WorkBuddy · 家里网关" && namedColumns[1].Entry.DisplayName == "codex · alice@example.com · 家里网关"
+            && workBuddyColumns.Count == 1 && workBuddyColumns[0].Entry.DisplayName == "个人版 · WorkBuddy");
 
         // Account-error isolation and fallback values through the real ConfiguredProviders path.
         var state = 0;
