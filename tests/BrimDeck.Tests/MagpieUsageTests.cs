@@ -1,0 +1,287 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using BrimDeck.Core;
+
+internal static class MagpieUsageTests
+{
+    private const string Hello = """{"name":"magpie","version":"1.8.2"}""";
+    private const string SampleQuotas = """
+        [
+          {"provider":"codex","name":"alice@example.com","kind":"subscription","plan":"Plus","user":"alice","pin":"codex/alice",
+           "windows":[{"name":"5 小时","used":25,"remaining":75,"resetsAt":"2026-01-01T05:00:00Z","amount":25,"limit":100,"unit":"requests"},
+                      {"name":"每日","used":40,"remaining":60}],
+           "until":"2026-02-01T00:00:00Z","renew":"off"},
+          {"provider":"claude","name":"work","kind":"plan","plan":"Max","pin":"claude/work",
+           "windows":[{"name":"每周","used":10,"remaining":90}]}
+        ]
+        """;
+
+    public static async Task Run(Action<string, bool> check)
+    {
+        var now = DateTimeOffset.Parse("2026-01-01T00:00:00Z");
+
+        // The official hello shape, gateway default/edit rules, optional auth and both API paths.
+        var apiHandler = new Handler(req =>
+            req.RequestUri!.AbsolutePath.EndsWith("/api/hello") ? Reply(Hello)
+            : req.RequestUri.AbsolutePath.EndsWith("/v1/magpie/quotas") ? Reply(SampleQuotas) : Reply("{}", HttpStatusCode.NotFound));
+        using var apiHttp = new HttpClient(apiHandler);
+        var report = await MagpieUsage.ReadAsync(apiHttp, "", "  s3cr3t  ", now, default);
+        var firstCalls = apiHandler.Calls.ToList();
+        check("Magpie 默认网关先验证 hello，再读取 quotas，并发送两种可选认证头",
+            report.Version == "1.8.2" && report.Accounts.Count == 2 && report.Accounts[0].Provider == "codex"
+            && report.Accounts[0].Metrics.Count == 2 && report.Accounts[0].Metrics[0].Percent == 25
+            && report.Accounts[0].Metrics[0].ResetAt == DateTimeOffset.Parse("2026-01-01T05:00:00Z")
+            && report.Accounts[1].Title == "claude · work" && report.Accounts[1].Metrics.Single().Percent == 10
+            && MagpieUsage.Gateway("") == "http://127.0.0.1:3425" && MagpieUsage.Gateway("http://localhost:5555/v1/") == "http://localhost:5555"
+            && firstCalls.Select(c => c.Uri.PathAndQuery).SequenceEqual(["/api/hello", "/v1/magpie/quotas"])
+            && firstCalls.All(c => c.Uri.Host == "127.0.0.1" && c.Uri.Port == 3425 && c.Method == "GET" && c.Accept.Contains("application/json"))
+            && firstCalls.All(c => c.Authorization == "Bearer s3cr3t" && c.XApiKey == "s3cr3t"));
+
+        apiHandler.Calls.Clear();
+        var unauth = await MagpieUsage.ReadAsync(apiHttp, "http://127.0.0.1:5555/base/v1/", "", now, default);
+        check("Magpie 支持无密钥的本地实例与自定义主机端口，且不会自动发送认证头",
+            unauth.Accounts.Count == 2 && apiHandler.Calls.Count == 2
+            && apiHandler.Calls.All(c => c.Uri.Host == "127.0.0.1" && c.Uri.Port == 5555 && c.Uri.AbsolutePath.StartsWith("/base/"))
+            && apiHandler.Calls.All(c => c.Authorization is null && c.XApiKey is null));
+
+        string? helloError = null;
+        using (var wrong = new HttpClient(new Handler(_ => Reply("""{"name":"nginx","version":"1"}"""))))
+        {
+            try { await MagpieUsage.HelloAsync(wrong, "", "", default); }
+            catch (MagpieException ex) { helloError = ex.Label; }
+        }
+        string? noVersion = null;
+        using (var missing = new HttpClient(new Handler(_ => Reply("""{"name":"magpie"}"""))))
+        {
+            try { await MagpieUsage.HelloAsync(missing, "", "", default); }
+            catch (MagpieException ex) { noVersion = ex.Label; }
+        }
+        check("hello 只接受 name=magpie 且带版本号的应答，普通 HTTP 服务不会被误判为 Magpie",
+            helloError == "不是 Magpie" && noVersion == "版本未知");
+
+        // Percentage semantics: used is authoritative (not added to remaining), remaining is only a fallback when used is absent.
+        var parsed = MagpieUsage.Parse(Json("""
+            [{"provider":"p","name":"agent","pin":"p/a","windows":[
+              {"name":"5h","used":25,"remaining":75,"resetsAt":"2026-01-01T05:00:00Z","amount":25,"limit":100,"unit":"requests"},
+              {"name":"weekly","used":30,"remaining":10},
+              {"name":"remaining only","remaining":35},
+              {"name":"low","used":-8},
+              {"name":"high","used":140},
+              {"name":"novelty-window","used":0,"someFutureField":{"x":1}},
+              {"name":"unlimited","unlimited":true},
+              {"name":"text quota","text":true,"display":"1.2k / 3k"},
+              {"name":"wallet","balance":3.5,"unit":"USD","resetsAt":"2026-01-02T03:00:00Z"},
+              {"name":"junk"}
+            ]}]
+            """), now);
+        var metrics = parsed.Accounts.Single().Metrics;
+        check("Magpie 动态解析未知窗口名，used 为权威并按剩余百分比补足，异常百分比被限制在 0–100",
+            metrics.Count == 9 && metrics[0] is { Kind: MetricKind.Percent, Label: "5h", Percent: 25, UsedPercent: 25, Used: 25m, Total: 100m, Unit: "requests" }
+            && metrics[1].Percent == 30 && metrics[2].Percent == 65 && metrics[3].Percent == 0 && metrics[4].Percent == 100
+            && metrics[5].Label == "novelty-window" && metrics[5].Percent == 0
+            && metrics[6] is { Kind: MetricKind.Percent, Unlimited: true, Percent: null, UsedPercent: null }
+            && metrics[7] is { Kind: MetricKind.Text, Value: "1.2k / 3k", UsedPercent: null }
+            && metrics[8] is { Kind: MetricKind.Balance, Amount: 3.5m, Unit: "USD" } && metrics[8].ResetAt == DateTimeOffset.Parse("2026-01-02T03:00:00Z")
+            && parsed.Accounts.Single().Warnings.Count >= 1);
+
+        var generous = MagpieUsage.Parse(Json("""[{"provider":"p","name":"single","pin":"p/a","windows":[{"name":"","used":"many","remaining":80},{"name":"bad remaining","remaining":"nope","used":"also"},{"name":"bad date","used":20,"resetsAt":"tomorrow"},{"name":"nil","used":null,"remaining":null},{"name":"empty"}]}]"""), now);
+        var partialWindows = generous.Accounts.Single().Metrics;
+        check("Magpie 缺少或类型错误的字段不会抛异常：可用 remaining 仍可解析，坏时间戳为 null，缺失值只记录警告",
+            partialWindows.Count == 2 && partialWindows[0] is { Percent: 20 } && partialWindows[0].Label == "额度 1"
+            && partialWindows[1].Percent == 20 && partialWindows[1].ResetAt is null && generous.Accounts.Single().Warnings.Count >= 3);
+
+        // Wallet style: the top-level balance is a display string and must not be guessed into a percentage.
+        var wallets = MagpieUsage.Parse(Json("""
+            [{"provider":"openrouter","name":"key one","kind":"balance","balance":"$12.34 left","pin":"or/1"},
+             {"provider":"google","name":"credits","kind":"balance","balance":"6,291 points left","pin":"g/1"},
+             {"provider":"x","name":"text only","kind":"balance","balance":"check provider","pin":"x/1"},
+             {"provider":"both","name":"both","pin":"b/1","balance":"$9.99 left","windows":[{"name":"daily","used":1},{"name":"promo","balance":2.5,"unit":"USD"}]}]
+            """), now).Accounts;
+        check("Magpie 余额型额度保留金额、币种和积分单位，不把余额误作百分比，也不由目标外推算使用比例",
+            wallets[0].Metrics.Single() is { Kind: MetricKind.Balance, Amount: 12.34m, Currency: "USD", UsedPercent: null } a0 && a0.ValueText.Contains("12.34")
+            && wallets[1].Metrics.Single() is { Kind: MetricKind.Balance, Amount: 6291m, Currency: "", Unit: "points", UsedPercent: null }
+            && wallets[1].Metrics.Single().Label.Contains("points")
+            && wallets[2].Metrics.Single() is { Kind: MetricKind.Text, Value: "check provider", UsedPercent: null }
+            && wallets[3].Metrics.Count == 3 && wallets[3].Metrics[1] is { Kind: MetricKind.Balance, Amount: 2.5m, Currency: "USD", Unit: "USD" }
+            && wallets[3].Metrics[2] is { Kind: MetricKind.Balance, Amount: 9.99m, Currency: "USD", UsedPercent: null });
+
+        // Reset, expiry and renewal are separate: auto-renew is not shown as an expiry, bad dates are ignored.
+        var timing = MagpieUsage.Parse(Json("""
+            [{"provider":"p","name":"time","pin":"p/t","until":"2026-02-01T08:00:00+08:00","renew":"off",
+              "lastServedAt":"2026-01-01T01:02:03Z","readAt":"2026-01-01T01:03:00Z","windows":[
+                {"name":"fixed","used":1,"resetsAt":"2026-01-01T12:00:00Z"},{"name":"expired","used":5,"resetsAt":"2020-01-01T00:00:00Z"}]},
+             {"provider":"p","name":"auto","pin":"p/a","until":"2026-02-01T00:00:00Z","renew":"auto","windows":[{"name":"w","used":1}]}]
+            """), now).Accounts;
+        var epoch = MagpieUsage.Parse(Json("""[{"provider":"p","name":"epoch","pin":"p/e","windows":[{"name":"w","used":1,"resetsAt":1735689600}]}]"""), now).Accounts.Single().Metrics.Single();
+        check("Magpie 的 resetsAt、until、renew、lastServedAt 和时间戳正确分隔，过期窗口仍原样保留，自动续费不冒充到期",
+            timing[0].Metrics.Count == 2 && timing[0].Metrics[0].ResetAt == DateTimeOffset.Parse("2026-01-01T12:00:00Z")
+            && timing[0].Metrics[1].ResetAt == DateTimeOffset.Parse("2020-01-01T00:00:00Z")
+            && timing[0].Metrics.All(m => m.ExpiresAt == DateTimeOffset.Parse("2026-02-01T00:00:00Z"))
+            && timing[0].ReadAt == DateTimeOffset.Parse("2026-01-01T01:03:00Z") && timing[0].Details["lastServedAt"]!.StartsWith("2026")
+            && timing[1].Metrics.Single().ExpiresAt is null && timing[1].Metrics.Single().Note.Contains("2026")
+            && timing[1].Details["renew"] == "auto" && epoch.ResetAt == DateTimeOffset.Parse("2025-01-01T00:00:00Z"));
+
+        // Pin is the stable account identity; missing pins fall back to distinct local keys, duplicate pins also stay apart.
+        var identities = MagpieUsage.Parse(Json("""
+            [{"provider":"p","name":"duplicate","pin":"p/same","windows":[]},
+             {"provider":"p","name":"duplicate","pin":"p/same","windows":[]},
+             {"provider":"p","name":"no pin","windows":[]},
+             {"provider":"p","name":"no pin","windows":[]}]
+            """), now).Accounts;
+        var again = MagpieUsage.Parse(Json("""[{"provider":"p","name":"duplicate","pin":"p/same","windows":[]}]"""), now).Accounts.Single();
+        check("Magpie 账户标识以 pin 的稳定哈希为准，重复或无 pin 的账户则使用不同键且同名标题有区分",
+            identities.Select(a => a.Key).Distinct().Count() == 4 && identities[0].Key == again.Key
+            && identities.Take(2).All(a => a.Title.StartsWith("p · duplicate"))
+            && identities[0].Title != identities[1].Title && identities[2].Title != identities[3].Title);
+
+        // The root is one ProviderSnapshot with one existing dashboard column per account.
+        var snapshot = MagpieUsage.ToSnapshot(new AppEntry { QuotaSource = ProviderId.Magpie }, report, null, now);
+        var settings = new DeckSettings { Apps = [new AppEntry { QuotaSource = ProviderId.Magpie, Site = ProviderCatalog.MagpieDefaultGateway }] };
+        settings.Normalize();
+        settings.Apps[0].Site = ProviderCatalog.MagpieDefaultGateway;
+        settings.Apps[0].QuotaSource = ProviderId.Magpie;
+        var rootForColumns = MagpieUsage.ToSnapshot(settings.Apps[0], report, null, now);
+        var columns = DashboardUsage.Columns(settings, [rootForColumns]);
+        check("Magpie 根快照聚合指标，同时为每个账户提供现有 DashboardUsage 可直接使用的独立列",
+            snapshot.AccountQuotas.Count == 2 && snapshot.Metrics.Count == 3 && snapshot.LiveQuota && !snapshot.IsStale
+            && snapshot.Metrics.All(m => m.Label.Contains(" · ")) && snapshot.Metrics.Select(m => m.Id).Distinct().Count() == 3
+            && snapshot.AccountQuotas[0].AccountTitle == "codex · alice@example.com" && snapshot.AccountQuotas[0].Metrics[0].Label == "5 小时"
+            && snapshot.AccountQuotas[0].Plan == "Plus" && snapshot.AccountQuotas[1].Plan == "Max"
+            && columns.Count == 2 && columns[0].Quota.AccountTitle == "codex · alice@example.com" && columns[0].Entry.DisplayName.Contains("alice@example.com")
+            && columns[1].Entry.DisplayName.Contains("claude · work") && columns[0].Quota.LiveQuota && columns[1].Quota.LiveQuota);
+
+        // Account-error isolation and fallback values through the real ConfiguredProviders path.
+        var state = 0;
+        var phaseHandler = new Handler(req => req.RequestUri!.AbsolutePath.EndsWith("/api/hello") ? Reply(Hello)
+            : state switch
+            {
+                0 => Reply("""[{"provider":"codex","name":"alice","pin":"codex/a","windows":[{"name":"5h","used":20,"remaining":80}]},{"provider":"claude","name":"bob","pin":"claude/b","windows":[{"name":"weekly","used":40,"remaining":60}]}]"""),
+                1 => Reply("""[{"provider":"codex","name":"alice","pin":"codex/a","windows":[{"name":"5h","used":30,"remaining":70}]},{"provider":"claude","name":"bob","pin":"claude/b","windows":[],"error":"token expired"}]"""),
+                2 => Reply("""{"error":"boom"}""", HttpStatusCode.InternalServerError),
+                _ => Reply("[]")
+            });
+        using var phaseHttp = new HttpClient(phaseHandler);
+        using var phaseProviders = new ConfiguredProviders(null, phaseHttp, () => now);
+        var phaseEntry = new AppEntry { QuotaSource = ProviderId.Magpie };
+        var first = (await phaseProviders.TestAsync(phaseEntry)).Snapshot;
+        state = 1; var partialAccount = (await phaseProviders.TestAsync(phaseEntry)).Snapshot;
+        state = 2; var allFailed = (await phaseProviders.TestAsync(phaseEntry)).Snapshot;
+        state = 3; var emptyAgain = (await phaseProviders.TestAsync(phaseEntry)).Snapshot;
+        check("单个账户失败只回退该账户的旧值，整体失败沿用上次快照并标记过期，成功返回空数组不会保留旧数据",
+            first.LiveQuota && first.AccountQuotas.Count == 2
+            && partialAccount.LiveQuota && partialAccount.IsStale && partialAccount.AccountQuotas[0].Metrics[0].Percent == 30
+            && partialAccount.AccountQuotas[1] is { LiveQuota: false, IsStale: true } && partialAccount.AccountQuotas[1].Metrics[0].Percent == 40
+            && partialAccount.Status.Contains("读取失败") && partialAccount.AccountQuotas[1].Status.Contains("token expired")
+            && !allFailed.LiveQuota && allFailed.IsStale && allFailed.AccountQuotas.Count == 2 && allFailed.Metrics.Count == 2
+            && allFailed.AccountQuotas[0].Metrics[0].Percent == 30 && allFailed.AccountQuotas[1].Metrics[0].Percent == 40
+            && emptyAgain.AccountQuotas.Count == 0 && emptyAgain.Metrics.Count == 0 && !emptyAgain.IsStale && !emptyAgain.LiveQuota);
+
+        // Grouping and the default/custom gateway through refresh: one hello+quotas pair for identical rows, no secret required.
+        var refreshHandler = new Handler(req => req.RequestUri!.AbsolutePath.EndsWith("/api/hello") ? Reply(Hello) : Reply(SampleQuotas));
+        using var refreshHttp = new HttpClient(refreshHandler);
+        using var refreshProviders = new ConfiguredProviders(null, refreshHttp, () => now);
+        var row = new AppEntry { QuotaSource = ProviderId.Magpie }; var same = row.Copy(); same.InstanceId = Guid.NewGuid();
+        var refreshed = await refreshProviders.RefreshAsync([row, same], default);
+        check("Magpie 走现有 ConfiguredProviders 分组与共享 HTTP 客户端：相同配置两行只请求一次 hello+quotas",
+            refreshed.Count == 1 && refreshed[0].Configurations.Contains(row.ConfigurationKey) && refreshHandler.Calls.Count == 2
+            && refreshHandler.Calls.Select(c => c.Uri.AbsolutePath).SequenceEqual(["/api/hello", "/v1/magpie/quotas"])
+            && refreshed[0].AccountQuotas.Count == 2);
+
+        // Credentials and gateway validation: the key goes only in headers, never in the result; remote HTTP needs opt-in.
+        var secret = "test-magpie-key";
+        var sec = new MemorySecrets(); var keyed = new AppEntry { QuotaSource = ProviderId.Magpie, Site = "http://example.test:3425", SecretRevision = Guid.NewGuid() }; sec.Write(keyed.InstanceId, secret);
+        var seen = new List<Seen>();
+        var authHandler = new Handler(req => { seen.Add(new Seen(req.Method.Method, req.RequestUri!, req.Headers.Authorization?.ToString(),
+            req.Headers.TryGetValues("x-api-key", out var x) ? x.Single() : null, req.Headers.Accept.ToString())); return req.RequestUri!.AbsolutePath.EndsWith("/api/hello") ? Reply(Hello) : Reply(SampleQuotas); });
+        using var authHttp = new HttpClient(authHandler);
+        using var authProviders = new ConfiguredProviders(sec, authHttp, () => now);
+        var blocked = (await authProviders.TestAsync(keyed)).Snapshot;
+        bool blockedWithoutRequest = authHandler.Calls.Count == 0 && blocked.StatusLabel == "需要 HTTPS";
+        keyed.AllowHttp = true;
+        var allowed = (await authProviders.TestAsync(keyed)).Snapshot;
+        check("远程 Magpie HTTP 默认被拒绝，显式 Allow HTTP 后才请求；密钥只进请求头且不进入快照状态",
+            blockedWithoutRequest && allowed.LiveQuota && authHandler.Calls.Count == 2
+            && authHandler.Calls.All(c => c.Authorization == "Bearer " + secret && c.XApiKey == secret)
+            && !allowed.Status.Contains(secret) && !allowed.StatusLabel.Contains(secret) && allowed.Details.Values.All(v => !v.Contains(secret)));
+
+        // Error mapping: statuses, invalid JSON, wrong service, connection failure, timeout and oversize.
+        async Task<ProviderSnapshot> With(Func<HttpRequestMessage, HttpResponseMessage> reply, TimeSpan? timeout = null)
+        {
+            var handler = new Handler(reply); var client = new HttpClient(handler);
+            if (timeout is { } limit) client.Timeout = limit;
+            using var providers = new ConfiguredProviders(null, client, () => now);
+            try { return (await providers.TestAsync(new AppEntry { QuotaSource = ProviderId.Magpie })).Snapshot; }
+            finally { client.Dispose(); }
+        }
+        var s401 = await With(_ => Reply("{}", HttpStatusCode.Unauthorized));
+        var s403 = await With(_ => Reply("{}", HttpStatusCode.Forbidden));
+        var s404 = await With(_ => Reply("missing", HttpStatusCode.NotFound));
+        var s500 = await With(_ => Reply("oops", HttpStatusCode.InternalServerError));
+        var s302 = await With(_ => Reply("", HttpStatusCode.Found));
+        var badJson = await With(req => req.RequestUri!.AbsolutePath.EndsWith("/api/hello") ? Reply(Hello) : Reply("<html>not json</html>"));
+        var notArray = await With(req => req.RequestUri!.AbsolutePath.EndsWith("/api/hello") ? Reply(Hello) : Reply("{}"));
+        var wrongHello = await With(_ => Reply("""{"name":"nginx","version":"1"}"""));
+        var gone = await With(_ => throw new HttpRequestException("connection refused"));
+        using var slowHttp = new HttpClient(new SlowHandler()) { Timeout = TimeSpan.FromMilliseconds(40) };
+        using var slowProviders = new ConfiguredProviders(null, slowHttp, () => now);
+        var timeout = (await slowProviders.TestAsync(new AppEntry { QuotaSource = ProviderId.Magpie })).Snapshot;
+        var oversize = await With(_ => { var r = Reply("{}"); r.Content.Headers.ContentLength = 5 * 1024 * 1024; return r; });
+        check("Magpie 的 HTTP 401/403/404/500、重定向、无效 JSON、非数组、非 Magpie、连接失败、超时和过大响应都成为可读的失败状态",
+            s401.StatusLabel == "网关密钥无效" && s403.StatusLabel == "访问被拒绝" && s404.StatusLabel == "地址不正确"
+            && s500.StatusLabel == "读取失败" && s500.Status.Contains("500") && s302.StatusLabel == "地址不正确"
+            && badJson.StatusLabel == "数据不可用" && notArray.StatusLabel == "数据不可用" && wrongHello.StatusLabel == "不是 Magpie"
+            && gone.StatusLabel == "无法连接" && timeout.StatusLabel == "读取超时" && oversize.StatusLabel == "数据不可用"
+            && !s401.LiveQuota && !gone.LiveQuota && !timeout.LiveQuota && !oversize.LiveQuota);
+        var badSiteHandler = new Handler(_ => Reply(Hello)); using var badSiteHttp = new HttpClient(badSiteHandler); using var badSite = new ConfiguredProviders(null, badSiteHttp, () => now);
+        var invalidSite = (await badSite.TestAsync(new AppEntry { QuotaSource = ProviderId.Magpie, Site = "ftp://example.test" })).Snapshot;
+        var querySite = (await badSite.TestAsync(new AppEntry { QuotaSource = ProviderId.Magpie, Site = "https://example.test/?x=1" })).Snapshot;
+        check("Magpie 网关地址在发请求前经过现有 URL 校验，非法协议或查询参数给出地址错误",
+            invalidSite.StatusLabel == "地址无效" && querySite.StatusLabel == "地址无效" && badSiteHandler.Calls.Count == 0);
+
+        // Enum/catalog/serialization round-trip protects saved settings and makes Magpie a native source option.
+        var defaultEntry = new AppEntry { QuotaSource = ProviderId.Magpie, Site = " http://127.0.0.1:3425/v1/ " };
+        defaultEntry.Normalize();
+        var saved = JsonSerializer.Serialize(new AppEntry { QuotaSource = ProviderId.Magpie });
+        var readBack = JsonSerializer.Deserialize<AppEntry>(saved)!;
+        check("Magpie 是新增的原生配额来源：可被来源列表选择，设置读写稳定，默认网关常量正确，兼容旧数字枚举",
+            ProviderCatalog.Sources.Contains(ProviderId.Magpie) && !ProviderCatalog.IsBuiltIn(ProviderId.Magpie)
+            && ProviderCatalog.NeedsSite(ProviderId.Magpie) && ProviderCatalog.HasOptionalSecret(ProviderId.Magpie) && !ProviderCatalog.HasAccountBalance(ProviderId.Magpie)
+            && ProviderCatalog.Name(ProviderId.Magpie) == "Magpie" && ProviderCatalog.Key(ProviderId.Magpie) == "magpie" && !string.IsNullOrEmpty(ProviderCatalog.QuotaDescription(ProviderId.Magpie))
+            && saved.Contains("\"magpie\"") && readBack.QuotaSource == ProviderId.Magpie && defaultEntry.Site == ProviderCatalog.MagpieDefaultGateway
+            && (int)ProviderId.Magpie == 47);
+    }
+
+    private static JsonElement Json(string json) { using var doc = JsonDocument.Parse(json); return doc.RootElement.Clone(); }
+    private static HttpResponseMessage Reply(string json, HttpStatusCode status = HttpStatusCode.OK) => new(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+    private sealed record Seen(string Method, Uri Uri, string? Authorization, string? XApiKey, string Accept);
+
+    private sealed class Handler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        public List<Seen> Calls { get; } = [];
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            lock (Calls)
+                Calls.Add(new Seen(request.Method.Method, request.RequestUri!, request.Headers.Authorization?.ToString(),
+                    request.Headers.TryGetValues("x-api-key", out var values) ? values.Single() : null, request.Headers.Accept.ToString()));
+            return Task.FromResult(respond(request));
+        }
+    }
+
+    private sealed class SlowHandler : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return Reply("{}");
+        }
+    }
+
+    private sealed class MemorySecrets : IProviderSecrets
+    {
+        private readonly Dictionary<Guid, string> _keys = [];
+        public string Read(Guid id) => _keys.GetValueOrDefault(id, "");
+        public void Write(Guid id, string key) => _keys[id] = key;
+        public void Delete(Guid id) => _keys.Remove(id);
+    }
+}
