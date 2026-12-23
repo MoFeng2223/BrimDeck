@@ -43,6 +43,7 @@ AI 用量页的每一列可以在"设置 › 配额与统计"中分别配置：
 | OpenCode Go | ✓ | | 在设置中填写 OpenCode Console API 密钥 |
 | Command Code API | ✓ | | 在设置中填写 Command Code API 密钥 |
 | OpenRouter | ✓ | | 在设置中填写 OpenRouter API 密钥 |
+| Magpie | ✓ | | 在设置中填写 Magpie 网关地址（默认 `http://127.0.0.1:3425`），可选网关密钥 |
 | New API、Sub2API 中转站 | ✓ | | 在设置中填写站点地址和密钥 |
 | 自定义 | ✓ | | 编写一段 JavaScript 脚本 |
 
@@ -234,7 +235,7 @@ TRAE（国际版，trae.ai）与 TRAE CN（国内版，trae.com.cn）账号与�
 
 ## 手动填写的来源
 
-在"配额来源"中选择智谱 GLM、Z.ai GLM、Xiaomi MiMo API、Xiaomi MiMo Token Plan、DeepSeek、Kimi Code API、Kimi 开放平台、OpenCode Go、Command Code API、OpenRouter、New API、Sub2API 或自定义后，该行会展开，填写所需内容即可。
+在"配额来源"中选择智谱 GLM、Z.ai GLM、Xiaomi MiMo API、Xiaomi MiMo Token Plan、DeepSeek、Kimi Code API、Kimi 开放平台、OpenCode Go、Command Code API、OpenRouter、Magpie、New API、Sub2API 或自定义后，该行会展开，填写所需内容即可。
 
 - **密钥**：使用 Windows 的加密功能保存在本机，不写入设置文件。删除该列或更换配额来源时，密钥一并删除。
 - **站点地址**：填写站点首页地址即可。末尾的 `/v1`，以及直接粘贴的控制台页面路径，会自动去掉。请求会带上 API 密钥，所以站点地址须使用 HTTPS；HTTP 仅限本机地址（`localhost`、`127.0.0.1`、`[::1]`）。
@@ -279,6 +280,16 @@ Xiaomi MiMo 桌面版会员不提供 API 密钥，它的额度请使用"Xiaomi M
 ### OpenRouter
 
 填写在 OpenRouter 创建的 API 密钥（`sk-or-v1-` 开头）。显示账户余额（已购买的额度减去已用额度），以及这个密钥今日与本月的扣费，金额以美元显示。今日与本月按 UTC 时间计算，在北京时间 08:00 重置。密钥设置了额度上限时，另外显示密钥余额与重置时间；账户管理员设置了预算时，显示最先限制请求的预算余额。不统计 Token 用量。
+
+### Magpie
+
+Magpie 是在本机管理 AI 订阅、账户、API Key 和额度的网关。在“配额来源”中选择 Magpie 后，该行会展开，可填写 Magpie 网关地址和可选的网关密钥。
+
+- **网关地址**：默认为 `http://127.0.0.1:3425`；端口以 Magpie 网关的设置为准，也可以填写其他地址。末尾的 `/` 或 `/v1` 会自动去掉。BrimDeck 先请求 `GET /api/hello`，确认应答的 `name` 为 `magpie` 且带有版本号，再请求 `GET /v1/magpie/quotas`；普通 HTTP 服务不会被当作 Magpie。
+- **网关密钥**：可选项，加密保存在本机。本机 Magpie 网关通常不需要；需要认证时，密钥会同时放在 `Authorization: Bearer` 与 `x-api-key` 请求头发送，不会出现在设置文件、状态文字或日志中。
+- **账户与窗口**：Magpie 返回的每个账户各自占一列，名称显示为“Provider · 账户名”，并保留套餐。一个账户可以有任意数量的额度窗口（例如 5 小时、每日、每周、每月或 Magpie 之后新增的其他窗口）；窗口名称、已用比例和重置时间均动态读取，不写死窗口类型。
+- **额度类型**：百分比额度显示已用比例（0–100%）；余额型 API Key 显示金额并保留币种或积分单位，不会把余额当作百分比或自行推算比例。无上限和文本型窗口按 Magpie 给出的内容显示。重置时间、订阅到期与自动续费只在 Magpie 提供时显示；无效或缺失的时间不会阻止其他数据读取。
+- **安全与失败时**：这是只读来源，不修改 Magpie 的账户、额度或配置，也不统计 Token 用量。本机地址可直接用 HTTP；其他地址默认须用 HTTPS，确需 HTTP 时要在该行打开“允许 HTTP”（密钥会以明文发送，只用于可信网络）。Magpie 未运行、连接失败、超时、网关密钥被拒、地址不正确、返回无效数据或版本不兼容时，该行会显示可读的状态，不影响其他配额来源。一个账户读取失败时只把该账户的上次有效数据标为过期，其他账户继续显示新数据；整体失败时保留上次快照并注明读取时间；Magpie 成功返回空列表时显示没有额度，不沿用旧数据。
 
 ### New API
 
