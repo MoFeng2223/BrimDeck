@@ -73,6 +73,7 @@ public partial class MainWindow : Window
     private VirtualDesktopPresence? _virtualDesktops;
     private EscapeDismissal? _escapeDismissal;
     private bool _queuedCompletionOnly = true;
+    private bool _queuedOnlyAuto = true;
     private bool _expanded, _refreshing, _syncAsked, _preview, _refreshRequested, _pointerInside;
     private bool _compactWeatherDirty;   // 展开期间的天气变更先记下，收起时重建紧凑徽标
     // A preview from the settings window either holds the panel open or keeps it collapsed while a collapsed size is adjusted.
@@ -973,8 +974,8 @@ public partial class MainWindow : Window
     // a few milliseconds at most (its size is capped), and a missing or damaged one holds nothing.
     private void RestoreLastSeen()
     {
-        // Usage that is not wanted keeps nothing on disk. A fill that reads its chosen application alone keeps the saved full round.
-        if (!Settings.QuotaWanted) { if (!_app.QuotaFillWanted) { try { _app.LastSeen.Clear(); } catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); } } return; }
+        // Usage that is not wanted keeps nothing on disk.
+        if (!Settings.QuotaWanted) { try { _app.LastSeen.Clear(); } catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); } return; }
         if (Snapshots.Count > 0) return;
         List<ProviderSnapshot> restored;
         try { restored = _app.LastSeen.Load(Settings); }
@@ -1824,7 +1825,8 @@ public partial class MainWindow : Window
     private Task<List<ProviderSnapshot>> LoadSnapshotsAsync(DateTime? historyStart, bool backgroundCompletion, Action<IReadOnlyList<ProviderSnapshot>> progress)
     {
         var settings = _app.DataSettings();
-        RefreshPrices();
+        // Token costs are a usage page's concern: the fill's own quota reads never fetch the third-party price catalog.
+        if (!settings.QuotaOnly) RefreshPrices();
         return Task.Run(() => _app.Usage.RefreshAsync(settings, _app.Lifetime.Token, historyStart, progress, backgroundCompletion));
     }
     // The finished round is kept for the next start, off the UI thread; the snapshots are not changed once published.
@@ -1832,21 +1834,25 @@ public partial class MainWindow : Window
     {
         var settings = Settings.Copy();
         var store = _app.LastSeen;
-        if (!settings.QuotaWanted)
-        {
-            // A round read for the indicator's fill alone holds the chosen application only: it leaves the saved full round alone.
-            if (!_app.QuotaFillWanted) _app.KeepUsage(store.Clear);
-            return;
-        }
+        if (!settings.QuotaWanted) { _app.KeepUsage(store.Clear); return; }
         _app.KeepUsage(() => store.Save(round, settings));
     }
     // Only the main panel reads; every panel shows the result. The history goes back as far as any panel's model details need.
-    public async Task RefreshAsync(bool queueIfBusy = true, bool backgroundCompletion = false)
+    public async Task RefreshAsync(bool queueIfBusy = true, bool backgroundCompletion = false, bool automatic = false)
     {
-        if (_lead is { } lead) { await lead.RefreshAsync(queueIfBusy, backgroundCompletion); return; }
+        if (_lead is { } lead) { await lead.RefreshAsync(queueIfBusy, backgroundCompletion, automatic); return; }
         // Timer requests reuse the current read. Changed settings or a wider
         // date range still require one follow-up, and automatic requests must not clear it.
-        if (_refreshing) { if (queueIfBusy) { _refreshRequested = true; _queuedCompletionOnly &= backgroundCompletion; } return; }
+        if (_refreshing)
+        {
+            if (queueIfBusy)
+            {
+                _refreshRequested = true;
+                _queuedCompletionOnly &= backgroundCompletion;
+                _queuedOnlyAuto &= automatic;
+            }
+            return;
+        }
         _refreshing = true;
         int round = ++_round; bool whole = false;
         var decks = _app.Decks.ToList();
@@ -1882,8 +1888,10 @@ public partial class MainWindow : Window
             if (_refreshRequested)
             {
                 var completionOnly = _queuedCompletionOnly;
-                _queuedCompletionOnly = true; _refreshRequested = false;
-                _ = RefreshAsync(backgroundCompletion: completionOnly);
+                // Automatic follow-ups (such as a queued fill read) stop once automatic sync is off; a manual request still runs.
+                bool follow = !_queuedOnlyAuto || AutomaticSyncEnabled;
+                _queuedCompletionOnly = true; _queuedOnlyAuto = true; _refreshRequested = false;
+                if (follow) _ = RefreshAsync(backgroundCompletion: completionOnly);
             }
             else _app.TidyAfterUsageRefresh();
         }

@@ -47,8 +47,21 @@ internal static class IndicatorFillTests
         var scoped = fillOnly.Copy();
         scoped.QuotaReadApps = [scoped.ConfiguredApps.Single(app => app.InstanceId == chosen.InstanceId)];
         check("Indicator fill: a fill-only read is limited to the chosen application, not every enabled one",
-            !fillOnly.QuotaWanted && fillOnly.EnabledApps.Count == 0 && scoped.EnabledApps.Count == 1
-            && scoped.EnabledApps[0].InstanceId == chosen.InstanceId && scoped.RequiredProviders.SetEquals([chosen.QuotaSource, chosen.UsageSource]));
+            !fillOnly.QuotaWanted && fillOnly.EnabledApps.Count == 0 && scoped.QuotaOnly && scoped.EnabledApps.Count == 1
+            && scoped.EnabledApps[0].InstanceId == chosen.InstanceId && scoped.RequiredProviders.SetEquals([chosen.QuotaSource]) && scoped.StatisticsProviders.Count == 0);
+        var apiQuota = new AppEntry { QuotaSource = ProviderId.DeepSeek }; // UsageSource defaults to Claude when not a statistics source
+        var apiSettings = new DeckSettings { Style = CompactStyle.Line, UsagePage = false, NotchSummary = false, CapsuleSummary = false,
+            Maximized = WindowBehavior.Normal, Borderless = WindowBehavior.Normal, Exclusive = WindowBehavior.Normal, Occupied = WindowBehavior.Normal,
+            Apps = [apiQuota, other], IndicatorFill = IndicatorFillSource.Quota };
+        apiSettings.Normalize();
+        var apiScope = apiSettings.Copy();
+        apiScope.QuotaReadApps = [apiScope.ConfiguredApps.Single(app => app.InstanceId == apiQuota.InstanceId)];
+        string savedScope = JsonSerializer.Serialize(apiScope);
+        var fullUsage = apiSettings.Copy(); fullUsage.QuotaReadApps = null; fullUsage.UsagePage = true;
+        check("Indicator fill: a fill-only quota read asks neither the default statistics source nor StatisticsProviders, and saves none of its scope",
+            apiQuota.UsageSource == ProviderId.Claude && apiScope.RequiredProviders.SetEquals([ProviderId.DeepSeek]) && apiScope.StatisticsProviders.Count == 0
+            && fullUsage.RequiredProviders.Contains(ProviderId.Claude) && fullUsage.RequiredProviders.Contains(ProviderId.DeepSeek)
+            && !savedScope.Contains("QuotaReadApps", StringComparison.Ordinal) && !savedScope.Contains("QuotaOnly", StringComparison.Ordinal));
         var saved = new DeckSettings { IndicatorFill = IndicatorFillSource.Gpu }; saved.Normalize();
         var read = SettingsMigrations.Read(JsonSerializer.Serialize(saved));
         check("Indicator fill: chosen source round-trips through settings", read.ShownIndicatorFill == IndicatorFillSource.Gpu && !read.MusicIndicatorProgress);

@@ -78,7 +78,6 @@ public partial class App
     // The panels whose indicator fill shows the chosen application's quota now, by panel (PresentQuotaFill): the shown
     // application is what the fill resolves among the enabled ones while it actually shows.
     private readonly Dictionary<MainWindow, AppEntry> _quotaFill = [];
-    internal bool QuotaFillWanted => _quotaFill.Count > 0;
     // The usage page or a compact summary asks for every enabled application's quotas; the fill asks for one while it shows.
     internal bool QuotaFullWanted => ShownSettings.Any(settings => settings.QuotaWanted);
     internal bool QuotaWantedAnywhere => QuotaFullWanted || _quotaFill.Count > 0;

@@ -204,14 +204,15 @@ public sealed partial class SettingsWindow
                 Change(s =>
                 {
                     s.IndicatorFill = source; s.MusicIndicatorProgress = source == IndicatorFillSource.Music;
-                    // The source just chosen starts on the first application or device, saved as the choice; a choice saved
-                    // earlier is kept while it still exists. The chosen device is remembered so it stays listed while away.
-                    if (source == IndicatorFillSource.Quota && !s.ConfiguredApps.Any(app => app.InstanceId == s.IndicatorFillApp))
+                    // A fill that has no choice yet starts on the first enabled application or device, saved as the choice; a
+                    // saved choice stays even if its device is away under an old key or its application is not enabled right now,
+                    // so switching sources back never replaces it with another device.
+                    if (source == IndicatorFillSource.Quota && s.IndicatorFillApp is null)
                         s.IndicatorFillApp = s.ConfiguredApps.FirstOrDefault()?.InstanceId;
-                    if (source == IndicatorFillSource.Devices && !DeviceLists.Remember(visible, s.DeviceChoices).Any(device => device.Key == s.IndicatorFillDevice))
+                    if (source == IndicatorFillSource.Devices && string.IsNullOrEmpty(s.IndicatorFillDevice) && firstDevice is { } key)
                     {
-                        s.IndicatorFillDevice = firstDevice;
-                        if (firstDevice is { } key) RememberDevice(s, key);
+                        s.IndicatorFillDevice = key;
+                        RememberDevice(s, key);
                     }
                 });
                 SyncFillRows();

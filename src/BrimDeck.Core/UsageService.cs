@@ -261,12 +261,23 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
             deadline.CancelAfter(Deadline);
             // Grok Bot has no usage records, so it is read only for its online quota rows.
-            var sources = ProviderCatalog.UsageSources.Where(required.Contains);
-            if (grokBotOnline) sources = sources.Append(ProviderId.GrokBot);
-            // Xiaomi MiMo's linked keys have no records of their own: their statistics are MiMo's.
-            if (required.Contains(ProviderId.MiMoLinked)) sources = sources.Append(ProviderId.MiMoLinked);
-            // Quota-only built-in sources with browser sign-ins have no local usage records; they are read only for their quota rows.
-            sources = sources.Concat(new[] { ProviderId.CodeBuddyCn, ProviderId.Qianwen, ProviderId.QwenCloud, ProviderId.Doubao, ProviderId.Dola }.Where(required.Contains));
+            // A fill-only read asks for quotas alone: not token statistics (a UsageSource that merely defaults to Claude, or a
+            // provider whose local logs would be scanned), nor the extra statistic sources a full round adds.
+            bool quotaOnly = settings.QuotaOnly;
+            IReadOnlyList<ProviderId> fetchSources = [ProviderId.GrokBot, ProviderId.MiMoLinked, ProviderId.CodeBuddyCn, ProviderId.Qianwen, ProviderId.QwenCloud, ProviderId.Doubao, ProviderId.Dola];
+            IEnumerable<ProviderId> sources;
+            if (quotaOnly)
+                sources = settings.EnabledApps.Select(app => app.QuotaSource).Where(id =>
+                    (ProviderCatalog.IsUsageSource(id) && id is not (ProviderId.Pi or ProviderId.Hermes)) || fetchSources.Contains(id)).Distinct();
+            else
+            {
+                sources = ProviderCatalog.UsageSources.Where(required.Contains);
+                if (grokBotOnline) sources = sources.Append(ProviderId.GrokBot);
+                // Xiaomi MiMo's linked keys have no records of their own: their statistics are MiMo's.
+                if (required.Contains(ProviderId.MiMoLinked)) sources = sources.Append(ProviderId.MiMoLinked);
+                // Quota-only built-in sources with browser sign-ins have no local usage records; they are read only for their quota rows.
+                sources = sources.Concat(new[] { ProviderId.CodeBuddyCn, ProviderId.Qianwen, ProviderId.QwenCloud, ProviderId.Doubao, ProviderId.Dola }.Where(required.Contains));
+            }
             using var publisher = progress is not null && !_published ? new SnapshotPublisher(progress, ProgressInterval) : null;
             var finished = new Dictionary<string, ProviderSnapshot>();
             void Finished(string key, ProviderSnapshot snapshot)
@@ -283,8 +294,8 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                 for (int i = 0; i < Math.Max(1, logins.Count); i++)
                 {
                     var row = logins.ElementAtOrDefault(i);
-                    tasks.Add(FetchAsync(id, usageStart, claudeOnline, deadline.Token, cancellation, row, i == 0,
-                        snapshot => Finished($"source:{id}:{snapshot.LoginKey:N}", snapshot)));
+                    tasks.Add(FetchAsync(id, usageStart, claudeOnline, deadline.Token, cancellation, row, !quotaOnly && i == 0,
+                        snapshot => Finished($"source:{id}:{snapshot.LoginKey:N}", snapshot), quotaOnly));
                 }
             }
             // The sign-ins of custom sources are read on the calling thread before their tasks start; none of that holds up the others.
@@ -320,11 +331,11 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     // Each source runs on a pool thread from its first line, so its local scan (log files, databases) overlaps the network requests
     // of every other source instead of delaying their start. finished gets the snapshot as soon as the source has one.
     private async Task<ProviderSnapshot> FetchAsync(ProviderId id, DateTime? usageStart, bool claudeOnline, CancellationToken ct, CancellationToken lifetime,
-        AppEntry? row, bool readUsage, Action<ProviderSnapshot>? finished = null)
+        AppEntry? row, bool readUsage, Action<ProviderSnapshot>? finished = null, bool quotaOnly = false)
     {
         var timer = System.Diagnostics.Stopwatch.StartNew();
         ProviderSnapshot result;
-        try { result = await Task.Run(() => FetchCoreAsync(id, usageStart, claudeOnline, ct, lifetime, row, readUsage, finished), CancellationToken.None); }
+        try { result = await Task.Run(() => FetchCoreAsync(id, usageStart, claudeOnline, ct, lifetime, row, readUsage, finished, quotaOnly), CancellationToken.None); }
         catch (Exception ex) when (!lifetime.IsCancellationRequested)
         {
             bool timedOut = ex is OperationCanceledException;
@@ -404,29 +415,31 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         snapshot.UsageNote = (read.LocalAvailable ? read.LocalNote + " · " : "") + result.UsageNote + tail;
     }
 
-    private async Task<ProviderSnapshot> FetchCoreAsync(ProviderId id, DateTime? usageStart, bool claudeOnline, CancellationToken ct, CancellationToken lifetime, AppEntry? row, bool readUsage, Action<ProviderSnapshot>? finished)
+    private async Task<ProviderSnapshot> FetchCoreAsync(ProviderId id, DateTime? usageStart, bool claudeOnline, CancellationToken ct, CancellationToken lifetime, AppEntry? row, bool readUsage, Action<ProviderSnapshot>? finished, bool quotaOnly = false)
     {
         var now = _clock();
         var start = new DateTimeOffset(usageStart?.Date ?? now.LocalDateTime.Date.AddDays(-29));
-        // Only one task per source reads the shared local history. Additional logins fetch just their quota.
+        bool localStats = !quotaOnly;
+        // Only one task per source reads the shared local history. Additional logins fetch just their quota. A fill-only
+        // quota read reads no local token history at all (quotaOnly).
         var snapshot = readUsage && id is ProviderId.Claude or ProviderId.Codex or ProviderId.Pi or ProviderId.CodeAgent or ProviderId.CommandCode or ProviderId.WorkBuddy or ProviderId.WorkBuddyAi or ProviderId.Qoder or ProviderId.QoderCn
             ? _logs.GetOrAdd(id, _ => new()).Read(id, id switch { ProviderId.Pi => _locations.PiSessions, ProviderId.Codex => _locations.CodexHome, ProviderId.CodeAgent => _locations.CodeAgentHome,
                 ProviderId.CommandCode => _locations.CommandCodeHome, ProviderId.WorkBuddy => _locations.WorkBuddyHome, ProviderId.WorkBuddyAi => _locations.WorkBuddyAiHome,
                 ProviderId.Qoder => _locations.QoderHome, ProviderId.QoderCn => _locations.QoderCnHome, _ => _locations.ClaudeHome },
                 now, start.LocalDateTime) : new ProviderSnapshot(id) { UsageStart = start.LocalDateTime.Date };
-        if (readUsage && id == ProviderId.CodeBuddy)
+        if (localStats && id == ProviderId.CodeBuddy)
             snapshot = _logs.GetOrAdd(id, _ => new()).ReadCodeBuddy(_locations.CodeBuddyHome, _locations.Local, now, start.LocalDateTime);
         var claudeAccount = id == ProviderId.Claude ? ReadClaudeProfile(snapshot) : ("", "");
-        var wslRead = _includeWsl && id is ProviderId.Claude or ProviderId.Codex ? StartWsl(snapshot, now, start.LocalDateTime) : null;
-        if (id == ProviderId.ZCode) ZCodeUsage.Read(snapshot, desktop, _locations.ZCodeHome, start, now, _sqliteCache, _locations.ZCodeSessionDatabase);
-        if (id == ProviderId.Antigravity) _antigravity.Read(snapshot, desktop, _locations.AntigravityConversations, start, now);
+        var wslRead = localStats && _includeWsl && id is ProviderId.Claude or ProviderId.Codex ? StartWsl(snapshot, now, start.LocalDateTime) : null;
+        if (localStats && id == ProviderId.ZCode) ZCodeUsage.Read(snapshot, desktop, _locations.ZCodeHome, start, now, _sqliteCache, _locations.ZCodeSessionDatabase);
+        if (localStats && id == ProviderId.Antigravity) _antigravity.Read(snapshot, desktop, _locations.AntigravityConversations, start, now);
         if (readUsage && id == ProviderId.Copilot) _copilot.Read(snapshot, _locations.CopilotHome, start, now);
-        if (id == ProviderId.Dsh) _dsh.Read(snapshot, _locations.DshHome, start, now);
-        if (id == ProviderId.Kimi) _kimi.Read(snapshot, _locations.KimiHome, start, now);
-        if (id == ProviderId.OpenCode) OpenCodeUsage.Read(snapshot, desktop, _locations.OpenCodeDatabase, start, now, _sqliteCache);
+        if (localStats && id == ProviderId.Dsh) _dsh.Read(snapshot, _locations.DshHome, start, now);
+        if (localStats && id == ProviderId.Kimi) _kimi.Read(snapshot, _locations.KimiHome, start, now);
+        if (localStats && id == ProviderId.OpenCode) OpenCodeUsage.Read(snapshot, desktop, _locations.OpenCodeDatabase, start, now, _sqliteCache);
         if (readUsage && id == ProviderId.MiMo) MiMoUsage.Read(snapshot, desktop, _locations.MiMoDatabase, start, now, _sqliteCache);
-        if (id == ProviderId.Hermes) HermesUsage.Read(snapshot, desktop, _locations.HermesRoot, start, now, _sqliteCache);
-        if (id is ProviderId.Qoder or ProviderId.QoderCn)
+        if (localStats && id == ProviderId.Hermes) HermesUsage.Read(snapshot, desktop, _locations.HermesRoot, start, now, _sqliteCache);
+        if (localStats && id is ProviderId.Qoder or ProviderId.QoderCn)
             QoderUsage.ReadTokens(snapshot, desktop, _locations.Roaming, id == ProviderId.QoderCn ? _locations.QoderCnHome : _locations.QoderHome, QoderUsage.For(id), start, now,
                 (QoderSwitch ?? QoderUsage.UserSwitch)(QoderUsage.For(id)), _sqliteCache);
         string? qwenFolder = null;
@@ -435,7 +448,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             var edition = QwenWorkUsage.For(id);
             qwenFolder = desktop.UserDataDirectory(edition.Folder) ?? QwenWorkUsage.DataFolder(_locations.Roaming, edition);
             UseQuotaProfile(id, qwenFolder);
-            QwenWorkUsage.ReadTokens(snapshot, desktop, id == ProviderId.QwenWork ? _locations.QwenWorkHome : _locations.QwenWorkCnHome, qwenFolder, edition, start, now, _sqliteCache);
+            if (localStats) QwenWorkUsage.ReadTokens(snapshot, desktop, id == ProviderId.QwenWork ? _locations.QwenWorkHome : _locations.QwenWorkCnHome, qwenFolder, edition, start, now, _sqliteCache);
         }
         IReadOnlyList<string>? traeFolders = null;
         if (id is ProviderId.Trae or ProviderId.TraeCn)
@@ -443,7 +456,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             var edition = TraeUsage.For(id);
             traeFolders = TraeUsage.DataFolders(_locations, desktop, edition);
             UseQuotaProfile(id, string.Join('\0', traeFolders));
-            TraeUsage.ReadTokens(snapshot, desktop, traeFolders, edition, start, now);
+            if (localStats) TraeUsage.ReadTokens(snapshot, desktop, traeFolders, edition, start, now);
         }
         if (row is null && ProviderCatalog.HasLogin(id)) return snapshot;
         snapshot.LoginKey = row?.LoginKey ?? default;

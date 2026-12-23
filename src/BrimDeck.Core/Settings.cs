@@ -1331,9 +1331,14 @@ public sealed class DeckSettings
     // quotas (App.DataSettings): the chosen ones alone, so other applications' providers, logins and usage are not read. Null
     // follows QuotaWanted.
     [JsonIgnore] public IReadOnlyList<AppEntry>? QuotaReadApps { get; set; }
+    // True for a settings copy that reads only the fill's chosen applications' quotas: neither token statistics (UsageSource)
+    // nor price-driven usage pages are asked for (UsageService).
+    [JsonIgnore] public bool QuotaOnly => QuotaReadApps is not null;
     [JsonIgnore] public IReadOnlyList<AppEntry> EnabledApps => QuotaReadApps ?? (QuotaWanted ? ConfiguredApps : []);
-    [JsonIgnore] public IReadOnlySet<ProviderId> RequiredProviders => EnabledApps.SelectMany(app => new[] { app.QuotaSource, app.UsageSource }).ToHashSet();
-    [JsonIgnore] public IReadOnlyList<ProviderId> StatisticsProviders => EnabledApps.Select(app => app.UsageSource).Distinct().ToList();
+    [JsonIgnore] public IReadOnlySet<ProviderId> RequiredProviders => QuotaOnly
+        ? EnabledApps.Select(app => app.QuotaSource).ToHashSet()
+        : EnabledApps.SelectMany(app => new[] { app.QuotaSource, app.UsageSource }).ToHashSet();
+    [JsonIgnore] public IReadOnlyList<ProviderId> StatisticsProviders => QuotaOnly ? [] : EnabledApps.Select(app => app.UsageSource).Distinct().ToList();
     [JsonIgnore] public double MinimumWidth => Math.Clamp(Math.Max(440, AppPresets.MinimumColumnWidth * Math.Max(1, ConfiguredApps.Count) + 40), 440, 1200);
     public (double Width, double Height) PresetSize(PanelSize size)
     {
