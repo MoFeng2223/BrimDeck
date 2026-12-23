@@ -107,13 +107,54 @@ internal static class MagpieUsageTests
             """), now);
         var metrics = parsed.Accounts.Single().Metrics;
         check("Magpie 动态解析未知窗口名，used 为权威并按剩余百分比补足，异常百分比被限制在 0–100",
-            metrics.Count == 9 && metrics[0] is { Kind: MetricKind.Percent, Label: "5h", Percent: 25, UsedPercent: 25, Used: 25m, Total: 100m, Unit: "requests" }
+            metrics.Count == 9 && metrics[0] is { Kind: MetricKind.Count, Label: "5h", Percent: 25, UsedPercent: 25, Used: 25m, Total: 100m, Unit: "requests" }
+            && metrics[0].CountText == "25 / 100"
             && metrics[1].Percent == 30 && metrics[2].Percent == 65 && metrics[3].Percent == 0 && metrics[4].Percent == 100
             && metrics[5].Label == "novelty-window" && metrics[5].Percent == 0
             && metrics[6] is { Kind: MetricKind.Text, Unlimited: true, Value: "无上限", UsedPercent: null }
             && metrics[7] is { Kind: MetricKind.Text, Value: "1.2k / 3k", UsedPercent: null }
             && metrics[8] is { Kind: MetricKind.Balance, Amount: 3.5m, Unit: "USD" } && metrics[8].ResetAt == DateTimeOffset.Parse("2026-01-02T03:00:00Z")
             && parsed.Accounts.Single().Warnings.Count >= 1);
+
+        // Credits are a counted grant: amount/limit give the exact figures (units included), not only a percentage.
+        var countedReport = MagpieUsage.Parse(Quotas("""
+            [{"provider":"workbuddy","name":"WorkBuddy","pin":"workbuddy/c",
+              "windows":[{"name":"Credits","used":100,"remaining":0,"resetsAt":"2026-12-31T15:59:59Z","display":"500 / 500","amount":500,"limit":500,"unit":"credits","aside":true},
+                         {"name":"Extra credits","used":88.99639703322659,"remaining":11.003602966773414,"display":"2223.13 / 2498","amount":2223.12999789,"limit":2498,"unit":"credits","aside":true},
+                         {"name":"Total credits","used":90.83155429919947,"remaining":9.168445700800532,"display":"2723.13 / 2998","amount":2723.12999789,"limit":2998,"unit":"credits","aside":true}]},
+             {"provider":"trae-cn","name":"Trae CN","pin":"trae-cn/c",
+              "windows":[{"name":"Credits","used":0,"remaining":100,"limit":1600,"unit":"credits","free":true}]}]
+            """), now);
+        var counted = countedReport.Accounts[0].Metrics;
+        var countedZero = countedReport.Accounts[1].Metrics.Single();
+        check("Magpie 的 credits 数量窗口使用已有 Count 额度显示实际已用/总量，省略的 amount 等于 0，小数保留两位",
+            countedReport.Warnings.Count == 0 && counted.Count == 3
+            && counted[0] is { Kind: MetricKind.Count, Label: "Credits", Used: 500m, Total: 500m, Unit: "credits", UsedPercent: 100 } && counted[0].CountText == "500 / 500"
+            && counted[1] is { Kind: MetricKind.Count, Label: "Extra credits", Used: 2223.12999789m, Total: 2498m, Unit: "credits" }
+            && Math.Abs(counted[1].UsedPercent!.Value - 88.99639703322659) < 1e-9 && counted[1].CountText == "2,223.13 / 2,498"
+            && counted[2] is { Kind: MetricKind.Count, Label: "Total credits", Used: 2723.12999789m, Total: 2998m, Unit: "credits" }
+            && Math.Abs(counted[2].UsedPercent!.Value - 90.83155429919947) < 1e-9 && counted[2].CountText == "2,723.13 / 2,998"
+            && countedZero is { Kind: MetricKind.Count, Label: "Credits", Used: 0m, Total: 1600m, Unit: "credits", UsedPercent: 0 }
+            && countedZero.CountText == "0 / 1,600");
+
+        var countedBoundary = MagpieUsage.Parse(Quotas("""
+            [{"provider":"p","name":"count boundary","pin":"p/cb","windows":[
+              {"name":"zero limit","used":25,"remaining":75,"amount":0,"limit":0,"unit":"credits"},
+              {"name":"bad limit","used":25,"remaining":75,"amount":25,"limit":"many","unit":"credits"},
+              {"name":"missing amount","used":25,"remaining":75,"limit":80,"unit":"credits"},
+              {"name":"below zero limit","used":25,"remaining":75,"limit":-1,"unit":"credits"},
+              {"name":"capped credits","unlimited":true,"used":0,"remaining":100,"amount":10,"limit":20,"unit":"credits"}]}]
+            """), now).Accounts.Single().Metrics;
+        check("Magpie 的 Count 只用于有限的正 limit：无效 limit 回退 Percent，缺 amount 按 0，unlimited 优先",
+            countedBoundary.Count == 5 && countedBoundary[0] is { Kind: MetricKind.Percent, Used: 0m, Total: 0m }
+            && countedBoundary[1] is { Kind: MetricKind.Percent, Used: 25m } && countedBoundary[2] is { Kind: MetricKind.Count, Used: 0m, Total: 80m }
+            && countedBoundary[3] is { Kind: MetricKind.Percent, Total: -1m }
+            && countedBoundary[2].Total == 80m && countedBoundary[3].Total == -1m
+            && countedBoundary[4] is { Kind: MetricKind.Text, Unlimited: true, Value: "无上限", UsedPercent: null });
+        var missingAmount = MagpieUsage.Parse(Quotas("""[{"provider":"p","name":"no amount","pin":"p/na","windows":[{"name":"count zero","used":25,"remaining":75,"limit":80,"unit":"credits"}]}]"""), now);
+        check("Magpie 的 limit 有值时 amount 缺省等于 0 并正常成为 Count，不报告缺失百分比",
+            missingAmount.Accounts.Single().Metrics.Single() is { Kind: MetricKind.Count, Used: 0m, Total: 80m, Unit: "credits", UsedPercent: 0 }
+            && missingAmount.Warnings.Count == 0);
 
         var generous = MagpieUsage.Parse(Quotas("""[{"provider":"p","name":"single","pin":"p/a","windows":[{"name":"","used":"many","remaining":80},{"name":"bad remaining","remaining":"nope","used":"also"},{"name":"bad date","used":20,"resetsAt":"tomorrow"},{"name":"nil","used":null,"remaining":null},{"name":"empty"}]}]"""), now);
         var partialWindows = generous.Accounts.Single().Metrics;

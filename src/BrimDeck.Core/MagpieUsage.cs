@@ -222,6 +222,13 @@ internal static class MagpieUsage
         double percent;
         if (hasUsed) percent = Math.Clamp(Number(window, "used")!.Value, 0, 100);
         else percent = Math.Clamp(100 - Number(window, "remaining")!.Value, 0, 100);
+        if (limit is { } countedLimit && double.IsFinite(countedLimit) && countedLimit > 0 && countedLimit <= 1_000_000_000_000_000_000d
+            && (amount is null || double.IsFinite(amount.Value) && amount.Value >= 0 && amount.Value <= 1_000_000_000_000_000_000d))
+            return new UsageMetric(MetricKind.Count, Short(name, 200))
+            {
+                Id = id, Percent = percent, Used = (decimal)(amount ?? 0), Total = (decimal)countedLimit,
+                Unit = unit, Currency = CurrencyOf(unit), ResetAt = reset, Note = note
+            };
         var metric = new UsageMetric(MetricKind.Percent, Short(name, 200)) { Id = id, Percent = percent, ResetAt = reset, Note = note };
         if (amount is { } usedAmount && double.IsFinite(usedAmount) && Math.Abs(usedAmount) <= 1_000_000_000_000_000_000d)
             metric = metric with { Used = (decimal)usedAmount };
