@@ -7,14 +7,14 @@ internal static class MagpieUsageTests
 {
     private const string Hello = """{"name":"magpie","version":"1.8.2"}""";
     private const string SampleQuotas = """
-        [
+        {"object":"list","data":[
           {"provider":"codex","name":"alice@example.com","kind":"subscription","plan":"Plus","user":"alice","pin":"codex/alice",
            "windows":[{"name":"5 小时","used":25,"remaining":75,"resetsAt":"2026-01-01T05:00:00Z","amount":25,"limit":100,"unit":"requests"},
                       {"name":"每日","used":40,"remaining":60}],
            "until":"2026-02-01T00:00:00Z","renew":"off"},
           {"provider":"claude","name":"work","kind":"plan","plan":"Max","pin":"claude/work",
            "windows":[{"name":"每周","used":10,"remaining":90}]}
-        ]
+        ]}
         """;
 
     public static async Task Run(Action<string, bool> check)
@@ -60,8 +60,38 @@ internal static class MagpieUsageTests
         check("hello 只接受 name=magpie 且带版本号的应答，普通 HTTP 服务不会被误判为 Magpie",
             helloError == "不是 Magpie" && noVersion == "版本未知");
 
+        // The running gateway wraps its account array in an object list; unlimited windows carry used 0/remaining 100 placeholders.
+        var official = MagpieUsage.Parse(Json("""
+            {"object":"list","data":[
+              {"provider":"copilot","name":"Copilot","kind":"subscription","plan":"Pro","user":"Work","pin":"copilot",
+               "windows":[{"name":"Premium requests","used":0.4666666666666667,"remaining":99.53333333333333,"resetsAt":"2027-01-01T00:00:00Z","display":"7 / 1500"},
+                          {"name":"Chat requests","unlimited":true,"used":0,"remaining":100,"display":"Unlimited","aside":true},
+                          {"name":"Completions","unlimited":true,"used":0,"remaining":100,"display":"Unlimited","aside":true}]},
+              {"provider":"workbuddy","name":"WorkBuddy","pin":"workbuddy","windows":[{"name":"daily","used":25,"remaining":75}]}
+            ]}
+            """), now);
+        var unlimited = official.Accounts[0].Metrics;
+        check("Magpie 官方 object:list 的 data 数组解析成功；unlimited:true 窗口不产生 0% 假进度并显示无上限",
+            official.Accounts.Count == 2 && unlimited.Count == 3
+            && unlimited[0] is { Kind: MetricKind.Percent, Label: "Premium requests", Note: "7 / 1500" } && Math.Abs(unlimited[0].Percent!.Value - 0.4666666666666667) < 1e-9
+            && unlimited[1] is { Kind: MetricKind.Text, Unlimited: true, UsedPercent: null } && unlimited[1].Value is "无上限" or "No limit"
+            && unlimited[2] is { Kind: MetricKind.Text, Unlimited: true, UsedPercent: null } && unlimited[2].Value is "无上限" or "No limit"
+            && official.Accounts[1].Metrics.Single().Percent == 25);
+
+        string? missingData = null, badData = null;
+        try { MagpieUsage.Parse(Json("""{"object":"list"}"""), now); }
+        catch (MagpieException ex) { missingData = ex.Label; }
+        try { MagpieUsage.Parse(Json("""{"object":"list","data":{}}"""), now); }
+        catch (MagpieException ex) { badData = ex.Label; }
+        var emptyList = MagpieUsage.Parse(Json("""{"object":"list","data":[]}"""), now);
+        var bareArray = MagpieUsage.Parse(Json("""[{"provider":"p","name":"bare","pin":"p/bare","windows":[]}]"""), now);
+        check("Magpie 区分官方列表包层和无效响应，空 data 是空结果，裸数组仍兼容",
+            missingData == "数据不可用" && badData == "数据不可用" && emptyList.Accounts.Count == 0
+            && bareArray.Accounts.Single().Provider == "p" && bareArray.Warnings.Count == 0);
+        check("Magpie 的读取预算覆盖网关约 12 秒的供应商查询窗口", MagpieUsage.RequestTimeout == TimeSpan.FromSeconds(20));
+
         // Percentage semantics: used is authoritative (not added to remaining), remaining is only a fallback when used is absent.
-        var parsed = MagpieUsage.Parse(Json("""
+        var parsed = MagpieUsage.Parse(Quotas("""
             [{"provider":"p","name":"agent","pin":"p/a","windows":[
               {"name":"5h","used":25,"remaining":75,"resetsAt":"2026-01-01T05:00:00Z","amount":25,"limit":100,"unit":"requests"},
               {"name":"weekly","used":30,"remaining":10},
@@ -80,19 +110,19 @@ internal static class MagpieUsageTests
             metrics.Count == 9 && metrics[0] is { Kind: MetricKind.Percent, Label: "5h", Percent: 25, UsedPercent: 25, Used: 25m, Total: 100m, Unit: "requests" }
             && metrics[1].Percent == 30 && metrics[2].Percent == 65 && metrics[3].Percent == 0 && metrics[4].Percent == 100
             && metrics[5].Label == "novelty-window" && metrics[5].Percent == 0
-            && metrics[6] is { Kind: MetricKind.Percent, Unlimited: true, Percent: null, UsedPercent: null }
+            && metrics[6] is { Kind: MetricKind.Text, Unlimited: true, Value: "无上限", UsedPercent: null }
             && metrics[7] is { Kind: MetricKind.Text, Value: "1.2k / 3k", UsedPercent: null }
             && metrics[8] is { Kind: MetricKind.Balance, Amount: 3.5m, Unit: "USD" } && metrics[8].ResetAt == DateTimeOffset.Parse("2026-01-02T03:00:00Z")
             && parsed.Accounts.Single().Warnings.Count >= 1);
 
-        var generous = MagpieUsage.Parse(Json("""[{"provider":"p","name":"single","pin":"p/a","windows":[{"name":"","used":"many","remaining":80},{"name":"bad remaining","remaining":"nope","used":"also"},{"name":"bad date","used":20,"resetsAt":"tomorrow"},{"name":"nil","used":null,"remaining":null},{"name":"empty"}]}]"""), now);
+        var generous = MagpieUsage.Parse(Quotas("""[{"provider":"p","name":"single","pin":"p/a","windows":[{"name":"","used":"many","remaining":80},{"name":"bad remaining","remaining":"nope","used":"also"},{"name":"bad date","used":20,"resetsAt":"tomorrow"},{"name":"nil","used":null,"remaining":null},{"name":"empty"}]}]"""), now);
         var partialWindows = generous.Accounts.Single().Metrics;
         check("Magpie 缺少或类型错误的字段不会抛异常：可用 remaining 仍可解析，坏时间戳为 null，缺失值只记录警告",
             partialWindows.Count == 2 && partialWindows[0] is { Percent: 20 } && partialWindows[0].Label == "额度 1"
             && partialWindows[1].Percent == 20 && partialWindows[1].ResetAt is null && generous.Accounts.Single().Warnings.Count >= 3);
 
         // Wallet style: the top-level balance is a display string and must not be guessed into a percentage.
-        var wallets = MagpieUsage.Parse(Json("""
+        var wallets = MagpieUsage.Parse(Quotas("""
             [{"provider":"openrouter","name":"key one","kind":"balance","balance":"$12.34 left","pin":"or/1"},
              {"provider":"google","name":"credits","kind":"balance","balance":"6,291 points left","pin":"g/1"},
              {"provider":"x","name":"text only","kind":"balance","balance":"check provider","pin":"x/1"},
@@ -107,13 +137,13 @@ internal static class MagpieUsageTests
             && wallets[3].Metrics[2] is { Kind: MetricKind.Balance, Amount: 9.99m, Currency: "USD", UsedPercent: null });
 
         // Reset, expiry and renewal are separate: auto-renew is not shown as an expiry, bad dates are ignored.
-        var timing = MagpieUsage.Parse(Json("""
+        var timing = MagpieUsage.Parse(Quotas("""
             [{"provider":"p","name":"time","pin":"p/t","until":"2026-02-01T08:00:00+08:00","renew":"off",
               "lastServedAt":"2026-01-01T01:02:03Z","readAt":"2026-01-01T01:03:00Z","windows":[
                 {"name":"fixed","used":1,"resetsAt":"2026-01-01T12:00:00Z"},{"name":"expired","used":5,"resetsAt":"2020-01-01T00:00:00Z"}]},
              {"provider":"p","name":"auto","pin":"p/a","until":"2026-02-01T00:00:00Z","renew":"auto","windows":[{"name":"w","used":1}]}]
             """), now).Accounts;
-        var epoch = MagpieUsage.Parse(Json("""[{"provider":"p","name":"epoch","pin":"p/e","windows":[{"name":"w","used":1,"resetsAt":1735689600}]}]"""), now).Accounts.Single().Metrics.Single();
+        var epoch = MagpieUsage.Parse(Quotas("""[{"provider":"p","name":"epoch","pin":"p/e","windows":[{"name":"w","used":1,"resetsAt":1735689600}]}]"""), now).Accounts.Single().Metrics.Single();
         check("Magpie 的 resetsAt、until、renew、lastServedAt 和时间戳正确分隔，过期窗口仍原样保留，自动续费不冒充到期",
             timing[0].Metrics.Count == 2 && timing[0].Metrics[0].ResetAt == DateTimeOffset.Parse("2026-01-01T12:00:00Z")
             && timing[0].Metrics[1].ResetAt == DateTimeOffset.Parse("2020-01-01T00:00:00Z")
@@ -123,13 +153,13 @@ internal static class MagpieUsageTests
             && timing[1].Details["renew"] == "auto" && epoch.ResetAt == DateTimeOffset.Parse("2025-01-01T00:00:00Z"));
 
         // Pin is the stable account identity; missing pins fall back to distinct local keys, duplicate pins also stay apart.
-        var identities = MagpieUsage.Parse(Json("""
+        var identities = MagpieUsage.Parse(Quotas("""
             [{"provider":"p","name":"duplicate","pin":"p/same","windows":[]},
              {"provider":"p","name":"duplicate","pin":"p/same","windows":[]},
              {"provider":"p","name":"no pin","windows":[]},
              {"provider":"p","name":"no pin","windows":[]}]
             """), now).Accounts;
-        var again = MagpieUsage.Parse(Json("""[{"provider":"p","name":"duplicate","pin":"p/same","windows":[]}]"""), now).Accounts.Single();
+        var again = MagpieUsage.Parse(Quotas("""[{"provider":"p","name":"duplicate","pin":"p/same","windows":[]}]"""), now).Accounts.Single();
         check("Magpie 账户标识以 pin 的稳定哈希为准，重复或无 pin 的账户则使用不同键且同名标题有区分",
             identities.Select(a => a.Key).Distinct().Count() == 4 && identities[0].Key == again.Key
             && identities.Take(2).All(a => a.Title.StartsWith("p · duplicate"))
@@ -178,7 +208,7 @@ internal static class MagpieUsageTests
             && allFailed.AccountQuotas.All(c => !c.LiveQuota && c.IsStale && c.StatusLabel == "读取失败" && c.Status.Contains("显示"))
             && emptyAgain.AccountQuotas.Count == 0 && emptyAgain.Metrics.Count == 0 && !emptyAgain.IsStale && !emptyAgain.LiveQuota);
 
-        var errorWithData = MagpieUsage.Parse(Json("""[{"provider":"p","name":"stale","pin":"p/stale","error":"upstream timeout","windows":[{"name":"w","used":10}]}]"""), now);
+        var errorWithData = MagpieUsage.Parse(Quotas("""[{"provider":"p","name":"stale","pin":"p/stale","error":"upstream timeout","windows":[{"name":"w","used":10}]}]"""), now);
         var errorWithDataSnapshot = MagpieUsage.ToSnapshot(new AppEntry { QuotaSource = ProviderId.Magpie }, errorWithData, null, now);
         var errorColumn = errorWithDataSnapshot.AccountQuotas.Single();
         check("账户返回 error 但同时带有旧指标时标记为过期失败，不把状态标签误报为已连接",
@@ -276,6 +306,11 @@ internal static class MagpieUsageTests
     }
 
     private static JsonElement Json(string json) { using var doc = JsonDocument.Parse(json); return doc.RootElement.Clone(); }
+    private static JsonElement Quotas(string dataArray)
+    {
+        using var doc = JsonDocument.Parse("{\"object\":\"list\",\"data\":" + dataArray + "}");
+        return doc.RootElement.Clone();
+    }
     private static HttpResponseMessage Reply(string json, HttpStatusCode status = HttpStatusCode.OK) => new(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
     private sealed record Seen(string Method, Uri Uri, string? Authorization, string? XApiKey, string Accept);
 

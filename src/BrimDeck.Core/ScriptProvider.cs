@@ -574,7 +574,7 @@ public sealed class ConfiguredProviders : IDisposable
         try
         {
             var now = _clock(); var timer = Stopwatch.StartNew();
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct); timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct); timeout.CancelAfter(MagpieUsage.RequestTimeout);
             _lastGood.TryGetValue(requestKey, out var previous);
             ProviderSnapshot snapshot;
             if (RetryUntil(requestKey, now) is { } retry)

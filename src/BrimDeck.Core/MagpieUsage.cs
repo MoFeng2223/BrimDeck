@@ -21,14 +21,17 @@ internal sealed class MagpieException(string label, string message, HttpStatusCo
     public TimeSpan? RetryAfter { get; } = retryAfter;
 }
 
-// The read-only client and parser for a Magpie gateway. Magpie returns every account, plan, key and
-// quota window in one array; an account with several windows is kept as one BrimDeck account column.
+// The read-only client and parser for a Magpie gateway. The quotas endpoint returns a JSON list object
+// whose data array holds every account, plan, key and quota window; an account with several windows is
+// kept as one BrimDeck account column. A bare array is also accepted for the command-line JSON shape.
 internal static class MagpieUsage
 {
     public const string DefaultGateway = ProviderCatalog.MagpieDefaultGateway;
     public const string HelloPath = "/api/hello";
     public const string QuotasPath = "/v1/magpie/quotas";
     private const int MaxResponseBytes = 4 * 1024 * 1024;
+    // A quota read asks the vendors and the gateway allows it about 12 seconds to answer.
+    internal static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(20);
 
     public static string Gateway(string? site)
     {
@@ -62,16 +65,14 @@ internal static class MagpieUsage
 
     internal static MagpieReport Parse(JsonElement root, DateTimeOffset now)
     {
-        if (root.ValueKind != JsonValueKind.Array)
-            throw new MagpieException(Loc.T("数据不可用", "Data unavailable"),
-                Loc.T("Magpie 返回的额度不是数组，可能版本不兼容。", "The quota response from Magpie is not an array; its version may be incompatible."));
+        var items = QuotaItems(root);
 
         var accounts = new List<MagpieAccount>();
         var reportWarnings = new List<string>();
         var keys = new HashSet<string>(StringComparer.Ordinal);
         var titles = new Dictionary<string, int>(StringComparer.Ordinal);
         int index = 0;
-        foreach (var item in root.EnumerateArray())
+        foreach (var item in items.EnumerateArray())
         {
             int at = index++;
             if (item.ValueKind != JsonValueKind.Object)
@@ -155,6 +156,21 @@ internal static class MagpieUsage
         return new MagpieReport("", accounts, reportWarnings);
     }
 
+    // GET /v1/magpie/quotas is an object list: {"object":"list","data":[...]}. The data array is the
+    // quota list. Accept a bare array too, as magpie quota --json and older test doubles return it.
+    private static JsonElement QuotaItems(JsonElement root)
+    {
+        if (root.ValueKind == JsonValueKind.Array) return root;
+        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("data", out var data))
+        {
+            if (data.ValueKind == JsonValueKind.Array) return data;
+            throw new MagpieException(Loc.T("数据不可用", "Data unavailable"),
+                Loc.T("Magpie 返回的 data 不是数组，可能版本不兼容。", "The data in the Magpie response is not an array; its version may be incompatible."));
+        }
+        throw new MagpieException(Loc.T("数据不可用", "Data unavailable"),
+            Loc.T("Magpie 返回的响应里没有 data 数组，可能版本不兼容。", "The Magpie response has no data array; its version may be incompatible."));
+    }
+
     private static UsageMetric? ParseWindow(JsonElement window, string accountKey, int index, List<string> warnings)
     {
         if (window.ValueKind != JsonValueKind.Object)
@@ -189,10 +205,13 @@ internal static class MagpieUsage
             return new UsageMetric(MetricKind.Balance, Short(label, 200))
             { Id = id, Amount = (decimal)wallet, Currency = currency, Unit = unit, ResetAt = reset, Note = note };
         }
-        if (text || (unlimited == false && !HasNumber(window, "used") && !HasNumber(window, "remaining") && display.Length > 0))
-            return new UsageMetric(MetricKind.Text, Short(name, 200)) { Id = id, Value = display, ResetAt = reset, Note = note };
         if (unlimited)
-            return new UsageMetric(MetricKind.Percent, Short(name, 200)) { Id = id, Percent = null, Unlimited = true, ResetAt = reset, Note = note };
+            return new UsageMetric(MetricKind.Text, Short(name, 200))
+            {
+                Id = id, Value = Loc.T("无上限", "No limit"), Unlimited = true, ResetAt = reset
+            };
+        if (text || (!HasNumber(window, "used") && !HasNumber(window, "remaining") && display.Length > 0))
+            return new UsageMetric(MetricKind.Text, Short(name, 200)) { Id = id, Value = display, ResetAt = reset, Note = note };
 
         bool hasUsed = HasNumber(window, "used"), hasRemaining = HasNumber(window, "remaining");
         if (!hasUsed && !hasRemaining)
