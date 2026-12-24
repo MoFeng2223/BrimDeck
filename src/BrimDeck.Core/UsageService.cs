@@ -317,9 +317,12 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         finally { _gate.Release(); }
     }
 
-    // Sources whose quota the indicator's fill may read on its own (App's sidecar): built-in quotas that can be read without
-    // launching a background daemon/CLI job (ZCode and custom script sources are read only by full rounds for a page/summary).
-    public static bool SidecarFillSource(ProviderId id) => ProviderCatalog.IsBuiltIn(id) && id != ProviderId.ZCode;
+    // Sources whose quota the indicator's fill may read on its own (App's sidecar): built-in quotas read over HTTP or local
+    // files only. Excluded (read only by full rounds for a page/summary): ZCode (standalone timed requests), Copilot (may start
+    // its --headless runtime), CodeAgent (may run codeagentcli to renew sign-in and waits on uncancellable credit-hours calls),
+    // and custom script sources.
+    public static bool SidecarFillSource(ProviderId id)
+        => ProviderCatalog.IsBuiltIn(id) && id is not (ProviderId.ZCode or ProviderId.Copilot or ProviderId.CodeAgent);
 
     // The indicator's quota fill when no usage page or summary asks for quotas (App's sidecar): reads only the chosen built-in
     // applications' quotas. Never runs custom scripts or ZCode reads, never reads token histories, prices or UsageLastSeen,
@@ -499,7 +502,8 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             switch (id)
             {
                 case ProviderId.CodeAgent:
-                    await ReadCodeAgentAsync(snapshot, now, ct);
+                    // quotaOnly is filtered out by SidecarFillSource; never run CodeAgent (CLI renewal, credit hours) for the fill alone.
+                    if (!quotaOnly) await ReadCodeAgentAsync(snapshot, now, ct);
                     break;
                 case ProviderId.CommandCode:
                     await ReadCommandCodeAsync(snapshot, now, ct);
@@ -556,7 +560,8 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                     else { snapshot.StatusLabel = Loc.T("仅同步时读取", "Read on full sync"); snapshot.Status = Loc.T("ZCode 配额在用量页或摘要显示时读取", "ZCode quotas are read while the usage page or a summary shows them."); }
                     break;
                 case ProviderId.Copilot:
-                    await ReadCopilotAsync(snapshot, row!.CopilotAccountId, now, ct);
+                    // quotaOnly is filtered out by SidecarFillSource; never start Copilot's --headless runtime for the fill alone.
+                    if (!quotaOnly) await ReadCopilotAsync(snapshot, row!.CopilotAccountId, now, ct);
                     break;
                 case ProviderId.Dsh:
                     await ReadDshAsync(snapshot, now, ct);

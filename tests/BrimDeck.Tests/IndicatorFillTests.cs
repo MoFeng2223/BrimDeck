@@ -158,11 +158,15 @@ internal static class IndicatorFillTests
             var siteA = new AppEntry { QuotaSource = ProviderId.Custom, Script = """async function fetchUsage(ctx) { await ctx.http.get("https://a.test/usage"); return [{ title: "配额", percent: 25 }]; }""" };
             var siteB = new AppEntry { QuotaSource = ProviderId.Custom, Script = """async function fetchUsage(ctx) { await ctx.http.get("https://b.test/usage"); return [{ title: "配额", percent: 60 }]; }""" };
             var zcode = new AppEntry { QuotaSource = ProviderId.ZCode };
-            var customAndZcode = await service.RefreshFillQuotasAsync([siteA, siteB, zcode]);
+            var copilot = new AppEntry { QuotaSource = ProviderId.Copilot };
+            var codeAgent = new AppEntry { QuotaSource = ProviderId.CodeAgent };
+            var customAndZcode = await service.RefreshFillQuotasAsync([siteA, siteB, zcode, copilot, codeAgent]);
             int httpAfterCustom = handler.Uris.Count;
-            check("Indicator fill: custom scripts and ZCode are never run by the sidecar",
+            check("Indicator fill: custom scripts, ZCode, Copilot and CodeAgent are never run by the sidecar",
                 !UsageService.SidecarFillSource(ProviderId.Custom) && !UsageService.SidecarFillSource(ProviderId.ZCode)
-                && UsageService.SidecarFillSource(ProviderId.Codex) && customAndZcode.Count == 0 && httpAfterCustom == 0);
+                && !UsageService.SidecarFillSource(ProviderId.Copilot) && !UsageService.SidecarFillSource(ProviderId.CodeAgent)
+                && UsageService.SidecarFillSource(ProviderId.Codex) && UsageService.SidecarFillSource(ProviderId.Claude)
+                && customAndZcode.Count == 0 && httpAfterCustom == 0);
             var offlineGrok = new AppEntry { QuotaSource = ProviderId.GrokBot, QuotaOnline = false };
             var grok = await service.RefreshFillQuotasAsync([offlineGrok]);
             bool grokLocalOnly = handler.Uris.Count == 0 && grok.Any(snapshot => snapshot.Configurations.Contains(ProviderCatalog.LocalQuota));
