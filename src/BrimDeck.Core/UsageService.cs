@@ -571,7 +571,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                     await ReadKimiAsync(snapshot, now, ct);
                     break;
                 case ProviderId.OpenCode:
-                    await ReadOpenCodeAsync(snapshot, now, ct);
+                    await ReadOpenCodeAsync(snapshot, now, ct, quotaOnly);
                     break;
                 case ProviderId.MiMo:
                     await ReadMiMoAsync(snapshot, now, ct);
@@ -2282,9 +2282,10 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         if (warnings.Count > 0) snapshot.Status = string.Join(Loc.T("；", "; "), warnings);
     }
 
-    private async Task ReadOpenCodeAsync(ProviderSnapshot snapshot, DateTimeOffset now, CancellationToken ct)
+    private async Task ReadOpenCodeAsync(ProviderSnapshot snapshot, DateTimeOffset now, CancellationToken ct, bool quotaOnly = false)
     {
-        var credential = OpenCodeUsage.ReadCredential(desktop, _locations.OpenCodeDatabase, _locations.OpenCodeData, _sqliteCache);
+        // A fill-only read never writes the shared SQLite cache (a locked database's failure would otherwise be cached as null).
+        var credential = OpenCodeUsage.ReadCredential(desktop, _locations.OpenCodeDatabase, _locations.OpenCodeData, quotaOnly ? null : _sqliteCache);
         if (credential is null)
         {
             snapshot.StatusLabel = Loc.T("未连接", "Not connected");
