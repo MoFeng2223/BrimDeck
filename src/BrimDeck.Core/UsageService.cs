@@ -132,8 +132,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     private string _cursorAccount = "";
     private readonly CursorPrices _cursorPrices = new(cursorPriceCache);
     private readonly SemaphoreSlim _gate = new(1);
-    // True only while the indicator's fill sidecar holds _gate: memory caches update as usual, but disk quota caches are neither written nor deleted.
-    private bool _fillOnlyRound;
+
     private ClaudeQuotaSnapshot? _grokBotRetained;
     private string? _grokBotProfile;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<ProviderId, string> _quotaProfiles = new();
@@ -177,7 +176,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     {
         var kept = Kept(organization);
         kept.Retained = snapshot; kept.Account = ClaudeQuotaCache.AccountHash(credential.Account); kept.CacheRead = true;
-        if (_fillOnlyRound || quotaCache is null || kept.Account.Length == 0) return;
+        if (quotaCache is null || kept.Account.Length == 0) return;
         var key = string.Join("|", kept.Account, snapshot.Plan, planFrom, credential.SignIn, string.Join(";", snapshot.Quotas));
         if (key == kept.Saved && snapshot.Time - kept.SavedTime < ClaudeQuotaCache.RewriteAfter) return;
         kept.Saved = key; kept.SavedTime = snapshot.Time;
@@ -195,7 +194,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             kept.Retained = null; kept.Account = ""; kept.Saved = "";
             kept.CacheRead = signedOut;
         }
-        if (!_fillOnlyRound && signedOut && quotaCache is not null) ClaudeQuotaCache.Delete(quotaCache, organization, primary);
+        if (signedOut && quotaCache is not null) ClaudeQuotaCache.Delete(quotaCache, organization, primary);
     }
     // The pause after a 429 from the Claude quota API, for each token (with its sign-in and account): a new sign-in starts without
     // one, and the several tokens of one Desktop account, tried in turn, do not replace each other's. Only used while _gate is held.
@@ -319,60 +318,44 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         finally { _gate.Release(); }
     }
 
-    // Sources whose quota the indicator's fill may read on its own (App's sidecar): built-in quotas read with the existing
-    // sign-in over HTTP or local files only. Excluded (read only by full rounds for a page/summary, never by the fill alone):
-    // - ZCode: standalone timed requests outlive cancellation;
-    // - Copilot: fallback starts its --headless runtime process;
-    // - CodeAgent: may run codeagentcli to renew sign-in and waits on credit-hours requests outside the round's token;
-    // - MiMo: renews refused cookies and writes them back;
-    // - MiMoLinked: pay-as-you-go keys also query daily usage and compute monthly spend;
-    // - Qianwen / QwenCloud: may issue a new CLI console token (GenerateCLIAccessToken);
-    // - WorkBuddy family: may renew sign-in and write credentials back;
-    // - Kimi: mutates the shared retained-reading memory state and (in full rounds) its disk cache;
-    // - custom script sources: run third-party scripts and touch their own retry/credential state.
-    private static readonly ProviderId[] NonSidecarFillSources =
-    [
-        ProviderId.ZCode, ProviderId.Copilot, ProviderId.CodeAgent, ProviderId.MiMo, ProviderId.MiMoLinked,
-        ProviderId.Qianwen, ProviderId.QwenCloud, ProviderId.Kimi,
-        ProviderId.WorkBuddy, ProviderId.WorkBuddyAi, ProviderId.CodeBuddy, ProviderId.CodeBuddyCn,
-    ];
+    // The sources whose quota the indicator's fill may read on its own (App's sidecar), explicitly whitelisted to paths that
+    // write NO shared state (no _lastReadings memory cache, no backoff map, no retained quota slots, no disk cache files):
+    // - Codex, Cursor (account quota only), Dsh, OpenCode: read the existing token and one HTTP call on the round's token;
+    // - Antigravity: local endpoints (round token) or non-CLI readings, using its own private cache (_fillLocalAntigravity);
+    // - Qoder / QoderCn: only an existing kept reading's unexpired metrics, never starting a read.
+    // Every other source (Claude, Grok Bot, Kimi, ZCode, Copilot, CodeAgent, MiMo, MiMoLinked, Qianwen/QwenCloud, WorkBuddy family,
+    // CommandCode, Trae, QwenWork, Doubao/Dola, custom scripts, …) is read only by full rounds while the usage page, a summary
+    // or their own panel wants it; there its shared caches and backoff state behave exactly as in baseline.
     public static bool SidecarFillSource(ProviderId id)
-        => ProviderCatalog.IsBuiltIn(id) && !NonSidecarFillSources.Contains(id);
+        => id is ProviderId.Codex or ProviderId.Cursor or ProviderId.Dsh or ProviderId.OpenCode
+            or ProviderId.Antigravity or ProviderId.Qoder or ProviderId.QoderCn;
 
-    // The indicator's quota fill when no usage page or summary asks for quotas (App's sidecar): reads only the chosen built-in
-    // applications' quotas. Never runs custom scripts or ZCode reads, never reads token histories, prices or UsageLastSeen,
-    // and respects the online switch of Claude and Grok Bot (offline local history is never read by the fill alone). Antigravity reads local endpoints or
-    // its non-CLI kept reading only (no CLI, no CLI-only cache, shared mode flags untouched); Qoder shows only an existing
-    // kept reading whose metrics still hold (no daemon/API/IDE background read is started).
+    // The indicator's quota fill when no usage page or summary asks for quotas (App's sidecar): reads only the whitelisted
+    // sources above, all on the round's cancellation token and deadline. Never touches UsageLastSeen, prices, disk quota
+    // caches, shared retained readings or backoff state, and never starts CLI, daemon or runtime processes.
     public async Task<List<ProviderSnapshot>> RefreshFillQuotasAsync(IReadOnlyList<AppEntry> apps, CancellationToken cancellation = default)
     {
         cancellation.ThrowIfCancellationRequested();
         var wanted = apps.Where(app => SidecarFillSource(app.QuotaSource)).DistinctBy(app => app.InstanceId).ToList();
         if (wanted.Count == 0) return [];
         await _gate.WaitAsync(cancellation);
-        _fillOnlyRound = true;
         try
         {
-            bool claudeOnline = wanted.Any(app => app.QuotaSource == ProviderId.Claude && app.QuotaOnline);
-            bool grokBotOnline = wanted.Any(app => app.QuotaSource == ProviderId.GrokBot && app.QuotaOnline);
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
             deadline.CancelAfter(Deadline);
             var tasks = new List<Task<ProviderSnapshot>>();
             foreach (var id in wanted.Select(app => app.QuotaSource).Distinct())
             {
-                // Online Claude / Grok Bot only: offline local history walks take no round token and would hold _gate past revocation.
-                if (id is ProviderId.GrokBot && !grokBotOnline) continue;
-                if (id is ProviderId.Claude && !claudeOnline) continue;
                 List<AppEntry?> rows = ProviderCatalog.HasLogin(id)
                     ? wanted.Where(app => app.QuotaSource == id).DistinctBy(app => app.LoginKey).Cast<AppEntry?>().ToList()
                     : new List<AppEntry?> { null };
                 foreach (var row in rows)
-                    tasks.Add(FetchAsync(id, null, claudeOnline, deadline.Token, cancellation, row, readUsage: false, finished: null, quotaOnly: true));
+                    tasks.Add(FetchAsync(id, null, claudeOnline: false, deadline.Token, cancellation, row, readUsage: false, finished: null, quotaOnly: true));
             }
             await Task.WhenAll(tasks);
             return [.. tasks.Select(task => task.Result)];
         }
-        finally { _fillOnlyRound = false; _gate.Release(); }
+        finally { _gate.Release(); }
     }
 
     // Each source runs on a pool thread from its first line, so its local scan (log files, databases) overlaps the network requests
@@ -2724,7 +2707,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     private void KeepKimi(KimiQuotaReading reading, string accountHash)
     {
         _kimiRetained = reading; _kimiAccount = accountHash; _kimiCacheRead = true;
-        if (_fillOnlyRound || kimiQuotaCache is null || accountHash.Length == 0) return;
+        if (kimiQuotaCache is null || accountHash.Length == 0) return;
         var key = KimiQuotaCache.Serialize(reading with { Time = default }, accountHash);
         if (key == _kimiSaved && reading.Time - _kimiSavedTime < KimiQuotaCache.RewriteAfter) return;
         _kimiSaved = key; _kimiSavedTime = reading.Time;
@@ -2734,7 +2717,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     private void ForgetKimi()
     {
         _kimiRetained = null; _kimiAccount = ""; _kimiSaved = "";
-        if (_fillOnlyRound || kimiQuotaCache is null) return;
+        if (kimiQuotaCache is null) return;
         _kimiCacheRead = true;
         KimiQuotaCache.Delete(kimiQuotaCache);
     }

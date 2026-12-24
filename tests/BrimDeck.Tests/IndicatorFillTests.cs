@@ -158,27 +158,15 @@ internal static class IndicatorFillTests
             var siteA = new AppEntry { QuotaSource = ProviderId.Custom, Script = """async function fetchUsage(ctx) { await ctx.http.get("https://a.test/usage"); return [{ title: "配额", percent: 25 }]; }""" };
             var siteB = new AppEntry { QuotaSource = ProviderId.Custom, Script = """async function fetchUsage(ctx) { await ctx.http.get("https://b.test/usage"); return [{ title: "配额", percent: 60 }]; }""" };
             var zcode = new AppEntry { QuotaSource = ProviderId.ZCode };
-            var blockedApps = new[]
-            {
-                siteA, siteB, zcode, new AppEntry { QuotaSource = ProviderId.Copilot }, new AppEntry { QuotaSource = ProviderId.CodeAgent },
-                new AppEntry { QuotaSource = ProviderId.MiMo }, new AppEntry { QuotaSource = ProviderId.Qianwen }, new AppEntry { QuotaSource = ProviderId.QwenCloud },
-                new AppEntry { QuotaSource = ProviderId.WorkBuddy }, new AppEntry { QuotaSource = ProviderId.WorkBuddyAi },
-                new AppEntry { QuotaSource = ProviderId.CodeBuddy }, new AppEntry { QuotaSource = ProviderId.CodeBuddyCn },
-                new AppEntry { QuotaSource = ProviderId.Kimi }, new AppEntry { QuotaSource = ProviderId.MiMoLinked },
-            };
+            var whitelisted = new[] { ProviderId.Codex, ProviderId.Cursor, ProviderId.Dsh, ProviderId.OpenCode, ProviderId.Antigravity, ProviderId.Qoder, ProviderId.QoderCn };
+            var nonWhitelisted = new[] { ProviderId.Claude, ProviderId.GrokBot, ProviderId.Kimi, ProviderId.ZCode, ProviderId.Copilot, ProviderId.CodeAgent,
+                ProviderId.MiMo, ProviderId.MiMoLinked, ProviderId.Qianwen, ProviderId.QwenCloud, ProviderId.CommandCode,
+                ProviderId.WorkBuddy, ProviderId.WorkBuddyAi, ProviderId.CodeBuddy, ProviderId.CodeBuddyCn, ProviderId.Trae, ProviderId.QwenWork };
+            var blockedApps = nonWhitelisted.Select(id => new AppEntry { QuotaSource = id, QuotaOnline = false }).Concat(new[] { siteA, siteB }).ToArray();
             var customAndZcode = await service.RefreshFillQuotasAsync(blockedApps);
-            int httpAfterCustom = handler.Uris.Count;
-            check("Indicator fill: sources with processes, renewals, token issuing or standalone timeouts are never run by the sidecar",
-                blockedApps.All(app => !UsageService.SidecarFillSource(app.QuotaSource))
-                && UsageService.SidecarFillSource(ProviderId.Codex) && UsageService.SidecarFillSource(ProviderId.Claude)
-                && UsageService.SidecarFillSource(ProviderId.CommandCode) && UsageService.SidecarFillSource(ProviderId.QwenWork)
-                && customAndZcode.Count == 0 && httpAfterCustom == 0);
-            var offlineGrok = new AppEntry { QuotaSource = ProviderId.GrokBot, QuotaOnline = false };
-            var grok = await service.RefreshFillQuotasAsync([offlineGrok]);
-            var offlineClaude = new AppEntry { QuotaSource = ProviderId.Claude, QuotaOnline = false };
-            var claude = await service.RefreshFillQuotasAsync([offlineClaude]);
-            check("Indicator fill: offline Grok Bot and offline Claude start no online request and no uncancellable local history read on the sidecar",
-                handler.Uris.Count == 0 && grok.Count == 0 && claude.Count == 0);
+            check("Indicator fill: the sidecar reads only the whitelisted side-effect-free sources and never others",
+                whitelisted.All(UsageService.SidecarFillSource) && nonWhitelisted.All(id => !UsageService.SidecarFillSource(id))
+                && !UsageService.SidecarFillSource(ProviderId.Custom) && customAndZcode.Count == 0 && handler.Uris.Count == 0);
 
             // Revocation while genuinely waiting on the usage lock (held here by the test) must abort before any request.
             var gate = (SemaphoreSlim)typeof(UsageService).GetField("_gate", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(service)!;
@@ -192,7 +180,7 @@ internal static class IndicatorFillTests
                 await Task.Delay(200);
                 bool stillBlocked = !waitingRead.IsCompleted && handler.Uris.Count == callsBefore;
                 revoked.Cancel();
-                try { await waitingRead; }
+                try { await waitingRead.WaitAsync(TimeSpan.FromSeconds(10)); }
                 catch (OperationCanceledException) { cancelledWhileWaiting = true; }
                 check("Indicator fill: a sidecar read revoked while waiting for the usage lock sends no requests after revocation",
                     stillBlocked && cancelledWhileWaiting && handler.Uris.Count == callsBefore);
