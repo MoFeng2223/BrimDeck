@@ -317,12 +317,23 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         finally { _gate.Release(); }
     }
 
-    // Sources whose quota the indicator's fill may read on its own (App's sidecar): built-in quotas read over HTTP or local
-    // files only. Excluded (read only by full rounds for a page/summary): ZCode (standalone timed requests), Copilot (may start
-    // its --headless runtime), CodeAgent (may run codeagentcli to renew sign-in and waits on uncancellable credit-hours calls),
-    // MiMo (renews refused cookies and writes them back), and custom script sources.
+    // Sources whose quota the indicator's fill may read on its own (App's sidecar): built-in quotas read with the existing
+    // sign-in over HTTP or local files only. Excluded (read only by full rounds for a page/summary, never by the fill alone):
+    // - ZCode: standalone timed requests outlive cancellation;
+    // - Copilot: fallback starts its --headless runtime process;
+    // - CodeAgent: may run codeagentcli to renew sign-in and waits on credit-hours requests outside the round's token;
+    // - MiMo: renews refused cookies and writes them back;
+    // - Qianwen / QwenCloud: may issue a new CLI console token (GenerateCLIAccessToken);
+    // - WorkBuddy family: may renew sign-in and write credentials back;
+    // - custom script sources: run third-party scripts and touch their own retry/credential state.
+    private static readonly ProviderId[] NonSidecarFillSources =
+    [
+        ProviderId.ZCode, ProviderId.Copilot, ProviderId.CodeAgent, ProviderId.MiMo,
+        ProviderId.Qianwen, ProviderId.QwenCloud,
+        ProviderId.WorkBuddy, ProviderId.WorkBuddyAi, ProviderId.CodeBuddy, ProviderId.CodeBuddyCn,
+    ];
     public static bool SidecarFillSource(ProviderId id)
-        => ProviderCatalog.IsBuiltIn(id) && id is not (ProviderId.ZCode or ProviderId.Copilot or ProviderId.CodeAgent or ProviderId.MiMo);
+        => ProviderCatalog.IsBuiltIn(id) && !NonSidecarFillSources.Contains(id);
 
     // The indicator's quota fill when no usage page or summary asks for quotas (App's sidecar): reads only the chosen built-in
     // applications' quotas. Never runs custom scripts or ZCode reads, never reads token histories, prices or UsageLastSeen,
@@ -499,14 +510,20 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         bool failed = false, retrying = true;
         try
         {
-            switch (id)
+            if (quotaOnly && !SidecarFillSource(id))
+            {
+                // Sidecar guard (belt and braces with SidecarFillSource filtering): never enter a source that renews tokens,
+                // writes credentials, issues console tokens or starts processes during a fill-only read.
+                snapshot.StatusLabel = Loc.T("仅同步时读取", "Read on full sync");
+                snapshot.Status = Loc.T("该来源配额在用量页或摘要显示时读取", "This source's quota is read while the usage page or a summary shows them.");
+            }
+            else switch (id)
             {
                 case ProviderId.CodeAgent:
-                    // quotaOnly is filtered out by SidecarFillSource; never run CodeAgent (CLI renewal, credit hours) for the fill alone.
-                    if (!quotaOnly) await ReadCodeAgentAsync(snapshot, now, ct);
+                    await ReadCodeAgentAsync(snapshot, now, ct);
                     break;
                 case ProviderId.CommandCode:
-                    await ReadCommandCodeAsync(snapshot, now, ct);
+                    await ReadCommandCodeAsync(snapshot, now, ct, localStats);
                     break;
                 case ProviderId.WorkBuddy or ProviderId.WorkBuddyAi or ProviderId.CodeBuddy or ProviderId.CodeBuddyCn:
                     await ReadWorkBuddyAsync(snapshot, WorkBuddyEdition(id, snapshot.LoginKey), now, ct);
@@ -555,13 +572,10 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                     await ReadAntigravityAsync(snapshot, now, start, ct, lifetime, localOnly: quotaOnly);
                     break;
                 case ProviderId.ZCode:
-                    // quotaOnly is excluded above too; never start ZCode's timed requests for a fill-only read.
-                    if (!quotaOnly) await ReadZCodeAsync(snapshot, now, ct);
-                    else { snapshot.StatusLabel = Loc.T("仅同步时读取", "Read on full sync"); snapshot.Status = Loc.T("ZCode 配额在用量页或摘要显示时读取", "ZCode quotas are read while the usage page or a summary shows them."); }
+                    await ReadZCodeAsync(snapshot, now, ct);
                     break;
                 case ProviderId.Copilot:
-                    // quotaOnly is filtered out by SidecarFillSource; never start Copilot's --headless runtime for the fill alone.
-                    if (!quotaOnly) await ReadCopilotAsync(snapshot, row!.CopilotAccountId, now, ct);
+                    await ReadCopilotAsync(snapshot, row!.CopilotAccountId, now, ct);
                     break;
                 case ProviderId.Dsh:
                     await ReadDshAsync(snapshot, now, ct);
@@ -576,8 +590,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                     await ReadOpenCodeAsync(snapshot, now, ct);
                     break;
                 case ProviderId.MiMo:
-                    // quotaOnly is filtered out by SidecarFillSource; never renew or write back a MiMo session for the fill alone.
-                    if (!quotaOnly) await ReadMiMoAsync(snapshot, now, ct);
+                    await ReadMiMoAsync(snapshot, now, ct);
                     break;
                 case ProviderId.MiMoLinked:
                     await ReadMiMoLinkedAsync(snapshot, now, ct);
@@ -1406,13 +1419,16 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     {
         if (localOnly)
         {
-            // Prefer the fill's own latest local reading; ShowAntigravityReading(stale: true) drops stale or expired metrics.
-            if (_fillLocalAntigravity is { } own && ShowAntigravityReading(snapshot, own, now, stale: true, statusLabel, reason)) return true;
+            // Choose the newer of the fill's own local cache and the shared non-CLI reading (never a FromCli one) that still holds.
+            static bool Usable(AntigravityReading r, DateTimeOffset at) => Recent(r.Time, at) && r.Metrics.Any(m => StillHolds(m, at));
+            AntigravityReading? best = _fillLocalAntigravity is { } own && Usable(own, now) ? own : null;
+            AntigravityReading? shared;
+            lock (_antigravityState) shared = _antigravityState.Reading;
+            if (shared is { FromCli: false } && Usable(shared, now) && (best is null || shared.Time > best.Time)) best = shared;
+            return best is not null && ShowAntigravityReading(snapshot, best, now, stale: true, statusLabel, reason);
         }
         AntigravityReading? reading;
         lock (_antigravityState) reading = _antigravityState.Reading;
-        // A local-only (indicator fill) read never shows a reading that came from Antigravity CLI.
-        if (localOnly && reading is { FromCli: true }) reading = null;
         return reading is not null && ShowAntigravityReading(snapshot, reading, now, stale: true, statusLabel, reason);
     }
 
@@ -1845,10 +1861,10 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     // it is and never renewed; an expired one is not sent. A workspace without Go is refused with HTTP 403.
     // Command Code's plan quota (CommandCodeUsage), read with the key Command Code is signed in with. The key does not expire; a
     // refused one means Command Code was signed out or the key was deleted, which only signing in again in Command Code fixes.
-    private async Task ReadCommandCodeAsync(ProviderSnapshot snapshot, DateTimeOffset now, CancellationToken ct)
+    private async Task ReadCommandCodeAsync(ProviderSnapshot snapshot, DateTimeOffset now, CancellationToken ct, bool localStats = true)
     {
         if (snapshot.UsageAvailable) snapshot.UsageNote += Loc.T(" · 费用取自 Command Code 记录，按其标价计算", " · Costs recorded by Command Code at its list prices");
-        snapshot.ListedPrices = CommandCodeUsage.ReadPrices(_locations.CommandCodeHome) is { Count: > 0 } listed ? listed : null;
+        if (localStats) snapshot.ListedPrices = CommandCodeUsage.ReadPrices(_locations.CommandCodeHome) is { Count: > 0 } listed ? listed : null;
         var key = CommandCodeUsage.ReadKey(_locations.CommandCodeHome);
         if (key is null) { snapshot.StatusLabel = Loc.T("未连接", "Not connected"); snapshot.Status = Loc.T("请先登录 Command Code", "Sign in to Command Code first"); return; }
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct); deadline.CancelAfter(TimeSpan.FromSeconds(20));

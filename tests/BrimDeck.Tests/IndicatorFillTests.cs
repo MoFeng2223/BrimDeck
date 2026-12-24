@@ -158,16 +158,19 @@ internal static class IndicatorFillTests
             var siteA = new AppEntry { QuotaSource = ProviderId.Custom, Script = """async function fetchUsage(ctx) { await ctx.http.get("https://a.test/usage"); return [{ title: "配额", percent: 25 }]; }""" };
             var siteB = new AppEntry { QuotaSource = ProviderId.Custom, Script = """async function fetchUsage(ctx) { await ctx.http.get("https://b.test/usage"); return [{ title: "配额", percent: 60 }]; }""" };
             var zcode = new AppEntry { QuotaSource = ProviderId.ZCode };
-            var copilot = new AppEntry { QuotaSource = ProviderId.Copilot };
-            var codeAgent = new AppEntry { QuotaSource = ProviderId.CodeAgent };
-            var mimo = new AppEntry { QuotaSource = ProviderId.MiMo };
-            var customAndZcode = await service.RefreshFillQuotasAsync([siteA, siteB, zcode, copilot, codeAgent, mimo]);
+            var blockedApps = new[]
+            {
+                siteA, siteB, zcode, new AppEntry { QuotaSource = ProviderId.Copilot }, new AppEntry { QuotaSource = ProviderId.CodeAgent },
+                new AppEntry { QuotaSource = ProviderId.MiMo }, new AppEntry { QuotaSource = ProviderId.Qianwen }, new AppEntry { QuotaSource = ProviderId.QwenCloud },
+                new AppEntry { QuotaSource = ProviderId.WorkBuddy }, new AppEntry { QuotaSource = ProviderId.WorkBuddyAi },
+                new AppEntry { QuotaSource = ProviderId.CodeBuddy }, new AppEntry { QuotaSource = ProviderId.CodeBuddyCn },
+            };
+            var customAndZcode = await service.RefreshFillQuotasAsync(blockedApps);
             int httpAfterCustom = handler.Uris.Count;
-            check("Indicator fill: custom scripts, ZCode, Copilot, CodeAgent and MiMo are never run by the sidecar",
-                !UsageService.SidecarFillSource(ProviderId.Custom) && !UsageService.SidecarFillSource(ProviderId.ZCode)
-                && !UsageService.SidecarFillSource(ProviderId.Copilot) && !UsageService.SidecarFillSource(ProviderId.CodeAgent)
-                && !UsageService.SidecarFillSource(ProviderId.MiMo)
+            check("Indicator fill: sources with processes, renewals, token issuing or standalone timeouts are never run by the sidecar",
+                blockedApps.All(app => !UsageService.SidecarFillSource(app.QuotaSource))
                 && UsageService.SidecarFillSource(ProviderId.Codex) && UsageService.SidecarFillSource(ProviderId.Claude)
+                && UsageService.SidecarFillSource(ProviderId.CommandCode) && UsageService.SidecarFillSource(ProviderId.QwenWork)
                 && customAndZcode.Count == 0 && httpAfterCustom == 0);
             var offlineGrok = new AppEntry { QuotaSource = ProviderId.GrokBot, QuotaOnline = false };
             var grok = await service.RefreshFillQuotasAsync([offlineGrok]);
@@ -209,6 +212,18 @@ internal static class IndicatorFillTests
                 Metrics = [new UsageMetric(MetricKind.Percent, "每周") { Id = "w", Percent = 45 }] }]);
             var agLocalResult = await service.RefreshFillQuotasAsync([agApp]);
             bool localCacheShown = Near(IndicatorFillValues.Quota(agApp, agLocalResult), .45) && desktop.AntigravityCliCalls == 0 && Equals(agFlag.GetValue(service), true);
+            // A newer fill-local reading wins over the shared non-CLI cache; an older one yields to the newer shared reading.
+            var ownCacheField = typeof(UsageService).GetField("_fillLocalAntigravity", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            var agReadingType = agReadingField.FieldType;
+            object MakeLocal(double percent, DateTimeOffset time) => Activator.CreateInstance(agReadingType,
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null,
+                [time, new List<UsageMetric> { new(MetricKind.Percent, "每周") { Id = "w", Percent = percent } }, "", "", "Antigravity", false, false], null)!;
+            ownCacheField.SetValue(service, MakeLocal(30, nowTime.AddMinutes(1)));
+            var agOwnNewer = await service.RefreshFillQuotasAsync([agApp]);
+            ownCacheField.SetValue(service, MakeLocal(60, nowTime.AddMinutes(-10)));
+            var agSharedNewer = await service.RefreshFillQuotasAsync([agApp]);
+            localCacheShown &= Near(IndicatorFillValues.Quota(agApp, agOwnNewer), .3) && Near(IndicatorFillValues.Quota(agApp, agSharedNewer), .45);
+            ownCacheField.SetValue(service, null);
             check("Indicator fill: Antigravity fill never starts the CLI, never shows CLI-only cache, never changes the shared CLI flag, and uses non-CLI cache",
                 cliCacheHidden && localCacheShown);
 
