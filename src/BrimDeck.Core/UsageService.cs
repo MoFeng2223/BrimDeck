@@ -2818,13 +2818,16 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     }
 
     // Releases all in-memory log, SQLite, conversation, and transient token caches (e.g. when Usage page is disabled or during memory reclamation).
-    public void ReleaseAll()
+    public void ReleaseAll() => ReleaseAll(attempt: 0);
+
+    private void ReleaseAll(int attempt)
     {
+        if (Volatile.Read(ref _isDisposed) != 0) return;
         _logs.Clear();
         _sqliteCache.Clear();
         QianwenUsage.ClearConsoleTokens();
         TraeUsage.ClearParsedCache();
-        if (Volatile.Read(ref _isDisposed) == 0 && _gate.Wait(0))
+        if (_gate.Wait(0))
         {
             try
             {
@@ -2835,6 +2838,19 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                 lock (_claudeKept) _claudeKept.Clear();
             }
             finally { _gate.Release(); }
+        }
+        else if (attempt < 4)
+        {
+            // Busy (for example a quota fill sidecar holds the lock): retry the lock-guarded cleanup a few times at increasing
+            // delays instead of dropping it until the next trim; Dispose cancels the pending delay at once.
+            _ = Task.Run(async () =>
+            {
+                try { await Task.Delay(TimeSpan.FromSeconds(5 * (attempt + 1) * (attempt + 1)), _disposed.Token); }
+                catch (OperationCanceledException) { return; }
+                catch (ObjectDisposedException) { return; }
+                try { if (Volatile.Read(ref _isDisposed) == 0) ReleaseAll(attempt + 1); }
+                catch (ObjectDisposedException) { }
+            }, CancellationToken.None);
         }
     }
 
