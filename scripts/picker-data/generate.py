@@ -45,10 +45,10 @@ for line in open(fetch('UnicodeData.txt'), encoding='utf-8'):
     f = line.split(';')
     if f[1] and not f[1].startswith('<'): UNICODE_NAMES[int(f[0], 16)] = f[1].lower()
 
-def names(text, own_zh=None, own_kw=()):
+def names(text, own_zh=None, own_kw=(), own_en=None):
     zh, en = ZH.get(bare(text), {}), EN.get(bare(text), {})
     zh_name = own_zh or (zh.get('tts') or [''])[0]
-    en_name = (en.get('tts') or [''])[0] or (UNICODE_NAMES.get(ord(text[0]), '') if len(text) == 1 else '')
+    en_name = own_en or (en.get('tts') or [''])[0] or (UNICODE_NAMES.get(ord(text[0]), '') if len(text) == 1 else '')
     words = []
     for w in list(own_kw) + zh.get('default', []) + en.get('default', []):
         if w and w not in words and w != zh_name and w != en_name: words.append(w)
@@ -70,15 +70,16 @@ for line in open(fetch('emoji-test.txt'), encoding='utf-8'):
     if gid not in emoji: emoji[gid] = {'id': gid, 'zh': zh, 'en': SIGNS_EN if gid == 'signs' else group, 'items': []}; order.append(gid)
     emoji[gid]['items'].append(names(m.group(2)))
 
-# ---- Symbols (symbols.txt): "# id|中文名|English name" starts a group; then one symbol a line: "symbol|中文名|关键词 关键词" ----
+# ---- Symbols (symbols.txt): "# id|中文名|English name" starts a group; then one symbol a line: "symbol|中文名|关键词 关键词",
+# optionally "|English name" when neither CLDR nor the Unicode name fits ----
 symbols, current = [], None
 for line in open(os.path.join(HERE, 'symbols.txt'), encoding='utf-8'):
     line = line.rstrip('\n')
     if not line.strip(): continue
     if line.startswith('# '):
         gid, zh, en = line[2:].split('|'); current = {'id': gid, 'zh': zh, 'en': en, 'items': []}; symbols.append(current); continue
-    text, zh, kw = (line.split('|') + ['', ''])[:3]
-    item = names(text, zh or None, kw.split())
+    text, zh, kw, en = (line.split('|') + ['', '', ''])[:4]
+    item = names(text, zh or None, kw.split(), en or None)
     if not item[1]: raise SystemExit('No Chinese name: ' + text)
     current['items'].append(item)
 
