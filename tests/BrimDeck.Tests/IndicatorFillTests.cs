@@ -160,11 +160,13 @@ internal static class IndicatorFillTests
             var zcode = new AppEntry { QuotaSource = ProviderId.ZCode };
             var copilot = new AppEntry { QuotaSource = ProviderId.Copilot };
             var codeAgent = new AppEntry { QuotaSource = ProviderId.CodeAgent };
-            var customAndZcode = await service.RefreshFillQuotasAsync([siteA, siteB, zcode, copilot, codeAgent]);
+            var mimo = new AppEntry { QuotaSource = ProviderId.MiMo };
+            var customAndZcode = await service.RefreshFillQuotasAsync([siteA, siteB, zcode, copilot, codeAgent, mimo]);
             int httpAfterCustom = handler.Uris.Count;
-            check("Indicator fill: custom scripts, ZCode, Copilot and CodeAgent are never run by the sidecar",
+            check("Indicator fill: custom scripts, ZCode, Copilot, CodeAgent and MiMo are never run by the sidecar",
                 !UsageService.SidecarFillSource(ProviderId.Custom) && !UsageService.SidecarFillSource(ProviderId.ZCode)
                 && !UsageService.SidecarFillSource(ProviderId.Copilot) && !UsageService.SidecarFillSource(ProviderId.CodeAgent)
+                && !UsageService.SidecarFillSource(ProviderId.MiMo)
                 && UsageService.SidecarFillSource(ProviderId.Codex) && UsageService.SidecarFillSource(ProviderId.Claude)
                 && customAndZcode.Count == 0 && httpAfterCustom == 0);
             var offlineGrok = new AppEntry { QuotaSource = ProviderId.GrokBot, QuotaOnline = false };

@@ -320,9 +320,9 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     // Sources whose quota the indicator's fill may read on its own (App's sidecar): built-in quotas read over HTTP or local
     // files only. Excluded (read only by full rounds for a page/summary): ZCode (standalone timed requests), Copilot (may start
     // its --headless runtime), CodeAgent (may run codeagentcli to renew sign-in and waits on uncancellable credit-hours calls),
-    // and custom script sources.
+    // MiMo (renews refused cookies and writes them back), and custom script sources.
     public static bool SidecarFillSource(ProviderId id)
-        => ProviderCatalog.IsBuiltIn(id) && id is not (ProviderId.ZCode or ProviderId.Copilot or ProviderId.CodeAgent);
+        => ProviderCatalog.IsBuiltIn(id) && id is not (ProviderId.ZCode or ProviderId.Copilot or ProviderId.CodeAgent or ProviderId.MiMo);
 
     // The indicator's quota fill when no usage page or summary asks for quotas (App's sidecar): reads only the chosen built-in
     // applications' quotas. Never runs custom scripts or ZCode reads, never reads token histories, prices or UsageLastSeen,
@@ -576,7 +576,8 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                     await ReadOpenCodeAsync(snapshot, now, ct);
                     break;
                 case ProviderId.MiMo:
-                    await ReadMiMoAsync(snapshot, now, ct);
+                    // quotaOnly is filtered out by SidecarFillSource; never renew or write back a MiMo session for the fill alone.
+                    if (!quotaOnly) await ReadMiMoAsync(snapshot, now, ct);
                     break;
                 case ProviderId.MiMoLinked:
                     await ReadMiMoLinkedAsync(snapshot, now, ct);
@@ -1397,8 +1398,17 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         return true;
     }
 
+    // Non-CLI readings the fill itself read from a local Antigravity endpoint, kept apart from the shared slot so a CLI result
+    // from another round neither overwrites it nor is shown as a local reading. Full rounds never touch this field.
+    private AntigravityReading? _fillLocalAntigravity;
+
     private bool TryShowRetainedAntigravity(ProviderSnapshot snapshot, DateTimeOffset now, string statusLabel, string reason, bool localOnly = false)
     {
+        if (localOnly)
+        {
+            // Prefer the fill's own latest local reading; ShowAntigravityReading(stale: true) drops stale or expired metrics.
+            if (_fillLocalAntigravity is { } own && ShowAntigravityReading(snapshot, own, now, stale: true, statusLabel, reason)) return true;
+        }
         AntigravityReading? reading;
         lock (_antigravityState) reading = _antigravityState.Reading;
         // A local-only (indicator fill) read never shows a reading that came from Antigravity CLI.
@@ -1491,20 +1501,24 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                 Connected(snapshot, Loc.T("Antigravity 本地服务", "Antigravity local service"), now);
                 var metrics = snapshot.Metrics.ToList();
                 CancellationTokenSource? running;
-                lock (_antigravityState)
+                if (localOnly)
                 {
-                    // A local-only read keeps the cache fresh but never cancels or clears a CLI task another round owns.
-                    running = localOnly ? null : _antigravityState.CliCancel;
-                    if (!localOnly)
+                    // The fill-only read keeps its own local cache and never touches another round's shared Antigravity state.
+                    _fillLocalAntigravity = new(now, metrics, plan, planSource, snapshot.Source, FromCli: false);
+                }
+                else
+                {
+                    lock (_antigravityState)
                     {
+                        running = _antigravityState.CliCancel;
                         _antigravityState.CliCancel = null;
                         _antigravityState.CliRunning = false;
                         _antigravityState.Unshown = false;
+                        _antigravityState.Reading = new(now, metrics, plan, planSource, snapshot.Source, FromCli: false);
+                        _antigravityState.LastFailure = null;
                     }
-                    _antigravityState.Reading = new(now, metrics, plan, planSource, snapshot.Source, FromCli: false);
-                    _antigravityState.LastFailure = null;
+                    try { running?.Cancel(); } catch (ObjectDisposedException) { }
                 }
-                try { running?.Cancel(); } catch (ObjectDisposedException) { }
                 return;
             }
             catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException) { }
@@ -1663,9 +1677,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                 if (quotas.Count > 0)
                 {
                     var metrics = quotas.Select(UsageMetric.FromQuota).ToList();
-                    // A newer local (non-CLI) reading stands over a CLI task that started before it.
-                    if (_antigravityState.Reading is not { FromCli: false } local || local.Time <= attemptTime)
-                        _antigravityState.Reading = new(attemptTime, metrics, "", "", "Antigravity CLI", FromCli: true);
+                    _antigravityState.Reading = new(attemptTime, metrics, "", "", "Antigravity CLI", FromCli: true);
                     _antigravityState.LastFailure = null;
                     succeeded = true;
                 }
