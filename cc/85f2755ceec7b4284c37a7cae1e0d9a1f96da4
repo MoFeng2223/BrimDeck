@@ -1,0 +1,43 @@
+src/BrimDeck/SettingsWeather.cs
+  h_77b547a3ff5b7d 59
+docs/zh-CN/music-players.md
+  h_77b547a3ff5b7d 50
+docs/en-US/music-players.md
+  h_77b547a3ff5b7d 50
+src/BrimDeck/Native/CloudyInstall.cs
+  h_77b547a3ff5b7d 1-36
+src/BrimDeck/SettingsMail.cs
+  h_77b547a3ff5b7d 334-336,340
+src/BrimDeck/MusicLauncher.cs
+  h_77b547a3ff5b7d 11,26,63,76-77,88-90,108,132,134
+  s_743ed0bb8cd88e::t_5bdc967d6a2a9a 159
+src/BrimDeck/SettingsMusic.cs
+  h_77b547a3ff5b7d 436,502,548,550-551,554
+tests/BrimDeck.IslandChecks/MusicLauncherChecks.cs
+  h_77b547a3ff5b7d 1-42
+src/BrimDeck/WeatherPanel.cs
+  h_77b547a3ff5b7d 21-26
+tests/BrimDeck.IslandChecks/Program.cs
+  h_77b547a3ff5b7d 31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "cc85f2755ceec7b4284c37a7cae1e0d9a1f96da4",
+  "prompts": {},
+  "humans": {
+    "h_77b547a3ff5b7d": {
+      "author": "y00812621 <yuhao84@huawei.com>"
+    }
+  },
+  "sessions": {
+    "s_743ed0bb8cd88e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b1ed28ac-4c47-40bb-aa03-a01dd3e9ab8c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "y00812621 <yuhao84@huawei.com>"
+    }
+  }
+}
