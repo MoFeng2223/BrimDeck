@@ -132,6 +132,8 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     private string _cursorAccount = "";
     private readonly CursorPrices _cursorPrices = new(cursorPriceCache);
     private readonly SemaphoreSlim _gate = new(1);
+    // True only while the indicator's fill sidecar holds _gate: memory caches update as usual, but disk quota caches are neither written nor deleted.
+    private bool _fillOnlyRound;
     private ClaudeQuotaSnapshot? _grokBotRetained;
     private string? _grokBotProfile;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<ProviderId, string> _quotaProfiles = new();
@@ -175,7 +177,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     {
         var kept = Kept(organization);
         kept.Retained = snapshot; kept.Account = ClaudeQuotaCache.AccountHash(credential.Account); kept.CacheRead = true;
-        if (quotaCache is null || kept.Account.Length == 0) return;
+        if (_fillOnlyRound || quotaCache is null || kept.Account.Length == 0) return;
         var key = string.Join("|", kept.Account, snapshot.Plan, planFrom, credential.SignIn, string.Join(";", snapshot.Quotas));
         if (key == kept.Saved && snapshot.Time - kept.SavedTime < ClaudeQuotaCache.RewriteAfter) return;
         kept.Saved = key; kept.SavedTime = snapshot.Time;
@@ -193,7 +195,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             kept.Retained = null; kept.Account = ""; kept.Saved = "";
             kept.CacheRead = signedOut;
         }
-        if (signedOut && quotaCache is not null) ClaudeQuotaCache.Delete(quotaCache, organization, primary);
+        if (!_fillOnlyRound && signedOut && quotaCache is not null) ClaudeQuotaCache.Delete(quotaCache, organization, primary);
     }
     // The pause after a 429 from the Claude quota API, for each token (with its sign-in and account): a new sign-in starts without
     // one, and the several tokens of one Desktop account, tried in turn, do not replace each other's. Only used while _gate is held.
@@ -346,6 +348,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         var wanted = apps.Where(app => SidecarFillSource(app.QuotaSource)).DistinctBy(app => app.InstanceId).ToList();
         if (wanted.Count == 0) return [];
         await _gate.WaitAsync(cancellation);
+        _fillOnlyRound = true;
         try
         {
             bool claudeOnline = wanted.Any(app => app.QuotaSource == ProviderId.Claude && app.QuotaOnline);
@@ -371,7 +374,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             await Task.WhenAll(tasks.Concat(locals));
             return [.. tasks.Select(task => task.Result), .. locals.Select(task => task.Result)];
         }
-        finally { _gate.Release(); }
+        finally { _fillOnlyRound = false; _gate.Release(); }
     }
 
     // Each source runs on a pool thread from its first line, so its local scan (log files, databases) overlaps the network requests
@@ -2723,7 +2726,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     private void KeepKimi(KimiQuotaReading reading, string accountHash)
     {
         _kimiRetained = reading; _kimiAccount = accountHash; _kimiCacheRead = true;
-        if (kimiQuotaCache is null || accountHash.Length == 0) return;
+        if (_fillOnlyRound || kimiQuotaCache is null || accountHash.Length == 0) return;
         var key = KimiQuotaCache.Serialize(reading with { Time = default }, accountHash);
         if (key == _kimiSaved && reading.Time - _kimiSavedTime < KimiQuotaCache.RewriteAfter) return;
         _kimiSaved = key; _kimiSavedTime = reading.Time;
@@ -2733,7 +2736,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     private void ForgetKimi()
     {
         _kimiRetained = null; _kimiAccount = ""; _kimiSaved = "";
-        if (kimiQuotaCache is null) return;
+        if (_fillOnlyRound || kimiQuotaCache is null) return;
         _kimiCacheRead = true;
         KimiQuotaCache.Delete(kimiQuotaCache);
     }

@@ -257,6 +257,15 @@ internal static class IndicatorFillTests
                 && Near(IndicatorFillValues.Quota(qoderCnApp, qoderMixed), .3)
                 && qoderDaemonCalls == 0 && qoderIdeCalls == 0 && desktop.QoderDesktopSignInCalls == qoderDesktopBefore
                 && handler.Uris.Count == urisBeforeQoder && pendingQ is null && pendingCn is null && keptCnCount == 2);
+
+            // Disk quota caches (Claude/Kimi) are never written or deleted by a fill-only read, even where ForgetKimi would delete.
+            Directory.CreateDirectory(root);
+            string kimiCacheFile = Path.Combine(root, "kimi-quota.json");
+            File.WriteAllText(kimiCacheFile, "sentinel-cache-content");
+            using var cacheService = new UsageService(new FillDesktop(), locations, new HttpClient(new FillWeb()), kimiQuotaCache: kimiCacheFile);
+            await cacheService.RefreshFillQuotasAsync([new AppEntry { QuotaSource = ProviderId.Kimi }]);
+            check("Indicator fill: the sidecar never deletes or overwrites on-disk quota cache files",
+                File.Exists(kimiCacheFile) && File.ReadAllText(kimiCacheFile) == "sentinel-cache-content");
         }
         finally { try { Directory.Delete(root, recursive: true); } catch (IOException) { } }
     }
