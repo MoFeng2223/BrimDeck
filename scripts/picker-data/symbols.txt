@@ -256,6 +256,7 @@ $||
 ₽||
 ₹||
 ₿||
+Ӿ|Nano 币|Nano XNO
 ¤||
 # shapes|几何图形|Shapes
 ■||
