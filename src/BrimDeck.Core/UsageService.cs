@@ -321,6 +321,8 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     // The indicator's quota fill when no usage page or summary asks for quotas (App's sidecar): reads only the chosen
     // applications' quotas. Never reads token histories, prices or UsageLastSeen, never drops Retry-After memory of
     // unselected sites (prune: false), and respects the online switch of Claude and Grok Bot (local snapshots instead).
+    // Antigravity reads local endpoints or its non-CLI kept reading only (no CLI, no CLI-only cache, shared mode flags
+    // untouched); Qoder shows only an existing kept reading (no daemon/IDE/API background read is started).
     public async Task<List<ProviderSnapshot>> RefreshFillQuotasAsync(IReadOnlyList<AppEntry> apps, CancellationToken cancellation = default)
     {
         var wanted = apps.DistinctBy(app => app.InstanceId).ToList();
@@ -328,15 +330,12 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         await _gate.WaitAsync(cancellation);
         try
         {
-            _backgroundCompletion = false;
             bool claudeOnline = wanted.Any(app => app.QuotaSource == ProviderId.Claude && app.QuotaOnline);
             bool grokBotOnline = wanted.Any(app => app.QuotaSource == ProviderId.GrokBot && app.QuotaOnline);
             bool claudeLocal = wanted.Any(app => app.QuotaSource == ProviderId.Claude && ProviderCatalog.ReadsLocalQuota(app));
             bool grokBotLocal = wanted.Any(app => app.QuotaSource == ProviderId.GrokBot && ProviderCatalog.ReadsLocalQuota(app));
-            // Only set the mode flag for the fill's own read; never cancel or clear an Antigravity background task or
-            // reading a full round started (its completion may still be owed to that round).
-            bool antigravityCli = wanted.Any(app => app.QuotaSource == ProviderId.Antigravity && app.AntigravityCli);
-            lock (_antigravityState) _antigravityCli = antigravityCli;
+            // No shared mode flags are touched and no Antigravity CLI or Qoder background task is started here: the fill's
+            // quotaOnly fetches read Antigravity from local endpoints (or its non-CLI kept reading) and Qoder from its kept reading.
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
             deadline.CancelAfter(Deadline);
             var tasks = new List<Task<ProviderSnapshot>>();
@@ -563,7 +562,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                     await ReadCursorAsync(snapshot, now, start, ct, localStats);
                     break;
                 case ProviderId.Antigravity:
-                    await ReadAntigravityAsync(snapshot, now, start, ct, lifetime);
+                    await ReadAntigravityAsync(snapshot, now, start, ct, lifetime, localOnly: quotaOnly);
                     break;
                 case ProviderId.ZCode:
                     await ReadZCodeAsync(snapshot, now, ct);
@@ -590,7 +589,8 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                     await ReadMiMoLinkedAsync(snapshot, now, ct);
                     break;
                 case ProviderId.Qoder or ProviderId.QoderCn:
-                    await ReadQoderAsync(snapshot, now, ct, lifetime);
+                    if (quotaOnly) ReadQoderKeptOnly(snapshot, now);
+                    else await ReadQoderAsync(snapshot, now, ct, lifetime);
                     break;
                 case ProviderId.Qianwen or ProviderId.QwenCloud:
                     await ReadQianwenAsync(snapshot, QianwenEdition(id, snapshot.LoginKey), now, ct);
@@ -631,7 +631,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException or FormatException)
         { failed = true; snapshot.StatusLabel = Loc.T("读取失败", "Read failed"); snapshot.Status = Loc.T("暂时无法读取数据，稍后重试", "The data cannot be read right now. Retrying later."); }
         if (failed && KeepsLastReading(id)) ShowLastReading(snapshot, now, retrying);
-        else if (failed && id == ProviderId.Antigravity) TryShowRetainedAntigravity(snapshot, now, snapshot.StatusLabel, snapshot.Status);
+        else if (failed && id == ProviderId.Antigravity) TryShowRetainedAntigravity(snapshot, now, snapshot.StatusLabel, snapshot.Status, localOnly: quotaOnly);
         if (wslRead is not null)
         {
             // This PC's statistics reach the panel before the WSL ones, which can take seconds over the network share.
@@ -1404,10 +1404,12 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         return true;
     }
 
-    private bool TryShowRetainedAntigravity(ProviderSnapshot snapshot, DateTimeOffset now, string statusLabel, string reason)
+    private bool TryShowRetainedAntigravity(ProviderSnapshot snapshot, DateTimeOffset now, string statusLabel, string reason, bool localOnly = false)
     {
         AntigravityReading? reading;
         lock (_antigravityState) reading = _antigravityState.Reading;
+        // A local-only (indicator fill) read never shows a reading that came from Antigravity CLI.
+        if (localOnly && reading is { FromCli: true }) reading = null;
         return reading is not null && ShowAntigravityReading(snapshot, reading, now, stale: true, statusLabel, reason);
     }
 
@@ -1463,7 +1465,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         }
     }
 
-    private async Task ReadAntigravityAsync(ProviderSnapshot snapshot, DateTimeOffset now, DateTimeOffset start, CancellationToken ct, CancellationToken lifetime)
+    private async Task ReadAntigravityAsync(ProviderSnapshot snapshot, DateTimeOffset now, DateTimeOffset start, CancellationToken ct, CancellationToken lifetime, bool localOnly = false)
     {
         var endpoints = await desktop.FindAntigravityAsync(ct);
         if (endpoints.Count > 0)
@@ -1498,10 +1500,14 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                 CancellationTokenSource? running;
                 lock (_antigravityState)
                 {
-                    running = _antigravityState.CliCancel;
-                    _antigravityState.CliCancel = null;
-                    _antigravityState.CliRunning = false;
-                    _antigravityState.Unshown = false;
+                    // A local-only read keeps the cache fresh but never cancels or clears a CLI task another round owns.
+                    running = localOnly ? null : _antigravityState.CliCancel;
+                    if (!localOnly)
+                    {
+                        _antigravityState.CliCancel = null;
+                        _antigravityState.CliRunning = false;
+                        _antigravityState.Unshown = false;
+                    }
                     _antigravityState.Reading = new(now, metrics, plan, planSource, snapshot.Source, FromCli: false);
                     _antigravityState.LastFailure = null;
                 }
@@ -1518,24 +1524,24 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         {
             var label = Loc.T("服务暂不可用", "Service unavailable");
             var reason = Loc.T("检测到 Antigravity，但本地用量服务暂不可用", "Antigravity was found, but its local usage service is unavailable.");
-            if (!TryShowRetainedAntigravity(snapshot, now, label, reason))
+            if (!TryShowRetainedAntigravity(snapshot, now, label, reason, localOnly))
             { snapshot.StatusLabel = label; snapshot.Status = reason; }
             return;
         }
 
-        if (_antigravityCli && await ReadAntigravityCliAsync(snapshot, now, ct, lifetime)) return;
+        if (!localOnly && _antigravityCli && await ReadAntigravityCliAsync(snapshot, now, ct, lifetime)) return;
 
         if (desktop.AntigravityUnreadable)
         {
             var label = Loc.T("无法读取", "Cannot read");
             var reason = Loc.T("Antigravity 以管理员身份运行，BrimDeck 无法读取。请以普通权限启动 Antigravity", "Antigravity runs as administrator, so BrimDeck cannot read it. Start Antigravity without administrator rights.");
-            if (!TryShowRetainedAntigravity(snapshot, now, label, reason))
+            if (!TryShowRetainedAntigravity(snapshot, now, label, reason, localOnly))
             { snapshot.StatusLabel = label; snapshot.Status = reason; }
             return;
         }
 
         var missing = Loc.T("未检测到 Antigravity 应用或 IDE 的本地用量服务", "The local usage service of the Antigravity app or IDE was not found.");
-        if (!TryShowRetainedAntigravity(snapshot, now, Loc.T("上次读取", "Last reading"), missing))
+        if (!TryShowRetainedAntigravity(snapshot, now, Loc.T("上次读取", "Last reading"), missing, localOnly))
         { snapshot.StatusLabel = Loc.T("服务未就绪", "Service not ready"); snapshot.Status = missing; }
     }
 
@@ -2389,6 +2395,26 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     internal Func<string, IReadOnlyList<string>, CancellationToken, Task<QoderUsage.Reading>>? QoderDaemon { get; init; }
     internal Func<int, CancellationToken, Task<QoderUsage.Reading>>? QoderIde { get; init; }
     internal Func<QoderUsage.Edition, bool?>? QoderSwitch { get; init; }
+
+    // The indicator's quota fill never starts a Qoder read (its daemon, desktop API or IDE) or touches its pending task: it
+    // shows only a reading another round already has (or one restored from the last run), or no reading when there is none.
+    private void ReadQoderKeptOnly(ProviderSnapshot snapshot, DateTimeOffset now)
+    {
+        var edition = QoderUsage.For(snapshot.Id);
+        var kept = _qoder.GetOrAdd(snapshot.Id, _ => new());
+        lock (kept)
+        {
+            if (kept.Reading is { } reading && reading.Metrics.Any(m => StillHolds(m, now)))
+            {
+                ShowQoder(snapshot, edition, kept, now, Loc.T("指示条不单独读取积分", "The indicator does not refresh credits on its own"));
+                snapshot.StatusLabel = Loc.T("上次读取", "Last reading");
+                return;
+            }
+            snapshot.StatusLabel = Loc.T("无读数", "No reading");
+            snapshot.Status = Loc.T("指示条不单独启动 Qoder 后台读取；用量页或摘要显示时会读取",
+                "The indicator does not start a Qoder read on its own; it is read while the usage page or a summary shows it.");
+        }
+    }
 
     private async Task ReadQoderAsync(ProviderSnapshot snapshot, DateTimeOffset now, CancellationToken ct, CancellationToken lifetime)
     {

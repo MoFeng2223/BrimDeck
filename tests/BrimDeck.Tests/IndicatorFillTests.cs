@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using BrimDeck.Core;
 
@@ -146,7 +147,13 @@ internal static class IndicatorFillTests
             var secrets = new FillSecrets();
             var locations = DataLocations.Resolve(Path.Combine(root, "home"), Path.Combine(root, "roam"), Path.Combine(root, "local"), null, "");
             using var http = new HttpClient(handler);
-            using var service = new UsageService(new FillDesktop(), locations, http, secrets: secrets);
+            var desktop = new FillDesktop();
+            int qoderDaemonCalls = 0, qoderIdeCalls = 0;
+            using var service = new UsageService(desktop, locations, http, secrets: secrets)
+            {
+                QoderDaemon = (_, _, _) => { qoderDaemonCalls++; throw new InvalidOperationException("sidecar must not start the Qoder daemon"); },
+                QoderIde = (_, _) => { qoderIdeCalls++; throw new InvalidOperationException("sidecar must not read the Qoder IDE"); }
+            };
             var siteA = new AppEntry { QuotaSource = ProviderId.Custom, Script = """async function fetchUsage(ctx) { await ctx.http.get("https://a.test/usage"); return [{ title: "配额", percent: 25 }]; }""" };
             var siteB = new AppEntry { QuotaSource = ProviderId.Custom, Script = """async function fetchUsage(ctx) { await ctx.http.get("https://b.test/usage"); return [{ title: "配额", percent: 60 }]; }""" };
             var readA = await service.RefreshFillQuotasAsync([siteA]);
@@ -161,20 +168,65 @@ internal static class IndicatorFillTests
             check("Indicator fill: the sidecar reads only the chosen custom application, and offline Grok Bot makes no online request",
                 Near(IndicatorFillValues.Quota(siteA, readA), .25) && Near(IndicatorFillValues.Quota(siteB, readB), .6)
                 && onlyB && grokLocalOnly);
-            using var cancelled = new CancellationTokenSource(); cancelled.Cancel();
-            bool cancelledBeforeRead = false; int callsBefore = handler.Uris.Count;
-            try { await service.RefreshFillQuotasAsync([siteB], cancelled.Token); }
-            catch (OperationCanceledException) { cancelledBeforeRead = true; }
-            check("Indicator fill: a revoked sidecar read waiting for the usage lock sends no requests after revocation",
-                cancelledBeforeRead && handler.Uris.Count == callsBefore);
+            // Revocation while genuinely waiting on the usage lock (held here by the test) must abort before any request.
+            var gate = (SemaphoreSlim)typeof(UsageService).GetField("_gate", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(service)!;
+            using var revoked = new CancellationTokenSource();
+            int callsBefore = handler.Uris.Count;
+            bool cancelledWhileWaiting = false;
+            gate.Wait();
+            try
+            {
+                var waitingRead = service.RefreshFillQuotasAsync([siteB], revoked.Token);
+                await Task.Delay(200);
+                bool stillBlocked = !waitingRead.IsCompleted && handler.Uris.Count == callsBefore;
+                revoked.Cancel();
+                try { await waitingRead; }
+                catch (OperationCanceledException) { cancelledWhileWaiting = true; }
+                check("Indicator fill: a sidecar read revoked while waiting for the usage lock sends no requests after revocation",
+                    stillBlocked && cancelledWhileWaiting && handler.Uris.Count == callsBefore);
+            }
+            finally { gate.Release(); }
+
+            // Antigravity: never runs the CLI, never shows a CLI-only kept reading, never changes the shared CLI mode flag.
+            var agFlag = typeof(UsageService).GetField("_antigravityCli", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            agFlag.SetValue(service, true);
+            var agApp = new AppEntry { QuotaSource = ProviderId.Antigravity, AntigravityCli = true };
+            var agStateField = typeof(UsageService).GetField("_antigravityState", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            var agReadingField = agStateField.GetValue(service)!.GetType().GetField("Reading")!;
+            var nowTime = DateTimeOffset.UtcNow;
+            service.RestoreLastReadings([new ProviderSnapshot(ProviderId.Antigravity) { Source = "Antigravity CLI", QuotaTime = nowTime,
+                Metrics = [new UsageMetric(MetricKind.Percent, "每周") { Id = "w", Percent = 66 }] }]);
+            var agCliResult = await service.RefreshFillQuotasAsync([agApp]);
+            bool cliCacheHidden = IndicatorFillValues.Quota(agApp, agCliResult) is null && desktop.AntigravityCliCalls == 0 && Equals(agFlag.GetValue(service), true);
+            agReadingField.SetValue(agStateField.GetValue(service), null);
+            service.RestoreLastReadings([new ProviderSnapshot(ProviderId.Antigravity) { Source = "Antigravity", QuotaTime = nowTime,
+                Metrics = [new UsageMetric(MetricKind.Percent, "每周") { Id = "w", Percent = 45 }] }]);
+            var agLocalResult = await service.RefreshFillQuotasAsync([agApp]);
+            bool localCacheShown = Near(IndicatorFillValues.Quota(agApp, agLocalResult), .45) && desktop.AntigravityCliCalls == 0 && Equals(agFlag.GetValue(service), true);
+            check("Indicator fill: Antigravity fill never starts the CLI, never shows CLI-only cache, never changes the shared CLI flag, and uses non-CLI cache",
+                cliCacheHidden && localCacheShown);
+
+            // Qoder: no daemon or IDE read is started; only an existing kept reading shows, and none shows when none is kept.
+            var qoderApp = new AppEntry { QuotaSource = ProviderId.Qoder };
+            var qoderEmpty = await service.RefreshFillQuotasAsync([qoderApp]);
+            bool qoderEmptyHidden = IndicatorFillValues.Quota(qoderApp, qoderEmpty) is null && qoderDaemonCalls == 0 && qoderIdeCalls == 0;
+            service.RestoreLastReadings([new ProviderSnapshot(ProviderId.Qoder) { Source = "Qoder", QuotaTime = nowTime,
+                Metrics = [new UsageMetric(MetricKind.Count, "积分") { Id = "c", Total = 100, Used = 40 }] }]);
+            var qoderKept = await service.RefreshFillQuotasAsync([qoderApp]);
+            bool qoderKeptShown = Near(IndicatorFillValues.Quota(qoderApp, qoderKept), .4) && qoderDaemonCalls == 0 && qoderIdeCalls == 0;
+            check("Indicator fill: Qoder fill shows only an existing reading and never starts its daemon or IDE background reads",
+                qoderEmptyHidden && qoderKeptShown);
         }
         finally { try { Directory.Delete(root, recursive: true); } catch (IOException) { } }
     }
 
     private sealed class FillDesktop : IDesktopSources
     {
+        public int AntigravityCliCalls;
         public string? ReadCursorToken(string database) => null;
         public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) => Task.FromResult<IReadOnlyList<LocalEndpoint>>([]);
+        public Task<AntigravityCliResult> ReadAntigravityCliResultAsync(CancellationToken cancellation)
+        { AntigravityCliCalls++; return Task.FromResult(new AntigravityCliResult(AntigravityCliStatus.Failed)); }
     }
     private sealed class FillSecrets : IProviderSecrets
     {
