@@ -164,6 +164,7 @@ internal static class IndicatorFillTests
                 new AppEntry { QuotaSource = ProviderId.MiMo }, new AppEntry { QuotaSource = ProviderId.Qianwen }, new AppEntry { QuotaSource = ProviderId.QwenCloud },
                 new AppEntry { QuotaSource = ProviderId.WorkBuddy }, new AppEntry { QuotaSource = ProviderId.WorkBuddyAi },
                 new AppEntry { QuotaSource = ProviderId.CodeBuddy }, new AppEntry { QuotaSource = ProviderId.CodeBuddyCn },
+                new AppEntry { QuotaSource = ProviderId.Kimi }, new AppEntry { QuotaSource = ProviderId.MiMoLinked },
             };
             var customAndZcode = await service.RefreshFillQuotasAsync(blockedApps);
             int httpAfterCustom = handler.Uris.Count;
@@ -174,8 +175,10 @@ internal static class IndicatorFillTests
                 && customAndZcode.Count == 0 && httpAfterCustom == 0);
             var offlineGrok = new AppEntry { QuotaSource = ProviderId.GrokBot, QuotaOnline = false };
             var grok = await service.RefreshFillQuotasAsync([offlineGrok]);
-            bool grokLocalOnly = handler.Uris.Count == 0 && grok.Any(snapshot => snapshot.Configurations.Contains(ProviderCatalog.LocalQuota));
-            check("Indicator fill: offline Grok Bot makes no online request on the sidecar", grokLocalOnly);
+            var offlineClaude = new AppEntry { QuotaSource = ProviderId.Claude, QuotaOnline = false };
+            var claude = await service.RefreshFillQuotasAsync([offlineClaude]);
+            check("Indicator fill: offline Grok Bot and offline Claude start no online request and no uncancellable local history read on the sidecar",
+                handler.Uris.Count == 0 && grok.Count == 0 && claude.Count == 0);
 
             // Revocation while genuinely waiting on the usage lock (held here by the test) must abort before any request.
             var gate = (SemaphoreSlim)typeof(UsageService).GetField("_gate", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(service)!;
@@ -258,7 +261,7 @@ internal static class IndicatorFillTests
                 && qoderDaemonCalls == 0 && qoderIdeCalls == 0 && desktop.QoderDesktopSignInCalls == qoderDesktopBefore
                 && handler.Uris.Count == urisBeforeQoder && pendingQ is null && pendingCn is null && keptCnCount == 2);
 
-            // Disk quota caches (Claude/Kimi) are never written or deleted by a fill-only read, even where ForgetKimi would delete.
+            // Disk quota caches are never written or deleted by a fill-only read (Kimi is excluded outright; this file stays untouched).
             Directory.CreateDirectory(root);
             string kimiCacheFile = Path.Combine(root, "kimi-quota.json");
             File.WriteAllText(kimiCacheFile, "sentinel-cache-content");

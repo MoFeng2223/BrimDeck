@@ -325,13 +325,15 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     // - Copilot: fallback starts its --headless runtime process;
     // - CodeAgent: may run codeagentcli to renew sign-in and waits on credit-hours requests outside the round's token;
     // - MiMo: renews refused cookies and writes them back;
+    // - MiMoLinked: pay-as-you-go keys also query daily usage and compute monthly spend;
     // - Qianwen / QwenCloud: may issue a new CLI console token (GenerateCLIAccessToken);
     // - WorkBuddy family: may renew sign-in and write credentials back;
+    // - Kimi: mutates the shared retained-reading memory state and (in full rounds) its disk cache;
     // - custom script sources: run third-party scripts and touch their own retry/credential state.
     private static readonly ProviderId[] NonSidecarFillSources =
     [
-        ProviderId.ZCode, ProviderId.Copilot, ProviderId.CodeAgent, ProviderId.MiMo,
-        ProviderId.Qianwen, ProviderId.QwenCloud,
+        ProviderId.ZCode, ProviderId.Copilot, ProviderId.CodeAgent, ProviderId.MiMo, ProviderId.MiMoLinked,
+        ProviderId.Qianwen, ProviderId.QwenCloud, ProviderId.Kimi,
         ProviderId.WorkBuddy, ProviderId.WorkBuddyAi, ProviderId.CodeBuddy, ProviderId.CodeBuddyCn,
     ];
     public static bool SidecarFillSource(ProviderId id)
@@ -339,7 +341,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
 
     // The indicator's quota fill when no usage page or summary asks for quotas (App's sidecar): reads only the chosen built-in
     // applications' quotas. Never runs custom scripts or ZCode reads, never reads token histories, prices or UsageLastSeen,
-    // and respects the online switch of Claude and Grok Bot (local snapshots instead). Antigravity reads local endpoints or
+    // and respects the online switch of Claude and Grok Bot (offline local history is never read by the fill alone). Antigravity reads local endpoints or
     // its non-CLI kept reading only (no CLI, no CLI-only cache, shared mode flags untouched); Qoder shows only an existing
     // kept reading whose metrics still hold (no daemon/API/IDE background read is started).
     public async Task<List<ProviderSnapshot>> RefreshFillQuotasAsync(IReadOnlyList<AppEntry> apps, CancellationToken cancellation = default)
@@ -353,13 +355,12 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         {
             bool claudeOnline = wanted.Any(app => app.QuotaSource == ProviderId.Claude && app.QuotaOnline);
             bool grokBotOnline = wanted.Any(app => app.QuotaSource == ProviderId.GrokBot && app.QuotaOnline);
-            bool claudeLocal = wanted.Any(app => app.QuotaSource == ProviderId.Claude && ProviderCatalog.ReadsLocalQuota(app));
-            bool grokBotLocal = wanted.Any(app => app.QuotaSource == ProviderId.GrokBot && ProviderCatalog.ReadsLocalQuota(app));
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
             deadline.CancelAfter(Deadline);
             var tasks = new List<Task<ProviderSnapshot>>();
             foreach (var id in wanted.Select(app => app.QuotaSource).Distinct())
             {
+                // Online Claude / Grok Bot only: offline local history walks take no round token and would hold _gate past revocation.
                 if (id is ProviderId.GrokBot && !grokBotOnline) continue;
                 if (id is ProviderId.Claude && !claudeOnline) continue;
                 List<AppEntry?> rows = ProviderCatalog.HasLogin(id)
@@ -368,11 +369,8 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                 foreach (var row in rows)
                     tasks.Add(FetchAsync(id, null, claudeOnline, deadline.Token, cancellation, row, readUsage: false, finished: null, quotaOnly: true));
             }
-            var locals = new List<Task<ProviderSnapshot>>();
-            if (claudeLocal) locals.Add(Task.Run(() => ReadClaudeLocal(null), CancellationToken.None));
-            if (grokBotLocal) locals.Add(Task.Run(() => ReadGrokBotLocal(null), CancellationToken.None));
-            await Task.WhenAll(tasks.Concat(locals));
-            return [.. tasks.Select(task => task.Result), .. locals.Select(task => task.Result)];
+            await Task.WhenAll(tasks);
+            return [.. tasks.Select(task => task.Result)];
         }
         finally { _fillOnlyRound = false; _gate.Release(); }
     }
