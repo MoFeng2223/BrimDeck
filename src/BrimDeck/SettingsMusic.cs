@@ -107,8 +107,8 @@ public sealed partial class SettingsWindow
                 Change(s => s.IndicatorFillApp = id);
             };
             var appRow = Row(Loc.T("应用", "App"), appChoice, help: () => Loc.T(
-                "选择显示哪个已启用应用的配额；显示该应用配额环所用的那项额度（未指定时为已用比例最高的一项），按已用比例填充。仅指示条显示配额时：Antigravity 只读本地服务或已有非 CLI 读数（不启动 CLI、不显示 CLI 读数），Qoder 只显示已有读数（不单独启动后台读取）。",
-                "Choose the enabled app whose quota shows; it is the quota the app's ring shows (its most used one when none is chosen), filled by the used share. When only the indicator shows quotas, Antigravity reads local endpoints only (never CLI or CLI-only cache) and Qoder shows only an existing reading (never starting a background read)."));
+                "选择显示哪个已启用应用的配额；显示该应用配额环所用的那项额度（未指定时为已用比例最高的一项），按已用比例填充。仅指示条显示配额时：Antigravity 只读本地服务或非 CLI 缓存，Qoder 只显示有效已有读数；ZCode 与自定义脚本来源不在指示条单独读取（用量页或摘要显示时正常读取）。",
+                "Choose the enabled app whose quota shows; it is the quota the app's ring shows (its most used one when none is chosen), filled by the used share. When only the indicator shows quotas, Antigravity uses local endpoints or non-CLI cache and Qoder shows only unexpired existing readings; ZCode and custom script apps are read only while the usage page or a summary shows them."));
 
             // Remembers the chosen device (and every connected one, in the list's order) in DeviceChoices, so it stays listed as
             // not connected while it is away instead of as a device removed from the list.

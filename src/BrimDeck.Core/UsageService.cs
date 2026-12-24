@@ -291,8 +291,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             var configured = Task.Run(async () =>
             {
                 List<ProviderSnapshot> read;
-                // An empty full round (only a sidecar asks for quotas) must not prune the sidecar's Retry-After memory.
-                try { read = settings.EnabledApps.Count > 0 ? await _configured.RefreshAsync(settings.EnabledApps, deadline.Token) : []; }
+                try { read = await _configured.RefreshAsync(settings.EnabledApps, deadline.Token); }
                 // The deadline, not the application's end: the sources that were still being read show a timeout, and the others stay.
                 catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
                 {
@@ -318,14 +317,19 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         finally { _gate.Release(); }
     }
 
-    // The indicator's quota fill when no usage page or summary asks for quotas (App's sidecar): reads only the chosen
-    // applications' quotas. Never reads token histories, prices or UsageLastSeen, never drops Retry-After memory of
-    // unselected sites (prune: false), and respects the online switch of Claude and Grok Bot (local snapshots instead).
-    // Antigravity reads local endpoints or its non-CLI kept reading only (no CLI, no CLI-only cache, shared mode flags
-    // untouched); Qoder shows only an existing kept reading (no daemon/IDE/API background read is started).
+    // Sources whose quota the indicator's fill may read on its own (App's sidecar): built-in quotas that can be read without
+    // launching a background daemon/CLI job (ZCode and custom script sources are read only by full rounds for a page/summary).
+    public static bool SidecarFillSource(ProviderId id) => ProviderCatalog.IsBuiltIn(id) && id != ProviderId.ZCode;
+
+    // The indicator's quota fill when no usage page or summary asks for quotas (App's sidecar): reads only the chosen built-in
+    // applications' quotas. Never runs custom scripts or ZCode reads, never reads token histories, prices or UsageLastSeen,
+    // and respects the online switch of Claude and Grok Bot (local snapshots instead). Antigravity reads local endpoints or
+    // its non-CLI kept reading only (no CLI, no CLI-only cache, shared mode flags untouched); Qoder shows only an existing
+    // kept reading whose metrics still hold (no daemon/API/IDE background read is started).
     public async Task<List<ProviderSnapshot>> RefreshFillQuotasAsync(IReadOnlyList<AppEntry> apps, CancellationToken cancellation = default)
     {
-        var wanted = apps.DistinctBy(app => app.InstanceId).ToList();
+        cancellation.ThrowIfCancellationRequested();
+        var wanted = apps.Where(app => SidecarFillSource(app.QuotaSource)).DistinctBy(app => app.InstanceId).ToList();
         if (wanted.Count == 0) return [];
         await _gate.WaitAsync(cancellation);
         try
@@ -334,12 +338,10 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             bool grokBotOnline = wanted.Any(app => app.QuotaSource == ProviderId.GrokBot && app.QuotaOnline);
             bool claudeLocal = wanted.Any(app => app.QuotaSource == ProviderId.Claude && ProviderCatalog.ReadsLocalQuota(app));
             bool grokBotLocal = wanted.Any(app => app.QuotaSource == ProviderId.GrokBot && ProviderCatalog.ReadsLocalQuota(app));
-            // No shared mode flags are touched and no Antigravity CLI or Qoder background task is started here: the fill's
-            // quotaOnly fetches read Antigravity from local endpoints (or its non-CLI kept reading) and Qoder from its kept reading.
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
             deadline.CancelAfter(Deadline);
             var tasks = new List<Task<ProviderSnapshot>>();
-            foreach (var id in wanted.Select(app => app.QuotaSource).Where(ProviderCatalog.IsBuiltIn).Distinct())
+            foreach (var id in wanted.Select(app => app.QuotaSource).Distinct())
             {
                 if (id is ProviderId.GrokBot && !grokBotOnline) continue;
                 if (id is ProviderId.Claude && !claudeOnline) continue;
@@ -349,27 +351,11 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                 foreach (var row in rows)
                     tasks.Add(FetchAsync(id, null, claudeOnline, deadline.Token, cancellation, row, readUsage: false, finished: null, quotaOnly: true));
             }
-            async Task<List<ProviderSnapshot>> ReadCustomAsync()
-            {
-                var custom = wanted.Where(app => !ProviderCatalog.IsBuiltIn(app.QuotaSource)).ToList();
-                if (custom.Count == 0) return [];
-                try { return await _configured.RefreshAsync(custom, deadline.Token, prune: false); }
-                catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
-                {
-                    return [.. custom.Select(app => new ProviderSnapshot(app.QuotaSource)
-                    {
-                        Configurations = [app.ConfigurationKey], Source = ProviderCatalog.Name(app.QuotaSource),
-                        StatusLabel = Loc.T("读取超时", "Timed out"), Status = Loc.T("读取超时，稍后重试", "Reading timed out. Retrying later.")
-                    })];
-                }
-            }
-            var customTask = Task.Run(ReadCustomAsync, CancellationToken.None); // ReadSecret (DPAPI) off the UI thread
             var locals = new List<Task<ProviderSnapshot>>();
             if (claudeLocal) locals.Add(Task.Run(() => ReadClaudeLocal(null), CancellationToken.None));
             if (grokBotLocal) locals.Add(Task.Run(() => ReadGrokBotLocal(null), CancellationToken.None));
             await Task.WhenAll(tasks.Concat(locals));
-            var customSnapshots = await customTask;
-            return [.. tasks.Select(task => task.Result), .. customSnapshots, .. locals.Select(task => task.Result)];
+            return [.. tasks.Select(task => task.Result), .. locals.Select(task => task.Result)];
         }
         finally { _gate.Release(); }
     }
@@ -565,7 +551,9 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                     await ReadAntigravityAsync(snapshot, now, start, ct, lifetime, localOnly: quotaOnly);
                     break;
                 case ProviderId.ZCode:
-                    await ReadZCodeAsync(snapshot, now, ct);
+                    // quotaOnly is excluded above too; never start ZCode's timed requests for a fill-only read.
+                    if (!quotaOnly) await ReadZCodeAsync(snapshot, now, ct);
+                    else { snapshot.StatusLabel = Loc.T("仅同步时读取", "Read on full sync"); snapshot.Status = Loc.T("ZCode 配额在用量页或摘要显示时读取", "ZCode quotas are read while the usage page or a summary shows them."); }
                     break;
                 case ProviderId.Copilot:
                     await ReadCopilotAsync(snapshot, row!.CopilotAccountId, now, ct);
@@ -1670,7 +1658,9 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                 if (quotas.Count > 0)
                 {
                     var metrics = quotas.Select(UsageMetric.FromQuota).ToList();
-                    _antigravityState.Reading = new(attemptTime, metrics, "", "", "Antigravity CLI", FromCli: true);
+                    // A newer local (non-CLI) reading stands over a CLI task that started before it.
+                    if (_antigravityState.Reading is not { FromCli: false } local || local.Time <= attemptTime)
+                        _antigravityState.Reading = new(attemptTime, metrics, "", "", "Antigravity CLI", FromCli: true);
                     _antigravityState.LastFailure = null;
                     succeeded = true;
                 }
@@ -2404,9 +2394,13 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         var kept = _qoder.GetOrAdd(snapshot.Id, _ => new());
         lock (kept)
         {
-            if (kept.Reading is { } reading && reading.Metrics.Any(m => StillHolds(m, now)))
+            if (kept.Reading is { } reading && reading.Metrics.Where(m => StillHolds(m, now)).ToList() is { Count: > 0 } valid)
             {
+                // Filter only this snapshot's metrics (a plan allowance may expire while add-on credits remain); never touch kept.Reading.
                 ShowQoder(snapshot, edition, kept, now, Loc.T("指示条不单独读取积分", "The indicator does not refresh credits on its own"));
+                snapshot.Metrics = valid;
+                snapshot.Quotas = [.. valid.Where(m => m.Kind == MetricKind.Percent && m.Percent is not null)
+                    .Select(m => new Quota(m.Label, m.Percent!.Value, m.ResetAt, m.Window, m.Start))];
                 snapshot.StatusLabel = Loc.T("上次读取", "Last reading");
                 return;
             }

@@ -100,7 +100,7 @@ public partial class App
 
     internal void PresentQuotaFill(MainWindow deck, AppEntry? app)
     {
-        if (app is null) _quotaFill.Remove(deck); else _quotaFill[deck] = app;
+        if (app is { } chosen && BrimDeck.Core.UsageService.SidecarFillSource(chosen.QuotaSource)) _quotaFill[deck] = chosen; else _quotaFill.Remove(deck);
         SyncFillQuotaSchedule();
     }
 

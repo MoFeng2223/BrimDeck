@@ -83,7 +83,7 @@ BrimDeck sits at the top center of the screen and comes in three styles: Notch (
 
   <img src="docs/en-US/images/compact-weather.png" width="227" alt="Weather in the notch: a cloud icon and 12°C beside the quota rings">
 
-- The Indicator's inner fill can show a percentage: playback progress (the default), a chosen AI app's quota, CPU, memory, GPU, system drive, the machine's battery, or a chosen wireless device's charge; one source at a time, in the panel theme's colour, hidden while it has no reading. (with only the indicator showing quotas: Antigravity uses local endpoints or non-CLI cache, Qoder shows only an existing reading; neither starts background reads)
+- The Indicator's inner fill can show a percentage: playback progress (the default), a chosen AI app's quota, CPU, memory, GPU, system drive, the machine's battery, or a chosen wireless device's charge; one source at a time, in the panel theme's colour, hidden while it has no reading. (with only the indicator showing quotas: Antigravity uses local endpoints or non-CLI cache and Qoder shows only unexpired existing readings; ZCode and custom script apps are read only with the usage page or a summary)
 
 - Size and position are both adjustable: drag a handle at either end to change the width, or double-click it to turn auto width on or off; drag the handle above the clock on the open panel to move it; it can hang from any of the four edges of the screen, or sit inside the taskbar.
 

@@ -140,6 +140,7 @@ internal static class IndicatorFillTests
 
     private static async Task ServiceChecks(Action<string, bool> check)
     {
+        static bool Near(double? value, double target) => value is { } v && Math.Abs(v - target) < 1e-6;
         string root = Path.Combine(Path.GetTempPath(), "bd-fill-quota-" + Guid.NewGuid().ToString("N"));
         try
         {
@@ -156,18 +157,17 @@ internal static class IndicatorFillTests
             };
             var siteA = new AppEntry { QuotaSource = ProviderId.Custom, Script = """async function fetchUsage(ctx) { await ctx.http.get("https://a.test/usage"); return [{ title: "配额", percent: 25 }]; }""" };
             var siteB = new AppEntry { QuotaSource = ProviderId.Custom, Script = """async function fetchUsage(ctx) { await ctx.http.get("https://b.test/usage"); return [{ title: "配额", percent: 60 }]; }""" };
-            var readA = await service.RefreshFillQuotasAsync([siteA]);
-            handler.Uris.Clear();
-            var readB = await service.RefreshFillQuotasAsync([siteB]);
-            bool onlyB = handler.Uris.Contains("https://b.test/usage") && !handler.Uris.Contains("https://a.test/usage");
-            static bool Near(double? value, double expected) => value is { } got && Math.Abs(got - expected) < 1e-9;
-            handler.Uris.Clear();
+            var zcode = new AppEntry { QuotaSource = ProviderId.ZCode };
+            var customAndZcode = await service.RefreshFillQuotasAsync([siteA, siteB, zcode]);
+            int httpAfterCustom = handler.Uris.Count;
+            check("Indicator fill: custom scripts and ZCode are never run by the sidecar",
+                !UsageService.SidecarFillSource(ProviderId.Custom) && !UsageService.SidecarFillSource(ProviderId.ZCode)
+                && UsageService.SidecarFillSource(ProviderId.Codex) && customAndZcode.Count == 0 && httpAfterCustom == 0);
             var offlineGrok = new AppEntry { QuotaSource = ProviderId.GrokBot, QuotaOnline = false };
             var grok = await service.RefreshFillQuotasAsync([offlineGrok]);
             bool grokLocalOnly = handler.Uris.Count == 0 && grok.Any(snapshot => snapshot.Configurations.Contains(ProviderCatalog.LocalQuota));
-            check("Indicator fill: the sidecar reads only the chosen custom application, and offline Grok Bot makes no online request",
-                Near(IndicatorFillValues.Quota(siteA, readA), .25) && Near(IndicatorFillValues.Quota(siteB, readB), .6)
-                && onlyB && grokLocalOnly);
+            check("Indicator fill: offline Grok Bot makes no online request on the sidecar", grokLocalOnly);
+
             // Revocation while genuinely waiting on the usage lock (held here by the test) must abort before any request.
             var gate = (SemaphoreSlim)typeof(UsageService).GetField("_gate", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(service)!;
             using var revoked = new CancellationTokenSource();
@@ -176,7 +176,7 @@ internal static class IndicatorFillTests
             gate.Wait();
             try
             {
-                var waitingRead = service.RefreshFillQuotasAsync([siteB], revoked.Token);
+                var waitingRead = service.RefreshFillQuotasAsync([new AppEntry { QuotaSource = ProviderId.Codex, QuotaOnline = true }], revoked.Token);
                 await Task.Delay(200);
                 bool stillBlocked = !waitingRead.IsCompleted && handler.Uris.Count == callsBefore;
                 revoked.Cancel();
@@ -206,24 +206,45 @@ internal static class IndicatorFillTests
             check("Indicator fill: Antigravity fill never starts the CLI, never shows CLI-only cache, never changes the shared CLI flag, and uses non-CLI cache",
                 cliCacheHidden && localCacheShown);
 
-            // Qoder: no daemon or IDE read is started; only an existing kept reading shows, and none shows when none is kept.
+            // Qoder: no daemon, desktop sign-in or IDE read and no background task is created; only unexpired metrics show,
+            // and the shared kept cache is left unfiltered.
+            var qoderDesktopBefore = desktop.QoderDesktopSignInCalls;
             var qoderApp = new AppEntry { QuotaSource = ProviderId.Qoder };
-            var qoderEmpty = await service.RefreshFillQuotasAsync([qoderApp]);
-            bool qoderEmptyHidden = IndicatorFillValues.Quota(qoderApp, qoderEmpty) is null && qoderDaemonCalls == 0 && qoderIdeCalls == 0;
+            var qoderCnApp = new AppEntry { QuotaSource = ProviderId.QoderCn };
+            var qoderDictField = typeof(UsageService).GetField("_qoder", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            Func<ProviderId, (object Kept, object? Pending)> qoderState = id =>
+            {
+                var dict = qoderDictField.GetValue(service)!;
+                var item = dict.GetType().GetMethod("get_Item")!.Invoke(dict, [id]);
+                var pending = item!.GetType().GetField("Pending")!.GetValue(item);
+                return (item, pending);
+            };
             service.RestoreLastReadings([new ProviderSnapshot(ProviderId.Qoder) { Source = "Qoder", QuotaTime = nowTime,
-                Metrics = [new UsageMetric(MetricKind.Count, "积分") { Id = "c", Total = 100, Used = 40 }] }]);
-            var qoderKept = await service.RefreshFillQuotasAsync([qoderApp]);
-            bool qoderKeptShown = Near(IndicatorFillValues.Quota(qoderApp, qoderKept), .4) && qoderDaemonCalls == 0 && qoderIdeCalls == 0;
-            check("Indicator fill: Qoder fill shows only an existing reading and never starts its daemon or IDE background reads",
-                qoderEmptyHidden && qoderKeptShown);
+                Metrics = [new UsageMetric(MetricKind.Percent, "套餐") { Id = "p", Percent = 90, ExpiresAt = nowTime.AddHours(-1) }] },
+                new ProviderSnapshot(ProviderId.QoderCn) { Source = "Qoder CN", QuotaTime = nowTime,
+                Metrics = [new UsageMetric(MetricKind.Percent, "套餐") { Id = "p", Percent = 90, ExpiresAt = nowTime.AddHours(-1) },
+                    new UsageMetric(MetricKind.Percent, "加购") { Id = "a", Percent = 30 }] }]);
+            int urisBeforeQoder = handler.Uris.Count;
+            var qoderEmpty = await service.RefreshFillQuotasAsync([qoderApp]);
+            var qoderMixed = await service.RefreshFillQuotasAsync([qoderCnApp]);
+            var (keptCn, pendingCn) = qoderState(ProviderId.QoderCn);
+            var (_, pendingQ) = qoderState(ProviderId.Qoder);
+            var keptReading = keptCn.GetType().GetField("Reading")!.GetValue(keptCn)!;
+            int keptCnCount = ((System.Collections.ICollection)keptReading.GetType().GetProperty("Metrics")!.GetValue(keptReading)!).Count;
+            check("Indicator fill: Qoder fill starts no daemon, desktop sign-in, IDE call or background task, shows only unexpired metrics and never edits the cache",
+                IndicatorFillValues.Quota(qoderApp, qoderEmpty) is null
+                && Near(IndicatorFillValues.Quota(qoderCnApp, qoderMixed), .3)
+                && qoderDaemonCalls == 0 && qoderIdeCalls == 0 && desktop.QoderDesktopSignInCalls == qoderDesktopBefore
+                && handler.Uris.Count == urisBeforeQoder && pendingQ is null && pendingCn is null && keptCnCount == 2);
         }
         finally { try { Directory.Delete(root, recursive: true); } catch (IOException) { } }
     }
 
     private sealed class FillDesktop : IDesktopSources
     {
-        public int AntigravityCliCalls;
+        public int AntigravityCliCalls, QoderDesktopSignInCalls;
         public string? ReadCursorToken(string database) => null;
+        public string? ReadQoderDesktopSignIn(string folder) { QoderDesktopSignInCalls++; return null; }
         public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) => Task.FromResult<IReadOnlyList<LocalEndpoint>>([]);
         public Task<AntigravityCliResult> ReadAntigravityCliResultAsync(CancellationToken cancellation)
         { AntigravityCliCalls++; return Task.FromResult(new AntigravityCliResult(AntigravityCliStatus.Failed)); }
