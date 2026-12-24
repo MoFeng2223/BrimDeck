@@ -1,0 +1,28 @@
+tests/BrimDeck.Tests/DeviceProtocolTests.cs
+  s_1aeec62a473a0a::t_8419ce77b1bb37 329-335
+src/BrimDeck.Core/DeviceProtocols.cs
+  s_1aeec62a473a0a::t_8419ce77b1bb37 1299-1301
+src/BrimDeck/Native/HidBatteries.cs
+  s_1aeec62a473a0a::t_8419ce77b1bb37 1799
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.6",
+  "base_commit_sha": "f11ad3844b87128781f15330d0e2be282d73e203",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_1aeec62a473a0a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24fce-bc3d-7090-b45c-e8ebc27e5858",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

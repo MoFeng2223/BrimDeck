@@ -1,0 +1,20 @@
+src/BrimDeck/SettingsTransparency.cs
+  s_cdac1ae0676be2::t_b108973055d554 38-39
+  s_cdac1ae0676be2::t_5404fd42b1cab2 27-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.6",
+  "base_commit_sha": "a8c598cadcf2516812f0ba116f9d1c6989462c7b",
+  "prompts": {},
+  "sessions": {
+    "s_cdac1ae0676be2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3d391cac-838a-4186-a8c3-afd9c86943b4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
