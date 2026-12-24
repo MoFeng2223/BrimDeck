@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -136,6 +137,15 @@ internal static class MagpieUsageTests
             && Math.Abs(counted[2].UsedPercent!.Value - 90.83155429919947) < 1e-9 && counted[2].CountText == "2,723.13 / 2,998"
             && countedZero is { Kind: MetricKind.Count, Label: "Credits", Used: 0m, Total: 1600m, Unit: "credits", UsedPercent: 0 }
             && countedZero.CountText == "0 / 1,600");
+        var savedCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+            check("Magpie 的 Count 文本在 de-DE 下使用一致的不变区域格式",
+                counted[1].CountText == "2,223.13 / 2,498" && counted[2].CountText == "2,723.13 / 2,998"
+                && countedZero.CountText == "0 / 1,600");
+        }
+        finally { CultureInfo.CurrentCulture = savedCulture; }
 
         var countedBoundary = MagpieUsage.Parse(Quotas("""
             [{"provider":"p","name":"count boundary","pin":"p/cb","windows":[
