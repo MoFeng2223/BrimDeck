@@ -43,6 +43,7 @@ The same tool can appear in several columns. It is read only once, and totals ar
 | OpenCode Go | ✓ | | Enter an OpenCode Console API key in settings |
 | Command Code API | ✓ | | Enter a Command Code API key in settings |
 | OpenRouter | ✓ | | Enter an OpenRouter API key in settings |
+| Magpie | ✓ | | Enter a Magpie gateway address (default `http://127.0.0.1:3425`) and an optional gateway key in settings |
 | New API, Sub2API relay sites | ✓ | | Enter the site address and key in settings |
 | Custom | ✓ | | Write a short JavaScript script |
 
@@ -234,7 +235,7 @@ Volcengine Ark (China) and BytePlus ModelArk (international) provide quotas only
 
 ## Sources entered by hand
 
-Choose Zhipu GLM, Z.ai GLM, Xiaomi MiMo API, Xiaomi MiMo Token Plan, DeepSeek, Kimi Code API, Kimi Open Platform, OpenCode Go, Command Code API, OpenRouter, New API, Sub2API or Custom as the quota source, and the row expands so you can fill in what it needs.
+Choose Zhipu GLM, Z.ai GLM, Xiaomi MiMo API, Xiaomi MiMo Token Plan, DeepSeek, Kimi Code API, Kimi Open Platform, OpenCode Go, Command Code API, OpenRouter, Magpie, New API, Sub2API or Custom as the quota source, and the row expands so you can fill in what it needs.
 
 - **Key**: stored on this PC, encrypted by Windows, and never written to the settings file. It is deleted when you remove the column or change its quota source.
 - **Site address**: the home page address is enough. A trailing `/v1`, or the path of a console page you paste, is removed automatically. Requests carry the API key, so the address must use HTTPS; HTTP is only for this PC (`localhost`, `127.0.0.1`, `[::1]`).
@@ -279,6 +280,16 @@ Enter a key created on the API keys page of Command Code Studio (https://command
 ### OpenRouter
 
 Enter an API key created on OpenRouter (starting with `sk-or-v1-`). Shows the account balance (credits purchased minus credits used) and what this key has been charged today and this month, in US dollars. Today and this month follow UTC, so they reset at midnight UTC. When the key has a credit limit, its remaining amount and reset time are shown too; when an account admin has set a budget, the budget that limits requests first is shown instead. No token usage is counted.
+
+### Magpie
+
+Magpie is a local gateway for AI subscriptions, accounts, API keys and quotas. Choose Magpie as the quota source and the row expands for the Magpie gateway address and an optional gateway key.
+
+- **Gateway address**: the default is `http://127.0.0.1:3425`; the port is the one your Magpie gateway uses, and another address can be entered. A deployment path prefix behind a reverse proxy is kept; only a trailing `/` and the `/v1`, `/api/hello` and `/v1/magpie/quotas` endpoints the reader appends are removed. BrimDeck first calls `GET /api/hello` and requires the response `name` to be `magpie` with a version, then calls `GET /v1/magpie/quotas` (it returns `{"object":"list","data":[...]}`, with the accounts in the `data` array; a bare array is also accepted). An ordinary HTTP service is not accepted as Magpie.
+- **Gateway key**: optional and stored encrypted on this PC. A local Magpie gateway usually needs none; when authentication is needed the key is sent in both the `Authorization: Bearer` and `x-api-key` request headers, and never appears in the settings file, status text or logs. The key is bound to the gateway address it was entered for: changing a Magpie row's address in settings clears the old key and asks for it again, so later requests never send the old key to the new address; an imported backup row for another address keeps no local key. If a gateway response echoes the key (verbatim or URL-encoded), it is hidden before it reaches any status or panel.
+- **Accounts and windows**: each account returned by Magpie gets its own column, with its plan kept. The column title shows only the account name by default: when the provider repeats it (for example `workbuddy` and `WorkBuddy`, or `trae-cn` and `Trae CN`) one segment is shown; when the two differ (for example `codex` and `alice@example.com`) it reads "Provider · account name". Duplicate names still get a number, and "Magpie" is no longer appended by default; a custom name given to the row in settings follows the account name (for example "WorkBuddy · Home gateway"). A long title is cut to the column width and its full text is shown on hover. An account can have any number of quota windows (for example 5-hour, daily, weekly, monthly, or a new name Magpie adds later); window names, used percentages and reset times are read dynamically, with no fixed window types.
+- **Quota kinds**: percentage quotas show the used percentage (0–100%); counted quotas with `amount`, `limit` and `unit` (such as WorkBuddy's Credits) show the actual amount used and the total, keeping units such as `credits`. Balance-based API keys show an amount with its currency or points unit and are never turned into a percentage or given a made-up target. A window with `unlimited: true` shows "No limit" rather than a 0% progress bar from its placeholder used value; other text windows show what Magpie gives. Reset time, subscription expiry and auto-renewal appear only when Magpie provides them; an invalid or missing time does not block the rest of the reading.
+- **Safety and failures**: this is a read-only source: it changes no Magpie account, quota or configuration and counts no token usage. A loopback address can use HTTP; other addresses need HTTPS unless "Allow HTTP" is turned on for the row (the key is then sent in plain text; use it only on a trusted network). If Magpie is not running, cannot be reached, times out, rejects the gateway key, the address is wrong, or it returns invalid data or an incompatible version, the row shows a readable status and other quota sources are unaffected. When one account fails only that account's last good data is marked stale while other accounts show their new readings; if a failed answer still carries numbers, that account's last trusted reading wins, and a failed value with no trusted older reading is shown once as stale and never saved as later "good" data. Accounts are identified by `pin` or by the stable provider, kind, name, user and seat fields, independent of array order and plan; duplicate accounts that cannot be told apart never inherit each other's readings. A whole-read failure or a malformed account list keeps the last snapshot with its reading time; a successful empty list shows no quota and does not keep old data.
 
 ### New API
 

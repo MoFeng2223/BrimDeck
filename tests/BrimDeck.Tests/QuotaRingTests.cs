@@ -1,3 +1,4 @@
+using System.Globalization;
 using BrimDeck.Core;
 
 // Collapsed quota rings, count text formatting, and ring letter extraction (absorbs QuotaCountTextTests & RingLetterTests).
@@ -85,9 +86,18 @@ internal static class QuotaRingTests
         var overdrawn = new UsageMetric(MetricKind.Count, "套餐积分") { Id = "plan", Unit = "积分", Total = 300, Used = 420 };
         var share = new UsageMetric(MetricKind.Percent, "5 小时") { Id = "five", Percent = 40 };
         check("Count metrics format used/left figures, clamp overdrawn left to zero, and leave percent metrics empty",
-            credits.CountText == $"{1200m:N0} / {3000m:N0}" && credits.CountLeft == 1800 && credits.CountFigure(true) == $"{1800m:N0} / {3000m:N0}"
-            && overdrawn.CountLeft == 0 && overdrawn.CountFigure(true) == $"{0m:N0} / {300m:N0}"
+            credits.CountText == "1,200 / 3,000" && credits.CountLeft == 1800 && credits.CountFigure(true) == "1,800 / 3,000"
+            && overdrawn.CountLeft == 0 && overdrawn.CountFigure(true) == "0 / 300"
             && share.CountText.Length == 0 && share.CountFigure(true).Length == 0 && share.CountLeft == 0);
+        var savedCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+            check("Count metrics keep the invariant number format under de-DE",
+                credits.CountText == "1,200 / 3,000" && credits.CountFigure(true) == "1,800 / 3,000"
+                && overdrawn.CountFigure(true) == "0 / 300");
+        }
+        finally { CultureInfo.CurrentCulture = savedCulture; }
 
         // Ring letter extraction & centering box (merged from RingLetterTests).
         var entry = new AppEntry { QuotaSource = ProviderId.Claude, DisplayName = "Zeta" };

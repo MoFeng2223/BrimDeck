@@ -331,9 +331,21 @@ public static class ConfigBackup
                 app.LoginRevision = local?.LoginRevision ?? Guid.NewGuid();
                 app.CopilotAccountId = local?.CopilotAccountId ?? "";
             }
-            if (keys.ContainsKey(app.InstanceId)) { if (app.SecretRevision == Guid.Empty) app.SecretRevision = Guid.NewGuid(); continue; }
+            if (keys.ContainsKey(app.InstanceId))
+            {
+                if (app.SecretRevision == Guid.Empty) app.SecretRevision = Guid.NewGuid();
+                if (app.QuotaSource == ProviderId.Magpie) app.SecretSite = ProviderCatalog.MagpieGatewayTarget(app.Site);
+                continue;
+            }
             var here = current.Entry(app.InstanceId);
-            app.SecretRevision = here is not null && here.QuotaSource == app.QuotaSource && here.SecretRevision != Guid.Empty && keptKey(here) ? here.SecretRevision : Guid.Empty;
+            // A Magpie key kept on this PC is only for the gateway address it was entered for; an imported row for another
+            // address gets no key.
+            bool sameTarget = app.QuotaSource != ProviderId.Magpie || here is not null
+                && ProviderCatalog.MagpieGatewayTarget(here.Site) == ProviderCatalog.MagpieGatewayTarget(app.Site)
+                && ProviderCatalog.MagpieKeyApplies(here);
+            app.SecretRevision = here is not null && here.QuotaSource == app.QuotaSource && sameTarget && here.SecretRevision != Guid.Empty && keptKey(here) ? here.SecretRevision : Guid.Empty;
+            if (app.QuotaSource == ProviderId.Magpie)
+                app.SecretSite = app.SecretRevision == Guid.Empty ? "" : ProviderCatalog.MagpieGatewayTarget(here!.SecretSite.Length > 0 ? here.SecretSite : here.Site);
         }
         // A mailbox whose code or sign-in comes with the file (the backup made before an import) connects again with it.
         foreach (var account in settings.MailAccounts.Where(account => keys.ContainsKey(account.Id))) account.Secret = Guid.NewGuid();

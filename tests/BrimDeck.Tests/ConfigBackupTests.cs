@@ -144,6 +144,22 @@ internal static class ConfigBackupTests
             && withKeys.Entry(keyed.InstanceId)!.SecretRevision != Guid.Empty && ConfigBackup.KeysToEnter(package, withKeys).Count == 1
             && ConfigBackup.Prepare(package, new DeckSettings(), twice, _ => false).DisplayMonitors.Single().Profile == second);
 
+        // A Magpie key stays with the gateway target it was entered for across a backup import.
+        var magpieId = Guid.NewGuid();
+        var magpieHere = new AppEntry { InstanceId = magpieId, QuotaSource = ProviderId.Magpie, Site = "https://old.example.test", SecretRevision = Guid.NewGuid(), SecretSite = "https://old.example.test" };
+        var magpieMoved = magpieHere.Copy(); magpieMoved.Site = "https://new.example.test"; magpieMoved.SecretSite = "https://new.example.test";
+        var magpieSame = magpieHere.Copy(); magpieSame.Site = "https://old.example.test/v1/";
+        var packMoved = Unpack(Pack(Content(new DeckSettings { Apps = [magpieMoved] })));
+        var packSame = Unpack(Pack(Content(new DeckSettings { Apps = [magpieSame] })));
+        var keptForMove = ConfigBackup.Prepare(packMoved, new DeckSettings { Apps = [magpieHere.Copy()] }, new Dictionary<string, BackupDisplay?>(), _ => true);
+        var keptForSame = ConfigBackup.Prepare(packSame, new DeckSettings { Apps = [magpieHere.Copy()] }, new Dictionary<string, BackupDisplay?>(), _ => true);
+        var enteredKey = ConfigBackup.Prepare(packMoved with { Keys = new Dictionary<Guid, string> { [magpieId] = "k" } }, new DeckSettings(), new Dictionary<string, BackupDisplay?>(), _ => false);
+        check("Backup import keeps a Magpie key only for its own gateway target, and a key in the file binds to the imported address",
+            keptForMove.Entry(magpieId)!.SecretRevision == Guid.Empty && keptForMove.Entry(magpieId)!.SecretSite == ""
+            && keptForSame.Entry(magpieId)!.SecretRevision != Guid.Empty && keptForSame.Entry(magpieId)!.SecretSite == "https://old.example.test"
+            && ConfigBackup.KeysToEnter(packMoved, keptForMove).Select(a => a.InstanceId).SequenceEqual([magpieId])
+            && enteredKey.Entry(magpieId)!.SecretRevision != Guid.Empty && enteredKey.Entry(magpieId)!.SecretSite == "https://new.example.test");
+
         var held = settings.Copy(); held.ReturnProfile = first; held = Profiles.Switch(held, second); held.ReturnProfile = first;
         var returned = ConfigBackup.Prepare(Unpack(Pack(Content(held))), new DeckSettings(), new Dictionary<string, BackupDisplay?>(), _ => false);
         var through = settings.Copy(); through.ClickThrough = through.ClickThroughByRule = true;

@@ -52,7 +52,8 @@ public sealed record UsageMetric(MetricKind Kind, string Label)
     // so the number beside a "left" share is not the amount already spent.
     public string CountFigure(bool remaining) => Kind == MetricKind.Count && Total is not null
         ? $"{CountAmount(remaining ? CountLeft : Used ?? 0)} / {CountAmount(Total.Value)}" : "";
-    public string CountAmount(decimal value) => Id?.StartsWith("copilot:", StringComparison.Ordinal) == true ? Number(value) : value.ToString("N0");
+    public string CountAmount(decimal value) => Id?.StartsWith("copilot:", StringComparison.Ordinal) == true || value != decimal.Truncate(value)
+        ? Number(value) : value.ToString("N0", CultureInfo.InvariantCulture);
     public string Description => string.Join("\n", new[] { Kind == MetricKind.Text ? Label : Loc.Label(Label), (ValueText + " " + ValueSuffix).Trim(), Note, ResetText,
         Total is { } total ? (TotalIsTarget ? Kind == MetricKind.Spend ? Loc.T("目标金额：", "Target: ") : Loc.T("目标余额：", "Target balance: ") : Loc.T("总额：", "Total: ")) + (Kind == MetricKind.Count ? CountAmount(total) + " " + Loc.Label(Unit) : AmountText(total)) : "",
         CountText, Unlimited ? Loc.T("无上限", "No limit") : "", ResetAt is { } reset ? Loc.T("重置时间：", "Resets: ") + $"{reset.LocalDateTime:yyyy-MM-dd HH:mm:ss}" : "",

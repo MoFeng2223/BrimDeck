@@ -23,11 +23,20 @@ public static class DashboardUsage
                 var row = entry.Copy();
                 var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{entry.InstanceId:N}/{account.AccountKey}"));
                 row.InstanceId = new Guid(hash.AsSpan(0, 16));
-                row.DisplayName = account.AccountTitle + " · " + entry.Name;
+                // Magpie accounts already name their provider, so the default "Magpie" suffix only cost title room;
+                // a custom row name still tells gateways apart.
+                row.DisplayName = quota.Id == ProviderId.Magpie ? MagpieColumnName(account.AccountTitle, entry) : account.AccountTitle + " · " + entry.Name;
                 columns.Add(new(row, account, usage) { ShowUsage = account == quota.AccountQuotas[0] });
             }
         }
         return columns;
+    }
+
+    private static string MagpieColumnName(string accountTitle, AppEntry entry)
+    {
+        if (string.IsNullOrWhiteSpace(entry.DisplayName)) return accountTitle;
+        var custom = entry.DisplayName.Trim();
+        return accountTitle.Length > 0 ? accountTitle + " · " + custom : custom;
     }
 
     // Reusing an application on several dashboard columns does not multiply its model totals.

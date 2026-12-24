@@ -37,6 +37,8 @@ public sealed class ProviderSnapshot(ProviderId id)
     internal (ProviderId Id, Guid Login) ReadingKey => (Id, LoginKey);
     internal bool OmitSavedQuota { get; set; }
     [System.Text.Json.Serialization.JsonIgnore] public string AccountTitle { get; internal set; } = "";
+    // A column built from a failed response whose values could not be matched to a trusted older reading.
+    internal bool Unverified { get; set; }
     public HashSet<string> Configurations { get; set; } = [];
     public string Scope { get; set; } = "";
     public Dictionary<string, string> Details { get; set; } = [];

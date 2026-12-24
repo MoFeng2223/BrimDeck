@@ -442,6 +442,7 @@ public partial class App : Application
                 try { Secrets.Delete(previous.InstanceId); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
                 { _settingsWindow?.SaveStatus(Loc.T("密钥文件无法更新，请检查本机设置目录后重试。", "The key file could not be updated. Check the local settings folder and try again."), true); return; }
+                if (next is not null) next.SecretSite = "";
             }
         }
         // A mailbox that was removed takes its saved code or sign-in with it.

@@ -172,6 +172,7 @@ try
     IndicatorCapsuleTests.Run(Check);
     LanguageTests.Run(root, Check);
     await ConfiguredProviderTests.Run(Check);
+    await MagpieUsageTests.Run(Check);
     await ZCodeUsageTests.Run(root, Check);
     await DshUsageTests.Run(root, Check);
     await CopilotUsageTests.Run(root, Check);

@@ -21,6 +21,7 @@ internal sealed class SourceSearch(IEnumerable<ProviderId> sources, Func<Provide
         ProviderId.Qianwen or ProviderId.QwenWorkCn or ProviderId.QwenWork or ProviderId.QwenCloud => ["千问", "Qwen", "Qianwen"],
         ProviderId.Doubao => ["豆包"],
         ProviderId.VolcengineArk => ["火山方舟"],
+        ProviderId.Magpie => ["额度", "quotas"],
         ProviderId.Custom => ["自定义"],
         _ => []
     };
