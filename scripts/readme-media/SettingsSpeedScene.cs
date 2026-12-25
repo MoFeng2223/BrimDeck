@@ -45,6 +45,8 @@ internal sealed partial class Renderer
                     Console.WriteLine($"{round + 1} {page,-9} click {click,3:0}  first {first,4}  done {done,4}  longest {longest,4:0} ({which})  refresh {refresh:0.0}{(over.Count > 1 ? "  " + string.Join("; ", over.Distinct().Take(4)) : "")}");
                 }
         }
-        finally { window.Dispatcher.Hooks.OperationStarted -= Began; window.Dispatcher.Hooks.OperationCompleted -= Ended; try { window.Close(); } catch (ArgumentOutOfRangeException) { } }
+        finally { window.Dispatcher.Hooks.OperationStarted -= Began; window.Dispatcher.Hooks.OperationCompleted -= Ended;
+            // Closing would save the window's size through the application.
+            typeof(App).GetField("<Exiting>k__BackingField", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(app, true); try { window.Close(); } catch (ArgumentOutOfRangeException) { } }
     }
 }

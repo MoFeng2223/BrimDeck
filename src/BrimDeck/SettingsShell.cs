@@ -159,7 +159,7 @@ public sealed partial class SettingsWindow
         var use = TextLine(Loc.T("选择收起和展开时的功能", "What shows on the island"), 12, TextSecondary); use.Margin = new Thickness(0, 3, 0, 0);
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; words.Children.Add(line); words.Children.Add(use);
         var button = new Button { Style = (Style)FindResource("SettingsNav"), Content = words, Height = 60, Tag = null, ToolTip = null };
-        NavMark.SetTop(button, 12);
+        NavMark.SetMargin(button, new Thickness(2, 0, 0, 20));
         button.Click += (_, _) => Navigate(SettingsPage.Features);
         AutomationProperties.SetName(button, page.Title);
         _navigationItems[SettingsPage.Features] = (button, null, name, null);
@@ -681,18 +681,11 @@ internal sealed class LeftColumn : Decorator
     protected override Size ArrangeOverride(Size final) { Child?.Arrange(new Rect(0, 0, Math.Min(final.Width, Limit), final.Height)); return final; }
 }
 
-// Where the accent mark of a button in the list of pages stands: centred, or at a given top (an entry of two lines, whose mark
-// belongs to the first).
+// Where the accent mark of a button in the list of pages stands: centred, or higher by half of the bottom margin (an entry of two
+// lines, whose mark belongs to the first).
 internal static class NavMark
 {
-    public static readonly DependencyProperty TopProperty = DependencyProperty.RegisterAttached("Top", typeof(double), typeof(NavMark), new PropertyMetadata(double.NaN, (d, e) =>
-    {
-        if (d is not Button button) return;
-        button.Loaded += (_, _) =>
-        {
-            button.ApplyTemplate();
-            if (button.Template?.FindName("Mark", button) is Border mark) { mark.VerticalAlignment = VerticalAlignment.Top; mark.Margin = new Thickness(mark.Margin.Left, (double)e.NewValue, 0, 0); }
-        };
-    }));
-    public static void SetTop(DependencyObject element, double value) => element.SetValue(TopProperty, value);
+    public static readonly DependencyProperty MarginProperty = DependencyProperty.RegisterAttached("Margin", typeof(Thickness), typeof(NavMark), new PropertyMetadata(new Thickness(2, 0, 0, 0)));
+    public static Thickness GetMargin(DependencyObject element) => (Thickness)element.GetValue(MarginProperty);
+    public static void SetMargin(DependencyObject element, Thickness value) => element.SetValue(MarginProperty, value);
 }

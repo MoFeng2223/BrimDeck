@@ -32,8 +32,8 @@ public sealed partial class SettingsWindow
                 new()
                 {
                     Id = "order", Title = Loc.T("排列顺序", "Order"), Words = ["排序", "顺序", "两个孔", "sort"], Top = OrderPreview,
-                    Help = () => Loc.T("按住一项左右拖动，也可以选中后按左右方向键。只列出已开启的功能。刘海和胶囊使用相同的顺序。",
-                        "Drag an item left or right, or select it and press the left and right arrow keys. Only what is switched on is listed. The notch and the capsule share one order."),
+                    Help = () => Loc.T("按住一项左右拖动，也可以选中后按左右方向键。只列出已开启的功能。刘海和胶囊使用相同的顺序。音乐封面始终在最左侧，这里只移动歌名或歌词。",
+                        "Drag an item left or right, or select it and press the left and right arrow keys. Only what is switched on is listed. The notch and the capsule share one order. The cover always stays at the left; Music moves only the title or the lyric."),
                     Rows =
                     [
                         OrderRow("in.order", CollapsedWord, s => s.NotchOrder, (s, order) => { s.NotchOrder = [.. order]; s.CapsuleOrder = [.. order]; }, Features.ShowsCollapsed, PartName),
