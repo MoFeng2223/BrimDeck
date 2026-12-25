@@ -122,7 +122,7 @@ internal static class SettingsLineChecks
         int failures = 0;
         foreach (bool quota in new[] { true, false })
         {
-            var anchor = (DropDownButton)selector.Invoke(window, [new AppEntry(), quota])!;
+            var (anchor, _) = ((DropDownButton, Action))selector.Invoke(window, [new AppEntry(), quota])!;
             layer.Children.Add(anchor);
             anchor.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Func<ProviderId, string> label = quota ? AppPresets.Name : ProviderCatalog.UsageName;
@@ -198,15 +198,16 @@ internal static class SettingsLineChecks
             {
                 failures += CheckNavigation(window);
                 failures += CheckSourceMenus(window);
-                var copilot = typeof(SettingsWindow).GetMethod("CopilotAccountDetails", Any)!;
+                var account = typeof(SettingsWindow).GetMethod("SignInControl", Any)!;
                 foreach (bool signedIn in new[] { false, true, false })
                 {
                     var accountRow = new AppEntry { QuotaSource = ProviderId.Copilot, CopilotAccountId = signedIn ? "selected" : "" };
-                    var details = (Grid)copilot.Invoke(window, [accountRow])!;
-                    var button = details.Children.OfType<WrapPanel>().Single().Children.OfType<Button>().Single();
-                    string expected = signedIn ? Loc.T("退出登录", "Sign out") : Loc.T("登录 Copilot", "Sign in to Copilot");
-                    if (button.Content as string == expected) continue;
-                    Console.Error.WriteLine($"Copilot account button expected {expected}, got {button.Content}");
+                    var (line, update) = ((FrameworkElement, Action))account.Invoke(window, [accountRow.InstanceId, (Func<AppEntry>)(() => accountRow)])!;
+                    update();
+                    var shown = ((Panel)line).Children.OfType<Button>().Where(b => b.Visibility == Visibility.Visible).Select(b => b.Content as string).ToArray();
+                    string[] expected = signedIn ? [Loc.T("重新登录", "Sign in again"), Loc.T("退出登录", "Sign out")] : [Loc.T("在浏览器中登录", "Sign in in the browser")];
+                    if (shown.SequenceEqual(expected)) continue;
+                    Console.Error.WriteLine($"Copilot account buttons expected {string.Join(", ", expected)}, got {string.Join(", ", shown)}");
                     failures++;
                 }
                 var palette = new SettingsPalette(dark);

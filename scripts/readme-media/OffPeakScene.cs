@@ -6,7 +6,7 @@ using BrimDeck.Core;
 
 namespace ReadmeMedia;
 
-// The off-peak time at the end of an expanded application row ("配额与统计" settings page), in each of its states: none yet,
+// The off-peak time on an application's settings page (below "AI 用量"), in each of its states: none yet,
 // DeepSeek's hours painted, an older file's every-night period, a rectangle being dragged, and one marked from the keyboard. Each in
 // the light and the dark theme. For checking, not for the README.
 internal sealed partial class Renderer
@@ -41,8 +41,7 @@ internal sealed partial class Renderer
         const double width = 960, height = 1250, scale = 1.5;
         _settings.Theme = theme;
         var window = new SettingsWindow(app);
-        window.ShowPage(3);
-        Program.Call(window, "ToggleSourceRow", [typeof(Guid)], id);
+        window.Go(new(BrimDeck.SettingsPage.Usage, Sub: id.ToString("N")));
         var root = window.RootVisual;
         var resources = window.Resources; window.Content = null; root.Resources = resources;
         TextOptions.SetTextFormattingMode(root, TextFormattingMode.Ideal);

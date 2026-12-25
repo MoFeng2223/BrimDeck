@@ -1,10 +1,8 @@
-using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -13,53 +11,396 @@ using BrimDeck.Core;
 
 namespace BrimDeck;
 
+// How an application's quota is reached: reading online or by a command line, a sign-in (SettingsBrowserSignIn.cs), a site, a key, a
+// script, and the test of what was entered.
 public sealed partial class SettingsWindow
 {
-    private Guid? _expandedSource;
     private CancellationTokenSource? _sourceTestCancellation;
-    private readonly Dictionary<Guid, (Border Row, StackPanel Detail, Button Arrow)> _sourceRows = [];
 
-    // The quotas each application row's ring lines were built with (RingDetails), so a reading that brings other quotas (a row just
-    // added, a source that answered late) builds the row again (QuotasChanged).
-    private readonly Dictionary<Guid, string> _ringChoices = [];
-    // Whether anything was read counts too, so a source that answers without shares replaces "once quotas are read".
-    private string RingChoices(AppEntry entry)
+    private List<RowSpec> ConnectionRows(AppEntry app)
     {
-        var snapshot = DashboardUsage.Quota(entry, _app.Deck.Snapshots);
-        return (snapshot.Metrics.Count > 0 ? "read\n" : "")
-            + string.Join("\n", QuotaRing.Choices(snapshot).Select(metric => metric.Id))
-            + "\n--\n"
-            + string.Join("\n", QuotaRing.DetailChoices(snapshot).Select(metric => metric.Id));
-    }
-    internal void QuotasChanged()
-    {
-        // While a list is open nothing is rebuilt: the list would stay on screen for a row that is gone. Its closing calls this again.
-        if (!IsLoaded || !On(3) || _appRows is null || _shownPopups.Count > 0) return;
-        foreach (var entry in S.Apps.ToList())
+        var id = app.InstanceId;
+        // What was typed counts as saved before a test; a change of it takes the result of the test before away.
+        Func<bool> saveSite = () => true; Func<Task<bool>> saveKey = () => Task.FromResult(true), savePair = () => Task.FromResult(true); Action saveScript = () => { }, forget = () => { };
+        void Edited() => forget();
+        // What was entered belongs to the source, as the sign-in does, so a restore of the page leaves it.
+        string keeps = Loc.T("站点地址和额度脚本不会改变，需要时可以单独恢复。", "The site address and the quota script stay. They can be restored one by one.");
+        static bool Site(AppEntry a) => ProviderCatalog.NeedsSite(a.QuotaSource);
+        static bool Pair(AppEntry a) => ProviderCatalog.NeedsAkSk(a.QuotaSource);
+        static bool Key(AppEntry a) => !ProviderCatalog.IsBuiltIn(a.QuotaSource) && !Pair(a);
+        bool Custom() => S.Entry(id)?.QuotaSource == ProviderId.Custom;
+
+        var online = SwitchRow(AppRowId(id, "net"), Loc.T("联网获取额度", "Fetch the quota online"), OfApp(id, a => a.QuotaOnline, (a, on) => a.QuotaOnline = on, a => ProviderCatalog.HasOnlineSwitch(a.QuotaSource)))
+            .ShowIf(WithApp(id, a => ProviderCatalog.HasOnlineSwitch(a.QuotaSource))).NotSearched()
+            .Help(() => S.Entry(id)?.QuotaSource == ProviderId.GrokBot
+                ? Loc.T("开启：使用 Grok Bot 桌面版的登录，联网获取每周额度。\n关闭：不联网，只显示 Grok Bot 桌面版在本机缓存的最新每周额度。",
+                    "On: fetches the weekly allowance online with the Grok Bot desktop app sign-in.\nOff: no network access; shows the latest weekly allowance the Grok Bot desktop app cached on this PC.")
+                : Loc.T("开启：使用 Claude Code 或桌面版的登录，联网获取额度。\n关闭：不联网，只显示 Claude 桌面版在本机记录的最新额度。",
+                    "On: fetches the quota online with the Claude Code or desktop app sign-in.\nOff: no network access; shows the latest quota the Claude desktop app recorded on this PC."));
+        var cli = SwitchRow(AppRowId(id, "cli"), Loc.T("应用未打开时，通过命令行读取", "Read by command line while the app is closed"), OfApp(id, a => a.AntigravityCli, (a, on) => a.AntigravityCli = on, a => a.QuotaSource == ProviderId.Antigravity))
+            .ShowIf(WithApp(id, a => a.QuotaSource == ProviderId.Antigravity)).NotSearched()
+            .Help(Loc.T("开启：Antigravity 应用和 IDE 都未运行时，每次同步运行 agy -p /usage 读取额度。\n关闭：只从应用或 IDE 读取。",
+                "On: while neither the Antigravity app nor the IDE runs, runs agy -p /usage on each sync to read the quota.\nOff: reads only from the app or IDE."));
+
+        string siteFault = ""; string typedSite = "";
+        bool Insecure(string site) => Uri.TryCreate(site.Trim(), UriKind.Absolute, out var typed) && ProviderCatalog.NeedsHttps(typed, S.Entry(id)?.AllowHttp == true);
+        var site = new RowSpec(AppRowId(id, "site"), Loc.T("站点地址", "Site address"))
         {
-            if (!_ringChoices.TryGetValue(entry.InstanceId, out var built) || RingChoices(entry) == built) continue;
-            // A row being worked in (a field being typed in, an open list) waits for a later reading, so nothing is lost.
-            var row = _appRows.Children.OfType<Border>().FirstOrDefault(border => border.Tag is AppEntry shown && shown.InstanceId == entry.InstanceId);
-            if (row is null || Keyboard.FocusedElement is TextBox typing && row.IsAncestorOf(typing) || OpenCombo(row)) continue;
-            RefreshAppRow(entry.InstanceId);
-        }
-    }
-    private static bool OpenCombo(DependencyObject parent)
-    {
-        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
+            Value = OfApp(id, a => a.Site, (a, address) => a.Site = address, Site),
+            Control = row =>
+            {
+                var (field, box, show) = TextField(row.Title, () => Custom() ? Loc.T("可选", "Optional") : "https://", () => ValueOf(row) as string ?? "", Save, 2000);
+                AutomationProperties.SetAutomationId(box, "site-" + id.ToString("N"));
+                bool Save(string text)
+                {
+                    if (S.Entry(id) is not { } now) return false;
+                    var address = ProviderCatalog.NormalizeSite(text, now.QuotaSource != ProviderId.Custom); siteFault = "";
+                    if (address.Length > 0)
+                    {
+                        try { if (ProviderCatalog.ValidateUrl(address, now.AllowHttp).Query.Length > 0) throw new InvalidDataException(Loc.T("站点地址不应包含查询参数。", "The site address must not contain query parameters.")); }
+                        // An HTTP address has its own words under the field and waits there for HTTP to be allowed.
+                        catch (InvalidDataException ex) { if (!Insecure(text)) siteFault = ex.Message; RefreshRows(); return false; }
+                    }
+                    SetRow(row, address); return true;
+                }
+                box.TextChanged += (_, _) => { bool before = Insecure(typedSite), fault = siteFault.Length > 0 && box.IsKeyboardFocused; typedSite = box.Text; if (box.IsKeyboardFocused) { siteFault = ""; Edited(); } if (fault || before != Insecure(typedSite)) RefreshRows(); };
+                saveSite = () => S.Entry(id) is { } now && (!Site(now) || !box.IsModified() && !Insecure(box.Text) || Save(box.Text));
+                return new(field, show);
+            }
+        }.Keeps(keeps).ShowIf(WithApp(id, Site)).NotSearched()
+            .Help(() => Custom() ? Loc.T("可以不填。填写后作为 ctx.site 传给脚本。", "Optional. Passed to the script as ctx.site.") : Loc.T("末尾的 /、/v1 和控制台路径会自动去掉。", "A trailing /, /v1 or console path is removed automatically."))
+            .Message(() => siteFault.Length > 0 ? new(siteFault, MessageKind.Bad) : Insecure(typedSite) ? new(Loc.T("这是 HTTP 地址，需要开启“允许 HTTP”才能连接。", "This is an HTTP address. Turn on Allow HTTP to connect to it."), MessageKind.Caution) : null);
+        var http = SwitchRow(AppRowId(id, "http"), Loc.T("允许 HTTP", "Allow HTTP"), OfApp(id, a => a.AllowHttp, (a, on) => a.AllowHttp = on, Site)).Under().Keeps(keeps).ShowIf(WithApp(id, Site)).NotSearched()
+            // An HTTP address typed while it was refused is saved now that it is allowed.
+            .After(() => { Edited(); if (S.Entry(id)?.AllowHttp == true) saveSite(); })
+            .Note(Loc.T("API 密钥会以明文发送，只建议在局域网中开启。", "The API key is sent in plain text, so turn this on only on a local network."));
+
+        // ---- Keys ----
+        string stored = Loc.T("加密保存在本机。", "Stored encrypted on this PC."), replace = Loc.T("已保存，输入新值以更换", "Saved. Enter a new one to replace it");
+        string keyFault = "", pairFault = "";
+        string cannotSave = Loc.T("密钥保存失败，请检查本机设置目录。", "The key could not be saved. Check the local settings folder.");
+        bool HasKey() => S.Entry(id) is { } now && now.SecretRevision != Guid.Empty;
+        // The keys are in an encrypted file, so both go on off the UI thread.
+        async Task<string> Read() { if (!HasKey()) return ""; try { return await Task.Run(() => _app.Secrets.Read(id)); } catch (Exception ex) when (IsSecretFault(ex)) { return ""; } }
+        async Task<bool> Write(string secret)
         {
-            var child = VisualTreeHelper.GetChild(parent, i);
-            if (child is ComboBox { IsDropDownOpen: true } || OpenCombo(child)) return true;
+            var source = S.Entry(id)?.QuotaSource;
+            try
+            {
+                await Task.Run(() => _app.Secrets.Write(id, secret));
+                // The application was removed or given another source meanwhile: the key was for the one before.
+                if (S.Entry(id)?.QuotaSource != source) { await Task.Run(() => _app.Secrets.Delete(id)); return true; }
+            }
+            catch (Exception ex) when (IsSecretFault(ex)) { return false; }
+            Change(s => { if (s.Entry(id) is { } now) now.SecretRevision = secret.Length == 0 ? Guid.Empty : Guid.NewGuid(); });
+            return true;
         }
-        return false;
+        // One save at a time, and a test waits for the one under way.
+        Task<bool> saving = Task.FromResult(true);
+        SecretField? only = null, secretPart = null; TextBox? idPart = null; Action showId = () => { }; bool idTyped = false, filling = false;
+        var key = new RowSpec(AppRowId(id, "key"), Loc.T("API 密钥", "API key"))
+        {
+            Control = row =>
+            {
+                only = MakeSecret(row.Title, "secret-" + id.ToString("N"), () => HasKey() ? replace : Custom() ? Loc.T("可选", "Optional") : Loc.T("粘贴密钥", "Paste the key"), Read, null);
+                only.Edited += () => { if (keyFault.Length > 0) { keyFault = ""; RefreshRows(); } Edited(); };
+                only.Left += () => Save();
+                saveKey = () => S.Entry(id) is { } now && Key(now) ? Save() : Task.FromResult(true);
+                Task<bool> Save() => only.Typed && S.Entry(id) is not null ? saving = SaveTyped(saving) : saving;
+                async Task<bool> SaveTyped(Task<bool> before)
+                {
+                    // Typed again while it is written, the key is saved again as that field is left.
+                    string typed = only.Text; only.Typed = false; await before;
+                    bool saved = await Write(typed); keyFault = saved ? "" : cannotSave;
+                    if (!saved) only.Typed = true; else if (!only.Typed) only.Clear();
+                    RefreshRows(); return saved;
+                }
+                return new(only.Frame, only.Show);
+            }
+        }.ShowIf(WithApp(id, Key)).NotSearched()
+            .Message(() => keyFault.Length > 0 ? new(keyFault, MessageKind.Bad) : HasKey() ? new(stored, MessageKind.Plain, (Loc.T("清除密钥", "Clear the key"), async () => { Edited(); only?.Clear(); await saving; keyFault = await Write("") ? "" : cannotSave; RefreshRows(); }))
+                : new(S.Entry(id) is { } now ? KeyKind(now.QuotaSource) + stored : stored));
+
+        async Task<VolcengineArkUsage.Credentials?> ReadPair() { try { return await Read() is { Length: > 0 } saved ? VolcengineArkUsage.ParseStaticSecret(saved) : null; } catch (Exception ex) when (IsSecretFault(ex)) { return null; } }
+        void ClearPair() { idTyped = false; filling = true; idPart?.Clear(); filling = false; showId(); secretPart?.Clear(); }
+        Task<bool> SavePair(bool complete) => idPart is null || secretPart is null || S.Entry(id) is null || !idTyped && !secretPart.Typed ? saving : saving = SaveTypedPair(saving, complete);
+        async Task<bool> SaveTypedPair(Task<bool> before, bool complete)
+        {
+            await before; var saved = await ReadPair();
+            if (idPart is null || secretPart is null || !idTyped && !secretPart.Typed) return pairFault.Length == 0;
+            string first = idTyped ? idPart.Text.Trim() : saved?.AccessKeyId ?? "", second = secretPart.Typed ? secretPart.Text : saved?.SecretAccessKey ?? "";
+            pairFault = "";
+            if (first.Length == 0 != (second.Length == 0))
+            {
+                // One of the two alone waits for the other; leaving both, or a test, says what is missing.
+                if (complete || !idPart.IsKeyboardFocused && !secretPart.HasFocus) pairFault = Loc.T("请完整填写 AccessKey ID 和 Secret Access Key。", "Enter both AccessKey ID and Secret Access Key.");
+                RefreshRows(); return false;
+            }
+            bool idBefore = idTyped, secretBefore = secretPart.Typed; idTyped = secretPart.Typed = false;
+            if (!await Write(first.Length == 0 ? "" : VolcengineArkUsage.PackStaticSecret(first, second))) { idTyped |= idBefore; secretPart.Typed |= secretBefore; pairFault = cannotSave; RefreshRows(); return false; }
+            if (!idTyped && !secretPart.Typed) ClearPair();
+            RefreshRows(); return true;
+        }
+        // The other field may be taking the focus this one just gave up.
+        void LeftPair() => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () => SavePair(false));
+        var accessId = new RowSpec(AppRowId(id, "ak"), "AccessKey ID")
+        {
+            Control = row =>
+            {
+                idPart = PlainBox(row.Title, "ak-" + id.ToString("N"), 1024); var (frame, show) = FramedField(idPart, () => HasKey() ? replace : Loc.T("填写 AccessKey ID", "Enter the AccessKey ID"));
+                showId = show; idPart.TextChanged += (_, _) => { if (filling) return; idTyped = true; Edited(); }; idPart.LostKeyboardFocus += (_, _) => LeftPair();
+                savePair = () => S.Entry(id) is { } now && Pair(now) ? SavePair(true) : Task.FromResult(true);
+                return new(frame, show);
+            }
+        }.ShowIf(WithApp(id, Pair)).NotSearched()
+            .Message(() => new(Loc.T("在控制台的“API 访问密钥”页面创建，不是调用模型的 API Key。", "Create one on the console's API access key page. It is not the API Key that calls models."), MessageKind.Plain, (Loc.T("打开密钥页面", "Open the key page"),
+                () => UI.OpenUrl(S.Entry(id) is { } now && VolcengineArkUsage.For(now.QuotaSource).China ? "https://console.volcengine.com/iam/keymanage" : "https://console.byteplus.com/iam/keymanage"))));
+        var accessKey = new RowSpec(AppRowId(id, "sk"), "Secret Access Key")
+        {
+            Control = row =>
+            {
+                // Showing the saved key shows both of its parts.
+                secretPart = MakeSecret(row.Title, "secret-" + id.ToString("N"), () => HasKey() ? replace : Loc.T("填写 Secret Access Key", "Enter the Secret Access Key"), async () => idTyped ? "" : (await ReadPair())?.SecretAccessKey ?? "", async shown =>
+                {
+                    if (idTyped || secretPart!.Typed || idPart is null) return;
+                    string text = shown ? (await ReadPair())?.AccessKeyId ?? "" : ""; if (idTyped || shown != secretPart.Open) return;
+                    filling = true; idPart.Text = text; filling = false; showId();
+                });
+                secretPart.Edited += Edited; secretPart.Left += LeftPair;
+                return new(secretPart.Frame, secretPart.Show);
+            }
+        }.ShowIf(WithApp(id, Pair)).NotSearched()
+            .Message(() => pairFault.Length > 0 ? new(pairFault, MessageKind.Bad) : HasKey() ? new(stored, MessageKind.Plain, (Loc.T("清除密钥", "Clear the key"), async () => { Edited(); ClearPair(); await saving; pairFault = await Write("") ? "" : cannotSave; RefreshRows(); })) : new(stored));
+
+        // ---- The script of a custom source ----
+        Border? place = null; ICSharpCode.AvalonEdit.TextEditor? code = null; string written = "";
+        var script = new RowSpec(AppRowId(id, "script"), Loc.T("额度脚本", "Quota script"))
+        {
+            Value = OfApp(id, a => a.Script, (a, text) => a.Script = text, a => a.QuotaSource == ProviderId.Custom)
+        }.Default(s => s.Entry(id)?.QuotaSource == ProviderId.Custom ? ProviderScripts.Example : "").Now(() => Loc.T("已修改", "Changed")).DefaultText(Loc.T("初始脚本", "Initial script"))
+            .Keeps(keeps).ShowIf(WithApp(id, a => a.QuotaSource == ProviderId.Custom)).NotSearched();
+        script.Body(() =>
+        {
+            // The editor is slow to make, so its place is kept and it comes once the rest of the page stands.
+            if (place is null) { place = new Border { Height = ScriptEditor.Height, Margin = new Thickness(0, 4, 0, 4), CornerRadius = new CornerRadius(6), Background = UI.Brush(_palette.Input) }; Make(place); }
+            // Only a script changed elsewhere (restored, taken back) replaces the text; what is being typed stays.
+            _live.Add(() => { if (code is not null && S.Entry(id) is { } now && now.Script != written) { written = now.Script; if (code.Text != written) code.Text = written; } });
+            return place;
+            async void Make(Border host)
+            {
+                await ScriptEditor.Prepare(_palette.Dark); await Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Background);
+                using var fonts = OwnFonts();
+                (var editor, code) = ScriptEditor.Create(written = S.Entry(id)?.Script ?? "", _palette); host.Child = editor; PageHandover.Brighten(editor);
+                AutomationProperties.SetAutomationId(code, "script-" + id.ToString("N")); AutomationProperties.SetName(code, script.Title);
+                var text = code;
+                saveScript = () => { if (S.Entry(id) is { QuotaSource: ProviderId.Custom } now && now.Script != text.Text) { written = text.Text; SetRow(script, text.Text); } };
+                text.IsKeyboardFocusWithinChanged += (_, _) => { if (!text.IsKeyboardFocusWithin) saveScript(); };
+                text.TextChanged += (_, _) => { if (text.IsKeyboardFocusWithin) Edited(); };
+            }
+        });
+
+        // ---- The test ----
+        bool testing = false; var result = new StackPanel();
+        forget = () => { if (result.Children.Count > 0) result.Children.Clear(); _sourceTestCancellation?.Cancel(); };
+        async void Test()
+        {
+            saveScript();
+            if (testing || !saveSite() || !await saveKey() || !await savePair() || testing || S.Entry(id) is not { } now) return;
+            _sourceTestCancellation?.Cancel();
+            var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_app.Lifetime.Token); _sourceTestCancellation = cancellation;
+            var configuration = now.ConfigurationKey; testing = true; result.Children.Clear(); RefreshRows();
+            try
+            {
+                var asked = now.Copy(); var response = await Task.Run(() => _app.Usage.TestProviderAsync(asked, cancellation.Token));
+                if (cancellation.IsCancellationRequested || S.Entry(id)?.ConfigurationKey != configuration) return;
+                using (OwnFonts()) ShowTest(result, response);
+            }
+            catch (OperationCanceledException) { }
+            finally { testing = false; if (_sourceTestCancellation == cancellation) _sourceTestCancellation = null; cancellation.Dispose(); RefreshRows(); }
+        }
+        var test = ButtonRow(AppRowId(id, "test"), Loc.T("连接", "Connection"), new RowButton(Loc.T("测试连接", "Test connection"), Test, Enabled: () => !testing, NameNow: () => testing ? Loc.T("正在测试…", "Testing…") : Loc.T("测试连接", "Test connection")))
+            .Body(() => result).ShowIf(WithApp(id, a => !ProviderCatalog.IsBuiltIn(a.QuotaSource))).NotSearched();
+
+        return [online, cli, SignInRow(app), site, http, accessId, accessKey, key, script, test, .. TargetRows(id), QoderRow(id)];
     }
 
-    private void CollapseSourceRows()
+    private static bool IsSecretFault(Exception ex) => ex is IOException or UnauthorizedAccessException or CryptographicException or System.Text.Json.JsonException or FormatException;
+
+    // Which key a source takes, where its name alone does not say.
+    private static string KeyKind(ProviderId source) => source switch
     {
-        _expandedSource = null;
-        foreach (var (_, view) in _sourceRows)
-        { view.Detail.Visibility = Visibility.Collapsed; view.Row.Height = AppRowHeight; PointArrow(view.Arrow, false); }
+        ProviderId.GlmChina or ProviderId.GlmGlobal => Loc.T("GLM 套餐密钥，", "GLM plan key. "),
+        ProviderId.DeepSeek => Loc.T("DeepSeek API 密钥，", "DeepSeek API key. "),
+        ProviderId.KimiApi => Loc.T("Kimi Code API 密钥（sk-kimi-…），", "Kimi Code API key (sk-kimi-…). "),
+        ProviderId.KimiPlatform => Loc.T("Kimi 开放平台 API 密钥，", "Kimi Open Platform API key. "),
+        ProviderId.OpenCodeGo => Loc.T("OpenCode Console API 密钥（oc_sk_…），", "OpenCode Console API key (oc_sk_…). "),
+        ProviderId.CommandCodeApi => Loc.T("Command Code API 密钥，", "Command Code API key. "),
+        ProviderId.MiMoApi => Loc.T("小米 MiMo 开放平台按量计费 API 密钥（sk-…），", "Xiaomi MiMo Open Platform pay-as-you-go API key (sk-…). "),
+        ProviderId.MiMoTokenPlan => Loc.T("小米 MiMo Token Plan 密钥（tp-…），", "Xiaomi MiMo Token Plan key (tp-…). "),
+        ProviderId.OpenRouter => Loc.T("OpenRouter API 密钥（sk-or-v1-…），", "OpenRouter API key (sk-or-v1-…). "),
+        _ => ""
+    };
+
+    private void ShowTest(Panel host, ProviderTestResult response)
+    {
+        host.Children.Clear(); var snapshot = response.Snapshot;
+        TextBlock Line(string text, string color) { var line = TextLine(text, 12, color); line.TextWrapping = TextWrapping.Wrap; line.LineHeight = 18; line.Margin = new Thickness(0, 0, 0, 3); host.Children.Add(line); return line; }
+        AutomationProperties.SetLiveSetting(Line(snapshot.StatusLabel + Loc.T($" · {response.Seconds:0.0} 秒", $" · {response.Seconds:0.0} s"), snapshot.LiveQuota ? _palette.Positive : _palette.Negative), AutomationLiveSetting.Polite);
+        // The first line already names the state, so only the extra explanation is shown below it.
+        string separator = Loc.T("；", "; ");
+        var explanation = snapshot.Status.StartsWith(snapshot.StatusLabel + separator, StringComparison.Ordinal) ? snapshot.Status[(snapshot.StatusLabel.Length + separator.Length)..] : snapshot.Status;
+        if (explanation.Length > 0 && explanation != snapshot.StatusLabel) Line(explanation, TextSecondary);
+        if (snapshot.LiveQuota && snapshot.Details.Count > 0) Line(string.Join("\n", snapshot.Details.Select(part => part.Key + Loc.T("：", ": ") + part.Value)), TextSecondary);
+        if (response.Logs.Count == 0) return;
+        var logs = Line(string.Join("\n", response.Logs), TextSecondary); logs.FontFamily = Fonts.Code; logs.Margin = new Thickness(0);
+        host.Children.Remove(logs); host.Children.Add(new Border { Child = logs, Background = UI.Brush(Inset), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 7, 10, 7), Margin = new Thickness(0, 3, 0, 5) });
     }
+
+    // ---- Fields ----
+    private const double FieldWidth = 280;
+    private TextBox PlainBox(string name, string automation, int length)
+    {
+        var box = new TextBox { Style = (Style)FindResource("SettingsNumber"), TextAlignment = TextAlignment.Left, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, MaxLength = length };
+        AutomationProperties.SetName(box, name); if (automation.Length > 0) AutomationProperties.SetAutomationId(box, automation);
+        return box;
+    }
+    // A field's frame, with a hint in it while it is empty and what stands at its right end.
+    private (Border Frame, Action Show) FramedField(TextBox box, Func<string> hint, UIElement? input = null, UIElement? trailing = null, Func<bool>? empty = null)
+    {
+        var words = TextLine("", 12.5, TextTertiary); words.IsHitTestVisible = false; words.TextTrimming = TextTrimming.CharacterEllipsis; words.VerticalAlignment = VerticalAlignment.Center; words.Margin = new Thickness(3, 0, 0, 0);
+        var content = new Grid(); content.ColumnDefinitions.Add(new ColumnDefinition()); content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        content.Children.Add(words); content.Children.Add(input ?? box); if (trailing is not null) { Grid.SetColumn(trailing, 1); content.Children.Add(trailing); }
+        var frame = new Border { Child = content, Width = FieldWidth, Height = 30, CornerRadius = new CornerRadius(6), Padding = new Thickness(9, 0, trailing is null ? 9 : 3, 0), Background = UI.Brush(_palette.Input), BorderBrush = UI.Brush(_palette.InputBorder), BorderThickness = new Thickness(1) };
+        FieldFocus(frame, content, () => UI.Brush(_palette.InputBorder));
+        void Show() { words.Text = hint(); words.Visibility = empty?.Invoke() ?? box.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; }
+        box.TextChanged += (_, _) => Show(); if (input is null) FieldBox.Attach(frame, box);
+        return (frame, Show);
+    }
+    // save: false where the words were not taken, which then stay in the field to be put right.
+    private (Border Frame, TextBox Box, Action Show) TextField(string title, Func<string> hint, Func<string> get, Func<string, bool> save, int length)
+    {
+        var box = PlainBox(title, "", length); var (frame, show) = FramedField(box, hint); bool refused = false; string shown = "";
+        void Show() { string now = get(); if (now != shown) refused = false; if (!refused && !(box.IsKeyboardFocusWithin && box.IsModified())) { shown = now; if (box.Text != now) box.Text = now; box.MarkClean(); } show(); }
+        void Commit()
+        {
+            if (!box.IsModified()) return;
+            // Refused until it is taken: saving refreshes the rows, which would put the saved words back.
+            refused = true; refused = !save(box.Text);
+            if (!refused) box.MarkClean();
+            Show();
+        }
+        box.LostKeyboardFocus += (_, _) => Commit();
+        box.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter) { Commit(); e.Handled = true; }
+            else if (e.Key == Key.Escape && box.IsModified()) { refused = false; box.Text = get(); box.MarkClean(); e.Handled = true; }
+        };
+        return (frame, box, Show);
+    }
+    private RowSpec TextRow(string id, string title, RowValue value, string hint, int length) => new(id, title)
+    {
+        Value = value, Control = row => { var (frame, box, show) = TextField(title, () => hint, () => ValueOf(row) as string ?? "", text => { SetRow(row, text.Trim()); return true; }, length); AutomationProperties.SetAutomationId(box, id); return new(frame, show); }
+    };
+
+    // A key: dots until its eye is pressed. With nothing typed, the eye shows the saved key and puts the hint back.
+    private sealed class SecretField
+    {
+        public required Border Frame { get; init; }
+        public required Action Show { get; init; }
+        public required Action Clear { get; init; }
+        public required Func<string> Now { get; init; }
+        public required Func<bool> Focused { get; init; }
+        // Whether the key is shown as plain text.
+        public bool Open { get; set; }
+        public bool Typed { get; set; }
+        public string Text => Now().Trim();
+        public bool HasFocus => Focused();
+        public event Action? Edited, Left;
+        public void Changed() { Typed = true; Edited?.Invoke(); }
+        public void LeftIt() => Left?.Invoke();
+    }
+    private SecretField MakeSecret(string title, string automation, Func<string> hint, Func<Task<string>> saved, Action<bool>? revealed)
+    {
+        // The icon shows the current state: struck through while the key is dots, open while it is plain text.
+        const string eye = "M 1,6 C 3.5,0.5 12.5,0.5 15,6 C 12.5,11.5 3.5,11.5 1,6 Z M 8,4 A 2,2 0 1 1 8,8 A 2,2 0 1 1 8,4 Z", closed = eye + " M 2.5,0.5 L 13.5,11.5";
+        var hidden = new PasswordBox { FontSize = 12.5, MaxLength = 4096, Padding = new Thickness(0), BorderThickness = new Thickness(0), Background = Brushes.Transparent, Foreground = UI.Brush(TextPrimary), CaretBrush = UI.Brush(_palette.Accent),
+            VerticalAlignment = VerticalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetAutomationId(hidden, automation); AutomationProperties.SetName(hidden, title);
+        var plain = PlainBox(title, automation + "-text", 4096); plain.Visibility = Visibility.Collapsed;
+        bool syncing = false, swapping = false; SecretField field = null!; Button reveal = null!; Action show = null!;
+        reveal = GlyphButton(closed, 16, 12, Loc.T("显示密钥", "Show key"), Swap); reveal.Width = 28; reveal.Height = 26; reveal.Focusable = false; reveal.ToolTip = null; ((Shape)reveal.Content).StrokeThickness = 1.2;
+        var both = new Grid(); both.Children.Add(hidden); both.Children.Add(plain);
+        (var frame, show) = FramedField(plain, hint, both, reveal, () => hidden.Password.Length == 0);
+        frame.MouseLeftButtonDown += (_, e) => { if (e.Handled) return; (plain.Visibility == Visibility.Visible ? (UIElement)plain : hidden).Focus(); e.Handled = true; };
+        void Fill(string text) { syncing = true; hidden.Password = text; plain.Text = text; syncing = false; show(); }
+        // With nothing typed, the field holds the saved key while it is shown, and nothing otherwise.
+        async void FillSaved()
+        {
+            if (field.Typed) return;
+            if (!field.Open) { Fill(""); return; }
+            string text = await saved(); if (field.Open && !field.Typed) { Fill(text); if (plain.IsKeyboardFocused) plain.CaretIndex = text.Length; }
+        }
+        // Only the other box is updated: writing back into the box being typed in would move its caret to the start.
+        void Edit(string text, bool fromHidden) { if (syncing) return; syncing = true; if (fromHidden) plain.Text = text; else hidden.Password = text; syncing = false; show(); field.Changed(); }
+        void Swap()
+        {
+            bool open = field.Open = !field.Open, editing = hidden.IsKeyboardFocused || plain.IsKeyboardFocused;
+            // Swapping the dots for plain text hides the box being typed in; that is not leaving the field.
+            swapping = true;
+            FillSaved();
+            plain.Visibility = open ? Visibility.Visible : Visibility.Collapsed; hidden.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+            if (editing && open) { plain.Focus(); plain.CaretIndex = plain.Text.Length; }
+            else if (editing)
+            {
+                // PasswordBox puts the caret at the start when focused and exposes no caret property; its internal Select(start, length)
+                // keeps the caret where it was in the plain-text box.
+                int caret = plain.CaretIndex; hidden.Focus();
+                typeof(PasswordBox).GetMethod("Select", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, [typeof(int), typeof(int)])?.Invoke(hidden, [caret, 0]);
+            }
+            swapping = false; revealed?.Invoke(open);
+            ((Shape)reveal.Content).SetValue(System.Windows.Shapes.Path.DataProperty, Geometry.Parse(open ? eye : closed));
+            AutomationProperties.SetName(reveal, open ? Loc.T("隐藏密钥", "Hide key") : Loc.T("显示密钥", "Show key"));
+        }
+        field = new() { Frame = frame, Show = show, Now = () => hidden.Password, Focused = () => hidden.IsKeyboardFocused || plain.IsKeyboardFocused, Clear = () => { field.Typed = false; FillSaved(); } };
+        hidden.PasswordChanged += (_, _) => Edit(hidden.Password, true); plain.TextChanged += (_, _) => Edit(plain.Text, false);
+        hidden.LostKeyboardFocus += (_, _) => { if (!swapping) field.LeftIt(); }; plain.LostKeyboardFocus += (_, _) => { if (!swapping) field.LeftIt(); };
+        return field;
+    }
+
+    // ---- Small controls ----
+    private Button OutlineButton(string text, Action act)
+    {
+        var button = ActionButton(text, act); button.Style = (Style)FindResource("SettingsOutlineButton"); button.FontSize = 12.5; button.Height = 30; button.Padding = new Thickness(13, 0, 13, 0); AutomationProperties.SetName(button, text); return button;
+    }
+    // What adds one to a list, at the right of the list's title.
+    private Button PlusButton(string text, Action act)
+    {
+        var button = OutlineButton("", act); button.Content = new MarkedLine(Stroke("M 5,0 L 5,10 M 0,5 L 10,5", 10, 10, TextPrimary), TextLine(text, 12.5), 8); AutomationProperties.SetName(button, text); return button;
+    }
+    // Several things that may each be on, as boxes to tick. options is asked again on each refresh; widest: where they go on below.
+    private RowControl Ticks(string title, Func<IReadOnlyList<(string Value, string Name)>> options, Func<string, bool> isOn, Action<string, bool> put, double widest = double.PositiveInfinity)
+    {
+        var panel = new WrapPanel { MaxWidth = widest }; var boxes = new List<(string Value, CheckBox Box)>(); IReadOnlyList<(string, string)> drawn = []; bool filling = false;
+        return new(panel, () =>
+        {
+            var now = options();
+            if (!drawn.SequenceEqual(now))
+            {
+                drawn = now; boxes.Clear(); panel.Children.Clear();
+                foreach (var (value, name) in now)
+                {
+                    var box = new CheckBox { Style = (Style)FindResource("SettingsTick"), Content = new BrowserLabel { Text = name, TextWrapping = TextWrapping.NoWrap }, Margin = new Thickness(boxes.Count == 0 || widest < 9999 ? 0 : 16, 0, widest < 9999 ? 16 : 0, 0) };
+                    AutomationProperties.SetName(box, title + Loc.T("：", ": ") + name);
+                    void Set(object sender, RoutedEventArgs e) { if (!filling) put(value, box.IsChecked == true); }
+                    box.Checked += Set; box.Unchecked += Set; boxes.Add((value, box)); panel.Children.Add(box);
+                }
+                if (widest < 9999) panel.Margin = new Thickness(0, 0, -16, 0);
+            }
+            filling = true; foreach (var (value, box) in boxes) box.IsChecked = isOn(value); filling = false;
+        });
+    }
+
+    // ---- Expandable rows and icon buttons, of every page ----
     // The same chevron as the selectors, turned to point right while the row is closed.
     private static void PointArrow(Button arrow, bool open)
     {
@@ -94,54 +435,6 @@ public sealed partial class SettingsWindow
         button.Click += (_, _) => action();
         return button;
     }
-    private void AttachSourceDetails(AppEntry entry, Grid row, Border border)
-    {
-        var arrow = ChevronButton(Loc.T("展开 " + entry.Name + " 配额配置", "Show " + entry.Name + " quota configuration"), () => ToggleSourceRow(entry.InstanceId));
-        arrow.HorizontalAlignment = HorizontalAlignment.Right; arrow.VerticalAlignment = VerticalAlignment.Center;
-        AutomationProperties.SetAutomationId(arrow, "expand-source-" + entry.InstanceId.ToString("N"));
-        // Right after the drag handle, so Tab reaches the arrow at the row's left before the row's other controls (SW-05). The two
-        // share the first column side by side (22 + 18 DIP), so the order changes nothing on screen.
-        int handle = row.Children.OfType<UIElement>().ToList().FindIndex(child => child is GripHandle);
-        row.Children.Insert(handle + 1, arrow);
-        var detail = new StackPanel { Margin = new Thickness(0, 0, 0, 12) }; Grid.SetIsSharedSizeScope(detail, true);
-        Grid.SetRow(detail, 1); Grid.SetColumnSpan(detail, 9);
-        bool open = _expandedSource == entry.InstanceId;
-        detail.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-        row.Children.Add(detail);
-        _ringChoices.Remove(entry.InstanceId);
-        if (open) { FillSourceDetails(detail, entry); border.Height = double.NaN; }
-        PointArrow(arrow, open);
-        _sourceRows[entry.InstanceId] = (border, detail, arrow);
-        row.MouseLeftButtonDown += (_, e) =>
-        {
-            // The press that closes a list (TogglePopup) reaches the row with the list's button not taking the mouse; it only closes the list.
-            if (_shownPopups.Count > 0) return;
-            if (ReferenceEquals(e.OriginalSource, row)) { ToggleSourceRow(entry.InstanceId); e.Handled = true; }
-        };
-    }
-    // Collapsed rows need neither account lookups nor editors. Read the latest quotas on first expansion.
-    private void FillSourceDetails(StackPanel detail, AppEntry entry)
-    {
-        if (SourceDetails(entry) is { } source) { source.Margin = new Thickness(0); detail.Children.Add(source); }
-        if (entry.UsageSource is ProviderId.Qoder or ProviderId.QoderCn) detail.Children.Add(QoderTokenDetails(entry.UsageSource));
-        detail.Children.Add(RingDetails(entry));
-        detail.Children.Add(OffPeakDetails(entry));
-    }
-
-    internal void ToggleSourceRow(Guid id)
-    {
-        bool open = _expandedSource != id;
-        CollapseSourceRows();
-        if (open && _sourceRows.TryGetValue(id, out var view))
-        {
-            if (view.Detail.Children.Count == 0 && S.Entry(id) is { } entry)
-                using (OwnFonts()) FillSourceDetails(view.Detail, entry);
-            _expandedSource = id;
-            view.Detail.Visibility = Visibility.Visible;
-            view.Row.Height = double.NaN;
-            PointArrow(view.Arrow, true);
-        }
-    }
 
     // The same help mark as the column headings of the application list, for a label inside an expanded row.
     private FrameworkElement SmallHelp(string title, Func<string> help)
@@ -153,1118 +446,5 @@ public sealed partial class SettingsWindow
             FocusVisualStyle = (Style)FindResource("SettingsSmallHelpFocus") };
         AttachSettingHelp(info, title, help);
         return info;
-    }
-
-    // Claude and Grok Bot need no site or key; the expanded row holds this row's own switch for reading the quota online.
-    private FrameworkElement OnlineQuotaDetails(AppEntry entry)
-    {
-        bool grokBot = entry.QuotaSource == ProviderId.GrokBot;
-        string title = Loc.T("联网获取额度", "Fetch quota online");
-        string help = grokBot
-            ? Loc.T("开启：使用 Grok Bot 桌面版的登录，联网获取每周额度。\n关闭：不联网，只显示 Grok Bot 桌面版在本机缓存的最新每周额度。",
-                "On: fetches the weekly allowance online with the Grok Bot desktop app sign-in.\nOff: no network access; shows the latest weekly allowance the Grok Bot desktop app cached on this PC.")
-            : Loc.T("开启：使用 Claude Code 或桌面版的登录，联网获取额度。\n关闭：不联网，只显示 Claude 桌面版在本机记录的最新额度。",
-                "On: fetches the quota online with the Claude Code or desktop app sign-in.\nOff: no network access; shows the latest quota the Claude desktop app recorded on this PC.");
-        return SwitchDetails(entry, title, help, grokBot ? "grokbot-online-" : "claude-online-", e => e.QuotaOnline, (e, on) => e.QuotaOnline = on);
-    }
-
-    // Antigravity: this row's switch for reading the quota from the Antigravity CLI while neither the app nor the IDE runs.
-    private FrameworkElement AntigravityCliDetails(AppEntry entry)
-    {
-        string title = Loc.T("通过 CLI 读取", "Read via CLI");
-        string help = Loc.T("开启：Antigravity 应用和 IDE 都未运行时，每次同步运行 agy -p /usage 读取额度。\n关闭：只从应用或 IDE 读取。",
-            "On: while neither the Antigravity app nor the IDE runs, runs agy -p /usage on each sync to read the quota.\nOff: reads only from the app or IDE.");
-        return SwitchDetails(entry, title, help, "antigravity-cli-", e => e.AntigravityCli, (e, on) => e.AntigravityCli = on);
-    }
-
-    // One labeled switch of the row's own.
-    private FrameworkElement SwitchDetails(AppEntry entry, string title, string help, string automationPrefix,
-        Func<AppEntry, bool> read, Action<AppEntry, bool> write)
-    {
-        var grid = AppColumns(); grid.Margin = new Thickness(0, 0, 0, 12);
-        var line = new Grid();
-        // The label column is shared with the off-peak lines below, so the switch starts where their controls start.
-        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "SourceLabel" });
-        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        line.ColumnDefinitions.Add(new ColumnDefinition());
-        var caption = TextLine(title, 12, TextSecondary);
-        var heading = new HelpHeading(caption, SmallHelp(title, () => help)) { Margin = new Thickness(16, 0, 16, 0), MinWidth = 52, VerticalAlignment = VerticalAlignment.Center };
-        line.Children.Add(heading);
-        var toggle = new CheckBox { Style = (Style)FindResource("SettingsToggle"), IsChecked = read(entry), Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
-        AutomationProperties.SetName(toggle, title); AutomationProperties.SetHelpText(toggle, help);
-        AutomationProperties.SetAutomationId(toggle, automationPrefix + entry.InstanceId.ToString("N"));
-        Grid.SetColumn(toggle, 1); line.Children.Add(toggle);
-        void Set(bool on)
-        {
-            if (S.Entry(entry.InstanceId) is not { } current || read(current) == on) return;
-            Change(s => write(s.Entry(entry.InstanceId)!, on));
-        }
-        toggle.Checked += (_, _) => Set(true); toggle.Unchecked += (_, _) => Set(false);
-        line.Margin = new Thickness(0, 5, 0, 5);
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        Grid.SetColumn(line, 1); Grid.SetColumnSpan(line, 6); grid.Children.Add(line);
-        return grid;
-    }
-
-    private FrameworkElement CopilotAccountDetails(AppEntry entry)
-    {
-        var grid = AppColumns();
-        var panel = new WrapPanel { Margin = new Thickness(16, 6, 0, 12) };
-        var state = TextLine("", 12, TextSecondary);
-        state.VerticalAlignment = VerticalAlignment.Center;
-        state.TextWrapping = TextWrapping.Wrap;
-        var login = new Button
-        {
-            Style = (Style)FindResource("SettingsOutlineButton"),
-            Height = 30, Margin = new Thickness(0, 0, 12, 0)
-        };
-        panel.Children.Add(login);
-        void Show(string? message = null)
-        {
-            bool waiting = _browserLogins.ContainsKey(entry.InstanceId), selected = !string.IsNullOrEmpty(CurrentLogin(entry).CopilotAccountId);
-            login.Content = waiting ? Loc.T("取消", "Cancel")
-                : selected ? Loc.T("退出登录", "Sign out") : Loc.T("登录 Copilot", "Sign in to Copilot");
-            AutomationProperties.SetAutomationId(login, waiting ? "copilot-cancel" : selected ? "copilot-sign-out" : "copilot-sign-in");
-            login.ToolTip = selected && !waiting
-                ? Loc.T("退出后恢复自动读取，不会退出其他客户端的账户。", "Resume automatic detection without signing out of other clients.") : null;
-            state.Text = message ?? (waiting ? Loc.T("请在浏览器中登录", "Sign in in the browser")
-                : selected ? Loc.T("使用已选择的 Copilot 账户", "Using the selected Copilot account")
-                : Loc.T("自动读取顺序为桌面版、Copilot CLI、VS Code 快照", "Automatic order is desktop app, Copilot CLI, then VS Code snapshot"));
-        }
-        login.Click += async (_, _) =>
-        {
-            if (_browserLogins.TryGetValue(entry.InstanceId, out var pending)) { pending.Cancel(); return; }
-            if (!string.IsNullOrEmpty(CurrentLogin(entry).CopilotAccountId))
-            {
-                SelectLogin(entry);
-                return;
-            }
-            using var cancel = CancellationTokenSource.CreateLinkedTokenSource(_app.Lifetime.Token);
-            var revision = CurrentLogin(entry).LoginRevision;
-            _browserLogins[entry.InstanceId] = cancel;
-            LoginChanged?.Invoke(entry.InstanceId, null);
-            string? message = null;
-            try
-            {
-                var id = await Task.Run(() => CopilotRuntime.SignInAsync(url =>
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }), cancel.Token));
-                if (!string.IsNullOrEmpty(id) && !cancel.IsCancellationRequested && S.Entry(entry.InstanceId)?.LoginRevision == revision)
-                {
-                    SelectLogin(entry, id);
-                }
-                else message = Loc.T("未完成登录。也可在 VS Code 中登录并使用 Copilot。", "Sign-in incomplete. You can also sign in and use Copilot in VS Code.");
-            }
-            catch (OperationCanceledException) { }
-            catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or InvalidOperationException
-                or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
-            { message = Loc.T("请更新 Copilot 后重试，或在客户端登录。", "Update Copilot and retry, or sign in in the client."); }
-            finally { _browserLogins.Remove(entry.InstanceId); LoginChanged?.Invoke(entry.InstanceId, message); }
-        };
-        WatchLogin(panel, entry.InstanceId, Show);
-        Show();
-        panel.Children.Add(state);
-        Grid.SetColumn(panel, 1);
-        Grid.SetColumnSpan(panel, 6);
-        grid.Children.Add(panel);
-        return grid;
-    }
-
-    // Xiaomi MiMo reads its membership with a Xiaomi account signed in to here (MiMoAccount): the line says whether one is, and
-    // signs in on Xiaomi's own page in a browser window of its own, or signs out.
-    private FrameworkElement MiMoAccountDetails(AppEntry entry)
-    {
-        var grid = AppColumns(); grid.Margin = new Thickness(0, 0, 0, 12);
-        var line = new Grid();
-        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "SourceLabel" });
-        line.ColumnDefinitions.Add(new ColumnDefinition());
-        var caption = TextLine(Loc.T("小米账号", "Xiaomi account"), 12, TextSecondary);
-        caption.Margin = new Thickness(16, 0, 16, 0); caption.MinWidth = 52; caption.VerticalAlignment = VerticalAlignment.Center;
-        line.Children.Add(caption);
-        var controls = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        var state = TextLine("", 12, TextPrimary); state.VerticalAlignment = VerticalAlignment.Center; state.Margin = new Thickness(0, 0, 12, 0);
-        Button Outline(string id)
-        {
-            var button = ActionButton("", () => { }); button.Style = (Style)FindResource("SettingsOutlineButton");
-            button.Height = 30; button.Margin = new Thickness(0, 0, 8, 0);
-            AutomationProperties.SetAutomationId(button, id);
-            return button;
-        }
-        var signIn = Outline("mimo-sign-in"); var signOut = Outline("mimo-sign-out");
-        signOut.Content = Loc.T("退出登录", "Sign out");
-        controls.Children.Add(state); controls.Children.Add(signIn); controls.Children.Add(signOut);
-        void Show()
-        {
-            bool waiting = _browserLogins.ContainsKey(entry.InstanceId), signedIn = _app.MiMo.SignedIn(CurrentLogin(entry).LoginKey);
-            state.Text = waiting ? Loc.T("请在浏览器窗口中登录", "Sign in in the browser window") : signedIn ? Loc.T("已登录", "Signed in") : Loc.T("未登录", "Not signed in");
-            signIn.Content = waiting ? Loc.T("取消", "Cancel") : signedIn ? Loc.T("重新登录", "Sign in again") : Loc.T("登录", "Sign in");
-            signOut.Visibility = signedIn && !waiting ? Visibility.Visible : Visibility.Collapsed;
-        }
-        signIn.Click += async (_, _) =>
-        {
-            if (_browserLogins.TryGetValue(entry.InstanceId, out var running)) { running.Cancel(); return; }
-            var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_app.Lifetime.Token); _browserLogins[entry.InstanceId] = cancellation;
-            Show();
-            try
-            {
-                if (!await SignInRowAsync(entry, async (key, ct) =>
-                {
-                    await Task.Run(() => _app.MiMo.SignInAsync(key, ct));
-                    return true;
-                }, cancellation.Token)) return;
-                SaveStatus(Loc.T("已登录小米账号", "Signed in to the Xiaomi account"));
-            }
-            catch (OperationCanceledException) { }
-            catch (Native.MiMoAccount.SignInException ex) { SaveStatus(ex.Message, true); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or System.Net.WebSockets.WebSocketException or System.Net.Http.HttpRequestException or System.Text.Json.JsonException)
-            { SaveStatus(Loc.T("登录失败，请重试", "Signing in failed. Try again."), true); }
-            finally { _browserLogins.Remove(entry.InstanceId); cancellation.Dispose(); Show(); LoginChanged?.Invoke(entry.InstanceId, null); }
-        };
-        signOut.Click += (_, _) => { SelectLogin(entry); Show(); };
-        WatchLogin(controls, entry.InstanceId, _ => Show());
-        Show();
-        Grid.SetColumn(controls, 1); line.Children.Add(controls);
-        line.Margin = new Thickness(0, 5, 0, 5);
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        Grid.SetColumn(line, 1); Grid.SetColumnSpan(line, 6); grid.Children.Add(line);
-        return grid;
-    }
-
-    // Doubao (including DoubaoWork), Dola and Muse read their quotas with a browser sign-in captured in an isolated profile
-    // (DoubaoQuotaAccount, MuseAccount).
-    private FrameworkElement DoubaoQuotaDetails(AppEntry entry)
-    {
-        var id = entry.QuotaSource;
-        bool muse = id == ProviderId.Muse, china = id == ProviderId.Doubao;
-        string name = ProviderCatalog.Name(id);
-        string title = Loc.T(name + " 账号", name + " account");
-        // Only Doubao has something to add: the account is DoubaoWork's too. Dola's label has no help.
-        string? help = china ? Loc.T("豆包与豆包工作共用这个账号。", "Doubao and DoubaoWork share this account.") : null;
-        var grid = AppColumns(); grid.Margin = new Thickness(0, 0, 0, 12);
-        var line = new Grid();
-        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "SourceLabel" });
-        line.ColumnDefinitions.Add(new ColumnDefinition());
-        var caption = TextLine(title, 12, TextSecondary);
-        FrameworkElement heading = help is null ? caption : new HelpHeading(caption, SmallHelp(title, () => help));
-        heading.Margin = new Thickness(16, 0, 16, 0); heading.MinWidth = 52; heading.VerticalAlignment = VerticalAlignment.Center;
-        line.Children.Add(heading);
-        var controls = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        var state = TextLine("", 12, TextPrimary); state.VerticalAlignment = VerticalAlignment.Center; state.Margin = new Thickness(0, 0, 12, 0);
-        Button Outline(string aid)
-        {
-            var button = ActionButton("", () => { }); button.Style = (Style)FindResource("SettingsOutlineButton");
-            button.Height = 30; button.Margin = new Thickness(0, 0, 8, 0);
-            AutomationProperties.SetAutomationId(button, aid);
-            return button;
-        }
-        string prefix = muse ? "muse" : china ? "doubao" : "dola";
-        var signIn = Outline(prefix + "-sign-in-" + entry.InstanceId.ToString("N"));
-        var signOut = Outline(prefix + "-sign-out-" + entry.InstanceId.ToString("N"));
-        signOut.Content = Loc.T("退出登录", "Sign out");
-        controls.Children.Add(state); controls.Children.Add(signIn); controls.Children.Add(signOut);
-        var failure = TextLine("", 11.5, PanelTheme.WarningDefault); failure.TextWrapping = TextWrapping.Wrap; failure.Visibility = Visibility.Collapsed;
-        void Failed(string message) { failure.Text = message; failure.Visibility = message.Length > 0 ? Visibility.Visible : Visibility.Collapsed; }
-        void Show()
-        {
-            bool waiting = _browserLogins.ContainsKey(entry.InstanceId), signedIn = muse ? _app.Muse.SignedIn(CurrentLogin(entry).LoginKey) : _app.DoubaoQuota.SignedIn(id, CurrentLogin(entry).LoginKey);
-            // The Dola session is read once its window is closed (DoubaoQuotaAccount.ReadClosedAsync).
-            string waitingText = _readingLogins.Contains(entry.InstanceId) ? Loc.T("正在读取额度…", "Reading the quota…")
-                : muse ? Loc.T("请在浏览器中登录，完成后窗口会自动关闭", "Sign in in the browser; the window closes by itself") : china ? Loc.T("在浏览器中登录后可关闭窗口", "You can close the window after signing in") : Loc.T("登录后关闭浏览器窗口", "Sign in, then close the browser window");
-            state.Text = waiting ? waitingText : signedIn ? Loc.T("已登录", "Signed in") : Loc.T("未登录", "Not signed in");
-            signIn.Content = waiting ? Loc.T("取消", "Cancel") : signedIn ? Loc.T("重新登录", "Sign in again") : Loc.T("在浏览器中登录", "Sign in in the browser");
-            signOut.Visibility = signedIn && !waiting ? Visibility.Visible : Visibility.Collapsed;
-        }
-        // The window is done with: every view of this row says so. A sign-in that ended meanwhile is left alone.
-        void Reading(CancellationTokenSource login)
-        {
-            if (_browserLogins.GetValueOrDefault(entry.InstanceId) != login) return;
-            _readingLogins.Add(entry.InstanceId);
-            LoginChanged?.Invoke(entry.InstanceId, null);
-        }
-        signIn.Click += async (_, _) =>
-        {
-            if (_browserLogins.TryGetValue(entry.InstanceId, out var running)) { running.Cancel(); return; }
-            var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_app.Lifetime.Token);
-            _browserLogins[entry.InstanceId] = cancellation;
-            Failed("");
-            Show();
-            try
-            {
-                if (!await SignInRowAsync(entry, async (key, ct) =>
-                {
-                    await Task.Run(() => muse ? _app.Muse.SignInAsync(key, () => Dispatcher.BeginInvoke(() => Reading(cancellation)), ct) : _app.DoubaoQuota.SignInAsync(id, key, ct));
-                    return true;
-                }, cancellation.Token)) return;
-                SaveStatus(Loc.T($"已登录 {name} 账号", $"Signed in to {name}"));
-            }
-            catch (OperationCanceledException) { }
-            catch (Exception ex) when (ex is Native.DoubaoQuotaAccount.SignInException or Native.MuseAccount.SignInException) { Failed(ex.Message); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or System.Net.WebSockets.WebSocketException or System.Net.Http.HttpRequestException or System.Text.Json.JsonException)
-            { Failed(Loc.T("登录失败，请重试", "Signing in failed. Try again.")); }
-            finally { _browserLogins.Remove(entry.InstanceId); _readingLogins.Remove(entry.InstanceId); cancellation.Dispose(); Show(); LoginChanged?.Invoke(entry.InstanceId, null); }
-        };
-        signOut.Click += (_, _) => { SelectLogin(entry); Failed(""); Show(); };
-        WatchLogin(controls, entry.InstanceId, _ => Show());
-        Show();
-        Grid.SetColumn(controls, 1); line.Children.Add(controls);
-        line.Margin = new Thickness(0, 5, 0, 5);
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        Grid.SetColumn(line, 1); Grid.SetColumnSpan(line, 6); grid.Children.Add(line);
-        // Why the last sign-in failed stays under the line until the next one starts.
-        var noteLine = new Grid { Margin = new Thickness(0, 0, 0, 5) };
-        noteLine.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "SourceLabel" });
-        noteLine.ColumnDefinitions.Add(new ColumnDefinition());
-        Grid.SetColumn(failure, 1); noteLine.Children.Add(failure);
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        Grid.SetRow(noteLine, 1); Grid.SetColumn(noteLine, 1); Grid.SetColumnSpan(noteLine, 6); grid.Children.Add(noteLine);
-        return grid;
-    }
-
-    // The expanded configuration starts under the quota source: a short label column, then fields that end midway
-    // between the warning and critical colors. Labels share one width so every field starts at the same place.
-    // Built-in sources without a switch, account or settings of their own open on the off-peak time alone.
-    private FrameworkElement? SourceDetails(AppEntry entry)
-    {
-        if (ProviderCatalog.HasOnlineSwitch(entry.QuotaSource)) return OnlineQuotaDetails(entry);
-        if (entry.QuotaSource == ProviderId.Antigravity) return AntigravityCliDetails(entry);
-        if (entry.QuotaSource == ProviderId.Copilot) return CopilotAccountDetails(entry);
-        if (entry.QuotaSource == ProviderId.MiMo) return MiMoAccountDetails(entry);
-        if (entry.QuotaSource is ProviderId.WorkBuddy or ProviderId.WorkBuddyAi or ProviderId.CodeBuddy or ProviderId.CodeBuddyCn) return WorkBuddyDetails(entry);
-        if (entry.QuotaSource is ProviderId.Qianwen or ProviderId.QwenCloud) return QianwenDetails(entry);
-        if (entry.QuotaSource is ProviderId.Doubao or ProviderId.Dola or ProviderId.Muse) return DoubaoQuotaDetails(entry);
-        if (ProviderCatalog.IsBuiltIn(entry.QuotaSource)) return null;
-        var grid = AppColumns();
-        var result = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(6, 4, 6, 4) };
-        Func<bool> commitSite = () => true;
-        Action commitScript = () => { };
-        void InvalidateTest() { result.Visibility = Visibility.Collapsed; _sourceTestCancellation?.Cancel(); }
-        TextBlock? Line(string label, FrameworkElement control, int span = 5)
-        {
-            var line = new Grid();
-            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "SourceLabel" });
-            line.ColumnDefinitions.Add(new ColumnDefinition());
-            // A minimum width keeps fields of different sources starting on the same line.
-            var caption = TextLine(label, 12, TextSecondary); caption.Margin = new Thickness(16, 0, 16, 0); caption.VerticalAlignment = VerticalAlignment.Center; caption.MinWidth = 52;
-            // An unlabeled line still shares the label width but adds no height of its own.
-            if (label.Length == 0) caption.Visibility = Visibility.Collapsed;
-            line.Children.Add(caption);
-            control.Margin = new Thickness(0, 5, 0, 5); Grid.SetColumn(control, 1); line.Children.Add(control);
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            Grid.SetRow(line, grid.RowDefinitions.Count - 1); Grid.SetColumn(line, 1); Grid.SetColumnSpan(line, span); grid.Children.Add(line);
-            return label.Length > 0 ? caption : null;
-        }
-        // A field drawn like the display name box; the hint sits inside it until something is typed.
-        Border Field(UIElement input, TextBlock hint, UIElement? trailing = null)
-        {
-            var content = new Grid();
-            content.ColumnDefinitions.Add(new ColumnDefinition()); content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            // Typed text starts 2 in from the input's edge; the hint starts 5 in, so the caret stands just before it rather than on it.
-            hint.VerticalAlignment = VerticalAlignment.Center; hint.IsHitTestVisible = false; hint.TextTrimming = TextTrimming.CharacterEllipsis; hint.Margin = new Thickness(5, 0, 0, 0);
-            content.Children.Add(hint); content.Children.Add(input);
-            if (trailing is not null) { Grid.SetColumn(trailing, 1); content.Children.Add(trailing); }
-            var field = new Border { Child = content, Height = 34, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 0, 4, 0),
-                Background = UI.Brush(_palette.Input), BorderBrush = UI.Brush(_palette.InputBorder), BorderThickness = new Thickness(1) };
-            FieldFocus(field, field, () => UI.Brush(_palette.InputBorder));
-            return field;
-        }
-        TextBox Plain(string id, string name)
-        {
-            var box = new TextBox { Style = (Style)FindResource("SettingsNumber"), TextAlignment = TextAlignment.Left, FontSize = 12.5,
-                VerticalAlignment = VerticalAlignment.Center, MaxLength = 2000, Margin = new Thickness(0, 0, 6, 0) };
-            AutomationProperties.SetAutomationId(box, id + "-" + entry.InstanceId.ToString("N")); AutomationProperties.SetName(box, name);
-            return box;
-        }
-
-        if (ProviderCatalog.NeedsSite(entry.QuotaSource))
-        {
-            bool custom = entry.QuotaSource == ProviderId.Custom;
-            var site = Plain("site", Loc.T("站点地址", "Site address")); site.Text = entry.Site;
-            string usage = custom ? Loc.T("可选，作为 ctx.site 传给脚本", "Optional. Passed to the script as ctx.site")
-                : Loc.T("末尾的 /、/v1 和控制台路径会自动去掉", "A trailing /, /v1 or console path is removed automatically");
-            var hint = TextLine(usage, 12.5, TextTertiary);
-            // An HTTP address the row does not allow (one saved by an earlier version included) is not read; the line under
-            // the field says why, apart from the hint inside it.
-            var warning = TextLine(ProviderCatalog.HttpsRequired, 12, PanelTheme.WarningDefault); warning.TextWrapping = TextWrapping.Wrap;
-            bool AllowsHttp() => S.Entry(entry.InstanceId)?.AllowHttp == true;
-            void Hint()
-            {
-                hint.Visibility = site.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-                bool insecure = Uri.TryCreate(site.Text.Trim(), UriKind.Absolute, out var typed) && ProviderCatalog.NeedsHttps(typed, AllowsHttp());
-                warning.Visibility = insecure ? Visibility.Visible : Visibility.Collapsed;
-            }
-            bool CommitSite()
-            {
-                if (S.Entry(entry.InstanceId) is not { } current) return false;
-                var normalized = ProviderCatalog.NormalizeSite(site.Text, !custom);
-                if (normalized.Length > 0)
-                {
-                    try
-                    {
-                        var uri = ProviderCatalog.ValidateUrl(normalized, current.AllowHttp);
-                        if (uri.Query.Length > 0) throw new InvalidDataException(Loc.T("站点地址不应包含查询参数。", "The site address must not contain query parameters."));
-                    }
-                    catch (InvalidDataException ex)
-                    {
-                        // HTTPS is already explained by the line under the field; other faults still go to the status bar.
-                        if (!string.Equals(ex.Message, ProviderCatalog.HttpsRequired, StringComparison.Ordinal)) SaveStatus(ex.Message, true);
-                        return false;
-                    }
-                }
-                if (normalized != current.Site) Change(s => s.Entry(entry.InstanceId)!.Site = normalized);
-                site.Text = normalized;
-                return true;
-            }
-            commitSite = CommitSite;
-            site.TextChanged += (_, _) => { Hint(); InvalidateTest(); };
-            site.LostKeyboardFocus += (_, _) => CommitSite();
-            site.KeyDown += (_, e) => { if (e.Key == Key.Enter) { CommitSite(); e.Handled = true; } };
-            Line(Loc.T("站点地址", "Site address"), Field(site, hint));
-            Line("", warning);
-
-            string allowTitle = Loc.T("允许 HTTP", "Allow HTTP");
-            string allowHelp = Loc.T("允许用 HTTP 访问，但 API 密钥会以明文发送。只建议在可信网络中开启，例如局域网。",
-                "HTTP is allowed, but the API key is sent in plain text. Turn this on only on a trusted network, such as a LAN.");
-            var allow = new CheckBox { Style = (Style)FindResource("SettingsToggle"), IsChecked = entry.AllowHttp, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
-            AutomationProperties.SetName(allow, allowTitle); AutomationProperties.SetHelpText(allow, allowHelp);
-            AutomationProperties.SetAutomationId(allow, "allow-http-" + entry.InstanceId.ToString("N"));
-            var allowLine = new StackPanel { Orientation = Orientation.Horizontal };
-            var allowInfo = HelpIcon(allowTitle, () => allowHelp, 14); allowInfo.Margin = new Thickness(8, 0, 0, 0);
-            allowLine.Children.Add(allow); allowLine.Children.Add(allowInfo);
-            void SetAllowHttp(bool value)
-            {
-                if (S.Entry(entry.InstanceId) is not { } current || current.AllowHttp == value) return;
-                Change(s => s.Entry(entry.InstanceId)!.AllowHttp = value);
-                Hint(); InvalidateTest();
-                // An HTTP address typed while it was refused is saved now that it is allowed.
-                if (value) CommitSite();
-            }
-            allow.Checked += (_, _) => SetAllowHttp(true); allow.Unchecked += (_, _) => SetAllowHttp(false);
-            Line(allowTitle, allowLine);
-            Hint();
-        }
-
-        // The icon shows the current state: struck through while the key is dots, open while it is plain text.
-        const string eye = "M 1,6 C 3.5,0.5 12.5,0.5 15,6 C 12.5,11.5 3.5,11.5 1,6 Z M 8,4 A 2,2 0 1 1 8,8 A 2,2 0 1 1 8,4 Z";
-        const string eyeOff = eye + " M 2.5,0.5 L 13.5,11.5";
-        Func<bool> commitSecret;
-
-        if (ProviderCatalog.NeedsAkSk(entry.QuotaSource))
-        {
-            // The browser sign-in comes first; either it or the AccessKey below is enough, and with both the AccessKey is tried first.
-            var signIn = VolcengineSignIn(entry);
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            Grid.SetRow(signIn, grid.RowDefinitions.Count - 1); Grid.SetColumn(signIn, 1); Grid.SetColumnSpan(signIn, 6); grid.Children.Add(signIn);
-            var akBox = Plain("ak", "AccessKey ID"); akBox.MaxLength = 1024;
-            var skPassword = new PasswordBox { FontSize = 12.5, MaxLength = 4096, Padding = new Thickness(0), BorderThickness = new Thickness(0),
-                Background = Brushes.Transparent, Foreground = UI.Brush(TextPrimary), CaretBrush = UI.Brush(_palette.Accent),
-                VerticalAlignment = VerticalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
-            AutomationProperties.SetAutomationId(skPassword, "secret-" + entry.InstanceId.ToString("N")); AutomationProperties.SetName(skPassword, "Secret Access Key");
-            var skVisible = Plain("secret-text", "Secret Access Key"); skVisible.MaxLength = 4096; skVisible.Visibility = Visibility.Collapsed;
-            string emptyAkHint = Loc.T("填写 AccessKey ID，加密保存在本机", "Enter AccessKey ID; stored encrypted on this PC");
-            string emptySkHint = Loc.T("填写 Secret Access Key，加密保存在本机", "Enter Secret Access Key; stored encrypted on this PC");
-            string savedAkHint = Loc.T("已加密保存在本机，输入新值以更换", "Stored encrypted on this PC. Enter a new value to replace it");
-            string savedSkHint = Loc.T("已加密保存在本机，输入新密钥以更换", "Stored encrypted on this PC. Enter a new key to replace it");
-            var akHint = TextLine(entry.SecretRevision != Guid.Empty ? savedAkHint : emptyAkHint, 12.5, TextTertiary);
-            var skHint = TextLine(entry.SecretRevision != Guid.Empty ? savedSkHint : emptySkHint, 12.5, TextTertiary);
-            var skInputs = new Grid(); skInputs.Children.Add(skPassword); skInputs.Children.Add(skVisible);
-            bool syncing = false, akDirty = false, skDirty = false, swapping = false;
-            Button? reveal = null;
-            VolcengineArkUsage.Credentials? ReadSavedPair()
-            {
-                if (S.Entry(entry.InstanceId)?.SecretRevision is not { } rev || rev == Guid.Empty) return null;
-                try { return VolcengineArkUsage.ParseStaticSecret(_app.Secrets.Read(entry.InstanceId)); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException or System.Text.Json.JsonException or FormatException) { return null; }
-            }
-            void EditAk()
-            {
-                if (syncing) return;
-                akDirty = true; akHint.Visibility = akBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; InvalidateTest();
-            }
-            void EditSk(string value, bool fromPassword)
-            {
-                if (syncing) return;
-                syncing = true; if (fromPassword) skVisible.Text = value; else skPassword.Password = value; syncing = false;
-                skDirty = true; skHint.Visibility = value.Length == 0 ? Visibility.Visible : Visibility.Collapsed; InvalidateTest();
-            }
-            bool SaveAkSk(bool requireComplete)
-            {
-                if (!akDirty && !skDirty) return true;
-                if (S.Entry(entry.InstanceId) is null) return false;
-                try
-                {
-                    var existing = ReadSavedPair();
-                    var ak = akDirty ? akBox.Text.Trim() : (existing?.AccessKeyId ?? "");
-                    var sk = skDirty ? skPassword.Password.Trim() : (existing?.SecretAccessKey ?? "");
-                    if (ak.Length == 0 && sk.Length == 0)
-                    {
-                        _app.Secrets.Write(entry.InstanceId, "");
-                        Change(s => s.Entry(entry.InstanceId)!.SecretRevision = Guid.Empty);
-                        akDirty = false; skDirty = false;
-                        syncing = true; akBox.Clear(); skPassword.Clear(); skVisible.Clear(); syncing = false;
-                        akHint.Text = emptyAkHint; akHint.Visibility = Visibility.Visible;
-                        skHint.Text = emptySkHint; skHint.Visibility = Visibility.Visible;
-                        return true;
-                    }
-                    if (ak.Length == 0 || sk.Length == 0)
-                    {
-                        if (requireComplete) SaveStatus(Loc.T("请完整填写 AccessKey ID 和 Secret Access Key。", "Enter both AccessKey ID and Secret Access Key."), true);
-                        return false;
-                    }
-                    _app.Secrets.Write(entry.InstanceId, VolcengineArkUsage.PackStaticSecret(ak, sk));
-                    Change(s => s.Entry(entry.InstanceId)!.SecretRevision = Guid.NewGuid());
-                    akDirty = false; skDirty = false;
-                    syncing = true; akBox.Clear(); skPassword.Clear(); skVisible.Clear(); syncing = false;
-                    akHint.Text = savedAkHint; akHint.Visibility = Visibility.Visible;
-                    skHint.Text = savedSkHint; skHint.Visibility = Visibility.Visible;
-                    return true;
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException or System.Text.Json.JsonException)
-                { SaveStatus(Loc.T("密钥保存失败，请检查本机设置目录。", "The key could not be saved. Check the local settings folder."), true); return false; }
-            }
-            void ToggleReveal()
-            {
-                bool show = skVisible.Visibility != Visibility.Visible, editing = skPassword.IsKeyboardFocused || skVisible.IsKeyboardFocused;
-                swapping = true;
-                syncing = true;
-                if (!akDirty && !skDirty && show && ReadSavedPair() is { } saved)
-                {
-                    akBox.Text = saved.AccessKeyId;
-                    skPassword.Password = saved.SecretAccessKey;
-                    skVisible.Text = saved.SecretAccessKey;
-                }
-                else if (!akDirty && !skDirty && !show) { akBox.Clear(); skPassword.Clear(); skVisible.Clear(); }
-                syncing = false;
-                akHint.Visibility = akBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-                skHint.Visibility = skPassword.Password.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-                skVisible.Visibility = show ? Visibility.Visible : Visibility.Collapsed; skPassword.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
-                if (editing)
-                {
-                    if (show) { skVisible.Focus(); skVisible.CaretIndex = skVisible.Text.Length; }
-                    else
-                    {
-                        int caret = skVisible.CaretIndex;
-                        skPassword.Focus();
-                        typeof(PasswordBox).GetMethod("Select", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, [typeof(int), typeof(int)])
-                            ?.Invoke(skPassword, [caret, 0]);
-                    }
-                }
-                swapping = false;
-                ((Shape)reveal!.Content).SetValue(System.Windows.Shapes.Path.DataProperty, Geometry.Parse(show ? eye : eyeOff));
-                AutomationProperties.SetName(reveal, show ? Loc.T("隐藏密钥", "Hide key") : Loc.T("显示密钥", "Show key"));
-            }
-            reveal = GlyphButton(eyeOff, 16, 12, Loc.T("显示密钥", "Show key"), () => ToggleReveal());
-            reveal.Width = 28; reveal.Height = 28; reveal.Focusable = false; reveal.ToolTip = null; ((Shape)reveal.Content).StrokeThickness = 1.2;
-            akBox.TextChanged += (_, _) => EditAk();
-            skPassword.PasswordChanged += (_, _) => EditSk(skPassword.Password, true);
-            skVisible.TextChanged += (_, _) => EditSk(skVisible.Text, false);
-            akBox.LostKeyboardFocus += (_, _) => SaveAkSk(false);
-            skPassword.LostKeyboardFocus += (_, _) => { if (!swapping) SaveAkSk(false); };
-            skVisible.LostKeyboardFocus += (_, _) => { if (!swapping) SaveAkSk(false); };
-            Line("AccessKey ID", Field(akBox, akHint));
-            Line("Secret Access Key", Field(skInputs, skHint, reveal));
-            // Where the AccessKey comes from: the console's API access key page, not the API Key that calls models.
-            string keyPage = VolcengineArkUsage.For(entry.QuotaSource).China ? "https://console.volcengine.com/iam/keymanage" : "https://console.byteplus.com/iam/keymanage";
-            var where = new BrowserLabel { FontSize = 11.5, Foreground = UI.Brush(TextSecondary), TextWrapping = TextWrapping.Wrap };
-            where.Inlines.Add(new System.Windows.Documents.Run(Loc.T("在控制台的“API 访问密钥”页面创建，不是调用模型的 API Key。",
-                "Create one on the console's API access key page; it is not the API Key that calls models. ")));
-            where.Inlines.Add(InlineLink(Loc.T("打开密钥页面 ↗", "Open the key page ↗"), keyPage));
-            Line("", where);
-            commitSecret = () => SaveAkSk(true);
-        }
-        else
-        {
-            var password = new PasswordBox { FontSize = 12.5, MaxLength = 4096, Padding = new Thickness(0), BorderThickness = new Thickness(0),
-                Background = Brushes.Transparent, Foreground = UI.Brush(TextPrimary), CaretBrush = UI.Brush(_palette.Accent),
-                VerticalAlignment = VerticalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
-            AutomationProperties.SetAutomationId(password, "secret-" + entry.InstanceId.ToString("N")); AutomationProperties.SetName(password, Loc.T("API 密钥", "API key"));
-            var visible = Plain("secret-text", Loc.T("API 密钥", "API key")); visible.MaxLength = 4096; visible.Visibility = Visibility.Collapsed;
-            string emptyHint = entry.QuotaSource switch
-            {
-                ProviderId.GlmChina or ProviderId.GlmGlobal => Loc.T("GLM 套餐密钥，加密保存在本机", "GLM plan key, stored encrypted on this PC"),
-                ProviderId.DeepSeek => Loc.T("DeepSeek API 密钥，加密保存在本机", "DeepSeek API key, stored encrypted on this PC"),
-                ProviderId.KimiApi => Loc.T("Kimi Code API 密钥（sk-kimi-…），加密保存在本机", "Kimi Code API key (sk-kimi-…), stored encrypted on this PC"),
-                ProviderId.KimiPlatform => Loc.T("Kimi 开放平台 API 密钥，加密保存在本机", "Kimi Open Platform API key, stored encrypted on this PC"),
-                ProviderId.OpenCodeGo => Loc.T("OpenCode Console API 密钥（oc_sk_…），加密保存在本机", "OpenCode Console API key (oc_sk_…), stored encrypted on this PC"),
-                ProviderId.CommandCodeApi => Loc.T("Command Code API 密钥，加密保存在本机", "Command Code API key, stored encrypted on this PC"),
-                ProviderId.MiMoApi => Loc.T("小米 MiMo 开放平台按量计费 API 密钥（sk-…），加密保存在本机", "Xiaomi MiMo Open Platform pay-as-you-go API key (sk-…), stored encrypted on this PC"),
-                ProviderId.MiMoTokenPlan => Loc.T("小米 MiMo Token Plan 密钥（tp-…），加密保存在本机", "Xiaomi MiMo Token Plan key (tp-…), stored encrypted on this PC"),
-                ProviderId.OpenRouter => Loc.T("OpenRouter API 密钥（sk-or-v1-…），加密保存在本机", "OpenRouter API key (sk-or-v1-…), stored encrypted on this PC"),
-                ProviderId.Custom => Loc.T("可选，加密保存在本机", "Optional, stored encrypted on this PC"),
-                _ => Loc.T("填写 API 密钥，加密保存在本机", "Enter the API key; it is stored encrypted on this PC")
-            };
-            string savedHint = Loc.T("已加密保存在本机，输入新密钥以更换", "Stored encrypted on this PC. Enter a new key to replace it");
-            var keyHint = TextLine(entry.SecretRevision != Guid.Empty ? savedHint : emptyHint, 12.5, TextTertiary);
-            var inputs = new Grid(); inputs.Children.Add(password); inputs.Children.Add(visible);
-            bool syncing = false, dirty = false, swapping = false;
-            Button? reveal = null;
-            reveal = GlyphButton(eyeOff, 16, 12, Loc.T("显示密钥", "Show key"), () => ToggleReveal());
-            reveal.Width = 28; reveal.Height = 28; reveal.Focusable = false; reveal.ToolTip = null; ((Shape)reveal.Content).StrokeThickness = 1.2;
-            // Only the other box is updated: writing back into the box being typed in would move its caret to the start.
-            void EditSecret(string value, bool fromPassword)
-            {
-                if (syncing) return;
-                syncing = true; if (fromPassword) visible.Text = value; else password.Password = value; syncing = false;
-                dirty = true; keyHint.Visibility = value.Length == 0 ? Visibility.Visible : Visibility.Collapsed; InvalidateTest();
-            }
-            password.PasswordChanged += (_, _) => EditSecret(password.Password, true); visible.TextChanged += (_, _) => EditSecret(visible.Text, false);
-            void SaveSecret()
-            {
-                if (!dirty || S.Entry(entry.InstanceId) is null) return;
-                try
-                {
-                    var secret = password.Password.Trim();
-                    _app.Secrets.Write(entry.InstanceId, secret);
-                    Change(s => s.Entry(entry.InstanceId)!.SecretRevision = secret.Length == 0 ? Guid.Empty : Guid.NewGuid());
-                    dirty = false;
-                    syncing = true; password.Clear(); visible.Clear(); syncing = false;
-                    keyHint.Text = S.Entry(entry.InstanceId)!.SecretRevision == Guid.Empty ? emptyHint : savedHint;
-                    keyHint.Visibility = Visibility.Visible;
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException or System.Text.Json.JsonException)
-                { SaveStatus(Loc.T("密钥保存失败，请检查本机设置目录。", "The key could not be saved. Check the local settings folder."), true); }
-            }
-            // Swapping the dots for plain text hides the box being typed in; that is not leaving the field, so nothing is saved.
-            void ToggleReveal()
-            {
-                bool show = visible.Visibility != Visibility.Visible, editing = password.IsKeyboardFocused || visible.IsKeyboardFocused;
-                swapping = true;
-                syncing = true;
-                // With nothing typed, revealing shows the saved key and hiding puts the saved hint back.
-                if (!dirty && show && S.Entry(entry.InstanceId)?.SecretRevision is { } revision && revision != Guid.Empty)
-                {
-                    string saved = "";
-                    try { saved = _app.Secrets.Read(entry.InstanceId); }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException or System.Text.Json.JsonException or FormatException) { }
-                    password.Password = saved; visible.Text = saved;
-                }
-                else if (!dirty && !show) { password.Clear(); visible.Clear(); }
-                syncing = false;
-                keyHint.Visibility = password.Password.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-                visible.Visibility = show ? Visibility.Visible : Visibility.Collapsed; password.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
-                if (editing)
-                {
-                    if (show) { visible.Focus(); visible.CaretIndex = visible.Text.Length; }
-                    else
-                    {
-                        // PasswordBox puts the caret at the start when focused and exposes no caret property;
-                        // its internal Select(start, length) keeps the caret where it was in the plain-text box.
-                        int caret = visible.CaretIndex;
-                        password.Focus();
-                        typeof(PasswordBox).GetMethod("Select", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, [typeof(int), typeof(int)])
-                            ?.Invoke(password, [caret, 0]);
-                    }
-                }
-                swapping = false;
-                ((Shape)reveal!.Content).SetValue(System.Windows.Shapes.Path.DataProperty, Geometry.Parse(show ? eye : eyeOff));
-                AutomationProperties.SetName(reveal, show ? Loc.T("隐藏密钥", "Hide key") : Loc.T("显示密钥", "Show key"));
-            }
-            password.LostKeyboardFocus += (_, _) => { if (!swapping) SaveSecret(); };
-            visible.LostKeyboardFocus += (_, _) => { if (!swapping) SaveSecret(); };
-            Line(entry.QuotaSource == ProviderId.Custom ? Loc.T("API 密钥（可选）", "API key (optional)") : Loc.T("API 密钥", "API key"), Field(inputs, keyHint, reveal));
-            commitSecret = () => { SaveSecret(); return !dirty; };
-        }
-
-        if (entry.QuotaSource == ProviderId.Custom)
-        {
-            var (frame, code) = ScriptEditor.Create(entry.Script, _palette);
-            AutomationProperties.SetAutomationId(code, "script-" + entry.InstanceId.ToString("N")); AutomationProperties.SetName(code, Loc.T("配额脚本", "Quota script"));
-            void SaveCode() { if (S.Entry(entry.InstanceId) is { } current && current.Script != code.Text) Change(s => s.Entry(entry.InstanceId)!.Script = code.Text); }
-            commitScript = SaveCode;
-            code.IsKeyboardFocusWithinChanged += (_, _) => { if (!code.IsKeyboardFocusWithin) SaveCode(); };
-            code.TextChanged += (_, _) => InvalidateTest();
-            // The code reaches across to the show switch: the switch is 38 wide and centred in its 50-wide column, so the frame stops 6 short of it.
-            var codeLabel = Line(Loc.T("代码", "Code"), frame, 7)!; codeLabel.VerticalAlignment = VerticalAlignment.Top; codeLabel.Margin = new Thickness(16, 13, 16, 0);
-            frame.Margin = new Thickness(0, 5, 6, 5);
-        }
-
-        var test = ActionButton(Loc.T("测试连接", "Test connection"), () => { }); test.Style = (Style)FindResource("SettingsOutlineButton");
-        test.Height = 34; test.HorizontalAlignment = HorizontalAlignment.Left;
-        AutomationProperties.SetAutomationId(test, "test-source-" + entry.InstanceId.ToString("N"));
-        test.Click += async (_, _) =>
-        {
-            if (!commitSite()) return;
-            commitScript();
-            if (!commitSecret() || S.Entry(entry.InstanceId) is not { } current) return;
-            _sourceTestCancellation?.Cancel();
-            var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_app.Lifetime.Token); _sourceTestCancellation = cancellation;
-            var configuration = current.ConfigurationKey;
-            test.IsEnabled = false; test.Content = Loc.T("正在测试…", "Testing…"); result.Visibility = Visibility.Collapsed;
-            try
-            {
-                var response = await _app.Usage.TestProviderAsync(current, cancellation.Token);
-                if (cancellation.IsCancellationRequested || S.Entry(entry.InstanceId)?.ConfigurationKey != configuration) return;
-                result.Children.Clear(); result.Visibility = Visibility.Visible;
-                var snapshot = response.Snapshot;
-                result.Children.Add(TextLine(snapshot.StatusLabel + Loc.T($" · {response.Seconds:0.0} 秒", $" · {response.Seconds:0.0} s"), 12, TextPrimary, FontWeights.SemiBold));
-                // The first line already names the state, so only the extra explanation is shown below it.
-                string separator = Loc.T("；", "; ");
-                var explanation = snapshot.Status.StartsWith(snapshot.StatusLabel + separator, StringComparison.Ordinal) ? snapshot.Status[(snapshot.StatusLabel.Length + separator.Length)..] : snapshot.Status;
-                if (explanation.Length > 0 && explanation != snapshot.StatusLabel)
-                { var description = TextLine(explanation, 11.5, TextSecondary); description.TextWrapping = TextWrapping.Wrap; description.Margin = new Thickness(0, 3, 0, 0); result.Children.Add(description); }
-                if (snapshot.LiveQuota && snapshot.Details.Count > 0)
-                { var details = TextLine(string.Join("\n", snapshot.Details.Select(p => p.Key + Loc.T("：", ": ") + p.Value)), 11.5, TextSecondary); details.TextWrapping = TextWrapping.Wrap; result.Children.Add(details); }
-                if (response.Logs.Count > 0) { var logs = TextLine(string.Join("\n", response.Logs), 11.5, TextSecondary); logs.TextWrapping = TextWrapping.Wrap; result.Children.Add(logs); }
-            }
-            catch (OperationCanceledException) { }
-            finally { test.Content = Loc.T("测试连接", "Test connection"); test.IsEnabled = true; if (_sourceTestCancellation == cancellation) _sourceTestCancellation = null; cancellation.Dispose(); }
-        };
-        Line("", test);
-        Line("", result);
-        return grid;
-    }
-
-    // This row's collapsed quota ring (QuotaRing.For): which quotas it shows in the style chosen above the applications, one line
-    // per ring under the same label column as the target balance and the off-peak time. The style, what the arcs show and the
-    // letters' switch are shared by every row and set above the applications (QuotaRingSection); the letter is the display name's.
-    private FrameworkElement RingDetails(AppEntry entry)
-    {
-        var grid = AppColumns();
-        Guid id = entry.InstanceId;
-        var snapshot = DashboardUsage.Quota(entry, _app.Deck.Snapshots);
-        var choices = QuotaRing.Choices(snapshot);
-        _ringChoices[id] = RingChoices(entry);
-        // top: the heading stands level with the control's first row (34 high under a margin of 2), for a control that wraps.
-        void Line(string label, Func<string>? help, FrameworkElement control, bool top = false)
-        {
-            var line = new Grid();
-            // The label column is shared with the lines above and below, so the controls start where theirs start.
-            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "SourceLabel" });
-            line.ColumnDefinitions.Add(new ColumnDefinition());
-            var caption = TextLine(label, 12, TextSecondary);
-            FrameworkElement heading = help is null ? caption : new HelpHeading(caption, SmallHelp(label, help));
-            if (control is InkCentredText { Band: > 0 } words)
-            {
-                // Words in a band beside the heading (a note): the heading in a band as tall, its letters followed by the words'.
-                var text = new InkCentredText(caption) { Band = words.Band };
-                heading = text;
-                words.Partner = text;
-            }
-            heading.Margin = new Thickness(16, 0, 16, 0); heading.MinWidth = 52; heading.VerticalAlignment = heading is InkCentredText ? VerticalAlignment.Top : VerticalAlignment.Center;
-            line.Children.Add(top ? new Grid { Height = 38, VerticalAlignment = VerticalAlignment.Top, Children = { heading } } : heading);
-            Grid.SetColumn(control, 1); line.Children.Add(control);
-            line.Margin = new Thickness(0, 5, 0, 5);
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            Grid.SetRow(line, grid.RowDefinitions.Count - 1); Grid.SetColumn(line, 1); Grid.SetColumnSpan(line, 6); grid.Children.Add(line);
-        }
-        string Name(UsageMetric metric) => metric.Kind == MetricKind.Text ? metric.Label : UI.QuotaLabel(new Quota(metric.Label, 0, null, metric.Window));
-        // A chosen quota the source does not report now stays listed, so the choice is kept while the quota is away.
-        string Label(string quota) => choices.FirstOrDefault(metric => metric.Id == quota) is { } metric ? Name(metric)
-            : UI.QuotaLabel(new Quota(quota, 0, null)) + Loc.T("（暂无数据）", " (no data)");
-        ComboBox Combo(string name, List<(string Id, string Label)> options, string selected, Action<string> choose)
-        {
-            var box = new ComboBox { Width = 140, Style = (Style)FindResource("SettingsCombo"), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left,
-                ItemsSource = options.Select(option => option.Label).ToList(), SelectedIndex = Math.Max(0, options.FindIndex(option => option.Id == selected)) };
-            AutomationProperties.SetName(box, entry.Name + " " + name); PopupMotion.Attach(box);
-            // A reading that came while the list was open left the row as it was (QuotasChanged).
-            box.DropDownClosed += (_, _) => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, QuotasChanged);
-            box.SelectionChanged += (_, _) => { if (box.SelectedIndex >= 0 && options[box.SelectedIndex].Id != selected) choose(options[box.SelectedIndex].Id); };
-            return box;
-        }
-        TextBlock Note(string text) { var note = TextLine(text, 11.5, TextTertiary); note.VerticalAlignment = VerticalAlignment.Center; note.TextWrapping = TextWrapping.Wrap; return note; }
-
-        // Every balance and amount spent has its own target, on one line apart from the rings: the account balance's is the row's
-        // target balance (AppEntry.BalanceTarget), any other's is in AppEntry.QuotaTargets; the rings, the panel's bars and the notices
-        // all follow them (DashboardUsage.Quota).
-        bool hasAccount = ProviderCatalog.HasAccountBalance(entry.QuotaSource);
-        void Targets()
-        {
-            var items = choices.Where(metric => QuotaRing.IsAccountBalance(metric) && hasAccount || QuotaRing.TakesTarget(metric))
-                .Select(metric => (Account: QuotaRing.IsAccountBalance(metric) && hasAccount, metric.Id, Name: Name(metric))).ToList();
-            // Before anything is read the account balance is offered, as the source has one; once read, only what the source reports.
-            if (hasAccount && snapshot.Metrics.Count == 0) items.Insert(0, (true, "", Loc.T("账户余额", "Account balance")));
-            if (items.Count == 0) return;
-            var panel = new WrapPanel { Orientation = Orientation.Horizontal };
-            foreach (var item in items)
-            {
-                // The names share one width (the expanded area is a size-sharing scope), so the fields stand in columns when they wrap.
-                var pair = new Grid { Margin = new Thickness(0, 2, 24, 2) };
-                pair.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "TargetName" });
-                pair.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                var name = Note(item.Name); name.Margin = new Thickness(0, 0, 8, 0);
-                var field = Field(item.Account, item.Id, item.Name); Grid.SetColumn(field, 1);
-                pair.Children.Add(name); pair.Children.Add(field);
-                panel.Children.Add(pair);
-            }
-            Line(Loc.T("目标金额", "Targets"), () => Loc.T("以填写的金额为 100%：余额按剩余比例计算，例如目标 100、剩余 20 时显示已用 80%；扣费按已花比例计算。配额环、展开面板的进度条、预警颜色与提醒都按它计算。留空时只显示金额。",
-                "The amount entered counts as 100%: a balance is shown by what is left (with 100 as the target and 20 left, 80% is shown as used), spending by what is spent. The quota rings, the panel's bars, warning colors and notices all follow it. Left empty, only the amount is shown."), panel, top: true);
-        }
-        FrameworkElement Field(bool account, string quota, string name)
-        {
-            static string Format(decimal? value) => value?.ToString("0.##", CultureInfo.InvariantCulture) ?? "";
-            decimal? Saved() => S.Entry(id) is not { } current ? null : account ? current.BalanceTarget : current.QuotaTargets.TryGetValue(quota, out var value) ? value : null;
-            var input = new TextBox { Style = (Style)FindResource("SettingsNumber"), TextAlignment = TextAlignment.Left, FontSize = 12.5, MaxLength = 20,
-                VerticalAlignment = VerticalAlignment.Center, Text = Format(Saved()) };
-            AutomationProperties.SetName(input, entry.Name + " " + name + (account ? Loc.T(" 目标余额", " target balance") : Loc.T(" 目标金额", " target")));
-            var hint = TextLine(Loc.T("未设置", "Not set"), 12.5, TextTertiary);
-            hint.VerticalAlignment = VerticalAlignment.Center; hint.IsHitTestVisible = false; hint.Margin = new Thickness(5, 0, 0, 0);
-            var content = new Grid(); content.Children.Add(hint); content.Children.Add(input);
-            var field = new Border { Child = content, Width = 110, Height = 34, HorizontalAlignment = HorizontalAlignment.Left, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 0, 10, 0),
-                Background = UI.Brush(_palette.Input), BorderBrush = UI.Brush(_palette.InputBorder), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center };
-            FieldFocus(field, field, () => UI.Brush(_palette.InputBorder));
-            field.MouseLeftButtonDown += (_, e) => { input.Focus(); e.Handled = true; };
-            void Hint() => hint.Visibility = input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-            void Commit()
-            {
-                if (S.Entry(id) is null) return;
-                // A currency sign or thousands separator copied with the amount is accepted, as for the target balance.
-                var text = input.Text.Trim().TrimStart('¥', '￥', '$').Replace(",", "").Replace("，", "").Replace('．', '.').Trim();
-                decimal? value = null;
-                if (text.Length > 0)
-                {
-                    if (!decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var parsed) || parsed <= 0 || parsed > AppPresets.MaximumBalanceTarget)
-                    {
-                        SaveStatus(account ? Loc.T("目标余额必须是大于 0 的金额，例如 100。", "The target balance must be an amount greater than 0, such as 100.")
-                            : Loc.T("目标金额必须是大于 0 的金额，例如 100。", "The target must be an amount greater than 0, such as 100."), true);
-                        input.Text = Format(Saved()); Hint();
-                        return;
-                    }
-                    value = decimal.Round(parsed, 2, MidpointRounding.AwayFromZero);
-                }
-                if (value != Saved())
-                    Change(s =>
-                    {
-                        var changed = s.Entry(id)!;
-                        if (account) { changed.BalanceTarget = value; return; }
-                        var targets = new Dictionary<string, decimal>(changed.QuotaTargets);
-                        if (value is { } amount) targets[quota] = amount; else targets.Remove(quota);
-                        changed.QuotaTargets = targets;
-                    });
-                input.Text = Format(value); Hint();
-            }
-            input.TextChanged += (_, _) => Hint();
-            input.LostKeyboardFocus += (_, _) => Commit();
-            input.KeyDown += (_, e) =>
-            {
-                if (e.Key == Key.Enter) { Commit(); e.Handled = true; }
-                else if (e.Key == Key.Escape) { input.Text = Format(Saved()); Hint(); e.Handled = true; }
-            };
-            Hint();
-            return field;
-        }
-        Targets();
-
-        // The quotas written beside this application's collapsed ring, as chips; none writes the ones its ring shows
-        // (QuotaRing.DetailMetrics). Shown only while something is written beside the rings and there is more than one to choose.
-        // A chosen quota the source does not report now stays as a chip, so it can be taken off.
-        void BesideRing()
-        {
-            if (!S.ShowsQuotaDetails) return;
-            List<(string Id, string Label)> options = [.. QuotaRing.DetailChoices(snapshot).Select(metric => (metric.Id, Name(metric)))];
-            foreach (var saved in entry.CompactQuotas)
-                if (options.All(option => !string.Equals(option.Id, saved, StringComparison.Ordinal))) options.Add((saved, Label(saved)));
-            if (options.Count <= 1 && entry.CompactQuotas.Count == 0) return;
-            var chips = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            var selected = entry.CompactQuotas.ToHashSet(StringComparer.Ordinal);
-            foreach (var (metricId, metricLabel) in options)
-            {
-                var chip = new ToggleButton { Style = (Style)FindResource("SettingsPickChip"), Content = new BrowserLabel { Text = metricLabel, VerticalAlignment = VerticalAlignment.Center },
-                    IsChecked = selected.Contains(metricId), Margin = new Thickness(0, 3, 8, 3) };
-                AutomationProperties.SetName(chip, entry.Name + Loc.T(" 环旁额度 ", " beside the ring: ") + metricLabel);
-                void Choose(bool on) => Change(s =>
-                {
-                    if (s.Entry(id) is not { } target) return;
-                    var next = target.CompactQuotas.Where(quota => !string.Equals(quota, metricId, StringComparison.Ordinal)).ToList();
-                    if (on) next.Add(metricId);
-                    target.CompactQuotas = next;
-                });
-                chip.Checked += (_, _) => Choose(true); chip.Unchecked += (_, _) => Choose(false);
-                chips.Children.Add(chip);
-            }
-            if (S.ShowsQuotaRings)
-                Line(Loc.T("环旁额度", "Beside the ring"), () => Loc.T("选择在收起形态的配额环旁写出哪几项额度。都不选时，写配额环上显示的额度；全部选中即写出全部额度。写哪些内容，在上方“环旁文字”中选择。",
-                    "Chooses which quotas are written beside the collapsed ring. With none chosen, those the ring shows are written; choose all to write every quota. What is written is chosen under Beside the rings above."), chips, top: true);
-            else
-                Line(Loc.T("显示的额度", "Quotas shown"), () => Loc.T("选择在收起形态中写出哪几项额度。都不选时，写账户余额，没有余额时写已用比例最高的一项；全部选中即写出全部额度。写哪些内容，在上方“显示文字”中选择。",
-                    "Chooses which quotas are written in the collapsed row. With none chosen, the account balance is written, else the most used quota; choose all to write every quota. What is written is chosen under Words shown above."), chips, top: true);
-        }
-
-        // The order of the quota groups in the expanded panel (Claude's organizations, Antigravity's models), as chips dragged
-        // sideways into place, or moved with Alt+Left/Right.
-        void GroupOrder()
-        {
-            if (entry.QuotaSource is not (ProviderId.Claude or ProviderId.Antigravity)) return;
-            var groups = QuotaRing.OrderGroups(choices, m => m.Label, entry.QuotaGroupOrder, entry.QuotaSource, m => m.Window)
-                .Select(g => QuotaRing.GroupName(g[0].Label)).Where(name => name.Length > 0).ToList();
-            if (groups.Count <= 1) return;
-            const double gap = 8;
-            var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            void Save(int from, int to)
-            {
-                if (from == to) return;
-                var shown = groups.ToList();
-                Change(s => { if (s.Entry(id) is { } target) target.QuotaGroupOrder = QuotaRing.MoveGroupOrder(target.QuotaGroupOrder, shown, from, to); });
-                var moved = groups[from]; groups.RemoveAt(from); groups.Insert(to, moved);
-            }
-            foreach (var group in groups)
-            {
-                var content = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-                content.Children.Add(Grip(TextTertiary));
-                content.Children.Add(new BrowserLabel { Text = group, FontSize = 12.5, Margin = new Thickness(7, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
-                var chip = new GripHandle { Height = 32, CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(1), Padding = new Thickness(8, 0, 10, 0),
-                    Margin = new Thickness(0, 0, gap, 0), Child = content, Background = Brushes.Transparent, Cursor = Cursors.SizeWE, Focusable = true,
-                    FocusVisualStyle = (Style)FindResource("SettingsFocus"), RenderTransform = new TranslateTransform() };
-                chip.SetResourceReference(Border.BorderBrushProperty, "SettingsInputBorder");
-                AutomationProperties.SetName(chip, Loc.T($"{group}：拖动，或按 Alt+←/→ 调整顺序", $"{group}: drag, or press Alt+Left/Right, to move it"));
-                Border[] chips = []; double[] lefts = [], widths = [];
-                int from = -1, target = -1; double grab = 0;
-                void Begin(MouseButtonEventArgs e)
-                {
-                    chips = [.. row.Children.OfType<Border>()];
-                    widths = [.. chips.Select(c => c.ActualWidth)];
-                    lefts = new double[chips.Length];
-                    for (int i = 1; i < chips.Length; i++) lefts[i] = lefts[i - 1] + widths[i - 1] + gap;
-                    from = target = Array.IndexOf(chips, chip);
-                    grab = e.GetPosition(row).X - lefts[from];
-                    chip.Focus(); Panel.SetZIndex(chip, 2);
-                    if (!chip.CaptureMouse()) { from = -1; Panel.SetZIndex(chip, 0); }
-                }
-                void Place(int to)
-                {
-                    var others = chips.Where((_, i) => i != from).ToList();
-                    others.Insert(to, chips[from]);
-                    double x = 0;
-                    foreach (var other in others)
-                    {
-                        int i = Array.IndexOf(chips, other);
-                        if (i != from) ((TranslateTransform)other.RenderTransform).X = x - lefts[i];
-                        x += widths[i] + gap;
-                    }
-                }
-                void End(bool commit)
-                {
-                    if (from < 0) return;
-                    int start = from, end = target; from = -1;
-                    if (chip.IsMouseCaptured) chip.ReleaseMouseCapture();
-                    foreach (var other in chips) ((TranslateTransform)other.RenderTransform).X = 0;
-                    Panel.SetZIndex(chip, 0);
-                    if (!commit || end == start) return;
-                    row.Children.Remove(chip); row.Children.Insert(end, chip);
-                    Save(start, end);
-                }
-                chip.MouseLeftButtonDown += (_, e) => { Begin(e); e.Handled = true; };
-                chip.MouseMove += (_, e) =>
-                {
-                    if (from < 0 || !chip.IsMouseCaptured) return;
-                    double left = Math.Clamp(e.GetPosition(row).X - grab, 0, lefts[^1] + widths[^1] - widths[from]);
-                    ((TranslateTransform)chip.RenderTransform).X = left - lefts[from];
-                    // A chip passes a neighbour once its edge passes the neighbour's middle.
-                    int to = Enumerable.Range(0, chips.Length).Count(i => i < from ? left >= lefts[i] + widths[i] / 2 : i > from && left + widths[from] > lefts[i] + widths[i] / 2);
-                    if (to != target) { target = to; Place(to); }
-                };
-                chip.MouseLeftButtonUp += (_, e) => { if (from >= 0) { End(true); e.Handled = true; } };
-                chip.LostMouseCapture += (_, e) => { if (e.OriginalSource == chip) End(false); };
-                chip.PreviewKeyDown += (_, e) =>
-                {
-                    if (Keyboard.Modifiers != ModifierKeys.Alt || e.Key != Key.System || e.SystemKey is not (Key.Left or Key.Right)) return;
-                    int at = row.Children.IndexOf(chip), to = at + (e.SystemKey == Key.Right ? 1 : -1);
-                    e.Handled = true;
-                    if (to < 0 || to >= row.Children.Count) return;
-                    row.Children.Remove(chip); row.Children.Insert(to, chip); chip.Focus();
-                    Save(at, to);
-                };
-                row.Children.Add(chip);
-            }
-            Line(Loc.T("展开顺序", "Group order"), () => Loc.T("拖动分组，调整展开面板中各分组的先后顺序。", "Drag the groups to set their order in the expanded panel."), row);
-        }
-
-        // Without rings there is no ring quota to choose, only the quotas written in the row.
-        if (!S.ShowsQuotaRings)
-        {
-            BesideRing();
-            GroupOrder();
-            return grid;
-        }
-        if (S.QuotaRingStyle == QuotaRingStyle.Single)
-        {
-            // By default the single ring shows the account balance where the source has one, else the most used quota (QuotaRing.For).
-            var account = choices.FirstOrDefault(QuotaRing.IsAccountBalance);
-            List<(string Id, string Label)> options = [("", account is not null ? Name(account) : hasAccount && snapshot.Metrics.Count == 0 ? Loc.T("账户余额", "Account balance") : Loc.T("已用最高的一项", "Most used")),
-                .. choices.Where(metric => metric != account).Select(metric => (metric.Id, Name(metric)))];
-            if (entry.SingleRingQuota.Length > 0 && choices.All(metric => metric.Id != entry.SingleRingQuota)) options.Add((entry.SingleRingQuota, Label(entry.SingleRingQuota)));
-            string title = Loc.T("配额环额度", "Ring quota");
-            Line(title, null, Combo(title, options, account is not null && entry.SingleRingQuota == account.Id ? "" : entry.SingleRingQuota,
-                quota => { Change(s => s.Entry(id)!.SingleRingQuota = quota); RefreshAppRow(id); }));
-            BesideRing();
-            GroupOrder();
-            return grid;
-        }
-
-        bool automatic = entry.RingQuotas.Count == 0;
-        var slots = (automatic ? QuotaRing.Automatic(snapshot) : entry.RingQuotas).Take(QuotaRing.MaximumRings).ToList();
-        List<(string Id, string Label)> quotas = [.. choices.Select(metric => (metric.Id, Name(metric)))];
-        foreach (var saved in entry.RingQuotas) if (choices.All(metric => metric.Id != saved)) quotas.Add((saved, Label(saved)));
-        if (quotas.Count == 0)
-        {
-            // Nothing read yet, or a source whose figures have nothing to draw (text only).
-            // The note is centred by its letters in a band as tall as a list, on its heading's letters (11.5 and 12 centred by
-            // their line boxes sat at different heights); a note that wraps goes on below.
-            var note = Note(snapshot.Metrics.Count == 0 ? Loc.T("读取到额度后可以选择。", "Can be chosen once quotas are read.")
-                : Loc.T("这个来源没有可按比例显示的额度，配额环显示为满环。", "This source has no quota with a share to show; its ring is drawn full."));
-            note.VerticalAlignment = VerticalAlignment.Top;
-            Line(Loc.T("外环额度", "Outer ring"), null, new InkCentredText(note) { Band = 28, VerticalAlignment = VerticalAlignment.Top });
-            BesideRing();
-            return grid;
-        }
-        while (slots.Count < QuotaRing.MaximumRings) slots.Add("");
-        string[] names = [Loc.T("外环额度", "Outer ring"), Loc.T("中环额度", "Middle ring"), Loc.T("内环额度", "Inner ring")];
-        for (int i = 0; i < QuotaRing.MaximumRings; i++)
-        {
-            int slot = i;
-            // Any ring may be left out; the others keep their places.
-            List<(string Id, string Label)> options = [("", Loc.T("不显示", "None")), .. quotas];
-            var box = Combo(names[slot], options, slots[slot], quota =>
-            {
-                var chosen = slots.ToList();
-                // A quota already in another ring trades places with this ring's quota, so no quota shows twice.
-                int other = quota.Length > 0 ? chosen.IndexOf(quota) : -1;
-                if (other >= 0 && other != slot) chosen[other] = chosen[slot];
-                chosen[slot] = quota;
-                // Each ring keeps its place; leaving every ring out goes back to the default rings (QuotaRing.Slots).
-                var kept = QuotaRing.Slots(chosen);
-                Change(s => s.Entry(id)!.RingQuotas = kept);
-                RefreshAppRow(id);
-            });
-            var line = new StackPanel { Orientation = Orientation.Horizontal };
-            line.Children.Add(box);
-            if (slot == 0)
-            {
-                // Beside the outer ring, always: the way back to the default rings (an empty choice, QuotaRing.For).
-                var reset = ActionButton(Loc.T("恢复默认", "Restore defaults"), () =>
-                {
-                    if (S.Entry(id)?.RingQuotas.Count is not > 0) return;
-                    Change(s => s.Entry(id)!.RingQuotas = []); RefreshAppRow(id);
-                });
-                reset.FontSize = 11; reset.Margin = new Thickness(12, 0, 0, 0); reset.VerticalAlignment = VerticalAlignment.Center;
-                AutomationProperties.SetName(reset, entry.Name + Loc.T(" 配额环恢复默认", " quota rings restore defaults"));
-                line.Children.Add(reset);
-            }
-            Line(names[slot], null, line);
-        }
-        BesideRing();
-        GroupOrder();
-        return grid;
-    }
-
-    // Every row's expanded area ends with its off-peak time: a week of half hours painted off-peak or left peak (OffPeakGrid),
-    // with its time in words below and, once there is any, the colors the panel draws this row's quotas in during it. Without
-    // any the line only offers to add it. The labels share the source configuration's label width, so every control in the
-    // expanded area starts at the same place.
-    private FrameworkElement OffPeakDetails(AppEntry entry)
-    {
-        var grid = AppColumns();
-        string id = entry.InstanceId.ToString("N");
-        void Line(string label, FrameworkElement control, FrameworkElement? help = null, InkCentredText? caption = null)
-        {
-            var line = new Grid();
-            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "SourceLabel" });
-            line.ColumnDefinitions.Add(new ColumnDefinition());
-            // The heading stands level with the first control, which is 34 high under a margin of 5.
-            // The label is centred by its letters as drawn (InkCentredText), as the button's words beside it are: a TextBlock
-            // centres its line box, in which the panel font's Chinese sits low.
-            var heading = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(16, 5, 16, 0), Height = 34, MinWidth = 52, VerticalAlignment = VerticalAlignment.Top };
-            heading.Children.Add(caption ?? Caption(label));
-            if (help is not null) heading.Children.Add(help);
-            line.Children.Add(heading);
-            Grid.SetColumn(control, 1); line.Children.Add(control);
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            Grid.SetRow(line, grid.RowDefinitions.Count - 1); Grid.SetColumn(line, 1); Grid.SetColumnSpan(line, 5); grid.Children.Add(line);
-        }
-        InkCentredText Caption(string label) => new(TextLine(label, 12, TextSecondary)) { Band = 34, VerticalAlignment = VerticalAlignment.Top };
-        // Drawn like "Add app" under the application list: the plus and label only, filled on hover. The negative margin
-        // puts the plus where the controls above start. caption: the heading whose letters the words line up with.
-        Button Plain(string label, string? plus, Action action, InkCentredText? caption = null)
-        {
-            var button = ActionButton("", action);
-            button.HorizontalAlignment = HorizontalAlignment.Left; button.Height = 34; button.Margin = new Thickness(-10, 5, 0, 5); button.Padding = new Thickness(10, 0, 12, 0);
-            if (plus is null) { button.Content = label; button.FontSize = 12.5; }
-            else
-            {
-                // The words are centred by their letters in the button's height inside its border, on the heading's letters
-                // beside them (InkCentredText.Partner), and the plus on the words' middle exactly, not moved to a whole pixel.
-                var content = new StackPanel { Orientation = Orientation.Horizontal, Height = button.Height - 2 };
-                var mark = Stroke(plus, 10, 10, TextSecondary); mark.VerticalAlignment = VerticalAlignment.Center; mark.UseLayoutRounding = false;
-                var lift = new TranslateTransform(); mark.RenderTransform = lift;
-                var words = new InkCentredText(TextLine(label, 12.5, TextSecondary)) { Band = content.Height, Partner = caption, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Top };
-                content.Children.Add(mark); content.Children.Add(words);
-                content.LayoutUpdated += (_, _) =>
-                {
-                    if (!content.IsVisible) return;
-                    double off = words.LetterMiddleIn(mark) - mark.Height / 2;
-                    if (Math.Abs(off) > .01) lift.Y += off;
-                };
-                button.Content = content;
-            }
-            AutomationProperties.SetName(button, label);
-            return button;
-        }
-
-        var week = OffPeakWeek.From(entry.OffPeak);
-        if (!week.Any)
-        {
-            // A new row starts with every night from midnight to 8:00, as a new period did before.
-            var caption = Caption(Loc.T("低峰时间", "Off-peak time"));
-            var add = Plain(Loc.T("添加低峰时间", "Add off-peak time"), "M 5,0 L 5,10 M 0,5 L 10,5", () =>
-            {
-                Change(s => s.Entry(entry.InstanceId)!.OffPeak = [new OffPeakPeriod { Start = 0, End = 8 * 60 }]);
-                RefreshAppRow(entry.InstanceId);
-            }, caption);
-            AutomationProperties.SetAutomationId(add, "offpeak-add-" + id);
-            Line(Loc.T("低峰时间", "Off-peak time"), add, caption: caption);
-            return grid;
-        }
-
-        string Summary(OffPeakWeek painted) => Loc.T("低峰：", "Off-peak: ") + painted.Describe() + Loc.T("。其余时间为高峰。", ". Other times are peak.") + WindowsZoneNote;
-        var painting = new OffPeakGrid(week)
-        {
-            Off = UI.Brush(entry.OffPeakColor.Length > 0 ? PanelTheme.Readable(entry.OffPeakColor) : PanelTheme.AppTheme(entry)), Peak = UI.Brush(_palette.Divider),
-            Outline = UI.Brush(_palette.Primary), FocusRing = UI.Brush(_palette.Accent), Ink = UI.Brush(TextTertiary),
-            MaxWidth = 380, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 12, 16, 0)
-        };
-        AutomationProperties.SetAutomationId(painting, "offpeak-week-" + id);
-        var words = TextLine(Summary(week), 12, TextSecondary); words.TextWrapping = TextWrapping.Wrap;
-        words.HorizontalAlignment = HorizontalAlignment.Left; words.Margin = new Thickness(18, 8, 0, 6);
-        void Describe() => AutomationProperties.SetName(painting, Loc.T("低峰时间：", "Off-peak time: ") + painting.Week.Describe());
-        Describe();
-        painting.Changing += pending => { words.Text = pending ?? Summary(painting.Week); words.SetResourceReference(TextBlock.ForegroundProperty, pending is null ? "SettingsTextSecondary" : "SettingsTextPrimary"); };
-        painting.Committed += () =>
-        {
-            var periods = painting.Week.ToPeriods();
-            Change(s => s.Entry(entry.InstanceId)!.OffPeak = periods);
-            // Erasing the last off-peak minute leaves nothing to paint on: the line goes back to offering to add it.
-            if (periods.Count == 0) RefreshAppRow(entry.InstanceId);
-            else { words.Text = Summary(painting.Week); Describe(); }
-        };
-        var clear = Plain(Loc.T("清除", "Clear"), null, () => { Change(s => s.Entry(entry.InstanceId)!.OffPeak = []); RefreshAppRow(entry.InstanceId); });
-        // The words take the width the grid leaves beside "Clear", which ends the line under it.
-        clear.VerticalAlignment = VerticalAlignment.Top; clear.Margin = new Thickness(8, 2, 16, 0); clear.Height = 28;
-        AutomationProperties.SetName(clear, Loc.T("清除低峰时间", "Clear off-peak time")); AutomationProperties.SetAutomationId(clear, "offpeak-clear-" + id);
-        var under = new DockPanel { MaxWidth = 380 + 16, HorizontalAlignment = HorizontalAlignment.Stretch };
-        DockPanel.SetDock(clear, Dock.Right); under.Children.Add(clear); under.Children.Add(words);
-        var block = new StackPanel();
-        block.Children.Add(painting); block.Children.Add(under);
-        Line(Loc.T("低峰时间", "Off-peak time"), block, SmallHelp(Loc.T("低峰时间", "Off-peak time"), () => Loc.T(
-            "每格半小时，紫色为低峰，灰色为高峰。在格子上按住拖动，松开后涂成低峰；从低峰的格子开始拖动则改回高峰。上下拖动可同时修改几天。时间按本机时间计算。也可以用方向键移动、Shift 加方向键框选、空格键修改。",
-            "Each cell is half an hour: off-peak in the theme color, peak in grey. Press and drag across cells to make them off-peak; start on an off-peak cell to make them peak again. Drag up or down to change several days. Times are this computer's local time. The arrow keys move, Shift and the arrows mark, Space paints.")));
-
-        if (entry.OffPeak.Count > 0)
-        {
-            // Three swatches, as the row has them: an unchosen one shows the row's usual color for its level, which the panel
-            // keeps drawing during off-peak periods.
-            var swatchLine = new StackPanel { Orientation = Orientation.Horizontal, Height = 34, Margin = new Thickness(0, 5, 0, 5) };
-            void Swatch(string label, string key, string chosen, string shown, Action<AppEntry, string> apply)
-            {
-                var caption = TextLine(label, 12, TextSecondary); caption.VerticalAlignment = VerticalAlignment.Center;
-                caption.Margin = new Thickness(swatchLine.Children.Count == 0 ? 0 : 20, 0, 8, 0);
-                var swatch = ColorSwatch(entry.Name, Loc.T("低峰", "off-peak ") + label, chosen.Length > 0 ? chosen : shown, chosen.Length == 0,
-                    value => Change(s => apply(s.Entry(entry.InstanceId)!, value)), owner: entry.InstanceId);
-                swatch.VerticalAlignment = VerticalAlignment.Center;
-                AutomationProperties.SetAutomationId(swatch, "offpeak-" + key + "-" + id);
-                swatchLine.Children.Add(caption); swatchLine.Children.Add(swatch);
-            }
-            Swatch(Loc.T("主题", "Theme"), "theme", entry.OffPeakColor, entry.ThemeColor.Length > 0 ? entry.ThemeColor : PanelTheme.AppDefault(entry.QuotaSource), (e, v) => e.OffPeakColor = v);
-            Swatch(Loc.T("预警", "Warning"), "warning", entry.OffPeakWarningColor, entry.WarningColor.Length > 0 ? entry.WarningColor : PanelTheme.WarningDefault, (e, v) => e.OffPeakWarningColor = v);
-            Swatch(Loc.T("告警", "Critical"), "critical", entry.OffPeakCriticalColor, entry.CriticalColor.Length > 0 ? entry.CriticalColor : PanelTheme.CriticalDefault, (e, v) => e.OffPeakCriticalColor = v);
-            Line(Loc.T("低峰颜色", "Off-peak colors"), swatchLine);
-        }
-        return grid;
     }
 }

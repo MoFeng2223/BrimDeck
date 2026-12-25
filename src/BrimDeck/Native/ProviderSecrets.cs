@@ -46,6 +46,8 @@ public sealed class ProviderSecrets(string directory) : IProviderSecrets
         lock (_gate)
         {
             var values = new Dictionary<Guid, string>(LoadForWrite());
+            // Nothing to take away; a store that could not be read (LoadForWrite) is still started afresh.
+            if (secret.Length == 0 && _cached is not null && !values.ContainsKey(instanceId)) return;
             if (secret.Length == 0) values.Remove(instanceId);
             else
             {

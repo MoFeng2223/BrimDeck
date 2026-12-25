@@ -342,7 +342,6 @@ public sealed partial class SettingsWindow
         if (_entered && _pages.TryGetValue(_at.Page, out var page)) page.Left?.Invoke();
         _entered = false;
         LegacyLeave();
-        _sourceTestCancellation?.Cancel();
         EndAppDrag(false, false);
         if (_preview) { _preview = false; _app.PreviewDeck.Preview(false); }
     }
@@ -496,7 +495,7 @@ public sealed partial class SettingsWindow
                 : changed.Count > 0 ? changed[0].KeepReason : Loc.T("本页均为默认值", "Everything on this page is at its default");
         });
         TextBlock Heading(string text) { var heading = TextLine(text, 26, TextPrimary, FontWeights.SemiBold); heading.VerticalAlignment = VerticalAlignment.Center; heading.ToolTip = null; return heading; }
-        if (_sub is null) { var title = Heading(page.Title); AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level1); _head.Children.Add(title); return; }
+        if (_sub is null) { var main = Heading(page.Title); AutomationProperties.SetHeadingLevel(main, AutomationHeadingLevel.Level1); _head.Children.Add(main); return; }
         // The way back: the page, and the page between, if any.
         void Step(string text, Action go)
         {
@@ -507,7 +506,8 @@ public sealed partial class SettingsWindow
         }
         Step(page.Title, () => Go(new(page.Id, _sub.Section)));
         if (_sub.Parent is { } parent && FindSub(page, parent) is { } above) Step(above.Title, GoUp);
-        var name = Heading(_sub.Title); name.ToolTip = _sub.Title; _head.Children.Add(name);
+        var name = Heading(_sub.Title); name.ToolTip = _sub.Title; name.TextTrimming = TextTrimming.CharacterEllipsis; _head.Children.Add(name);
+        if (_sub.TitleNow is { } title) _live.Add(() => { string now = title(); if (name.Text != now) name.ToolTip = name.Text = now; });
     }
 
     // One line above a page whose feature is off, and what the page itself has to say first.

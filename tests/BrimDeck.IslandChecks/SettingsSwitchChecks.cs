@@ -230,7 +230,9 @@ internal static class SettingsSwitchChecks
 
     private static void CheckPriceSearch(SettingsWindow window, Pricing prices)
     {
-        window.ShowPage(4);
+        window.Go(new(SettingsPage.Usage, Sub: "prices"));
+        // The rows are read off the UI thread and drawn a few at a time.
+        Until(() => Tree(window).OfType<DataGrid>().SingleOrDefault() is { } shown && shown.Items.Count == prices.ModelCount);
         window.UpdateLayout();
         var table = Tree(window).OfType<DataGrid>().Single();
         var search = Tree(window).OfType<TextBox>().Single(b => AutomationProperties.GetName(b) == Loc.T("搜索模型", "Search models"));
@@ -243,7 +245,7 @@ internal static class SettingsSwitchChecks
         Check(table.Items.Count == prices.ModelCount, "Typing synchronously changed the price table.");
         Flush();
         Check(table.Items.Count == 1 && first is DataGridRow row && row == table.ItemContainerGenerator.ContainerFromIndex(0)
-            && table.Columns[0].GetCellContent(row) is TextBlock name && name.Text == model,
+            && Tree(table.Columns[0].GetCellContent(row)!).OfType<TextBlock>().First().Text == model,
             "Price search rebuilt the row or did not show the last query.");
         search.Text = "no match";
         Flush();

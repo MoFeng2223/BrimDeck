@@ -5,38 +5,225 @@ using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Shapes;
 using BrimDeck.Core;
 
 namespace BrimDeck;
 
+// The accounts signed in to from the settings, each application's own: in the default browser on the source's website (WorkBuddy,
+// CodeBuddy, Qianwen, Volcengine Ark), through Copilot, or in a browser window of its own whose session is kept (MiMo, Doubao, Muse).
 public sealed partial class SettingsWindow
 {
-    // A row can be rebuilt while a browser is open. Keep its pending request separate from all other rows.
+    // Sign-ins outlive the page and the window they were started from, so what each is at is kept here by application: the ones under
+    // way, those whose window is done with and whose quota is being read, the device code to type, and why the last one failed.
     private static readonly Dictionary<Guid, CancellationTokenSource> _browserLogins = [];
-    // The rows of them whose browser window is done with and whose quota is being read (Muse).
     private static readonly HashSet<Guid> _readingLogins = [];
-    private static event Action<Guid, string?>? LoginChanged;
+    private static readonly Dictionary<Guid, string> _loginCodes = [], _loginNotes = [];
+    private static event Action? LoginChanged;
+    // Whether each sign-in stands, as last read. The answer is in an encrypted file, so it is read off the UI thread, and the last one
+    // stands meanwhile.
+    private static readonly Dictionary<(ProviderId Source, Guid Login), bool> _signedIn = [];
+    private bool _readingSignedIn, _signedInAgain;
+    private void LoginsMoved() { RefreshRows(); ReadSignedIn(); }
 
-    private static void WatchLogin(FrameworkElement panel, Guid row, Action<string?> show)
+    // Null until it is read for the first time.
+    private bool? SignedIn(AppEntry app)
     {
-        void Changed(Guid id, string? message) { if (id == row) show(message); }
-        panel.Loaded += (_, _) => { LoginChanged += Changed; show(null); };
-        panel.Unloaded += (_, _) => LoginChanged -= Changed;
+        if (app.QuotaSource == ProviderId.Copilot) return app.CopilotAccountId.Length > 0;
+        if (_signedIn.TryGetValue((app.QuotaSource, app.LoginKey), out var known)) return known;
+        ReadSignedIn(); return null;
+    }
+    private async void ReadSignedIn()
+    {
+        if (_readingSignedIn) { _signedInAgain = true; return; }
+        _readingSignedIn = true;
+        try
+        {
+            do
+            {
+                _signedInAgain = false;
+                var asked = S.Apps.Where(app => ProviderCatalog.HasLogin(app.QuotaSource) && app.QuotaSource != ProviderId.Copilot).Select(app => (Source: app.QuotaSource, Login: app.LoginKey)).Distinct().ToList();
+                if (asked.Count == 0) return;
+                var read = await Task.Run(() => asked.ConvertAll(one => (Key: one, On: KeepsSignIn(one.Source, one.Login))));
+                bool changed = false;
+                foreach (var (key, on) in read) if (!_signedIn.TryGetValue(key, out var before) || before != on) { _signedIn[key] = on; changed = true; }
+                if (changed && _at.Page == SettingsPage.Usage) RefreshRows();
+            } while (_signedInAgain);
+        }
+        finally { _readingSignedIn = false; }
+    }
+    private bool KeepsSignIn(ProviderId source, Guid login) => source switch
+    {
+        ProviderId.MiMo => _app.MiMo?.SignedIn(login) == true,
+        ProviderId.Muse => _app.Muse?.SignedIn(login) == true,
+        ProviderId.Doubao or ProviderId.Dola => _app.DoubaoQuota?.SignedIn(source, login) == true,
+        ProviderId.WorkBuddy or ProviderId.WorkBuddyAi or ProviderId.CodeBuddy or ProviderId.CodeBuddyCn => _app.Usage.WorkBuddyConnected(source, login),
+        ProviderId.Qianwen or ProviderId.QwenCloud => _app.Usage.QianwenConnected(source, login),
+        ProviderId.VolcengineArk or ProviderId.BytePlusArk => _app.Usage.VolcengineConnected(source, login),
+        _ => false
+    };
+
+    private RowSpec SignInRow(AppEntry app)
+    {
+        var id = app.InstanceId; AppEntry Now() => S.Entry(id) ?? app;
+        return new RowSpec(AppRowId(id, "login"), Loc.T("账号", "Account"))
+        {
+            Control = _ => { var (element, update) = SignInControl(id, Now); return new(element, update); }
+        }.ShowIf(WithApp(id, now => ProviderCatalog.HasLogin(now.QuotaSource))).NotSearched()
+            .Help(() =>
+            {
+                var source = Now().QuotaSource; string name = ProviderCatalog.Name(source);
+                switch (source)
+                {
+                    case ProviderId.Copilot: return Loc.T("使用已选择的 Copilot 账户。退出后恢复自动读取，不会退出其他客户端的账户。", "Uses the Copilot account you chose. Signing out resumes automatic detection without signing out of other clients.");
+                    case ProviderId.MiMo: return Loc.T("在小米账号页面登录，读取桌面版会员的每周额度。", "Signs in on Xiaomi's own page to read the desktop membership's weekly allowance.");
+                    case ProviderId.Doubao: return Loc.T("豆包与豆包工作共用这个账号。", "Doubao and DoubaoWork share this account.");
+                    case ProviderId.WorkBuddy or ProviderId.WorkBuddyAi or ProviderId.CodeBuddy or ProviderId.CodeBuddyCn:
+                        string host = new Uri(WorkBuddyUsage.For(source).Origin).Host;
+                        return Loc.T($"在浏览器中登录 {name} 官网后读取积分。凭据加密保存在本机，只发往 {host}。", $"Sign in on the {name} website in the browser to read the credits. The sign-in is stored encrypted on this PC and sent only to {host}.");
+                    case ProviderId.Qianwen or ProviderId.QwenCloud:
+                        string cli = QianwenUsage.For(source).China ? "QianWen CLI" : "QwenCloud CLI";
+                        return Loc.T($"授权页显示的应用为 {cli}。", $"The authorization page names the app {cli}.");
+                    case ProviderId.VolcengineArk or ProviderId.BytePlusArk: return Loc.T("登录和下面的 AccessKey 任选其一。填写了 AccessKey 时优先使用 AccessKey。", "Sign in, or enter the AccessKey below; either is enough. An AccessKey, when entered, is used first.");
+                    default: return Loc.T($"在浏览器中登录 {name}，登录加密保存在本机。", $"Sign in to {name} in the browser. The sign-in is stored encrypted on this PC.");
+                }
+            })
+            .Message(() =>
+            {
+                if (_browserLogins.ContainsKey(id))
+                    // The sign-in page asks for a device code its address does not carry.
+                    return _loginCodes.TryGetValue(id, out var code) ? new(Loc.T($"在打开的页面输入设备码 {code}，再确认授权。", $"Enter the device code {code} on the page that opened, then authorize."), MessageKind.Plain,
+                        (Loc.T("复制", "Copy"), () => { try { Clipboard.SetText(code); Toast(Loc.T("已复制", "Copied")); } catch (System.Runtime.InteropServices.ExternalException) { } })) : null;
+                if (_loginNotes.TryGetValue(id, out var failed)) return new(failed, MessageKind.Bad);
+                return Now() is { QuotaSource: ProviderId.Copilot, CopilotAccountId.Length: 0 } ? new(Loc.T("不登录也会自动读取，顺序为桌面版、Copilot CLI、VS Code 快照。", "It is read without signing in too: from the desktop app, Copilot CLI, then the VS Code snapshot.")) : null;
+            });
     }
 
-    private AppEntry CurrentLogin(AppEntry entry) => S.Entry(entry.InstanceId) ?? entry;
+    // Whether the application is signed in, and the buttons that sign in, call it off or sign out.
+    private (FrameworkElement Element, Action Update) SignInControl(Guid id, Func<AppEntry> app)
+    {
+        var dot = new Ellipse { Width = 7, Height = 7, StrokeThickness = 1.4 }; var state = TextLine("", 12.5, TextSecondary); state.TextWrapping = TextWrapping.NoWrap;
+        var shown = new MarkedLine(dot, state, 6) { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
+        var signIn = OutlineButton("", () => { if (_browserLogins.ContainsKey(id)) CancelSignIn(id); else SignIn(app()); }); AutomationProperties.SetAutomationId(signIn, "sign-in-" + id.ToString("N"));
+        var signOut = OutlineButton(Loc.T("退出登录", "Sign out"), () => { _loginNotes.Remove(id); SelectLogin(app()); }); signOut.Margin = new Thickness(8, 0, 0, 0); AutomationProperties.SetAutomationId(signOut, "sign-out-" + id.ToString("N"));
+        var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(shown); line.Children.Add(signIn); line.Children.Add(signOut);
+        bool drawn = false;
+        return (line, () =>
+        {
+            var now = app(); var source = now.QuotaSource;
+            if (!ProviderCatalog.HasLogin(source)) return;
+            bool waiting = _browserLogins.ContainsKey(id); var known = SignedIn(now);
+            if (known is null && !waiting)
+            {
+                // The first reading takes a moment; a later one leaves what is shown until it is there.
+                if (!drawn) { state.Text = Loc.T("正在读取…", "Reading…"); dot.Stroke = UI.Brush(TextTertiary); signIn.Visibility = Visibility.Hidden; signIn.Content = Loc.T("在浏览器中登录", "Sign in in the browser"); signOut.Visibility = Visibility.Collapsed; }
+                return;
+            }
+            if (!drawn) { drawn = true; if (signIn.Visibility == Visibility.Hidden) { signIn.Visibility = Visibility.Visible; PageHandover.Brighten(line); } }
+            bool signedIn = known == true, automatic = source == ProviderId.Copilot && !signedIn;
+            state.Text = waiting ? _readingLogins.Contains(id) ? Loc.T("正在读取额度…", "Reading the quota…") : source switch
+                {
+                    ProviderId.Muse => Loc.T("请在浏览器中登录，完成后窗口会自动关闭", "Sign in in the browser; the window closes by itself"),
+                    ProviderId.Doubao => Loc.T("在浏览器中登录后可关闭窗口", "You can close the window after signing in"),
+                    // The Dola session is read once its window is closed (DoubaoQuotaAccount.ReadClosedAsync).
+                    ProviderId.Dola => Loc.T("登录后关闭浏览器窗口", "Sign in, then close the browser window"),
+                    _ => Loc.T("等待在浏览器中登录…", "Waiting for the sign-in in the browser…")
+                }
+                : signedIn ? Loc.T("已登录", "Signed in") : automatic ? Loc.T("自动读取", "Read automatically") : Loc.T("未登录", "Not signed in");
+            string color = waiting ? _palette.Caution : signedIn || automatic ? _palette.Positive : TextTertiary;
+            dot.Stroke = UI.Brush(color); dot.Fill = waiting || signedIn || automatic ? UI.Brush(color) : null;
+            signIn.Content = waiting ? Loc.T("取消", "Cancel") : signedIn ? Loc.T("重新登录", "Sign in again") : Loc.T("在浏览器中登录", "Sign in in the browser"); AutomationProperties.SetName(signIn, (string)signIn.Content);
+            signOut.Visibility = signedIn && !waiting ? Visibility.Visible : Visibility.Collapsed;
+        });
+    }
+
+    private static void CancelSignIn(Guid id) { if (_browserLogins.TryGetValue(id, out var running)) running.Cancel(); }
+
+    private async void SignIn(AppEntry app)
+    {
+        var id = app.InstanceId; var login = CancellationTokenSource.CreateLinkedTokenSource(_app.Lifetime.Token);
+        _browserLogins[id] = login; _loginNotes.Remove(id); LoginChanged?.Invoke();
+        // What the sign-in says of itself while it runs, from any thread; one that ended meanwhile says nothing.
+        void Say(Action write) => Dispatcher.BeginInvoke(() => { if (_browserLogins.GetValueOrDefault(id) != login) return; write(); LoginChanged?.Invoke(); });
+        string? failed = null;
+        try
+        {
+            if (app.QuotaSource == ProviderId.Copilot)
+            {
+                var account = await Task.Run(() => CopilotRuntime.SignInAsync(url => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }), login.Token));
+                if (string.IsNullOrEmpty(account)) failed = Loc.T("未完成登录。也可在 VS Code 中登录并使用 Copilot。", "Sign-in incomplete. You can also sign in and use Copilot in VS Code.");
+                else if (!login.IsCancellationRequested && S.Entry(id)?.LoginRevision == app.LoginRevision) SelectLogin(app, account);
+            }
+            else
+            {
+                bool finished = false;
+                await SignInRowAsync(app, async (key, ct) => finished = await Connect(app.QuotaSource, key, Say, id, ct), login.Token);
+                if (!finished) failed = app.QuotaSource is ProviderId.WorkBuddy or ProviderId.WorkBuddyAi or ProviderId.CodeBuddy or ProviderId.CodeBuddyCn ? Loc.T("10 分钟内没有完成登录，请重试。", "The sign-in was not finished within 10 minutes. Try again.")
+                    : Loc.T("登录请求已过期，请重试。", "The sign-in request expired. Try again.");
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) when (SignInFault(app.QuotaSource, ex) is not null) { failed = SignInFault(app.QuotaSource, ex); }
+        finally
+        {
+            if (_browserLogins.GetValueOrDefault(id) == login)
+            {
+                _browserLogins.Remove(id); _readingLogins.Remove(id); _loginCodes.Remove(id);
+                if (failed is not null && !login.IsCancellationRequested) _loginNotes[id] = failed;
+            }
+            login.Dispose(); LoginChanged?.Invoke();
+        }
+    }
+
+    // Signs in to a source and keeps the sign-in under key. False: the user did not finish in time.
+    private async Task<bool> Connect(ProviderId source, Guid key, Action<Action> say, Guid app, CancellationToken ct)
+    {
+        static bool Open(string url)
+        {
+            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); return true; }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { return false; }
+        }
+        switch (source)
+        {
+            case ProviderId.MiMo: await Task.Run(() => _app.MiMo.SignInAsync(key, ct)); return true;
+            case ProviderId.Muse: await Task.Run(() => _app.Muse.SignInAsync(key, () => say(() => _readingLogins.Add(app)), ct)); return true;
+            case ProviderId.Doubao or ProviderId.Dola: await Task.Run(() => _app.DoubaoQuota.SignInAsync(source, key, ct)); return true;
+            case ProviderId.WorkBuddy or ProviderId.WorkBuddyAi or ProviderId.CodeBuddy or ProviderId.CodeBuddyCn: return await Task.Run(() => _app.Usage.ConnectWorkBuddyAsync(source, Open, ct, key));
+            case ProviderId.Qianwen or ProviderId.QwenCloud: return await Task.Run(() => _app.Usage.ConnectQianwenAsync(source, Open, ct, key));
+            default: return await Task.Run(() => _app.Usage.ConnectVolcengineAsync(source, Open, code => say(() => _loginCodes[app] = code), ct, key));
+        }
+    }
+
+    // Why a sign-in failed, in words; null for a fault that is not one of its own.
+    private static string? SignInFault(ProviderId source, Exception ex)
+    {
+        if (ex is Native.MiMoAccount.SignInException or Native.DoubaoQuotaAccount.SignInException or Native.MuseAccount.SignInException) return ex.Message;
+        if (source == ProviderId.Copilot) return ex is IOException or System.ComponentModel.Win32Exception or InvalidOperationException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException
+            ? Loc.T("请更新 Copilot 后重试，或在客户端登录。", "Update Copilot and retry, or sign in in the client.") : null;
+        if (source is ProviderId.MiMo or ProviderId.Muse or ProviderId.Doubao or ProviderId.Dola)
+            return ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or System.Net.WebSockets.WebSocketException or HttpRequestException or System.Text.Json.JsonException ? Loc.T("登录失败，请重试。", "Signing in failed. Try again.") : null;
+        string name = ProviderCatalog.Name(source);
+        return ex switch
+        {
+            InvalidDataException => ex.Message,
+            HttpRequestException or System.Text.Json.JsonException or WorkBuddyUsage.RejectedException or QianwenUsage.RejectedException or VolcengineArkUsage.RejectedException
+                => Loc.T($"暂时无法连接 {name} 官网，请稍后重试。", $"The {name} website cannot be reached right now. Try again later."),
+            IOException or UnauthorizedAccessException or CryptographicException => Loc.T("登录凭据保存失败，请检查本机设置目录。", "The sign-in could not be saved. Check the local settings folder."),
+            _ => null
+        };
+    }
 
     // Write the new grant separately. Until authorization succeeds, the previous login remains usable.
     private async Task<bool> SignInRowAsync(AppEntry entry, Func<Guid, CancellationToken, Task<bool>> connect, CancellationToken ct)
     {
-        var previous = CurrentLogin(entry);
+        var previous = (S.Entry(entry.InstanceId) ?? entry);
         var next = previous.Copy();
         next.LoginRevision = Guid.NewGuid();
         if (!await connect(next.LoginKey, ct)) return false;
         if (ct.IsCancellationRequested || S.Entry(entry.InstanceId) is not { } current ||
             current.QuotaSource != entry.QuotaSource || current.LoginRevision != previous.LoginRevision)
         {
-            _app.RemoveQuotaLogin(next);
+            await Task.Run(() => _app.RemoveQuotaLogin(next));
             return false;
         }
         Change(s => s.Entry(entry.InstanceId)!.LoginRevision = next.LoginRevision);
@@ -53,142 +240,7 @@ public sealed partial class SettingsWindow
             row.LoginRevision = Guid.NewGuid();
             row.CopilotAccountId = copilotAccount;
         });
-        LoginChanged?.Invoke(entry.InstanceId, null);
+        LoginChanged?.Invoke();
         if (!_app.Deck.AutomaticSyncEnabled) _ = _app.Deck.RefreshAsync();
-    }
-
-    // The WorkBuddy row signs in on the WorkBuddy website in the default browser (UsageService.ConnectWorkBuddyAsync).
-    private FrameworkElement WorkBuddyDetails(AppEntry entry)
-    {
-        var id = entry.QuotaSource;
-        string name = ProviderCatalog.Name(id), host = new Uri(WorkBuddyUsage.For(id).Origin).Host;
-        string help = Loc.T($"在浏览器中登录 {name} 官网后读取积分。凭据加密保存在本机，只发往 {host}。",
-            $"Sign in on the {name} website in the browser to read the credits. The sign-in is stored encrypted on this PC and sent only to {host}.");
-        return BrowserSignInDetails(entry, id is ProviderId.CodeBuddy or ProviderId.CodeBuddyCn ? "codebuddy" : "workbuddy", help, () => _app.Usage.WorkBuddyConnected(id, CurrentLogin(entry).LoginKey), _app.Usage.ConnectWorkBuddyAsync,
-            ex => ex is WorkBuddyUsage.RejectedException, Loc.T("10 分钟内没有完成登录，请重试。", "The sign-in was not finished within 10 minutes. Try again."));
-    }
-
-    // The Qianwen and QwenCloud rows sign in on the edition's account page in the default browser (UsageService.ConnectQianwenAsync).
-    private FrameworkElement QianwenDetails(AppEntry entry)
-    {
-        var id = entry.QuotaSource;
-        var edition = QianwenUsage.For(id);
-        string cli = edition.China ? "QianWen CLI" : "QwenCloud CLI";
-        string help = Loc.T($"授权页显示的应用为 {cli}。", $"The authorization page names the app {cli}.");
-        return BrowserSignInDetails(entry, "qianwen", help, () => _app.Usage.QianwenConnected(id, CurrentLogin(entry).LoginKey), _app.Usage.ConnectQianwenAsync,
-            ex => ex is QianwenUsage.RejectedException, Loc.T("登录请求已过期，请重试。", "The sign-in request expired. Try again."));
-    }
-
-    // The Volcengine Ark and BytePlus ModelArk rows can also sign in via OAuth Device Code in the default browser
-    // (UsageService.ConnectVolcengineAsync); the line sits above the row's AccessKey fields (SourceDetails).
-    private FrameworkElement VolcengineSignIn(AppEntry entry)
-    {
-        var id = entry.QuotaSource;
-        string help = Loc.T("填写了 AK/SK 时优先使用 AK/SK。", "An AK/SK, when entered, is used first.");
-        // The sign-in page asks for a device code its address does not carry; it shows under the line while the sign-in waits.
-        var code = TextLine("", 15, TextPrimary, FontWeights.SemiBold); code.FontFamily = new System.Windows.Media.FontFamily("Consolas"); code.VerticalAlignment = VerticalAlignment.Center;
-        code.Margin = new Thickness(0, 0, 12, 0);
-        var copy = ActionButton(Loc.T("复制", "Copy"), () => { try { Clipboard.SetText(code.Text); } catch (System.Runtime.InteropServices.ExternalException) { } });
-        copy.Style = (Style)FindResource("SettingsOutlineButton"); copy.Height = 28;
-        AutomationProperties.SetAutomationId(copy, "volcengine-copy-code-" + entry.InstanceId.ToString("N"));
-        var steps = TextLine(Loc.T("在打开的页面输入设备码，再确认授权：", "Enter this device code on the page that opened, then authorize:"), 12, TextSecondary);
-        steps.VerticalAlignment = VerticalAlignment.Center; steps.Margin = new Thickness(0, 0, 10, 0);
-        var codeContent = new StackPanel { Orientation = Orientation.Horizontal };
-        codeContent.Children.Add(steps); codeContent.Children.Add(code); codeContent.Children.Add(copy);
-        var codeLine = new Grid { Margin = new Thickness(0, 0, 0, 5), Visibility = Visibility.Collapsed };
-        codeLine.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "SourceLabel" });
-        codeLine.ColumnDefinitions.Add(new ColumnDefinition());
-        Grid.SetColumn(codeContent, 1); codeLine.Children.Add(codeContent);
-        async Task<bool> Connect(ProviderId source, Func<string, bool> open, CancellationToken cancellation, Guid key)
-        {
-            try
-            {
-                return await _app.Usage.ConnectVolcengineAsync(source, open,
-                    userCode => Dispatcher.Invoke(() => { code.Text = userCode; codeLine.Visibility = Visibility.Visible; }), cancellation, key);
-            }
-            finally { codeLine.Visibility = Visibility.Collapsed; code.Text = ""; }
-        }
-        var lines = (Panel)BrowserSignInLines(entry, "volcengine", help, () => _app.Usage.VolcengineConnected(id, CurrentLogin(entry).LoginKey), Connect,
-            ex => ex is VolcengineArkUsage.RejectedException, Loc.T("登录请求已过期，请重试。", "The sign-in request expired. Try again."));
-        lines.Children.Insert(1, codeLine);
-        return lines;
-    }
-
-    // A line that shows whether the row is signed in and offers to sign in or out; the sign-in is saved encrypted on this PC.
-    private FrameworkElement BrowserSignInDetails(AppEntry entry, string automation, string help, Func<bool> isConnected,
-        Func<ProviderId, Func<string, bool>, CancellationToken, Guid, Task<bool>> connect, Func<Exception, bool> refused, string timedOut)
-    {
-        var grid = AppColumns(); grid.Margin = new Thickness(0, 0, 0, 12);
-        var lines = BrowserSignInLines(entry, automation, help, isConnected, connect, refused, timedOut);
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        Grid.SetColumn(lines, 1); Grid.SetColumnSpan(lines, 6); grid.Children.Add(lines);
-        return grid;
-    }
-
-    private FrameworkElement BrowserSignInLines(AppEntry entry, string automation, string help, Func<bool> isConnected,
-        Func<ProviderId, Func<string, bool>, CancellationToken, Guid, Task<bool>> connect, Func<Exception, bool> refused, string timedOut)
-    {
-        var id = entry.QuotaSource;
-        string name = ProviderCatalog.Name(id);
-        string title = Loc.T(name + " 账号", name + " account");
-        var line = new Grid();
-        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "SourceLabel" });
-        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        line.ColumnDefinitions.Add(new ColumnDefinition());
-        var caption = TextLine(title, 12, TextSecondary);
-        var heading = new HelpHeading(caption, SmallHelp(title, () => help)) { Margin = new Thickness(16, 0, 16, 0), MinWidth = 52, VerticalAlignment = VerticalAlignment.Center };
-        line.Children.Add(heading);
-        var state = TextLine("", 12.5, TextPrimary); state.VerticalAlignment = VerticalAlignment.Center; state.Margin = new Thickness(0, 0, 12, 0);
-        Grid.SetColumn(state, 1); line.Children.Add(state);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        Grid.SetColumn(buttons, 2); line.Children.Add(buttons);
-        var signIn = ActionButton("", () => { }); signIn.Style = (Style)FindResource("SettingsOutlineButton"); signIn.Height = 34;
-        AutomationProperties.SetAutomationId(signIn, automation + "-sign-in-" + entry.InstanceId.ToString("N"));
-        var signOut = ActionButton(Loc.T("退出登录", "Sign out"), () => { }); signOut.Style = (Style)FindResource("SettingsOutlineButton"); signOut.Height = 34; signOut.Margin = new Thickness(8, 0, 0, 0);
-        AutomationProperties.SetAutomationId(signOut, automation + "-sign-out-" + entry.InstanceId.ToString("N"));
-        buttons.Children.Add(signIn); buttons.Children.Add(signOut);
-        var note = TextLine("", 11.5, TextSecondary); note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(0, 4, 0, 0);
-
-        void Show()
-        {
-            bool waiting = _browserLogins.ContainsKey(entry.InstanceId), connected = isConnected();
-            state.Text = waiting ? Loc.T("等待在浏览器中登录…", "Waiting for the sign-in in the browser…") : connected ? Loc.T("已登录", "Signed in") : Loc.T("未登录", "Not signed in");
-            signIn.Content = waiting ? Loc.T("取消", "Cancel") : !connected ? Loc.T("在浏览器中登录", "Sign in in the browser") : Loc.T("重新登录", "Sign in again");
-            signOut.Visibility = connected && !waiting ? Visibility.Visible : Visibility.Collapsed;
-            note.Visibility = note.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        }
-        static bool Open(string url)
-        {
-            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); return true; }
-            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { return false; }
-        }
-        signIn.Click += async (_, _) =>
-        {
-            if (_browserLogins.TryGetValue(entry.InstanceId, out var running)) { running.Cancel(); return; }
-            var login = CancellationTokenSource.CreateLinkedTokenSource(_app.Lifetime.Token);
-            _browserLogins[entry.InstanceId] = login; note.Text = ""; Show();
-            try
-            {
-                bool done = await SignInRowAsync(entry, (key, ct) => connect(id, Open, ct, key), login.Token);
-                note.Text = done ? "" : timedOut;
-            }
-            catch (OperationCanceledException) { note.Text = ""; }
-            catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or System.Text.Json.JsonException || refused(ex))
-            { note.Text = ex is InvalidDataException ? ex.Message : Loc.T($"暂时无法连接 {name} 官网，请稍后重试。", $"The {name} website cannot be reached right now. Try again later."); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
-            { note.Text = Loc.T("登录凭据保存失败，请检查本机设置目录。", "The sign-in could not be saved. Check the local settings folder."); }
-            finally { if (_browserLogins.TryGetValue(entry.InstanceId, out var current) && current == login) _browserLogins.Remove(entry.InstanceId); login.Dispose(); Show(); LoginChanged?.Invoke(entry.InstanceId, null); }
-        };
-        signOut.Click += (_, _) => { SelectLogin(entry); Show(); };
-        WatchLogin(line, entry.InstanceId, _ => Show());
-        Show();
-        line.Margin = new Thickness(0, 5, 0, 5);
-        var lines = new StackPanel(); lines.Children.Add(line);
-        var noteLine = new Grid();
-        noteLine.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "SourceLabel" });
-        noteLine.ColumnDefinitions.Add(new ColumnDefinition());
-        Grid.SetColumn(note, 1); noteLine.Children.Add(note); lines.Children.Add(noteLine);
-        return lines;
     }
 }

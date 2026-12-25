@@ -31,11 +31,11 @@ public sealed partial class SettingsWindow
     private SectionSpec Legacy(string id, string title, Action build) => new() { Id = id, Title = title, Top = () => Collect(build) };
     private void LegacyLeave()
     {
-        ClearAgentRows(); _expandedSource = null; _openSeeThrough.Clear(); _agendaResult = null; WatchThemeFolder(false);
+        ClearAgentRows(); _openSeeThrough.Clear(); _agendaResult = null; WatchThemeFolder(false);
     }
     private void LegacyReset()
     {
-        _appRowMotionVersions.Clear(); _sourceRows.Clear(); _ringChoices.Clear(); _appRows = null;
+        _appRowMotionVersions.Clear();
         _exceptionsReservedHeight = 0; _exceptionsOpen = false; _exceptionsHost = null;
         if (_scroll is not null) _scroll.ScrollChanged -= ExceptionsScrollChanged;
     }

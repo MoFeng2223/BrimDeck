@@ -12,87 +12,102 @@ using BrimDeck.Core;
 
 namespace BrimDeck;
 
+// The page of the models' unit prices, below the AI usage: a table to search, its update, and the window that edits or adds one.
 public sealed partial class SettingsWindow
 {
-    private sealed record PriceRow(ModelPrice Model)
+    private const string PricesSub = "prices";
+    // Listed: the model has a price without the one entered by hand.
+    private sealed record PriceRow(ModelPrice Model, bool Manual, bool Listed)
     {
         public string Name => Model.Model;
         public string Input => Format(Model.Prices.Input);
         public string Output => Format(Model.Prices.Output);
         public string Read => Format(Model.Prices.CacheRead);
         public string Write => Format(Model.Prices.CacheWrite);
+        public Visibility ByHand => Manual ? Visibility.Visible : Visibility.Collapsed;
         private static string Format(decimal? price) => price is null ? "—" : (price.Value * 1_000_000m).ToString("0.######", CultureInfo.InvariantCulture);
     }
     private DataGrid? _priceTable;
-    private PriceRow[] _priceRows = [];
+    // Kept for the session, so the page opens with what it showed last while the rows are made again.
+    private static PriceRow[] _priceRows = [];
+    private const int PriceRowsDrawn = 18;
+    private int _priceReading, _priceFill;
     private TextBox? _priceSearch;
     private TextBlock? _priceCount;
     private TextBlock? _priceUpdated;
-    // Everything on the page except the table: title, description, toolbar, search and the footer.
-    private const double PriceTableReserve = 358;
-    private void ModelPrices()
+    private TextBlock? _priceNote;
+    // Everything on the page except the table and the note under it: the title, the tools above the table and the margins.
+    private const double PriceTableReserve = 200;
+    private void FitPriceTable() { if (_priceTable is not null) _priceTable.Height = Math.Max(220, ActualHeight - PriceTableReserve - Math.Max(36, _priceNote?.ActualHeight ?? 0)); }
+
+    private SubSpec PricesPage() => new()
     {
-        // Sits directly under the page title, closer to it than the usual gap below a title.
-        var description=TextLine(Loc.T("面板和模型明细中的费用按这里的单价估算。价格每天从 OpenRouter 更新，手动添加的价格优先。DeepSeek 使用官方单价，列表中为高峰价，低峰时段减半。",
-            "Costs in the panel and model details are estimated with these unit prices. Prices are updated daily from OpenRouter; prices added by hand take precedence. DeepSeek uses its own list prices: the list shows the peak price, and off-peak hours cost half."),12,TextSecondary);
-        description.TextWrapping=TextWrapping.Wrap;description.Margin=new Thickness(0,-8,0,14);Target.Children.Add(description);
-        var toolbar=new DockPanel {Margin=new Thickness(0,0,0,20)};
-        var refresh=ActionButton(Loc.T("更新价格", "Update prices"),()=>{});refresh.BorderBrush=UI.Brush(_palette.Border);refresh.Background=UI.Brush(_palette.Input);
-        AutomationProperties.SetName(refresh,Loc.T("更新价格", "Update prices"));DockPanel.SetDock(refresh,Dock.Right);toolbar.Children.Add(refresh);
-        refresh.Click+=async(_,_)=>
+        Id = PricesSub, Title = Loc.T("模型价格", "Model prices"), Section = "cost", Sections = [new() { Id = "table", Top = PriceTable }]
+    };
+
+    private FrameworkElement PriceTable()
+    {
+        var page = new StackPanel(); var tools = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+        foreach (var width in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto }) tools.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+        void Tool(FrameworkElement element, int column) { element.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(element, column); tools.Children.Add(element); }
+        var search = SearchField(Loc.T("搜索模型", "Search models"), out _priceSearch); search.Width = Loc.IsEnglish ? 150 : 200; _priceSearch.MaxLength = 200; Tool(search, 0);
+        _priceCount = TextLine("", 12.5, TextSecondary); _priceCount.Margin = new Thickness(10, 0, 0, 0); Tool(_priceCount, 1);
+        _priceUpdated = TextLine("", 12.5, TextSecondary); _priceUpdated.TextTrimming = TextTrimming.CharacterEllipsis; _priceUpdated.HorizontalAlignment = HorizontalAlignment.Right; _priceUpdated.Margin = new Thickness(12, 0, 0, 0); Tool(_priceUpdated, 2);
+        AutomationProperties.SetLiveSetting(_priceUpdated, AutomationLiveSetting.Polite);
+        string update = Loc.T("更新价格", "Update prices");
+        var refresh = OutlineButton(update, () => { }); refresh.Margin = new Thickness(10, 0, 0, 0); Tool(refresh, 3);
+        refresh.Click += async (_, _) =>
         {
-            refresh.IsEnabled=false;refresh.Content=Loc.T("正在更新…", "Updating…");
-            try {await _app.Prices.RefreshAsync(true,_app.Lifetime.Token);foreach(var deck in _app.Decks)deck.RenderUsage();RefreshPriceRows();}
-            catch(OperationCanceledException) { }
-            finally {refresh.IsEnabled=true;refresh.Content=Loc.T("更新价格", "Update prices");}
+            refresh.IsEnabled = false; refresh.Content = Loc.T("正在更新…", "Updating…");
+            try { await _app.Prices.RefreshAsync(true, _app.Lifetime.Token); foreach (var deck in _app.Decks) deck.RenderUsage(); RefreshPriceRows(); }
+            catch (OperationCanceledException) { }
+            finally { refresh.IsEnabled = true; refresh.Content = update; }
         };
-        _priceUpdated=TextLine("",11,TextTertiary);_priceUpdated.VerticalAlignment=VerticalAlignment.Center;toolbar.Children.Add(_priceUpdated);Target.Children.Add(toolbar);
-        _priceSearch=new TextBox {Style=(Style)FindResource("SettingsField"),MaxLength=200,Margin=new Thickness(0,0,0,16)};
-        AutomationProperties.SetName(_priceSearch,Loc.T("搜索模型", "Search models"));_priceSearch.ToolTip=Loc.T("按模型 ID 搜索", "Search by model ID");
-        var search=new DockPanel();var searchLabel=TextLine(Loc.T("搜索模型", "Search models"),12,TextSecondary);searchLabel.Margin=new Thickness(0,8,16,0);DockPanel.SetDock(searchLabel,Dock.Left);search.Children.Add(searchLabel);search.Children.Add(_priceSearch);Target.Children.Add(search);
-        _priceTable=new DataGrid {Style=(Style)FindResource("SettingsPriceTable"),Height=Math.Max(220,ActualHeight-PriceTableReserve),FontSize=12,FontFamily=SettingsFont(UiFontRole.Panel)};
-        _priceTable.Resources[typeof(ScrollViewer)]=new Style(typeof(ScrollViewer));
-        AutomationProperties.SetName(_priceTable,Loc.T("模型单价", "Model unit prices"));
-        var numericHeader=new Style(typeof(DataGridColumnHeader),_priceTable.ColumnHeaderStyle);
-        numericHeader.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty,HorizontalAlignment.Right));
-        // English price headings are longer, so the model column gives some of its width to the four price columns.
-        double modelWeight=Loc.IsEnglish?2.4:2.8;
-        foreach(var column in new[]{(Loc.T("模型", "Model"),nameof(PriceRow.Name),modelWeight),(Loc.T("输入", "Input"),nameof(PriceRow.Input),1d),(Loc.T("输出", "Output"),nameof(PriceRow.Output),1d),(Loc.T("缓存读取", "Cache read"),nameof(PriceRow.Read),1d),(Loc.T("缓存写入", "Cache write"),nameof(PriceRow.Write),1d)})
+        var add = PlusButton(Loc.T("添加模型", "Add model"), () => CreatePriceEditor(null).ShowModal()); add.Margin = new Thickness(8, 0, 0, 0); Tool(add, 4);
+        page.Children.Add(tools);
+
+        var table = _priceTable = new DataGrid { Style = (Style)FindResource("SettingsPriceTable"), FontSize = 12.5, FontFamily = SettingsFont(UiFontRole.Panel) }; FitPriceTable();
+        table.Resources[typeof(ScrollViewer)] = new Style(typeof(ScrollViewer));
+        AutomationProperties.SetName(table, Loc.T("模型单价", "Model unit prices"));
+        var numericHeader = new Style(typeof(DataGridColumnHeader), table.ColumnHeaderStyle);
+        numericHeader.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Right));
+        // The model, with a line under one priced by hand. An ID cut off by its ellipsis shows whole on hover; whether it is cut is
+        // checked when the tooltip would open, so a resized column or a reused row is measured afresh.
+        var lines = new FrameworkElementFactory(typeof(StackPanel)); lines.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+        var id = new FrameworkElementFactory(typeof(BrowserLabel)); id.SetBinding(TextBlock.TextProperty, new Binding(nameof(PriceRow.Name))); id.SetBinding(ToolTipProperty, new Binding(nameof(PriceRow.Name)));
+        id.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis); id.SetValue(TextBlock.TextWrappingProperty, TextWrapping.NoWrap); id.SetValue(TextBlock.FontSizeProperty, 13d);
+        id.AddHandler(ToolTipOpeningEvent, new ToolTipEventHandler((sender, e) => { if (sender is TextBlock block && !UI.IsCut(block)) e.Handled = true; }));
+        var hand = new FrameworkElementFactory(typeof(BrowserLabel)); hand.SetValue(TextBlock.TextProperty, Loc.T("手动填写", "Entered by hand")); hand.SetValue(TextBlock.FontSizeProperty, 11d); hand.SetResourceReference(TextBlock.ForegroundProperty, "SettingsTextSecondary");
+        hand.SetBinding(VisibilityProperty, new Binding(nameof(PriceRow.ByHand)));
+        lines.AppendChild(id); lines.AppendChild(hand);
+        // The application's TextBlock style wraps; a heading stays on one line.
+        BrowserLabel Heading(string text) => new() { Text = text, TextWrapping = TextWrapping.NoWrap };
+        table.Columns.Add(new DataGridTemplateColumn { Header = Heading(Loc.T("模型", "Model")), CellTemplate = new DataTemplate { VisualTree = lines } });
+        foreach (var (name, path) in new[] { (Loc.T("输入", "Input"), nameof(PriceRow.Input)), (Loc.T("输出", "Output"), nameof(PriceRow.Output)), (Loc.T("缓存读取", "Cache read"), nameof(PriceRow.Read)), (Loc.T("缓存写入", "Cache write"), nameof(PriceRow.Write)) })
         {
-            var style=new Style(typeof(TextBlock));style.Setters.Add(new Setter(TextBlock.TextTrimmingProperty,TextTrimming.CharacterEllipsis));style.Setters.Add(new Setter(TextBlock.TextWrappingProperty,TextWrapping.NoWrap));
-            // A model ID cut off by its ellipsis shows whole on hover; whether it is cut is checked when the tooltip would open,
-            // so a resized column or a reused row is measured afresh. Prices have no tooltip.
-            if(column.Item2==nameof(PriceRow.Name)){style.Setters.Add(new Setter(TextBlock.ToolTipProperty,new Binding(column.Item2)));
-                style.Setters.Add(new EventSetter(ToolTipOpeningEvent,new ToolTipEventHandler((sender,e)=>{if(sender is TextBlock block&&!UI.IsCut(block))e.Handled=true;})));}
-            if(column.Item2!=nameof(PriceRow.Name))style.Setters.Add(new Setter(TextBlock.TextAlignmentProperty,TextAlignment.Right));
-            // The application's TextBlock style wraps; a heading stays on one line.
-            _priceTable.Columns.Add(new PriceTextColumn {Header=new BrowserLabel {Text=column.Item1,TextWrapping=TextWrapping.NoWrap},Binding=new Binding(column.Item2),Width=new DataGridLength(column.Item3,DataGridLengthUnitType.Star),ElementStyle=style,
-                HeaderStyle=column.Item2==nameof(PriceRow.Name)?_priceTable.ColumnHeaderStyle:numericHeader});
+            var style = new Style(typeof(TextBlock)); style.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis)); style.Setters.Add(new Setter(TextBlock.TextWrappingProperty, TextWrapping.NoWrap));
+            style.Setters.Add(new Setter(TextBlock.TextAlignmentProperty, TextAlignment.Right));
+            table.Columns.Add(new PriceTextColumn { Header = Heading(name), Binding = new Binding(path), ElementStyle = style, HeaderStyle = numericHeader });
         }
-        var factory=new FrameworkElementFactory(typeof(Button));factory.SetValue(StyleProperty,FindResource("SettingsButton"));factory.SetValue(ContentControl.ContentProperty,Loc.T("编辑", "Edit"));factory.SetValue(FontSizeProperty,11d);factory.SetValue(Control.PaddingProperty,new Thickness(4,5,4,5));
-        factory.SetValue(AutomationProperties.NameProperty,Loc.T("编辑模型价格", "Edit model price"));
-        factory.AddHandler(Button.ClickEvent,new RoutedEventHandler((sender,_)=>{if(((FrameworkElement)sender).DataContext is PriceRow item)CreatePriceEditor(item.Model).ShowModal();}));
-        _priceTable.Columns.Add(new DataGridTemplateColumn {Width=50,CellTemplate=new DataTemplate {VisualTree=factory}});
-        var weights = new[] { modelWeight, 1, 1, 1, 1 };
-        double weightSum = modelWeight + 4;
-        _priceTable.SizeChanged+=(_,_)=>
+        var edit = new FrameworkElementFactory(typeof(Button)); edit.SetValue(StyleProperty, FindResource("SettingsButton")); edit.SetValue(ContentControl.ContentProperty, Loc.T("编辑", "Edit")); edit.SetValue(FontSizeProperty, 12d); edit.SetValue(Control.PaddingProperty, new Thickness(8, 5, 8, 5));
+        edit.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Right); edit.SetValue(AutomationProperties.NameProperty, Loc.T("编辑模型价格", "Edit model price"));
+        edit.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler((sender, _) => { if (((FrameworkElement)sender).DataContext is PriceRow item) CreatePriceEditor(item).ShowModal(); }));
+        const double editWidth = 66;
+        table.Columns.Add(new DataGridTemplateColumn { Width = editWidth, CellTemplate = new DataTemplate { VisualTree = edit } });
+        // English price headings are longer, so the model column gives some of its width to the four price columns.
+        double[] weights = [Loc.IsEnglish ? 2.4 : 2.8, 1, 1, 1, 1];
+        table.SizeChanged += (_, _) =>
         {
-            var available=Math.Max(400,_priceTable.ActualWidth-64);
-            for(int i=0;i<weights.Length;i++)_priceTable.Columns[i].Width=new DataGridLength(available*weights[i]/weightSum);
+            double room = Math.Max(360, table.ActualWidth - editWidth - 14);
+            for (int i = 0; i < weights.Length; i++) table.Columns[i].Width = new DataGridLength(Math.Floor(room * weights[i] / weights.Sum()));
         };
-        _priceTable.MouseDoubleClick+=(_,e)=>{if(_priceTable.SelectedItem is PriceRow item&&e.OriginalSource is FrameworkElement element&&FindVisualParent<DataGridRow>(element) is not null)CreatePriceEditor(item.Model).ShowModal();};
-        Target.Children.Add(_priceTable);
-        var tail=new DockPanel {Margin=new Thickness(0,16,0,0),HorizontalAlignment=HorizontalAlignment.Left};
-        var add=ActionButton(Loc.T("+  添加模型", "+  Add model"),()=>CreatePriceEditor(null).ShowModal());add.BorderBrush=UI.Brush(_palette.Border);add.Background=UI.Brush(_palette.Input);AutomationProperties.SetName(add,Loc.T("添加模型", "Add model"));DockPanel.SetDock(add,Dock.Left);tail.Children.Add(add);
-        var details=new StackPanel {Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,0,2)};
-        var units=TextLine(Loc.T("单价单位：美元 / 百万 Token", "Unit prices in US dollars per million tokens"),11,TextTertiary);units.Margin=new Thickness(16,0,16,0);details.Children.Add(units);
-        _priceCount=TextLine("",11,TextTertiary);details.Children.Add(_priceCount);tail.Children.Add(details);Target.Children.Add(tail);
-        var table=_priceTable;
-        table.Loaded+=(_,_)=>
-        {
-            if(FindVisualChild<ScrollContentPresenter>(table) is {} viewport)
-                tail.SetBinding(WidthProperty,new Binding(nameof(ActualWidth)){Source=viewport});
-        };
+        table.MouseDoubleClick += (_, e) => { if (table.SelectedItem is PriceRow item && e.OriginalSource is FrameworkElement element && FindVisualParent<DataGridRow>(element) is not null && FindVisualParent<ButtonBase>(element) is null) CreatePriceEditor(item).ShowModal(); };
+        var card = CardFrame(table); card.Padding = new Thickness(8, 2, 8, 4); page.Children.Add(card);
+
+        var note = TextLine(Loc.T("单位：美元 / 百万 Token。面板和模型明细中的费用按这里的单价估算。价格每天从 OpenRouter 更新，手动填写的价格优先。DeepSeek 使用官方单价，表中为高峰价，低峰时段减半。",
+            "In US dollars per million tokens. Costs in the panel and model details are estimated with these prices. They are updated daily from OpenRouter; prices entered by hand take precedence. DeepSeek uses its own list prices: the table shows the peak price, and off-peak hours cost half."), 12, TextSecondary);
+        note.TextWrapping = TextWrapping.Wrap; note.LineHeight = 18; note.Margin = new Thickness(0, 10, 0, 0); page.Children.Add(note); _priceNote = note; note.SizeChanged += (_, e) => { if (e.HeightChanged) FitPriceTable(); };
+
         // Let the text box paint first. Several changes from one IME edit need only the final query.
         bool pending = false;
         _priceSearch.TextChanged += (_, _) =>
@@ -107,7 +122,8 @@ public sealed partial class SettingsWindow
                 if (FindVisualChild<ScrollViewer>(table) is { VerticalOffset: > 0 } viewer) viewer.ScrollToTop();
             });
         };
-        RefreshPriceRows();
+        FilterPriceRows(table); RefreshPriceRows();
+        return page;
     }
     private static T? FindVisualChild<T>(DependencyObject element) where T:DependencyObject
     {
@@ -121,34 +137,50 @@ public sealed partial class SettingsWindow
     }
     private static T? FindVisualParent<T>(DependencyObject element) where T:DependencyObject
     {for(var item=element;item is not null;item=VisualTreeHelper.GetParent(item))if(item is T match)return match;return null;}
-    internal void RefreshPriceRows()
+    // The rows are made off the UI thread: there are hundreds of models, and an update of the prices may hold them meanwhile.
+    internal async void RefreshPriceRows()
     {
-        if(!On(4)||_priceTable is null)return;
-        _priceRows = _app.Prices.Models.Select(m => new PriceRow(m)).ToArray();
-        FilterPriceRows(_priceTable);
-        if(_priceUpdated is not null)_priceUpdated.Text=_app.Prices.LastError??(_app.Prices.UpdatedAt is {} at?Loc.T($"上次更新 {at.Wall():MM-dd HH:mm}", $"Last updated {at.Wall():MM-dd HH:mm}"):Loc.T("尚未更新价格", "Prices not updated yet"));
-        if(_app.Prices.ManualLoadWarning is {} warning)SaveStatus(warning,true);
+        if (_priceTable is null) return;
+        int reading = ++_priceReading; var prices = _app.Prices;
+        SayPricesUpdated();
+        var rows = await Task.Run(() => prices.Models.Select(model => prices.IsManual(model.Model) ? new PriceRow(model, true, prices.IsInCatalog(model.Model)) : new PriceRow(model, false, true)).ToArray());
+        // A later reading, or leaving the page, puts this one aside.
+        if (reading != _priceReading) return;
+        _priceRows = rows; if (_priceTable is { } table) FilterPriceRows(table);
+    }
+    private void SayPricesUpdated()
+    {
+        if (_priceUpdated is { } said)
+        {
+            var failed = _app.Prices.LastError;
+            said.Text = failed ?? (_app.Prices.UpdatedAt is { } at ? Loc.T($"上次更新 {at.Wall():MM-dd HH:mm}", $"Updated {at.Wall():MM-dd HH:mm}") : Loc.T("尚未更新价格", "Not updated yet"));
+            said.ToolTip = failed; said.Foreground = UI.Brush(failed is null ? TextSecondary : _palette.Negative);
+        }
+        if (_app.Prices.ManualLoadWarning is { } warning) SaveStatus(warning, true);
     }
     private void FilterPriceRows(DataGrid table)
     {
         var query = _priceSearch!.Text.Trim();
-        var matches = query.Length == 0 ? _priceRows : _priceRows.Where(row => row.Name.Contains(query, StringComparison.OrdinalIgnoreCase));
+        var matches = query.Length == 0 ? _priceRows : _priceRows.Where(row => row.Name.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
         // Replacing ItemsSource or resetting a collection view rebuilds every visible cell.
         // Replace items in place so the grid can reuse the rows and their bindings.
-        if (table.ItemsSource is not ObservableCollection<PriceRow> rows)
+        int fill = ++_priceFill;
+        if (table.ItemsSource is not ObservableCollection<PriceRow> rows) table.ItemsSource = rows = [];
+        table.SelectedItem = null;
+        if (rows.Count > 0 || !IsVisible) UpdatePriceMatches(rows, matches); else Dispatcher.BeginInvoke(DispatcherPriority.Background, Fill);
+        // A row takes a few milliseconds to draw, so those of an empty table come a few at a time until the window is full; the rest,
+        // below, are not drawn yet.
+        void Fill()
         {
-            rows = new ObservableCollection<PriceRow>(matches);
-            table.ItemsSource = rows;
-        }
-        else
-        {
-            table.SelectedItem = null;
-            UpdatePriceMatches(rows, matches);
+            if (fill != _priceFill) return;
+            if (rows.Count >= PriceRowsDrawn) { UpdatePriceMatches(rows, matches); return; }
+            foreach (var row in matches.Skip(rows.Count).Take(3)) rows.Add(row);
+            if (rows.Count < matches.Length) Dispatcher.BeginInvoke(DispatcherPriority.Background, Fill);
         }
         int total = _priceRows.Length;
-        _priceCount!.Text = query.Length == 0
+        _priceCount!.Text = total == 0 ? "" : query.Length == 0
             ? Loc.T($"{total} 个模型", Loc.Count(total, "model", "models"))
-            : Loc.T($"{rows.Count} / {total} 个模型", $"{rows.Count} / " + Loc.Count(total, "model", "models"));
+            : Loc.T($"{matches.Length} / {total} 个模型", $"{matches.Length} / " + Loc.Count(total, "model", "models"));
     }
     private static void UpdatePriceMatches(ObservableCollection<PriceRow> rows, IEnumerable<PriceRow> matches)
     {
@@ -162,9 +194,9 @@ public sealed partial class SettingsWindow
         if (count == 0 && rows.Count > 0) rows.Clear();
         while (rows.Count > count) rows.RemoveAt(rows.Count - 1);
     }
-    internal Window CreatePriceEditor(ModelPrice? model)
+    private Window CreatePriceEditor(PriceRow? row)
     {
-        bool adding=model is null;
+        var model=row?.Model;bool adding=model is null;
         var dialog=new Window {Title=adding?Loc.T("添加模型", "Add model"):Loc.T("编辑模型价格", "Edit model price"),Owner=this,Width=500,SizeToContent=SizeToContent.Height,ResizeMode=ResizeMode.NoResize,
             WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=UI.Brush(Surface),Foreground=UI.Brush(TextPrimary),FontFamily=SettingsFont(UiFontRole.Panel),ShowInTaskbar=false};
         dialog.Resources.MergedDictionaries.Add(new ResourceDictionary {Source=new Uri("/BrimDeck;component/SettingsResources.xaml",UriKind.Relative)});_palette.Apply(dialog.Resources);
@@ -206,7 +238,7 @@ public sealed partial class SettingsWindow
         }
         body.Children.Add(grid);
         var error=TextLine("",12,_palette.Dark?"#F0A6AA":"#B12E3A");error.TextWrapping=TextWrapping.Wrap;error.Visibility=Visibility.Collapsed;AutomationProperties.SetLiveSetting(error,AutomationLiveSetting.Assertive);body.Children.Add(error);
-        bool Commit()
+        async Task<bool> Commit()
         {
             var prices=new List<decimal?>();
             foreach(var (name,input) in fields)
@@ -219,13 +251,25 @@ public sealed partial class SettingsWindow
             }
             var next=new TokenPrices(prices[0]!.Value,prices[1]!.Value,prices[2],prices[3],prices[4]);
             if(!adding&&model!.Prices==next){error.Visibility=Visibility.Collapsed;return true;}
-            if(!_app.Prices.TrySetManual(id.Text,next,!adding,out var message)){error.Text=message;error.Visibility=Visibility.Visible;return false;}
-            if(!adding)model=model! with {Prices=next,Tiers=[]};
-            error.Visibility=Visibility.Collapsed;foreach(var deck in _app.Decks)deck.RenderUsage();RefreshPriceRows();return true;
+            string typed=id.Text;return await Write(()=>_app.Prices.TrySetManual(typed,next,!adding,out var message)?null:message);
         }
-        // Existing rows commit valid edits on focus loss. Creating a new identity is explicit.
-        if(!adding)foreach(var field in fields.Values)field.LostKeyboardFocus+=(_,_)=>Commit();
-        var done=ActionButton(adding?Loc.T("添加模型", "Add model"):Loc.T("完成", "Done"),()=>{if(Commit())dialog.Close();},true);done.Margin=new Thickness(0,10,0,0);done.HorizontalAlignment=HorizontalAlignment.Right;done.MinWidth=84;AutomationProperties.SetName(done,adding?Loc.T("确认添加模型", "Confirm adding the model"):Loc.T("完成价格编辑", "Finish editing the price"));DockPanel.SetDock(done,Dock.Bottom);panel.Children.Add(done);
+        // The prices are kept in a file, so they are written off the UI thread. write: what went wrong, null when nothing did.
+        async Task<bool> Write(Func<string?> write)
+        {
+            var focused=Keyboard.FocusedElement;panel.IsEnabled=false;var fault=await Task.Run(write);panel.IsEnabled=true;
+            if(fault is not null){focused?.Focus();error.Text=fault;error.Visibility=Visibility.Visible;return false;}
+            foreach(var deck in _app.Decks)deck.RenderUsage();RefreshPriceRows();return true;
+        }
+        var actions=new DockPanel {Margin=new Thickness(0,10,0,0),LastChildFill=false};DockPanel.SetDock(actions,Dock.Bottom);panel.Children.Add(actions);
+        var done=ActionButton(adding?Loc.T("添加", "Add"):Loc.T("保存", "Save"),async ()=>{if(await Commit())dialog.Close();},true);done.IsDefault=true;
+        var cancel=ActionButton(Loc.T("取消", "Cancel"),dialog.Close);cancel.Style=(Style)dialog.FindResource("SettingsOutlineButton");
+        foreach(var button in new[]{done,cancel}){button.MinWidth=84;button.Padding=new Thickness(14,6,14,6);button.Margin=new Thickness(8,0,0,0);DockPanel.SetDock(button,Dock.Right);actions.Children.Add(button);}
+        // A price entered by hand can be taken away: the model goes back to its price from the catalog, or leaves the table.
+        if(row is {Manual:true})
+        {
+            var remove=ActionButton(row.Listed?Loc.T("恢复自动价格", "Use the automatic price"):Loc.T("删除", "Delete"),async ()=>{if(await Write(()=>_app.Prices.TryRemoveManual(row.Name,out var message)?null:message))dialog.Close();});
+            remove.Margin=new Thickness(-10,0,0,0);DockPanel.SetDock(remove,Dock.Left);actions.Children.Add(remove);
+        }
         panel.Children.Add(new ScrollViewer {Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Focusable=false});
         // Opened over the settings window, on its screen; the dialog grows with its content up to that screen's work area.
         var screen=Native.WindowsHost.WindowScreen(this);dialog.MaxHeight=screen.Work.Height/screen.Scale-24;

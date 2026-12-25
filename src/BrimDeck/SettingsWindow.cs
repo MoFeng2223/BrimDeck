@@ -31,7 +31,6 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
     private readonly TextBlock _status = new BrowserLabel() { Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap };
     private ScrollViewer _scroll = null!;
     private bool _preview;
-    private StackPanel? _appRows;
     public FrameworkElement RootVisual { get; private set; } = null!;
     private DeckSettings S => _app.Settings;
     private event Action? PaletteChanged;
@@ -116,7 +115,7 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         _app.Prices.Changed += PricesChanged;
         _app.Updates.Changed += UpdatesChanged;
         Native.SensorGuard.Changed += SensorStopsChanged;
-        SizeChanged += (_, _) => { if (_priceTable is not null) _priceTable.Height = Math.Max(220, ActualHeight - PriceTableReserve); };
+        SizeChanged += (_, _) => FitPriceTable();
         Closed += (_, _) => { LeavePage(); WatchThemeFolder(false); EndAppDrag(false, false); _updateOpenGeneration++; _app.Updates.Changed -= UpdatesChanged; Native.SensorGuard.Changed -= SensorStopsChanged; SystemEvents.UserPreferenceChanged -= SystemThemeChanged; _app.Prices.Changed -= PricesChanged; _exceptionsReservedHeight = 0; _exceptionsOpen = false; _exceptionsHost = null; _scroll.ScrollChanged -= ExceptionsScrollChanged; if (!_app.Exiting) { _app.PreviewDeck.Preview(false); _app.FlushSettings(); } };
         StateChanged += (_, _) =>
         {

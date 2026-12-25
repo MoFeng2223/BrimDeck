@@ -37,7 +37,7 @@ public sealed partial class SettingsWindow
 
     private void ResetPage()
     {
-        string title = _sub?.Title ?? _pages[_at.Page].Title;
+        string title = _sub?.TitleNow?.Invoke() ?? _sub?.Title ?? _pages[_at.Page].Title;
         AskReset(Loc.T($"恢复“{title}”的默认设置", $"Restore the defaults of {title}"), ChangedRows(), _pages[_at.Page].Keeps, Loc.T("恢复默认", "Restore defaults"), everything: false);
     }
     internal void ResetEverything(string keeps) =>

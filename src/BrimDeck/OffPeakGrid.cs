@@ -6,7 +6,7 @@ using BrimDeck.Core;
 
 namespace BrimDeck;
 
-// A row's off-peak week painted on seven bars of half hours, Monday at the top: off-peak minutes in Off, the rest (peak) in
+// An application's off-peak week painted on seven rows of half hours, Monday at the top: off-peak minutes in Off, the rest (peak) in
 // Peak. Pressing a cell and dragging marks a rectangle of days and half hours; letting go makes it off-peak, or peak again
 // when the pressed cell was off-peak already. With the grid focused, the arrows move a cell, Shift and the arrows mark a
 // rectangle, Space or Enter paints it and Escape lets it go. Changing reports the pending change while one is marked
@@ -15,9 +15,11 @@ namespace BrimDeck;
 internal sealed class OffPeakGrid : RasterTextElement
 {
     public const int Cell = 30, Cells = OffPeakWeek.Day / Cell;
-    private const double Labels = 18, Scale = 15, Row = 12, Gap = 4;
+    public const double Labels = 34;
+    private const double Scale = 18, Row = 15, Gap = 1;
     private static readonly int[] Hours = [0, 6, 12, 18, 24];
-    private readonly OffPeakWeek _week;
+    private OffPeakWeek _week;
+    private Brush _off = Brushes.Plum;
     private (int Day, int Cell) _cursor, _anchor;
     private (int Day, int Cell)? _hover;
     // Keys shows the keyboard's cell, as the focus came from the keyboard; a click leaves no frame behind.
@@ -27,7 +29,7 @@ internal sealed class OffPeakGrid : RasterTextElement
     private double _cachedDip = -1;
     private FontFamily? _cachedFont;
     private FormattedText[]? _cachedDays, _cachedHours;
-    public Brush Off { get; init; } = Brushes.Plum;
+    public Brush Off { get => _off; set { if (_off is SolidColorBrush was && value is SolidColorBrush now && was.Color == now.Color) return; _off = value; InvalidateVisual(); } }
     public Brush Peak { get; init; } = Brushes.DimGray;
     public Brush Outline { get; init; } = Brushes.White;
     public Brush FocusRing { get; init; } = Brushes.DodgerBlue;
@@ -35,17 +37,23 @@ internal sealed class OffPeakGrid : RasterTextElement
     public event Action<string?>? Changing;
     public event Action? Committed;
     public OffPeakWeek Week => _week;
+    // Takes a week changed elsewhere. One being marked is left as it is.
+    public void Show(OffPeakWeek week)
+    {
+        if (_marking || Enumerable.Range(0, 7).All(day => _week.Runs(day).SequenceEqual(week.Runs(day)))) return;
+        _week = week; InvalidateVisual();
+    }
 
     public OffPeakGrid(OffPeakWeek week)
     {
         _week = week;
-        Height = Scale + 7 * Row + 6 * Gap; MinWidth = Labels + Cells * 5;
+        Height = 7 * Row + 6 * Gap + Scale; MinWidth = Labels + Cells * 5;
         Focusable = true; Cursor = Cursors.Cross; FocusVisualStyle = null;
     }
 
     private double CellWidth => Math.Max(1, ActualWidth - Labels) / Cells;
-    private static double Top(int day) => Scale + day * (Row + Gap);
-    private (int Day, int Cell) Hit(Point point) => (Math.Clamp((int)Math.Floor((point.Y - Scale + Gap / 2) / (Row + Gap)), 0, 6),
+    private static double Top(int day) => day * (Row + Gap);
+    private (int Day, int Cell) Hit(Point point) => (Math.Clamp((int)Math.Floor((point.Y + Gap / 2) / (Row + Gap)), 0, 6),
         Math.Clamp((int)Math.Floor((point.X - Labels) / CellWidth), 0, Cells - 1));
     private (int FirstDay, int LastDay, int From, int To) Marked => (Math.Min(_anchor.Day, _cursor.Day), Math.Max(_anchor.Day, _cursor.Day),
         Math.Min(_anchor.Cell, _cursor.Cell) * Cell, (Math.Max(_anchor.Cell, _cursor.Cell) + 1) * Cell);
@@ -168,26 +176,33 @@ internal sealed class OffPeakGrid : RasterTextElement
             var (first, last, from, to) = Marked;
             shown.Set(first, last, from, to, _paint);
         }
-        double minute = cell * Cells / OffPeakWeek.Day;
+        double minute = cell * Cells / OffPeakWeek.Day, dip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        // Cells on whole device pixels, a pixel apart and a little more every six hours. A cell can be off-peak in part, from an
+        // older file's minutes.
+        double Edge(int index) => Math.Round((left + index * cell) * dip) / dip;
         for (int day = 0; day < 7; day++)
         {
-            var bar = new Rect(left, Top(day), cell * Cells, Row);
-            dc.PushClip(new RectangleGeometry(bar, 2, 2));
-            dc.DrawRectangle(Peak, null, bar);
-            foreach (var (start, end) in shown.Runs(day))
-                dc.DrawRectangle(Off, null, new Rect(left + start * minute, bar.Top, (end - start) * minute, Row));
-            dc.Pop();
+            var runs = shown.Runs(day);
+            for (int i = 0; i < Cells; i++)
+            {
+                double from = Edge(i) + (i % 12 == 0 && i > 0 ? 2 : 0), wide = Edge(i + 1) - Gap - from; if (wide <= 0) continue;
+                dc.DrawRectangle(Peak, null, new Rect(from, Top(day), wide, Row));
+                foreach (var (start, end) in runs)
+                {
+                    double first = Math.Max(0, (start - i * Cell) / (double)Cell), last = Math.Min(1, (end - i * Cell) / (double)Cell);
+                    if (last > first) dc.DrawRectangle(Off, null, new Rect(from + first * wide, Top(day), (last - first) * wide, Row));
+                }
+            }
         }
 
-        double dip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         var font = (Window.GetWindow(this) as SettingsWindow)?.SettingsFont(UiFontRole.Label) ?? Fonts.PlainOf(UiFontRole.Label);
         if (_cachedDays is null || _cachedDip != dip || !Equals(_cachedFont, font))
         {
             _cachedDip = dip; _cachedFont = font;
             var typeface = new Typeface(font, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
-            FormattedText Text(string text) => new(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface, 10.5, Ink, dip);
-            _cachedDays = [.. Loc.T("一 二 三 四 五 六 日", "M T W T F S S").Split(' ').Select(Text)];
-            _cachedHours = [.. Hours.Select(hour => Text(hour.ToString(CultureInfo.InvariantCulture)))];
+            FormattedText Text(string text) => new(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface, 11, Ink, dip);
+            _cachedDays = [.. Enumerable.Range(0, 7).Select(day => Text(OffPeakWeek.DaysText(1 << day)))];
+            _cachedHours = [.. Hours.Select(hour => Text($"{hour:00}:00"))];
         }
         for (int day = 0; day < 7; day++)
         {
@@ -198,7 +213,7 @@ internal sealed class OffPeakGrid : RasterTextElement
         {
             var text = _cachedHours![i];
             double x = left + Hours[i] * 60 * minute - text.Width / 2;
-            GlyphPaint.Draw(dc, text, new Point(Math.Clamp(x, left, width - text.Width), 0), this);
+            GlyphPaint.Draw(dc, text, new Point(Math.Clamp(x, left, width - text.Width), Top(7) + 2), this);
         }
 
         if (_outlinePen is null) { _outlinePen = new Pen(Outline, 1.5); _outlinePen.Freeze(); }

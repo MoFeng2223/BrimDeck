@@ -115,11 +115,18 @@ internal static class PricingCatalogTests
             check("Manual values survive restart and subsequent refresh",
                 restarted.Find("openai/gpt-6-astra")!.Prices == ownPrice && restarted.Find("local/new-model")!.Prices == ownPrice);
         }
+        // A bare ID entered by hand stands for a catalog model under a vendor too (future-model).
+        check("Removing a manual price brings the catalog's back or drops the model, and lasts",
+            editable.IsInCatalog("openai/gpt-6-astra") && editable.IsInCatalog("future-model") && editable.IsInCatalog("deepseek-v4-pro") && !editable.IsInCatalog("local/new-model")
+            && editable.TryRemoveManual("openai/gpt-6-astra", out _) && !editable.IsManual("openai/gpt-6-astra") && editable.Find("openai/gpt-6-astra")!.Prices.Input == .00008m
+            && editable.TryRemoveManual("local/new-model", out _) && editable.Models.All(m => m.Model != "local/new-model") && editable.TryRemoveManual("never/added", out _));
+        using (var restarted = new Pricing(manualDirectory, manualHttp, () => priceTime))
+            check("Removed manual prices stay removed after restart", !restarted.IsManual("openai/gpt-6-astra") && !restarted.IsManual("local/new-model") && restarted.IsManual("future-model"));
         var damagedDirectory = Path.Combine(root, "damaged-manual"); Directory.CreateDirectory(damagedDirectory);
         File.WriteAllText(Path.Combine(damagedDirectory, "manual-model-prices.json"), "broken");
         using (var damaged = new Pricing(damagedDirectory, manualHttp))
             check("Corrupt manual file is preserved and blocks writes",
-                damaged.ManualLoadWarning is not null && !damaged.TrySetManual("local/new", ownPrice, false, out _) && File.ReadAllText(Path.Combine(damagedDirectory, "manual-model-prices.json")) == "broken");
+                damaged.ManualLoadWarning is not null && !damaged.TrySetManual("local/new", ownPrice, false, out _) && !damaged.TryRemoveManual("local/new", out _) && File.ReadAllText(Path.Combine(damagedDirectory, "manual-model-prices.json")) == "broken");
         var blockedDirectory = Path.Combine(root, "blocked-manual"); Directory.CreateDirectory(blockedDirectory);
         Directory.CreateDirectory(Path.Combine(blockedDirectory, "manual-model-prices.json.tmp"));
         using (var blocked = new Pricing(blockedDirectory, manualHttp))

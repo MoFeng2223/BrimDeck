@@ -1,9 +1,9 @@
 # Supported tools
 
-Each column of the AI usage page can be set up separately in Settings › Quotas and usage:
+Each column of the AI usage page can be set up separately; click its app under Settings › AI usage › Apps:
 
 - **Quota source**: the plan, quota usage and reset countdowns shown in the column.
-- **Usage app**: the tokens and estimated cost for Today and Week (the last 7 days) at the bottom of the column, and its model details. "Share" in the model details is the row's part of all tokens in the selected apps and period.
+- **Usage source**: the tokens and estimated cost for Today and Week (the last 7 days) at the bottom of the column, and its model details. "Share" in the model details is the row's part of all tokens in the selected apps and period.
 - **Display name and colors**: a custom name, and the theme, warning and critical colors.
 
 The same tool can appear in several columns. It is read only once, and totals are never counted twice.
@@ -47,7 +47,7 @@ The same tool can appear in several columns. It is read only once, and totals ar
 | New API, Sub2API relay sites | ✓ | | Enter the site address and key in settings |
 | Custom | ✓ | | Write a short JavaScript script |
 
-Sources you enter by hand and Grok Bot have no local usage records; choose another tool as the usage app for Today and Week.
+Sources you enter by hand and Grok Bot have no local usage records; choose another tool as the usage source for Today and Week.
 
 ## Cost estimates
 
@@ -61,15 +61,15 @@ Two ByteDance Seed models that the OpenRouter catalog does not list take built-i
 
 ## Quota rings and off-peak time
 
-Expand an app's row under Settings › Quotas and usage › Apps to set:
+Click an app under Settings › AI usage › Apps to set:
 
 - **Targets**: for sources billed per API call (such as DeepSeek, New API and Sub2API), each balance or amount spent can have its own target, which counts as 100%: a balance is shown by what is left (with 100 as the target and 20 left, 80% is shown as used), spending by what is spent. The account balance's target starts at 100 on new rows; the others start unset. The quota rings, the panel's bars, warning colors and notices all follow the targets; left empty, only the amount is shown.
-- **Ring quotas**: choose which quotas this app's collapsed quota ring shows. With nested rings, choose the outer, middle and inner ring's quota; any ring can be set to None, and the others keep their places. A quota is never shown twice. By default the quotas fill the outer, middle and inner rings from the shortest period to the longest, with quotas without a period (such as tool calls) last: for GLM, 5 hours, the week and the tool calls. When one is missing, the ones after it move out. Each ring keeps its own quota, whichever is used more; Restore defaults goes back to this. Sources billed per API call can also show a gift balance, a key balance, today's spending and the like; the account balance comes first by default, and shares follow the targets above. With a single ring, a source with an account balance shows it by default, and other sources show their most used quota. While a quota has no data, its ring shows only its track. The ring style, whether to show what is used or what is left, and the letters are set in the Quota display section above the app list on the Quotas and usage page; with what is left chosen, the panel's bars and percentages and the quota notices show what is left too, while amounts such as balances and spending stay as they are. The same section chooses what is written beside the rings: the name, the quota label, the figure and the reset time. The figure is a percentage for a quota measured in shares, and the amount for a balance or a spend. With the ring style set to None, the collapsed row shows only these words.
-- **Off-peak time**: click "Add off-peak time", then set it on a week of half-hour cells: off-peak in the theme color, peak in grey. Press and drag across cells to make them off-peak; start on an off-peak cell to make them peak again. Drag up or down to change several days at once, for example weekdays only, or the whole weekend. Times are this computer's local time. The line under the cells states the result, and "Clear" removes all off-peak time. Once set, off-peak time can have colors of its own: during it, the column's quota ring and progress bar use the off-peak colors.
+- **Ring shows**: choose which quotas this app's collapsed quota ring shows. With nested rings, choose the outer, middle and inner ring's quota; any ring can be set to None, and the others keep their places. A quota is never shown twice. By default the quotas fill the outer, middle and inner rings from the shortest period to the longest, with quotas without a period (such as tool calls) last: for GLM, 5 hours, the week and the tool calls. When one is missing, the ones after it move out. Each ring keeps its own quota, whichever is used more; the restore button of the setting goes back to this. Sources billed per API call can also show a gift balance, a key balance, today's spending and the like; the account balance comes first by default, and shares follow the targets above. With a single ring, a source with an account balance shows it by default, and other sources show their most used quota. While a quota has no data, its ring shows only its track. The ring style, whether to show what is used or what is left, and the letters are set under Quota rings on the AI usage page; with what is left chosen, the panel's bars and percentages and the quota notices show what is left too, while amounts such as balances and spending stay as they are. The same group chooses what is written beside the rings: the name, the quota label, the figure and the reset time. The figure is a percentage for a quota measured in shares, and the amount for a balance or a spend. With the ring style set to None, the collapsed row shows only these words.
+- **Off-peak time**: set it on a week of half-hour cells: off-peak in the theme color, peak in grey. Press and drag across cells to make them off-peak; start on an off-peak cell to make them peak again. Drag up or down to change several days at once, for example weekdays only, or the whole weekend. Times are this computer's local time. The line under the cells states the result, and "Clear" removes all off-peak time. Once set, off-peak time can have colors of its own: during it, the column's quota ring and progress bar use the off-peak colors.
 
 ## Usage in WSL
 
-When "Include usage from WSL" is turned on in Settings › Quotas and usage, BrimDeck reads the Claude Code and Codex CLI session records inside installed WSL distributions and counts them in the tokens and cost of Claude and Codex. Only Claude and Codex session records are read at present.
+When "Include usage from WSL" is turned on in Settings › AI usage › Statistics, BrimDeck reads the Claude Code and Codex CLI session records inside installed WSL distributions and counts them in the tokens and cost of Claude and Codex. Only Claude and Codex session records are read at present.
 
 - The records of the root user and of every user under `/home` in each distribution are read. The distributions that Docker Desktop and Rancher Desktop add are not read.
 - Reading starts a distribution that is not running, so this option is off by default.
@@ -78,7 +78,7 @@ When the Antigravity app connects to WSL, its local service runs inside the WSL 
 
 ## Fetch quota online for Claude and Grok Bot
 
-Rows whose quota source is Claude or Grok Bot can be expanded, and each row has its own "Fetch quota online" switch (on by default):
+Apps whose quota source is Claude or Grok Bot each have their own "Fetch quota online" switch (on by default):
 
 - **On**: the app's sign-in on this PC is used to read the account quota online. If a read fails, the last successful reading or the quota the desktop app recorded on this PC is shown, with its time. For Claude it is still shown after restarting BrimDeck, for the same account. When a Claude account belongs to several organizations (a personal Pro and a Team, for example), the row shows the quotas of each, the personal subscription first; click the column for the next page. When Claude's account API answers that there are too many requests (429), requests pause for the wait it names (a wait over 7 days is taken as invalid), or for 2, 4, 8 and 16 minutes in turn (30 at most) when it names none. No request goes out each minute during the pause, a manual refresh does not go round it, and the status gives the time of the next request.
 - **Off**: no sign-in is read and nothing is sent; only the latest quota the desktop app recorded on this PC is shown. This data is marked as old and does not trigger quota alerts.
@@ -112,7 +112,7 @@ Kimi Code CLI, the desktop app and the VS Code extension share one data folder a
 
 Reads local session usage and cost statistics from Pi Coding Agent (`~/.pi/agent`) without installing any Pi extension.
 
-- **Usage app**: select Pi under "Usage app" and pair it with an existing quota source. Pi is not offered under "Quota source". No Pi sign-in, third-party subscription quota or Pi account switching is read or provided.
+- **Usage source**: select Pi under "Usage source" and pair it with an existing quota source. Pi is not offered under "Quota source". No Pi sign-in, third-party subscription quota or Pi account switching is read or provided.
 - **Tokens and cost**: reads session records from `~/.pi/agent/sessions` and counts token usage and Pi-recorded costs for Today and Week, not subscription charges.
 - **Session path**: `PI_CODING_AGENT_SESSION_DIR` takes precedence; otherwise reads `sessions` under `PI_CODING_AGENT_DIR`, or the default directory when neither is set. Pi-specific resolution supports `~`, `~/...`, relative paths and local `file://` URLs; Windows also supports `~\...` and Git Bash/MSYS/Cygwin/WSL drive paths. Relative paths use the BrimDeck process working directory, which may differ from Pi running in another terminal. Only the selected directory is read; other Pi profiles are not automatically scanned.
 
@@ -120,7 +120,7 @@ Reads local session usage and cost statistics from Pi Coding Agent (`~/.pi/agent
 
 Reads local session usage and cost statistics from Hermes Agent (Nous Research), covering both its CLI and its desktop app.
 
-- **Usage app**: select Hermes under "Usage app" and pair it with an existing quota source. Hermes is not offered under "Quota source": it has no account quota to read, and its sign-in is not read.
+- **Usage source**: select Hermes under "Usage source" and pair it with an existing quota source. Hermes is not offered under "Quota source": it has no account quota to read, and its sign-in is not read.
 - **Location**: the default profile's records are in `%LOCALAPPDATA%\hermes\state.db` and other profiles' in `%LOCALAPPDATA%\hermes\profiles\<name>\state.db`; all of them are counted together, except deleted profiles. When `HERMES_HOME` is set, the folder it names is read the way Hermes uses it. The databases are opened read-only and can be read while Hermes runs.
 - **Days**: Hermes keeps only each session's total usage on each model and when it was last used, not a record of each request. All of a session's usage therefore counts on the day it was last used; when a session continues across days, Today includes the usage of the earlier days.
 - **Cost**: the actual cost when Hermes recorded one, otherwise Hermes's own estimate; usage included in a subscription or free costs 0. Models Hermes has no price for are estimated from BrimDeck's price list, and models missing from it too count tokens only. Model names are shown as Hermes records them.
@@ -154,18 +154,18 @@ Choose **CodeBuddy** for local statistics. Session records do not reliably ident
 Supports the WorkBuddy China edition (www.workbuddy.cn). The WorkBuddy desktop app keeps its own sign-in encrypted; BrimDeck does not read it and signs in once on the WorkBuddy website instead.
 
 - **Quota**: shows the credits left in the WorkBuddy account, split into plan credits, plan bonus credits, bought credits and reward credits; kinds the account does not have are not shown. The plan name (for example 体验版, the trial plan) appears next to the name. Times follow the WorkBuddy client: plan and plan bonus credits show when their current cycle renews; bought and reward credits do not renew, so they show the earliest expiry among the packages not yet expired, leaving expired ones out. A China edition account shares its credits between WorkBuddy and CodeBuddy, so the balance includes what CodeBuddy used.
-- **Sign-in**: expand the WorkBuddy row in settings, click "Sign in in the browser", then sign in and allow access on the WorkBuddy website that opens, within 10 minutes. BrimDeck gets a sign-in of its own, stored encrypted on this PC and sent only to www.workbuddy.cn. It is renewed automatically when it expires; when renewal fails, the status reads "Sign-in expired" and signing in again fixes it. "Sign out" removes the sign-in for that edition from BrimDeck.
+- **Sign-in**: click WorkBuddy under Settings › AI usage, click "Sign in in the browser", then sign in and allow access on the WorkBuddy website that opens, within 10 minutes. BrimDeck gets a sign-in of its own, stored encrypted on this PC and sent only to www.workbuddy.cn. It is renewed automatically when it expires; when renewal fails, the status reads "Sign-in expired" and signing in again fixes it. "Sign out" removes the sign-in for that edition from BrimDeck.
 - **Enterprise accounts** appear alongside personal accounts in separate columns. Each enterprise column shows your usage, limit and reset time for the current cycle. Gift credits appear separately. Uncapped members see "No limit". The enterprise columns are the enterprise identities the website lists for the signed-in account. Each quota source keeps one sign-in; "Sign in again" replaces the current account. BrimDeck counts the local token history once.
 - **Tokens and cost**: read from the session records of the WorkBuddy China edition desktop app on this PC (`%USERPROFILE%\.workbuddy\projects`), counting the input, cache read, cache write and output tokens of each model reply. The cost is estimated at public model prices, not the credits WorkBuddy charged. WorkBuddy names models with a channel suffix (such as `hy4-free`); the statistics show that name, and the price is looked up by the model name the record also keeps (such as Hy4, `tencent/hy4` in the price list). Models missing from the price list show tokens only. A reply that appears in several sessions is counted once.
 - WorkBuddy plan credits can be used only in WorkBuddy and CodeBuddy; there is no API key that spends them in other tools.
-- **International edition**: the WorkBuddy international edition (www.workbuddy.ai, desktop app WorkBuddy AI) has accounts of its own; choose WorkBuddy AI as the quota source and usage app, and it is signed in to and shown apart from the China edition. It is read the same way, with session records from `%USERPROFILE%\.workbuddy-ai\projects`, and its sign-in is sent only to www.workbuddy.ai. Credits are sorted as the WorkBuddy AI client sorts them; trial credits, for example, count as reward credits there. Its default color is the China edition's.
+- **International edition**: the WorkBuddy international edition (www.workbuddy.ai, desktop app WorkBuddy AI) has accounts of its own; choose WorkBuddy AI as the quota source and usage source, and it is signed in to and shown apart from the China edition. It is read the same way, with session records from `%USERPROFILE%\.workbuddy-ai\projects`, and its sign-in is sent only to www.workbuddy.ai. Credits are sorted as the WorkBuddy AI client sorts them; trial credits, for example, count as reward credits there. Its default color is the China edition's.
 
 ## Xiaomi MiMo Desktop subscription
 
 MiMo Code CLI and Xiaomi MiMo Desktop share `%USERPROFILE%\.local\share\mimocode\mimocode.db` by default. An absolute `MIMOCODE_HOME` selects its `data` subfolder, followed by `XDG_DATA_HOME\mimocode` if configured. `MIMOCODE_DB` can specify a different database file. Relative paths start in the data directory.
 
 - **Quota**: shows the share used and the reset time of the weekly allowance of the Xiaomi MiMo desktop membership, with the membership tier (Starter, Plus, Pro or Ultra) beside the name. The desktop membership and Token Plan are separate subscriptions; Token Plan is not shown here.
-- **Sign-in**: the desktop membership has no API key, so BrimDeck signs in to a Xiaomi account of its own. Expand the Xiaomi MiMo Desktop subscription row in settings and click "Sign in": BrimDeck opens Xiaomi's own sign-in page in a separate new window of the default browser (Edge when the default browser is not a Chromium browser such as Chrome or Edge), where a password, a text message, WeChat, Alipay and the other ways Xiaomi offers all work, within 10 minutes. BrimDeck then closes that window and keeps only what reading the quota needs, encrypted on this PC; the browser you normally use and its sign-ins are not touched. An expired sign-in is renewed automatically; when renewing fails, the status shows "Sign-in expired" and signing in again fixes it. "Sign out" deletes what is kept on this PC.
+- **Sign-in**: the desktop membership has no API key, so BrimDeck signs in to a Xiaomi account of its own. Click Xiaomi MiMo Desktop subscription under Settings › AI usage and click "Sign in in the browser": BrimDeck opens Xiaomi's own sign-in page in a separate new window of the default browser (Edge when the default browser is not a Chromium browser such as Chrome or Edge), where a password, a text message, WeChat, Alipay and the other ways Xiaomi offers all work, within 10 minutes. BrimDeck then closes that window and keeps only what reading the quota needs, encrypted on this PC; the browser you normally use and its sign-ins are not touched. An expired sign-in is renewed automatically; when renewing fails, the status shows "Sign-in expired" and signing in again fixes it. "Sign out" deletes what is kept on this PC.
 - **Tokens and cost**: the input, cache read, cache write and output tokens of each model reply in the MiMo database on this PC. Desktop membership requests are recorded at 0 and estimated at public model prices; requests made with an Open Platform key use the amount MiMo recorded.
 
 ## Xiaomi MiMo
@@ -182,7 +182,7 @@ Qoder (qoder.com) and Qoder CN (qoder.com.cn) have separate accounts and are cho
 
 - **Quota**: plan credits, add-on credits, the organization's package and granted credits (such as SOTA Exclusive Credits), each on its own, with when they end and the plan name.
 - **How it is read**: BrimDeck tries three ways in turn and stops at the first that works: it asks Qoder with the Qoder desktop app's sign-in, which usually takes a second or two; it asks this PC's Qoder CLI, which takes about 20 seconds per read, runs in the background and does not hold up the other columns; it asks a running Qoder IDE. Personal and Teams accounts can both be read. The credits of an enterprise account cannot be read with the desktop app's sign-in yet.
-- **Token usage**: reads the local records of Qoder IDE, the CLI and the desktop app. The CLI and the desktop app record no token counts by default: after choosing Qoder as a column's usage app in settings, expand the column, click "Switch on" in the "CLI and desktop tokens" line, and open Qoder CLI and the desktop app again (the CLI from a newly opened terminal); conversations from then on are recorded. Turning on Qoder or Qoder CN in Settings › Notices › Agents switches it on too. This sets the user environment variable `QODER_EXPOSE_TOKEN_USAGE=1` (Qoder CN: `QODERCN_EXPOSE_TOKEN_USAGE=1`); "Switch off" removes it. Auto, Ultimate, Fast and Efficient are tiers and are shown as such.
+- **Token usage**: reads the local records of Qoder IDE, the CLI and the desktop app. The CLI and the desktop app record no token counts by default: after choosing Qoder as an app's usage source in settings, click "Switch on" beside "Tokens of the CLI and desktop app", and open Qoder CLI and the desktop app again (the CLI from a newly opened terminal); conversations from then on are recorded. Turning on Qoder or Qoder CN in Settings › Notices › Agents switches it on too. This sets the user environment variable `QODER_EXPOSE_TOKEN_USAGE=1` (Qoder CN: `QODERCN_EXPOSE_TOKEN_USAGE=1`); "Switch off" removes it. Auto, Ultimate, Fast and Efficient are tiers and are shown as such.
 
 ## QwenWork CN and QwenWork
 
@@ -197,7 +197,7 @@ QwenWork CN (千问办公, qwenwork.cn) and its international edition QwenWork (
 
 ## TRAE and TRAE CN
 
-TRAE (international, trae.ai) and TRAE CN (China, trae.com.cn) have separate accounts and data and are chosen apart under Quota source and Usage app.
+TRAE (international, trae.ai) and TRAE CN (China, trae.com.cn) have separate accounts and data and are chosen apart under Quota source and Usage source.
 
 - **Quota**:
   - **TRAE**: shows the current plan's (Free, Lite, Pro, Pro+, Ultra) USD allowance, bonus quota when present, add-on packages and On-Demand usage, with the reset time.
@@ -215,26 +215,26 @@ The Qianwen AI platform (platform.qianwenai.com) and its international edition Q
 - **Team edition**: Qianwen's documentation says only a team's owners and administrators can see the team's usage, so a member's sign-in may not read the team quota.
 - **QwenCloud**: it has no account balance. Only the Token Plans and this month's charges are shown, in US dollars.
 - **This month's charges**: the pay-as-you-go spending of the month. Like the platforms' own CLIs, the month is the calendar month in UTC, which can differ slightly from the console's billing month in China Standard Time.
-- **Sign-in**: expand the Qianwen or QwenCloud row in settings, click "Sign in in the browser", then sign in on the authorization page that opens and allow access within 5 minutes. The page names the app QianWen CLI or QwenCloud CLI: it is the only sign-in the platforms' account API offers. BrimDeck gets a sign-in of its own and stores it encrypted on this PC. The sign-in cannot be renewed: when it expires the status shows "Sign-in expired"; sign in again. Click "Sign out" to delete the sign-in saved on this PC.
+- **Sign-in**: click Qianwen or QwenCloud under Settings › AI usage, click "Sign in in the browser", then sign in on the authorization page that opens and allow access within 5 minutes. The page names the app QianWen CLI or QwenCloud CLI: it is the only sign-in the platforms' account API offers. BrimDeck gets a sign-in of its own and stores it encrypted on this PC. The sign-in cannot be renewed: when it expires the status shows "Sign-in expired"; sign in again. Click "Sign out" to delete the sign-in saved on this PC.
 
 ## Doubao and Dola
 
 Doubao and DoubaoWork share the same account, subscription and quota backend (www.doubao.com), and are merged under "Doubao". The international edition Dola (www.dola.com) has its own account and is chosen separately. Both are quota-only sources without token statistics.
 
 - **Quota**: displays every active subscription on the account together, including personal subscription windows (5-hour, 7-day, monthly, etc.), team and enterprise subscription windows (with enterprise entitlement groups), creation quota packages and activity rewards—even when an account holds both personal and team/enterprise subscriptions.
-- **Sign-in**: expand the Doubao or Dola row in settings and click "Sign in in the browser". BrimDeck opens an isolated browser window with a temporary profile, without touching your regular browser. For Doubao it saves the session cookies once the server accepts them and closes the window; for Dola, close the window yourself after signing in and BrimDeck then reads the session (this lets Dola sign in with a Google account too). The temporary profile is then removed. The session is stored encrypted for the current Windows user.
+- **Sign-in**: click Doubao or Dola under Settings › AI usage and click "Sign in in the browser". BrimDeck opens an isolated browser window with a temporary profile, without touching your regular browser. For Doubao it saves the session cookies once the server accepts them and closes the window; for Dola, close the window yourself after signing in and BrimDeck then reads the session (this lets Dola sign in with a Google account too). The temporary profile is then removed. The session is stored encrypted for the current Windows user.
 
 ## Muse
 
 Muse (muse.ai) is Meta's personal agent. Its desktop app, phone apps and website share one account and one allowance. It is a quota-only source: Muse runs in the cloud and keeps no token records on this PC. Muse Code, Meta's coding tool for the terminal, is not included.
 
 - **Quota**: the share of the weekly allowance used, its reset time and the plan name. When Muse returns the number of tokens left, it is shown at the right of the weekly allowance; when the account has tokens bought on top, they get a line of their own, "Extra tokens". Anything Muse does not return is left out.
-- **Sign-in**: expand the Muse row in settings and click "Sign in in the browser". BrimDeck opens an isolated browser window with a temporary profile, without touching your regular browser or reading the sign-in of the Muse desktop app. Once you have signed in, the window closes by itself; BrimDeck then reads the allowance, which can take a few seconds, and removes the temporary profile. The session is stored encrypted for the current Windows user.
+- **Sign-in**: click Muse under Settings › AI usage and click "Sign in in the browser". BrimDeck opens an isolated browser window with a temporary profile, without touching your regular browser or reading the sign-in of the Muse desktop app. Once you have signed in, the window closes by itself; BrimDeck then reads the allowance, which can take a few seconds, and removes the temporary profile. The session is stored encrypted for the current Windows user.
 - **Where it comes from**: Muse has no public interface for the allowance, so BrimDeck uses the one of the muse.ai website itself. After a change to the site it may be unreadable for a while; the last figures are shown until then.
 
 ## Volcengine Ark and BytePlus ModelArk
 
-Volcengine Ark (China) and BytePlus ModelArk (international) provide quotas only. Choose one as the quota source and the row expands: enter an AK/SK, sign in in the browser, or both. With both, the AK/SK is used first, and the sign-in when the AK/SK is refused.
+Volcengine Ark (China) and BytePlus ModelArk (international) provide quotas only. Choose one as the quota source, then enter an AK/SK, sign in in the browser, or both. With both, the AK/SK is used first, and the sign-in when the AK/SK is refused.
 
 - **Why not an inference API key**: Ark inference API keys can only call models and cannot query Coding Plan, Agent Plan quotas or account balances.
 - **Automatic multi-plan detection**: both browser sign-in and AK/SK automatically probe and display every active subscription on the account together in one column—personal Coding Plan (5-hour, weekly, monthly), personal Agent Plan (AFP 5-hour, weekly, monthly), team/enterprise Coding Plan seats, team/enterprise Agent Plan seats, and account balance (CNY for China, USD for international). Plans the account does not hold or lacks permission for are skipped without blocking the rest.
@@ -243,7 +243,7 @@ Volcengine Ark (China) and BytePlus ModelArk (international) provide quotas only
 
 ## Sources entered by hand
 
-Choose Zhipu GLM, Z.ai GLM, Xiaomi MiMo API, Xiaomi MiMo Token Plan, DeepSeek, Kimi Code API, Kimi Open Platform, OpenCode Go, Command Code API, OpenRouter, New API, Sub2API or Custom as the quota source, and the row expands so you can fill in what it needs.
+Choose Zhipu GLM, Z.ai GLM, Xiaomi MiMo API, Xiaomi MiMo Token Plan, DeepSeek, Kimi Code API, Kimi Open Platform, OpenCode Go, Command Code API, OpenRouter, New API, Sub2API or Custom as the quota source, then fill in what it needs.
 
 - **Key**: stored on this PC, encrypted by Windows, and never written to the settings file. It is deleted when you remove the column or change its quota source.
 - **Site address**: the home page address is enough. A trailing `/v1`, or the path of a console page you paste, is removed automatically. Requests carry the API key, so the address must use HTTPS; HTTP is only for this PC (`localhost`, `127.0.0.1`, `[::1]`).

@@ -475,12 +475,14 @@ public partial class App : Application
         // Kept now, off the UI thread: the worker may not run again before the app ends (the page closed).
         if (resumed.Count > 0 || DeviceReadStore.Book.Dirty) ThreadPool.QueueUserWorkItem(_ => DeviceReadStore.Save());
         // An upgraded session may still serve other rows, including disabled ones.
-        foreach (var unused in Settings.UnusedLogins(settings))
+        // Nothing reads them any more, so the change does not wait for their files.
+        if (Settings.UnusedLogins(settings).ToList() is { Count: > 0 } ended) _ = Task.Run(() =>
         {
-            try { RemoveQuotaLogin(unused); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
-            { _settingsWindow?.SaveStatus(Loc.T("无法删除原登录凭据，请检查本机设置目录。", "Could not remove the previous login. Check the local settings folder."), true); }
-        }
+            foreach (var unused in ended)
+                try { RemoveQuotaLogin(unused); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+                { Dispatcher.BeginInvoke(() => _settingsWindow?.SaveStatus(Loc.T("无法删除原登录凭据，请检查本机设置目录。", "Could not remove the previous login. Check the local settings folder."), true)); }
+        });
         Settings = settings;
         // Every other profile's settings are made again from the new ones as panels ask for them.
         _profileSettings.Clear();

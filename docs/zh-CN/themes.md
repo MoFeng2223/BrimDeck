@@ -8,7 +8,7 @@ BrimDeck 的刘海、胶囊、指示条、配额提示、展开面板及其弹�
 | 更多主题 | One Dark Pro、GitHub Dark、GitHub Light、Dracula Official、Night Owl、海岛假日、海岛假日 2、像素方块、赛博朋克：边缘行者（示例） |
 | 自定义 | 主题文件夹中的主题文件，可在设置中新建、编辑与删除 |
 
-每个主题会分别记住你在它下面修改的应用列主题、预警、告警颜色和时间的样式与配色：切换到其他主题时保存，切换回来时恢复。第一次选择的主题使用它自己的配色和推荐的时间样式。在“配额与统计”“收起外观”中恢复默认，恢复的是当前主题的默认配色。
+每个主题会分别记住你在它下面修改的应用列主题、预警、告警颜色和时间的样式与配色：切换到其他主题时保存，切换回来时恢复。第一次选择的主题使用它自己的配色和推荐的时间样式。在“AI 用量”“收起外观”中恢复默认，恢复的是当前主题的默认配色。
 
 One Dark Pro、GitHub Dark、GitHub Light、Dracula Official、Night Owl 移植自开源的 VS Code 主题，配色按各自的 MIT 许可证使用：[One Dark Pro](https://github.com/Binaryify/OneDark-Pro)、[GitHub Theme](https://github.com/primer/github-vscode-theme)、[Dracula Official](https://github.com/dracula/visual-studio-code)、[Night Owl](https://github.com/sdras/night-owl-vscode-theme)。各项目的版权与许可声明随程序附在 `ThirdPartyNotices.txt` 中。
 
@@ -77,7 +77,7 @@ One Dark Pro、GitHub Dark、GitHub Light、Dracula Official、Night Owl 移植�
 
 ### 应用颜色（apps）
 
-配额列、进度条和配额环的默认颜色，键为 `claude`、`codex`、`antigravity`、`cursor`、`zcode`、`dsh`、`grokBot`、`kimi`、`opencode`、`codeagent`、`commandcode`、`workbuddy`、`mimo`、`qoder`、`qwenwork`（千问办公与 QwenWork）、`trae`（TRAE 与 TRAE CN）、`doubao`（豆包与 Dola）、`volcengine`（火山方舟与 BytePlus ModelArk）、`muse`、`manual`（所有手动填写的来源）、`other`，以及 `warning`、`critical`（这两种同时也是文字，需 4.5:1）。在“配额与统计”中为某列选过颜色后，该列使用所选颜色。
+配额列、进度条和配额环的默认颜色，键为 `claude`、`codex`、`antigravity`、`cursor`、`zcode`、`dsh`、`grokBot`、`kimi`、`opencode`、`codeagent`、`commandcode`、`workbuddy`、`mimo`、`qoder`、`qwenwork`（千问办公与 QwenWork）、`trae`（TRAE 与 TRAE CN）、`doubao`（豆包与 Dola）、`volcengine`（火山方舟与 BytePlus ModelArk）、`muse`、`manual`（所有手动填写的来源）、`other`，以及 `warning`、`critical`（这两种同时也是文字，需 4.5:1）。在“AI 用量”中为某列选过颜色后，该列使用所选颜色。
 
 ### 时间（clock）
 

@@ -1,68 +1,193 @@
-using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
-using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
-using System.Windows.Shell;
-using System.Windows.Threading;
-using Microsoft.Win32;
 using BrimDeck.Core;
 
 namespace BrimDeck;
 
-// The applications of the AI usage: each one's quota source, statistics source, name and colors.
+// The list of the applications of the AI usage: each a row that opens its page, moved by its handle, with the switch that shows it in
+// the panel; and the lists an application's quota source and usage source are chosen from.
 public sealed partial class SettingsWindow
 {
-    // Each row independently chooses its quota source, statistics source and dashboard name.
-    private void Pages()
+    private const double UsageAppHeight = 51;
+
+    private RowSpec AppListRow() => new RowSpec("usageApps", "").Body(() =>
     {
-        SectionTitle(Loc.T("提示", "Notifications"));
-        // A rise sends a notice (QuotaNotices).
-        Group(Toggle(Loc.T("预警和告警提示", "Warning and critical notices"), S.QuotaAlerts, v => Change(s => s.QuotaAlerts = v, DeckRefresh.None), help:
-                Loc.T($"某个应用的已用比例升到预警（{AppPresets.WarningPercent:0}%）或告警（{AppPresets.CriticalPercent:0}%）时，以通知形式在岛上显示名称、比例和重置时间，并记入通知页。比例按“配额显示”中的设置显示已用或剩余。通知未开启时不提示。",
-                    $"When an app's used share rises to the warning ({AppPresets.WarningPercent:0}%) or critical ({AppPresets.CriticalPercent:0}%) level, a notice shows its name, share and reset time on the island and is kept on the notices page. The share is used or left as set under Quota display. Nothing shows while notices are off.")));
-        SectionTitle(Loc.T("数据来源", "Data sources"));
-        Group(Toggle(Loc.T("同步 WSL 中的用量统计", "Include usage from WSL"), S.IncludeWsl, v => Change(s => s.IncludeWsl = v), help:
-            Loc.T("开启后，会读取已安装的 WSL 子系统中 Claude Code 和 Codex CLI 的会话记录，并计入 Token 用量与费用统计。读取时会唤醒尚未运行的 WSL 子系统，默认关闭。",
-                "When on, the Claude Code and Codex CLI session records inside installed WSL distributions are read and counted in token usage and cost. Reading wakes a distribution that is not running, so this is off by default.")));
-        QuotaRingSection();
-        SectionTitle(Loc.T("应用", "Apps"));
-        _appRows = new StackPanel();
-        foreach (var entry in S.Apps) _appRows.Children.Add(AppRow(entry));
-        UpdateDividers(); UpdateShowLimit();
-        var list = new StackPanel();
-        var headings = AppColumns(); headings.Height = 34;
-        AddHeadings(headings, new[]
+        var list = new StackPanel(); var rows = new Dictionary<Guid, (Border Row, Action Update)>();
+        var none = TextLine(Loc.T("还没有应用。单击“添加应用”，选择要显示额度的 AI 工具。", "No apps yet. Click Add app and choose an AI tool whose quota to show."), 13, TextSecondary);
+        none.TextWrapping = TextWrapping.Wrap; none.TextAlignment = TextAlignment.Center; none.Margin = new Thickness(0, 18, 0, 18);
+        // A row stays while its application does, so a change made elsewhere takes nothing away from the others. A long list is made a few
+        // rows at a time, its whole height kept from the start.
+        bool going = false; _live.Add(Fill); return list;
+        void Fill()
         {
-            (Loc.T("配额来源", "Quota source"), 1, Loc.T("决定本列额度、余额、进度条和重置时间的数据来源。", "Where this column's quota, balance, progress bar and reset time come from.")),
-            (Loc.T("统计应用", "Usage app"), 2, Loc.T("决定本列 Token 用量、费用统计及模型明细来自哪个应用。", "The app whose token usage, cost and model details this column shows.")),
-            (Loc.T("显示名称", "Display name"), 3, Loc.T("显示在看板上的名称。默认使用配额来源名称。", "The name shown on the panel. By default, the quota source's name.")),
-            (Loc.T("主题", "Theme"), 4, Loc.T("本列进度条和配额环的颜色。配额环始终使用这个颜色。", "The color of this column's progress bars and quota ring. The quota ring always uses this color.")),
-            (Loc.T("预警", "Warning"), 5, Loc.T("已用达到 70%（即剩余 30%）时，进度条和数字改用这个颜色。", "At 70% used (30% left), progress bars and numbers change to this color.")),
-            (Loc.T("告警", "Critical"), 6, Loc.T("已用达到 90%（即剩余 10%）时，进度条和数字改用这个颜色。", "At 90% used (10% left), progress bars and numbers change to this color.")),
-            (Loc.T("显示", "Show"), 7, Loc.T($"最多同时显示 {AppPresets.MaximumShownApps} 个应用。关闭的应用保留其设置。", $"Up to {AppPresets.MaximumShownApps} apps are shown at once. Apps switched off keep their settings."))
-        });
-        list.Children.Add(headings);
-        list.Children.Add(new Border { Child = _appRows, BorderBrush = UI.Brush(Divider), BorderThickness = new Thickness(0, 1, 0, 1) });
-        var add = ActionButton("", () =>
+            if (_appDrag is not null) return;
+            var turn = System.Diagnostics.Stopwatch.StartNew(); bool sliced = IsVisible;
+            foreach (var gone in rows.Keys.Where(id => S.Entry(id) is null).ToList()) rows.Remove(gone);
+            foreach (var app in S.Apps)
+            {
+                if (rows.TryGetValue(app.InstanceId, out var made)) { made.Update(); continue; }
+                if (sliced && turn.Elapsed.TotalMilliseconds > LaterTurn) break;
+                rows[app.InstanceId] = made = UsageAppRow(app, () => list); made.Update();
+            }
+            List<UIElement> wanted = S.Apps.Count == 0 ? [none] : [.. S.Apps.Where(app => rows.ContainsKey(app.InstanceId)).Select(app => rows[app.InstanceId].Row)];
+            if (!list.Children.Cast<UIElement>().SequenceEqual(wanted)) { list.Children.Clear(); foreach (var row in wanted) list.Children.Add(row); UpdateDividers(list); }
+            list.MinHeight = S.Apps.Count * UsageAppHeight;
+            if (going || S.Apps.All(app => rows.ContainsKey(app.InstanceId))) return;
+            going = true;
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => { going = false; using (OwnFonts()) Fill(); });
+        }
+    });
+
+    private (Border Row, Action Update) UsageAppRow(AppEntry app, Func<Panel> list)
+    {
+        var id = app.InstanceId; string key = id.ToString("N");
+        var line = new Grid { Background = Brushes.Transparent };
+        foreach (var width in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) line.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+        var handle = new GripHandle { Width = 20, Background = Brushes.Transparent, Cursor = Cursors.SizeAll, Child = Grip(TextTertiary), Margin = new Thickness(-6, 0, 2, 0) }; line.Children.Add(handle);
+
+        var icon = new Border { Width = 22, Height = 22, VerticalAlignment = VerticalAlignment.Center };
+        var name = TextLine("", 14); name.TextTrimming = TextTrimming.CharacterEllipsis; name.VerticalAlignment = VerticalAlignment.Center; name.Margin = new Thickness(12, 0, 9, 0);
+        var dot = new Ellipse { Width = 9, Height = 9, VerticalAlignment = VerticalAlignment.Center };
+        var state = TextLine("", 12.5, TextSecondary); state.VerticalAlignment = VerticalAlignment.Center; state.Margin = new Thickness(12, 0, 10, 0);
+        var arrow = Stroke("M 1,1 L 5,5 L 1,9", 6, 10, TextSecondary); arrow.Margin = new Thickness(0, 1, 0, 0);
+        var content = new Grid();
+        // The name gives way to what stands beside it.
+        foreach (var width in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto }) content.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+        var named = new DockPanel { LastChildFill = true, HorizontalAlignment = HorizontalAlignment.Left }; DockPanel.SetDock(dot, Dock.Right); named.Children.Add(dot); named.Children.Add(name);
+        FrameworkElement[] parts = [icon, named, state, arrow]; for (int i = 0; i < parts.Length; i++) { Grid.SetColumn(parts[i], i); content.Children.Add(parts[i]); }
+        var open = ActionButton("", () => Go(new(SettingsPage.Usage, "apps", key))); open.Content = content; open.HorizontalContentAlignment = HorizontalAlignment.Stretch; open.Height = 42; open.Padding = new Thickness(8, 0, 10, 0); open.Margin = new Thickness(0, 0, 10, 0);
+        AutomationProperties.SetAutomationId(open, "app-" + key); Grid.SetColumn(open, 1); line.Children.Add(open);
+
+        var toggle = new CheckBox { Style = (Style)FindResource("SettingsToggle"), Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetAutomationId(toggle, "enabled-" + key);
+        ToolTipService.SetShowOnDisabled(toggle, true); Grid.SetColumn(toggle, 2); line.Children.Add(toggle);
+        bool filling = false;
+        void Switch(object sender, RoutedEventArgs e) { if (!filling) Change(s => { if (s.Entry(id) is { } now) now.Enabled = toggle.IsChecked == true; }); }
+        toggle.Checked += Switch; toggle.Unchecked += Switch;
+
+        var row = new Border { Child = line, Height = UsageAppHeight, BorderBrush = UI.Brush(_palette.RowDivider), Tag = app, RenderTransform = new TranslateTransform() };
+        AttachDrag(handle, app.Name, list, UsageAppHeight, rows =>
         {
-            // Past the display limit a new app is added switched off.
-            Change(s => s.Apps.Add(new AppEntry { QuotaSource = ProviderId.Codex, UsageSource = ProviderId.Codex, Enabled = !s.ShownAppsFull }));
-            ShowPage(3);
+            var order = rows.Children.OfType<Border>().Select(one => ((AppEntry)one.Tag).InstanceId).ToArray();
+            Change(s => s.Apps = [.. order.Select(s.Entry).OfType<AppEntry>()]);
         });
-        var addContent = new StackPanel { Orientation = Orientation.Horizontal };
-        addContent.Children.Add(Stroke("M 5,0 L 5,10 M 0,5 L 10,5", 10, 10, TextSecondary));
-        var addLabel = TextLine(Loc.T("添加应用", "Add app"), 12.5, TextSecondary); addLabel.Margin = new Thickness(8, 0, 0, 0); addLabel.VerticalAlignment = VerticalAlignment.Center; addContent.Children.Add(addLabel);
-        add.Content = addContent; add.HorizontalAlignment = HorizontalAlignment.Left; add.Margin = new Thickness(10, 6, 0, 6); add.Padding = new Thickness(10, 6, 12, 6);
-        add.ToolTip = Loc.T($"同一配额来源或统计应用可以重复选择。在 BrimDeck 中登录的账号可以逐行设置。已显示 {AppPresets.MaximumShownApps} 个应用时，新添加的应用默认不显示。",
-            $"You can use the same quota source or usage app more than once. Each row can sign in to a different account in BrimDeck. With {AppPresets.MaximumShownApps} apps shown, a new app is added switched off.");
-        AutomationProperties.SetName(add, Loc.T("添加应用", "Add app"));
-        list.Children.Add(add);
-        Target.Children.Add(list);
+        ProviderId? drawn = null;
+        return (row, () =>
+        {
+            if (S.Entry(id) is not { } now) return;
+            if (drawn != now.QuotaSource) { drawn = now.QuotaSource; icon.Child = SourceIcon(now.QuotaSource, 22); }
+            name.Text = now.Name; name.ToolTip = null; dot.Fill = UI.Brush(PanelTheme.AppTheme(now)); state.Text = Lacking(now);
+            AutomationProperties.SetName(open, now.Name + (state.Text.Length > 0 ? Loc.T("，", ", ") + state.Text : "")); AutomationProperties.SetName(toggle, Loc.T("显示 ", "Show ") + now.Name);
+            bool blocked = !now.Enabled && S.ShownAppsFull;
+            filling = true; toggle.IsChecked = now.Enabled; filling = false; toggle.IsEnabled = !blocked; toggle.ToolTip = blocked ? TooManyApps : null;
+        });
+    }
+
+    // What an application still needs before its quota can be read, in a word.
+    private string Lacking(AppEntry app)
+    {
+        bool login = ProviderCatalog.HasLogin(app.QuotaSource), key = !ProviderCatalog.IsBuiltIn(app.QuotaSource) && app.QuotaSource != ProviderId.Custom;
+        if (_browserLogins.ContainsKey(app.InstanceId)) return Loc.T("正在登录", "Signing in");
+        if (key && ProviderCatalog.NeedsSite(app.QuotaSource) && app.Site.Length == 0) return Loc.T("未填写站点地址", "No site address");
+        if (key && app.SecretRevision != Guid.Empty || app.QuotaSource == ProviderId.Copilot || login && SignedIn(app) != false) return "";
+        return login ? Loc.T("未登录", "Not signed in") : key ? Loc.T("未填写密钥", "No key") : "";
+    }
+
+    private void AddUsageApp()
+    {
+        // Past the display limit a new app is added switched off.
+        var app = new AppEntry { QuotaSource = ProviderId.Codex, UsageSource = ProviderId.Codex, Enabled = !S.ShownAppsFull };
+        Change(s => s.Apps.Add(app));
+        Go(new(SettingsPage.Usage, "apps", app.InstanceId.ToString("N")));
+    }
+
+    private FrameworkElement SourceIcon(ProviderId source, double size)
+    {
+        string name = ProviderCatalog.Name(source);
+        return _app.Notices is { } center ? NoticeAppIcon(name, AgentIcons.For(source), size, center) : NoticeLetter.Plate(name, size, (Color)ColorConverter.ConvertFromString(_palette.Accent));
+    }
+
+    // ---- Where the quota and the usage come from ----
+    private (DropDownButton Button, Action Update) SourceSelector(AppEntry app, bool quota)
+    {
+        var id = app.InstanceId; string title = quota ? Loc.T("额度来源", "Quota source") : Loc.T("用量来源", "Usage source");
+        ProviderId Selected() => (S.Entry(id) ?? app) is var now && quota ? now.QuotaSource : now.UsageSource;
+        string Label(ProviderId source) => quota ? AppPresets.Name(source) : ProviderCatalog.UsageName(source);
+        var label = TextLine("", 12.5); label.TextTrimming = TextTrimming.CharacterEllipsis; label.VerticalAlignment = VerticalAlignment.Center;
+        var select = PickButton(title, label); AutomationProperties.SetAutomationId(select, (quota ? "quota-" : "usage-") + id.ToString("N"));
+        // The list has dozens of entries: made when it is first opened, and again for another choice.
+        Action? open = null; ProviderId made = default;
+        select.Click += (_, _) =>
+        {
+            if (select.CloseMenu is { } close) { close(); return; }
+            var selected = Selected();
+            if (open is null || made != selected) using (OwnFonts()) open = BuildSourceMenu(select, id, quota, made = selected, Label);
+            open();
+        };
+        void Update() { var selected = Selected(); label.Text = Label(selected); select.ToolTip = quota ? ProviderCatalog.QuotaTip(selected) : ProviderCatalog.UsageTip(selected); }
+        Update(); return (select, Update);
+    }
+
+    private Action BuildSourceMenu(DropDownButton select, Guid app, bool quota, ProviderId selected, Func<ProviderId, string> label)
+    {
+        var sources = quota ? ProviderCatalog.Sources : ProviderCatalog.UsageSources;
+        var search = new SourceSearch(sources, label);
+        var items = new StackPanel();
+        var options = new Dictionary<ProviderId, Button>();
+        Button? current = null;
+        string? group = null;
+        foreach (var source in sources)
+        {
+            if (quota && ProviderCatalog.Group(source) != group)
+            {
+                group = ProviderCatalog.Group(source);
+                if (items.Children.Count > 0) items.Children.Add(new Border { Height = 1, Background = UI.Brush(_palette.RowDivider), Margin = new Thickness(4, 5, 4, 3) });
+                var header = TextLine(group, 11, TextTertiary); header.Margin = new Thickness(10, 4, 10, 3); items.Children.Add(header);
+            }
+            var item = MenuEntry(label(source), "", true, source == selected);
+            // Two names say little about what is read, so a line under them does.
+            if (quota && source switch { ProviderId.Muse => Loc.T("Meta 个人助手，不包含 Muse Code", "Meta's personal agent, without Muse Code"), ProviderId.Cursor => Loc.T("读取桌面版登录的账户，CLI 使用同一账户时共享额度", "Reads the desktop app's account; the CLI shares its quota"), _ => null } is { } about)
+            {
+                var name = (FrameworkElement)item.Content; item.Content = null;
+                var note = TextLine(about, 11, TextTertiary); note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(0, 2, 0, 0);
+                var lines = new StackPanel(); lines.Children.Add(name); lines.Children.Add(note); item.Content = lines;
+            }
+            options.Add(source, item);
+            // Each option carries the same note as the selector shows once it is chosen.
+            item.ToolTip = quota ? ProviderCatalog.QuotaTip(source) : ProviderCatalog.UsageTip(source);
+            if (source == selected) current = item;
+            item.Click += (_, _) => { select.CloseMenu?.Invoke(); PopupMotion.AfterClose(() => ChooseSource(app, quota, source)); };
+            AutomationProperties.SetName(item, Loc.T("选择 ", "Select ") + label(source)); items.Children.Add(item);
+        }
+        // Rank across quota groups while searching.
+        return SearchMenu(select, quota ? Loc.T("搜索额度来源", "Search quota sources") : Loc.T("搜索用量来源", "Search usage sources"), 260, items, current,
+            text => search.Find(text).Select(source => options[source]));
+    }
+
+    private async void ChooseSource(Guid id, bool quota, ProviderId source)
+    {
+        if (S.Entry(id) is not { } app || (quota ? app.QuotaSource : app.UsageSource) == source) return;
+        // A sign-in under way was to the source before, and so was the key.
+        if (quota) { CancelSignIn(id); _loginNotes.Remove(id); if (!await DropKey(app)) return; }
+        Change(s =>
+        {
+            if (s.Entry(id) is not { } now) return;
+            if (!quota) { now.UsageSource = source; return; }
+            now.LoginRevision = ProviderCatalog.HasLogin(source) ? Guid.NewGuid() : Guid.Empty;
+            now.CopilotAccountId = "";
+            now.QuotaSource = source; now.Site = ""; now.Script = source == ProviderId.Custom ? ProviderScripts.Example : ""; now.SecretRevision = Guid.Empty;
+        });
+    }
+
+    // An application gives its key up before the change that needs it no longer, so that change waits for no file (App.UpdateSettings).
+    private async Task<bool> DropKey(AppEntry app)
+    {
+        if (app.SecretRevision == Guid.Empty) return true;
+        try { await Task.Run(() => _app.Secrets.Delete(app.InstanceId)); return true; }
+        catch (Exception ex) when (IsSecretFault(ex)) { SaveStatus(Loc.T("密钥文件无法更新，请检查本机设置目录后重试。", "The key file could not be updated. Check the local settings folder and try again."), true); return false; }
     }
 
     // Column headings, each with its help mark when it has a note, as the app list has them.
@@ -83,171 +208,4 @@ public sealed partial class SettingsWindow
             Grid.SetColumn(heading, column); headings.Children.Add(heading);
         }
     }
-
-    // The color columns fit their headings and help marks: "Warning" and "Critical" need more room than "预警" and "告警".
-    private static GridLength SwatchColumn => new(Loc.IsEnglish ? 60 : 50);
-
-    private static Grid AppColumns()
-    {
-        var grid = new Grid { Background = Brushes.Transparent };
-        var swatch = SwatchColumn;
-        foreach (var width in new[] { new GridLength(40), new GridLength(1, GridUnitType.Star), new GridLength(1, GridUnitType.Star),
-            new GridLength(1.12, GridUnitType.Star), swatch, swatch, swatch, new GridLength(50), new GridLength(32) })
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
-        return grid;
-    }
-
-    private Border AppRow(AppEntry entry)
-    {
-        var row = AppColumns();
-        row.RowDefinitions.Add(new RowDefinition { Height = new GridLength(68) });
-        row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var handle = new GripHandle { Width = 22, Background = Brushes.Transparent, Cursor = Cursors.SizeAll,
-            HorizontalAlignment = HorizontalAlignment.Left, Child = Grip(TextTertiary) };
-        row.Children.Add(handle);
-        string name = entry.Name;
-        var quota = SourceSelector(entry, true); Grid.SetColumn(quota, 1); row.Children.Add(quota);
-        var usage = SourceSelector(entry, false); Grid.SetColumn(usage, 2); row.Children.Add(usage);
-        var nameField = AppNameField(entry);
-        Grid.SetColumn(nameField, 3); row.Children.Add(nameField);
-
-        // An unchosen color shows the panel theme's default for this column, which is what the panel draws.
-        var theme = ColorSwatch(name, Loc.T("主题", "theme"), entry.ThemeColor.Length > 0 ? entry.ThemeColor : PanelTheme.AppDefault(entry.QuotaSource), entry.ThemeColor.Length == 0, value => Change(s => s.Entry(entry.InstanceId)!.ThemeColor = value), owner: entry.InstanceId);
-        var warning = ColorSwatch(name, Loc.T("预警", "warning"), entry.WarningColor.Length > 0 ? entry.WarningColor : PanelTheme.WarningDefault, entry.WarningColor.Length == 0, value => Change(s => s.Entry(entry.InstanceId)!.WarningColor = value), AppPresets.WarningPercent, entry.InstanceId);
-        var critical = ColorSwatch(name, Loc.T("告警", "critical"), entry.CriticalColor.Length > 0 ? entry.CriticalColor : PanelTheme.CriticalDefault, entry.CriticalColor.Length == 0, value => Change(s => s.Entry(entry.InstanceId)!.CriticalColor = value), AppPresets.CriticalPercent, entry.InstanceId);
-        Grid.SetColumn(theme, 4); row.Children.Add(theme); Grid.SetColumn(warning, 5); row.Children.Add(warning); Grid.SetColumn(critical, 6); row.Children.Add(critical);
-        var toggle = new CheckBox { Style = (Style)FindResource("SettingsToggle"), IsChecked = entry.Enabled, Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        AutomationProperties.SetName(toggle, Loc.T("显示 ", "Show ") + name); AutomationProperties.SetAutomationId(toggle, "enabled-" + entry.InstanceId.ToString("N"));
-        toggle.Tag = ShowToggleTag; ToolTipService.SetShowOnDisabled(toggle, true);
-        toggle.Checked += (_, _) => { Change(s => s.Entry(entry.InstanceId)!.Enabled = true); UpdateShowLimit(); };
-        toggle.Unchecked += (_, _) => { Change(s => s.Entry(entry.InstanceId)!.Enabled = false); UpdateShowLimit(); };
-        Grid.SetColumn(toggle, 7); row.Children.Add(toggle);
-        AttachDrag(handle, name);
-        // Removing drops the app's colors and sources with it, so it asks first (SW-09).
-        var remove = ActionButton("", () =>
-        {
-            if (!Confirm(Loc.T("移除应用", "Remove app"), Loc.T($"将从看板移除“{name}”，连同它的颜色和来源设置。", $"This removes {name} from the panel, with its colors and sources."), Loc.T("移除", "Remove"))) return;
-            Change(s => s.Apps.RemoveAll(app => app.InstanceId == entry.InstanceId));
-            ShowPage(3);
-        });
-        var cross = Stroke("M 0,0 L 8,8 M 8,0 L 0,8", 8, 8, TextSecondary);
-        cross.SetBinding(Shape.StrokeProperty, new System.Windows.Data.Binding("Foreground") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(Button), 1) });
-        remove.Style = (Style)FindResource("SettingsGlyphButton"); remove.Content = cross; remove.Width = 24; remove.Height = 26; remove.Padding = new Thickness(0);
-        AutomationProperties.SetName(remove, Loc.T("移除 ", "Remove ") + name); AutomationProperties.SetAutomationId(remove, "remove-" + entry.InstanceId.ToString("N"));
-        // At the column's right edge, at least 12 DIP from the switch beside it.
-        remove.HorizontalAlignment = HorizontalAlignment.Right;
-        Grid.SetColumn(remove, 8); row.Children.Add(remove);
-        var border = new Border { Child = row, Height = AppRowHeight, BorderBrush = UI.Brush(Divider), BorderThickness = new Thickness(0), Tag = entry,
-            RenderTransform = new TranslateTransform() };
-        AttachSourceDetails(entry, row, border);
-        return border;
-    }
-
-    private Button SourceSelector(AppEntry entry, bool quota)
-    {
-        string role = quota ? Loc.T("配额来源", "Quota source") : Loc.T("统计应用", "Usage app");
-        ProviderId selected = quota ? entry.QuotaSource : entry.UsageSource;
-        string Label(ProviderId id) => quota ? AppPresets.Name(id) : ProviderCatalog.UsageName(id);
-        var select = new DropDownButton { Style = (Style)FindResource("SettingsButton"), Value = () => Label(selected) };
-        var selectContent = new DockPanel();
-        var chevron = Chevron(); chevron.Foreground = UI.Brush(TextSecondary); chevron.Margin = new Thickness(8, ChevronDrop.Top, 0, ChevronDrop.Bottom); DockPanel.SetDock(chevron, Dock.Right); selectContent.Children.Add(chevron);
-        var selectLabel = TextLine(Label(selected), 12.5, TextPrimary, FontWeights.SemiBold);
-        selectLabel.VerticalAlignment = VerticalAlignment.Center; selectLabel.TextTrimming = TextTrimming.CharacterEllipsis;
-        selectContent.Children.Add(selectLabel);
-        select.Content = selectContent; select.Height = 34;
-        select.ToolTip = quota ? ProviderCatalog.QuotaTip(selected) : ProviderCatalog.UsageTip(selected);
-        select.HorizontalContentAlignment = HorizontalAlignment.Stretch; select.VerticalAlignment = VerticalAlignment.Center;
-        select.Padding = new Thickness(9, 0, 9, 0); select.Margin = new Thickness(6, 0, 6, 0);
-        select.Background = UI.Brush(_palette.Input); select.BorderBrush = UI.Brush(_palette.InputBorder);
-        AutomationProperties.SetName(select, role + " " + entry.Name);
-        AutomationProperties.SetAutomationId(select, (quota ? "quota-" : "usage-") + entry.InstanceId.ToString("N"));
-        Action? open = null;
-        select.Click += (_, _) =>
-        {
-            if (select.CloseMenu is { } close) { close(); return; }
-            using (OwnFonts()) open ??= BuildSourceMenu(select, entry, quota, selected, Label);
-            open();
-        };
-        return select;
-    }
-
-    // The lists have dozens of buttons each. Only the selector itself is needed until the list opens.
-    private Action BuildSourceMenu(DropDownButton select, AppEntry entry, bool quota, ProviderId selected, Func<ProviderId, string> label)
-    {
-        var sources = quota ? ProviderCatalog.Sources : ProviderCatalog.UsageSources;
-        var search = new SourceSearch(sources, label);
-        var items = new StackPanel();
-        var options = new Dictionary<ProviderId, Button>();
-        Button? current = null;
-        string? group = null;
-        foreach (var id in sources)
-        {
-            if (quota && ProviderCatalog.Group(id) != group)
-            {
-                group = ProviderCatalog.Group(id);
-                if (items.Children.Count > 0) items.Children.Add(new Border { Height = 1, Background = UI.Brush(_palette.RowDivider), Margin = new Thickness(4, 5, 4, 3) });
-                var header = TextLine(group, 10.5, TextTertiary); header.Margin = new Thickness(10, 4, 10, 3); items.Children.Add(header);
-            }
-            var item = MenuEntry(label(id), "", true, id == selected);
-            options.Add(id, item);
-            // Each option carries the same note as the selector shows once it is chosen.
-            item.ToolTip = quota ? ProviderCatalog.QuotaTip(id) : ProviderCatalog.UsageTip(id);
-            if (id == selected) current = item;
-            item.Click += (_, _) =>
-            {
-                select.CloseMenu?.Invoke();
-                PopupMotion.AfterClose(Choose);
-            };
-            void Choose()
-            {
-                if (id != selected) Change(s =>
-                {
-                    var current = s.Entry(entry.InstanceId)!;
-                    if (quota)
-                    {
-                        current.LoginRevision = ProviderCatalog.HasLogin(id) ? Guid.NewGuid() : Guid.Empty;
-                        current.CopilotAccountId = "";
-                        current.QuotaSource = id; current.Site = ""; current.Script = id == ProviderId.Custom ? ProviderScripts.Example : ""; current.SecretRevision = Guid.Empty;
-                    }
-                    else current.UsageSource = id;
-                });
-                if (quota && (!ProviderCatalog.IsBuiltIn(id) || id == ProviderId.Copilot)) { CollapseSourceRows(); _expandedSource = entry.InstanceId; }
-                // Choosing Qoder for the statistics opens the row on its token switch while that is off.
-                if (!quota && id is ProviderId.Qoder or ProviderId.QoderCn && QoderUsage.UserSwitch(QoderUsage.For(id)) != true) { CollapseSourceRows(); _expandedSource = entry.InstanceId; }
-                RefreshAppRow(entry.InstanceId);
-            }
-            AutomationProperties.SetName(item, Loc.T("选择 ", "Select ") + label(id)); items.Children.Add(item);
-        }
-        // Rank across quota groups while searching.
-        return SearchMenu(select, quota ? Loc.T("搜索配额来源", "Search quota sources") : Loc.T("搜索统计应用", "Search usage apps"), 224, items, current,
-            text => search.Find(text).Select(id => options[id]));
-    }
-
-    // Replaces one application row in place, so the rest of the page neither rebuilds nor flickers.
-    private void RefreshAppRow(Guid id)
-    {
-        var old = _appRows?.Children.OfType<Border>().FirstOrDefault(b => b.Tag is AppEntry e && e.InstanceId == id);
-        if (_appRows is null || old is null || S.Entry(id) is not { } entry) { ShowPage(3); return; }
-        int index = _appRows.Children.IndexOf(old);
-        _sourceRows.Remove(id);
-        _appRows.Children.RemoveAt(index); _appRows.Children.Insert(index, AppRow(entry));
-        UpdateDividers(); UpdateShowLimit();
-    }
-
-    private const string ShowToggleTag = "show";
-    // With the most apps shown, the switches of the others are disabled until one is switched off.
-    private void UpdateShowLimit()
-    {
-        if (_appRows is null) return;
-        bool full = S.ShownAppsFull;
-        foreach (var toggle in _appRows.Children.OfType<Border>().Select(border => border.Child).OfType<Grid>()
-            .SelectMany(row => row.Children.OfType<CheckBox>()).Where(box => ShowToggleTag.Equals(box.Tag)))
-        {
-            bool blocked = full && toggle.IsChecked != true;
-            toggle.IsEnabled = !blocked;
-            toggle.ToolTip = blocked ? Loc.T($"最多同时显示 {AppPresets.MaximumShownApps} 个应用，请先关闭一个", $"Up to {AppPresets.MaximumShownApps} apps can be shown. Switch one off first.") : null;
-        }
-    }
-
-    private void UpdateDividers() { if (_appRows is not null) UpdateDividers(_appRows); }
 }

@@ -479,17 +479,41 @@ public sealed partial class Pricing : IDisposable
             // A manual price is a flat price and is not silently superseded by remote context tiers.
             var next = new Dictionary<string, ModelPrice>(_manual, StringComparer.OrdinalIgnoreCase)
             { [key] = new(model, prices, []) };
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(_manualFile)!);
-                var temporary = _manualFile + ".tmp";
-                File.WriteAllText(temporary, JsonSerializer.Serialize(next.Values.ToArray(), IndentedJson));
-                File.Move(temporary, _manualFile, true);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            { error = Loc.T("无法写入手动价格，请检查设置目录权限。", "The prices added by hand could not be written. Check the permissions of the settings folder."); return false; }
+            if (!SaveManual(next)) { error = Loc.T("无法写入手动价格，请检查设置目录权限。", "The prices added by hand could not be written. Check the permissions of the settings folder."); return false; }
             _manual = next; RebuildLookup(); return true;
         }
+    }
+    // Whether the model has a price without the one added by hand.
+    public bool IsInCatalog(string model)
+    {
+        static string Bare(string name) => name[(name.IndexOf('/') + 1)..];
+        string key = Normalize(model);
+        lock (_sync) return _remote.Values.Concat(_official.Values).Select(one => Normalize(one.Model)).Any(name => name == key || Normalize(Bare(name)) == key) || BuiltIn.Any(one => Normalize(one.Model) == Normalize(Bare(key)));
+    }
+    // Takes a price added by hand away: the model goes back to its price from the catalog, or leaves the table where it has none.
+    public bool TryRemoveManual(string model, out string? error)
+    {
+        error = null;
+        lock (_sync)
+        {
+            if (ManualLoadWarning is not null) { error = ManualLoadWarning + Loc.T("请先修复该文件。", "Repair that file first."); return false; }
+            var next = new Dictionary<string, ModelPrice>(_manual, StringComparer.OrdinalIgnoreCase);
+            if (!next.Remove(Normalize(model))) return true;
+            if (!SaveManual(next)) { error = Loc.T("无法写入手动价格，请检查设置目录权限。", "The prices added by hand could not be written. Check the permissions of the settings folder."); return false; }
+            _manual = next; RebuildLookup(); return true;
+        }
+    }
+    private bool SaveManual(Dictionary<string, ModelPrice> manual)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_manualFile)!);
+            var temporary = _manualFile + ".tmp";
+            File.WriteAllText(temporary, JsonSerializer.Serialize(manual.Values.ToArray(), IndentedJson));
+            File.Move(temporary, _manualFile, true);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
     // Adds the prices of a settings backup to those added by hand: a model already here takes the backup's prices, the others stay.
     // An invalid price in the backup is left out. Returns how many were added or replaced, or -1 when the file cannot be written or
@@ -508,14 +532,7 @@ public sealed partial class Pricing : IDisposable
                 merged++;
             }
             if (merged == 0) return 0;
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(_manualFile)!);
-                var temporary = _manualFile + ".tmp";
-                File.WriteAllText(temporary, JsonSerializer.Serialize(next.Values.ToArray(), IndentedJson));
-                File.Move(temporary, _manualFile, true);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return -1; }
+            if (!SaveManual(next)) return -1;
             _manual = next; RebuildLookup();
         }
         Changed?.Invoke();

@@ -11,50 +11,6 @@ namespace BrimDeck;
 
 public sealed partial class SettingsWindow
 {
-    private Border AppNameField(AppEntry? entry)
-    {
-        var input = new TextBox { Style = (Style)FindResource("SettingsNumber"), TextAlignment = TextAlignment.Left,
-            FontSize = 12.5, MaxLength = 64, VerticalAlignment = VerticalAlignment.Center, IsEnabled = entry is not null };
-        AutomationProperties.SetAutomationId(input, "display-name-" + entry?.InstanceId.ToString("N"));
-        string help = Loc.T("显示在看板上的名称；浅色文字为默认名称，点击后可直接输入，留空恢复配额来源名称",
-            "The name shown on the panel. Light text is the default name; click to type a new one, or leave it empty to use the quota source's name");
-        AutomationProperties.SetHelpText(input, help);
-        var field = new Border { Child = input, Height = 34, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 0, 10, 0),
-            Margin = new Thickness(6, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center, Background = UI.Brush(_palette.Input),
-            BorderBrush = UI.Brush(_palette.InputBorder), BorderThickness = new Thickness(1) };
-        bool showingDefault = false;
-        void Refresh()
-        {
-            var current = entry is null ? null : S.Entry(entry.InstanceId);
-            showingDefault = !input.IsKeyboardFocused && string.IsNullOrWhiteSpace(current?.DisplayName);
-            input.Text = input.IsKeyboardFocused ? current?.DisplayName ?? "" : current?.Name ?? "";
-            input.Foreground = UI.Brush(showingDefault ? TextTertiary : TextPrimary);
-            AutomationProperties.SetName(input, Loc.T("显示名称 ", "Display name ") + (current?.Name ?? Loc.T("未配置应用", "unconfigured app")));
-        }
-        void Commit()
-        {
-            if (entry is not null && S.Entry(entry.InstanceId) is { } current)
-            {
-                var value = showingDefault ? "" : input.Text.Trim();
-                if (value != current.DisplayName) Change(s => s.Entry(entry.InstanceId)!.DisplayName = value);
-            }
-            Refresh();
-        }
-        FieldFocus(field, input, () => UI.Brush(_palette.InputBorder));
-        input.GotKeyboardFocus += (_, _) => Refresh();
-        input.LostKeyboardFocus += (_, _) => Commit();
-        input.KeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Enter) { Commit(); e.Handled = true; }
-            else if (e.Key == Key.Escape) { Refresh(); e.Handled = true; }
-        };
-        // Padding belongs to the input's click target as well.
-        field.MouseLeftButtonDown += (_, e) => { input.Focus(); e.Handled = true; };
-        Refresh();
-        return field;
-    }
-
-    private const double AppRowHeight = 69;
     private AppDrag? _appDrag;
     private readonly Dictionary<Border, long> _appRowMotionVersions = [];
     private long _appRowMotionVersion;
@@ -116,12 +72,6 @@ public sealed partial class SettingsWindow
         row.Background = Brushes.Transparent;
         Panel.SetZIndex(row, 0);
     }
-
-    private void AttachDrag(Border handle, string name) => AttachDrag(handle, name, () => _appRows, AppRowHeight, rows =>
-    {
-        var order = rows.Children.OfType<Border>().Where(b => b.Tag is AppEntry).Select(b => ((AppEntry)b.Tag).InstanceId).ToArray();
-        Change(s => s.Apps = order.Select(id => s.Entry(id)!).ToList());
-    }, CollapseSourceRows);
 
     // A row's drag handle (⠿). A Border has no automation peer; this one reads as a thumb named for its row and how to move it.
     private sealed class GripHandle : Border

@@ -1,4 +1,5 @@
 using System.IO;
+using BrimDeck.Core;
 using BrimDeck.Core.Agents;
 
 namespace BrimDeck;
@@ -77,6 +78,17 @@ internal static class AgentIcons
 
     // The tool's icon reference; null for a tool without a known icon.
     public static string? Ref(string harness) => s_sources.ContainsKey(harness) ? Prefix + harness : null;
+
+    // The icon of the tool a quota source belongs to; null for one without a known icon.
+    public static string? For(ProviderId source) => source switch
+    {
+        ProviderId.Claude => Ref("claude"), ProviderId.Codex => Ref("codex"), ProviderId.Antigravity => Ref("antigravity"), ProviderId.Cursor => Ref("cursor"), ProviderId.GrokBot => Ref("grokbot"),
+        ProviderId.ZCode => Ref("zcode"), ProviderId.Dsh => Ref("dsh"), ProviderId.Copilot => Ref("copilot"), ProviderId.Kimi or ProviderId.KimiApi or ProviderId.KimiPlatform => Ref("kimi"),
+        ProviderId.OpenCode or ProviderId.OpenCodeGo => Ref("opencode"), ProviderId.CodeAgent => Ref("codeagent"), ProviderId.CommandCode or ProviderId.CommandCodeApi => Ref("commandcode"),
+        ProviderId.WorkBuddy => Ref("workbuddy"), ProviderId.WorkBuddyAi => Ref("workbuddy-ai"), ProviderId.CodeBuddy or ProviderId.CodeBuddyCn => Ref("codebuddy"),
+        ProviderId.MiMo or ProviderId.MiMoLinked or ProviderId.MiMoApi or ProviderId.MiMoTokenPlan => Ref("mimo"), ProviderId.Qoder => Ref("qoder"), ProviderId.QoderCn => Ref("qoder-cn"),
+        ProviderId.QwenWorkCn => Ref("qwenworkcn"), ProviderId.Trae => Ref("trae"), ProviderId.TraeCn => Ref("trae-cn"), ProviderId.Doubao => Ref("doubao"), ProviderId.Dola => Ref("dola"), _ => null
+    };
 
     // The icon of a notice an agent's hook sent (AgentKeys.Harness), null for any other notice.
     public static string? ForNotice(string? replaceKey) => AgentKeys.Harness(replaceKey) is { } harness ? Ref(harness) : null;

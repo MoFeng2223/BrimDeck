@@ -46,6 +46,8 @@ internal sealed class SubSpec
 {
     public required string Id { get; init; }
     public required string Title { get; init; }
+    // The title where it can change while the page is open (a name edited on it).
+    public Func<string>? TitleNow { get; init; }
     // The section of the page this one opens from, and the page below the same page it opens from, if any.
     public required string Section { get; init; }
     public string? Parent { get; init; }

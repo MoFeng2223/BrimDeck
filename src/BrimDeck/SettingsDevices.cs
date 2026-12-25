@@ -157,6 +157,8 @@ public partial class SettingsWindow
     private readonly Dictionary<string, (TextBlock Detail, DeviceRing Ring)> _deviceDetails = [];
     private readonly Dictionary<string, Action<DeviceChoice>> _deviceSwitches = [];
 
+    private static GridLength SwatchColumn => new(Loc.IsEnglish ? 60 : 50);
+
     private static Grid DeviceColumns()
     {
         var grid = new Grid { Background = Brushes.Transparent };
