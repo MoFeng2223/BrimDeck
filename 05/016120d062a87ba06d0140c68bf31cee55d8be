@@ -1,0 +1,53 @@
+src/BrimDeck/NoticeLetter.cs
+  s_26e632c70f65b0::t_d80cb9679494de 63-74,76,80-84
+scripts/readme-media/PageSwitchPerfScene.cs
+  s_184649f4ad4bd5::t_350b3d00e5c3d2 1-134
+scripts/readme-media/Program.cs
+  s_d0b64a0d47f744::t_85b0175eb28aab 224-225
+src/BrimDeck/MainWindow.Music.cs
+  s_184649f4ad4bd5::t_9646be3515491d 150-151
+src/BrimDeck/MainWindow.Notices.cs
+  s_184649f4ad4bd5::t_8ee639a28352e3 429-431,433,492-524,547-548,554-556,568,572,574-575,722-724,936,1382-1395,1469
+src/BrimDeck/MainWindow.Release.cs
+  s_184649f4ad4bd5::t_b3213ab6ab2706 44
+src/BrimDeck/MainWindow.Shelf.cs
+  s_184649f4ad4bd5::t_632dc426135876 68,99,103-122,161-163,186-188,196,711,862
+src/BrimDeck/MainWindow.ShelfViews.cs
+  s_184649f4ad4bd5::t_8c03594ef21640 29-75,297,413,602,740
+src/BrimDeck/PageWarm.cs
+  s_184649f4ad4bd5::t_0396f24b906b08 33-34,37-40,45-49
+src/BrimDeck/ShelfFiles.cs
+  s_184649f4ad4bd5::t_f9104f00736316 55-58,60-67,69-74,76,78-87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "05016120d062a87ba06d0140c68bf31cee55d8be",
+  "prompts": {},
+  "sessions": {
+    "s_184649f4ad4bd5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e048f60-a4a9-4f24-9062-0aa67cde60e1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_26e632c70f65b0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "053ca259-514d-4806-8eea-045bbbd58c6b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_d0b64a0d47f744": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1e7625e9-6db6-4bdd-af43-100874095bec",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

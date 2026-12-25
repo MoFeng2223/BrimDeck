@@ -1,0 +1,14 @@
+src/BrimDeck/WeatherView.Pane.cs
+  h_dc4d9c798f1bc1 180
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "55362ba77319e9c5f6bc8fd4a397434b1693b532",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

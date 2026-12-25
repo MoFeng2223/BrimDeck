@@ -1,0 +1,97 @@
+tests/BrimDeck.Tests/SystemMonitorTests.cs
+  s_43f46e1eb0cb76::t_1218ed93603d11 74-76
+src/BrimDeck/Native/DiskActivityReader.cs
+  s_43f46e1eb0cb76::t_dc6f4ac939ffce 1-45
+src/BrimDeck/MonitorView.cs
+  s_43f46e1eb0cb76::t_c39b80b2ab5861 199
+  s_43f46e1eb0cb76::t_b06899b0d4dd7f 275
+tests/BrimDeck.Tests/StorageTests.cs
+  s_43f46e1eb0cb76::t_03720640a54541 141
+  s_43f46e1eb0cb76::t_6627d8c220f86a 4-6
+  s_43f46e1eb0cb76::t_95390f0ec3a07d 22
+  s_43f46e1eb0cb76::t_d9f32c270cfb19 216-226
+  s_43f46e1eb0cb76::t_96e648112505a8 180
+  s_43f46e1eb0cb76::t_a0f79431b1035b 88,90,92,94,97-104,106-123
+src/BrimDeck/App.xaml.cs
+  s_43f46e1eb0cb76::t_9709d205f8935d 666-668
+  s_43f46e1eb0cb76::t_9a8b88c9aa5bb5 646-648
+src/BrimDeck.Core/StripPresence.cs
+  s_43f46e1eb0cb76::t_633501a8c084ec 50-52
+  s_43f46e1eb0cb76::t_768a76ff6601db 95-98,101-102,104,107-109
+  s_43f46e1eb0cb76::t_dd92625bafde7d 73-76,78-80,84
+  s_43f46e1eb0cb76::t_c959ab2ff0bd77 43
+src/BrimDeck/MonitorPanel.cs
+  s_43f46e1eb0cb76::t_b92ed5c1cdc95a 80
+docs/zh-CN/system-monitor.md
+  s_43f46e1eb0cb76::t_2c68d1c5bf41aa 82-85
+  s_43f46e1eb0cb76::t_fbb782c1d7960c 23
+tests/BrimDeck.Tests/StripAdmissionTests.cs
+  s_43f46e1eb0cb76::t_3290e743e04e1e 27-28,36
+  s_43f46e1eb0cb76::t_21291a6d951e41 23
+  s_43f46e1eb0cb76::t_8ec126a5b3183e 182-214
+src/BrimDeck.Core/Storage.cs
+  s_43f46e1eb0cb76::t_4c06d0d4c2bcbe 14-17,20-21,26
+  s_43f46e1eb0cb76::t_fab9053391cb06 164-167,171-172,175-178
+  s_43f46e1eb0cb76::t_ed858d7411dfce 37-40,42-100
+src/BrimDeck/Native/SystemSampler.cs
+  s_43f46e1eb0cb76::t_0e893b0c00c692 228-229
+  s_43f46e1eb0cb76::t_a1666ddf09b2e2 443-445
+  s_43f46e1eb0cb76::t_e801d02b39cc43 348
+  s_43f46e1eb0cb76::t_25e0010b6cbc87 36-37
+  s_43f46e1eb0cb76::t_5c9536739bfb6a 189,193-194
+  s_43f46e1eb0cb76::t_1acd79fe0bb3c0 209-210
+  s_43f46e1eb0cb76::t_43f27924a81c42 588
+  s_43f46e1eb0cb76::t_08c09ea741f2c3 173-174
+  s_43f46e1eb0cb76::t_b8ffefcf6628d6 57
+src/BrimDeck/MonitorView.Grid.cs
+  s_43f46e1eb0cb76::t_9731a1f457a7b7 134
+src/BrimDeck/MonitorGauges.cs
+  s_43f46e1eb0cb76::t_31b80e639510d9 816-821,831,833-834,836-837,841,846,857-861,866,868,870,881-882,912-922,924-928,931,934-938,940-942,948-961,966-967
+src/BrimDeck.Core/CompactSources.cs
+  s_43f46e1eb0cb76::t_403a22e1c31c78 12-13
+  s_43f46e1eb0cb76::t_c36ef9bc3fbfe1 101-104
+  s_43f46e1eb0cb76::t_5da53fc2be9b0e 20-23,26,29-31,34-44
+  s_43f46e1eb0cb76::t_fec710989aa429 143-162
+docs/en-US/system-monitor.md
+  s_43f46e1eb0cb76::t_0b9a339d675cfb 82-85
+  s_43f46e1eb0cb76::t_beedbd97185e01 23
+tests/BrimDeck.Tests/VramFigureTests.cs
+  s_43f46e1eb0cb76::t_74364ae9664e98 23
+src/BrimDeck/SettingsMonitor.cs
+  s_43f46e1eb0cb76::t_48bac87c8d5d38 524-529
+  s_43f46e1eb0cb76::t_1e0ff183c2917e 620-621
+  s_43f46e1eb0cb76::t_3b9351c2ef8dee 599-610
+  s_43f46e1eb0cb76::t_bf7de42a021523 502-504
+src/BrimDeck/MonitorStrip.cs
+  s_43f46e1eb0cb76::t_4e98367a786988 50,189-190
+  s_43f46e1eb0cb76::t_659be8ec013df2 552-553,563-567
+  s_43f46e1eb0cb76::t_375f90abbb4062 581,583-658
+  s_43f46e1eb0cb76::t_cff90d0c37287b 93-94
+  s_43f46e1eb0cb76::t_55471d78ad7df8 87
+  s_43f46e1eb0cb76::t_6c8cce9267174a 153,157-182,184-188
+  s_43f46e1eb0cb76::t_66bae2205ab3b8 183
+src/BrimDeck/Native/StorageReader.cs
+  s_43f46e1eb0cb76::t_ad959af141e6b5 136
+  s_43f46e1eb0cb76::t_703ac9a142b0e5 38-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.6",
+  "base_commit_sha": "11613c02d2b448bb7ffc7d62b729f5b595fe96e6",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_43f46e1eb0cb76": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "28c92c64-d65d-42ff-bf10-1954cf2faa39",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
