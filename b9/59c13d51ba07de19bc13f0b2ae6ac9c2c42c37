@@ -1,0 +1,47 @@
+tests/BrimDeck.IslandChecks/ThemeInteractionChecks.cs
+  s_c1bba41d2ee4d6::t_e4499388da5f44 196,201-226
+  s_3c9dbf28826d51::t_0a870632ce8fa7 227
+tests/BrimDeck.IslandChecks/TextPlacementChecks.cs
+  s_c1bba41d2ee4d6::t_062b080715d156 228-237
+src/BrimDeck/MainWindow.xaml
+  s_c1bba41d2ee4d6::t_3c462b3a9f56bd 101,103
+src/BrimDeck/InteractionFx.Draw.cs
+  s_c1bba41d2ee4d6::t_3c462b3a9f56bd 145,151,156-157,161
+tests/BrimDeck.WindowsTests/SmoothBorderChecks.cs
+  s_c1bba41d2ee4d6::t_062b080715d156 13,27-33,80-83
+src/BrimDeck/AgendaFields.cs
+  s_c1bba41d2ee4d6::t_3c462b3a9f56bd 306-308,326,329
+tests/BrimDeck.Tests/SmoothCornerRuleTests.cs
+  s_c1bba41d2ee4d6::t_062b080715d156 35-46,48-55,75,97-100,107-109
+  s_c1bba41d2ee4d6::t_c757007418ab7a 94
+  s_c1bba41d2ee4d6::t_6a3e386c678dd6 47
+src/BrimDeck/InteractionFx.Shapes.cs
+  s_c1bba41d2ee4d6::t_3c462b3a9f56bd 38-41,49-60
+  s_3c9dbf28826d51::t_49b02f8ab3568a 61-62
+src/BrimDeck/SmoothBorder.cs
+  s_c1bba41d2ee4d6::t_3c462b3a9f56bd 17-20,25-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "b959c13d51ba07de19bc13f0b2ae6ac9c2c42c37",
+  "prompts": {},
+  "sessions": {
+    "s_3c9dbf28826d51": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2df3e8f7-affc-4a9d-9f2e-5819a31b47dd",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "y00812621 <yuhao84@huawei.com>"
+    },
+    "s_c1bba41d2ee4d6": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "2df3e8f7-affc-4a9d-9f2e-5819a31b47dd",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "y00812621 <yuhao84@huawei.com>"
+    }
+  }
+}
