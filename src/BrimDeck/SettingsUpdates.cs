@@ -13,7 +13,6 @@ namespace BrimDeck;
 
 public sealed partial class SettingsWindow
 {
-    private Border? _updateBadge;
     private UpdateView? _aboutUpdateView;
     private Window? _updateDialog;
     private int _updateOpenGeneration;
@@ -45,16 +44,7 @@ public sealed partial class SettingsWindow
     {
         if (Dispatcher.HasShutdownStarted) return;
         if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(UpdatesChanged); return; }
-        if (_updateBadge is not null) _updateBadge.Visibility = _app.Updates.HasUpdate ? Visibility.Visible : Visibility.Collapsed;
-        _aboutUpdateView?.Refresh();
-    }
-
-    private Border UpdateBadge()
-    {
-        var badge = new Border { CornerRadius = new CornerRadius(4), Padding = new Thickness(5, 2, 5, 2), Margin = new Thickness(9, 0, 0, 0),
-            Background = UI.Brush(Inset), VerticalAlignment = VerticalAlignment.Center, Visibility = _app.Updates.HasUpdate ? Visibility.Visible : Visibility.Collapsed,
-            Child = TextLine(Loc.T("新版本", "New"), 9, _palette.Accent, FontWeights.Medium) };
-        AutomationProperties.SetName(badge, Loc.T("有新版本可用", "A new version is available")); return badge;
+        RefreshNavigation(); _aboutUpdateView?.Refresh();
     }
 
     internal void ShowUpdateDialog()

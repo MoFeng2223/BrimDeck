@@ -38,6 +38,7 @@ public sealed partial class SettingsWindow
     private bool _changing, _building;
     // The section a tab or a link chose stays marked until the reader scrolls.
     private string? _pinned;
+    private double _pinnedAt;
     private int _navigationVersion;
 
     public SettingsPlace Place => _at;
@@ -80,6 +81,7 @@ public sealed partial class SettingsWindow
         _scroll = new ScrollViewer { Style = (Style)FindResource("SettingsPageScrollViewer"), Content = new LeftColumn { Limit = ContentWidth + 8, Child = _content },
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Margin = new Thickness(HeadLeft - 4, 0, 0, 0), Padding = new Thickness(0, 0, 12, 0), Focusable = false };
         _scroll.ScrollChanged += PageScrolled; _scroll.SizeChanged += PageResized;
+        _scroll.PreviewMouseWheel += (_, _) => ReaderScrolls(); _scroll.PreviewMouseDown += (_, _) => ReaderScrolls(); _scroll.PreviewTouchDown += (_, _) => ReaderScrolls();
         main.Children.Add(_scroll);
 
         var caption = new DockPanel { Height = 40, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(21, 0, 6, 0), LastChildFill = false }; Grid.SetColumn(caption, 1); outer.Children.Add(caption);
@@ -224,7 +226,7 @@ public sealed partial class SettingsWindow
         if (place.Row is { } named && _rows.TryGetValue(named, out var target)) place = place with { Section = target.Section, Sub = target.Sub };
         ++_navigationVersion;
         bool elsewhere = place.Page != _at.Page || place.Sub != _at.Sub;
-        if (_travel < 0 || elsewhere || place.Row is not null && place.Section != _at.Section)
+        if (_travelled.Count == 0 || elsewhere || place.Row is not null && place.Section != _at.Section)
         {
             KeepTravel();
             if (_travel + 1 < _travelled.Count) _travelled.RemoveRange(_travel + 1, _travelled.Count - _travel - 1);
@@ -280,6 +282,8 @@ public sealed partial class SettingsWindow
 
     private void AttachShellInput()
     {
+        // The place the window opened on is the first one to come back to; a link that opened the window has set it already.
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => { if (_travelled.Count == 0) { _travelled.Add((_at, 0)); _travel = 0; } });
         PreviewMouseUp += (_, e) =>
         {
             if (e.ChangedButton is not (MouseButton.XButton1 or MouseButton.XButton2)) return;
@@ -321,7 +325,7 @@ public sealed partial class SettingsWindow
             BuildPage(0);
         }
         else _at = _at with { Section = place.Section ?? _at.Section };
-        if (top is { } offset) { _scroll.UpdateLayout(); StopScroll(); _scroll.ScrollToVerticalOffset(offset); _scroll.UpdateLayout(); _pinned = _at.Section; MarkTab(); }
+        if (top is { } offset) { _scroll.UpdateLayout(); StopScroll(); _scroll.ScrollToVerticalOffset(offset); _scroll.UpdateLayout(); _pinnedAt = _scroll.VerticalOffset; _pinned = _at.Section; MarkTab(); }
         else if (_at.Sub is null) ToSection(place.Section, smooth: !elsewhere);
     }
 
@@ -487,18 +491,23 @@ public sealed partial class SettingsWindow
     private void StopScroll() { _gliding = false; BeginAnimation(OffsetProperty, null); }
     private void ScrollPage(double to, bool smooth)
     {
-        StopScroll();
+        StopScroll(); _pinnedAt = to;
         double from = _scroll.VerticalOffset;
         if (!smooth || !Soft.Enabled || Math.Abs(to - from) < 2) { _scroll.ScrollToVerticalOffset(to); return; }
         var glide = new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(Math.Min(420, 220 + Math.Abs(to - from) * .08))) { EasingFunction = new QuarticEase { EasingMode = EasingMode.EaseOut } };
         glide.Completed += (_, _) => { if (_gliding) { _gliding = false; _scroll.ScrollToVerticalOffset(to); BeginAnimation(OffsetProperty, null); } };
         _gliding = true; BeginAnimation(OffsetProperty, glide);
     }
-    // The reader scrolls: the tab follows what is in view again.
-    private void ReaderScrolls() { _pinned = null; StopScroll(); }
+    // The wheel or a press on the page takes over from a glide under way.
+    private void ReaderScrolls() { if (_gliding) { StopScroll(); _pinned = null; } }
     private void PageScrolled(object sender, ScrollChangedEventArgs e)
     {
-        if (e.OriginalSource != _scroll || e.VerticalChange == 0 || _pinned is not null || _gliding || _sub is not null || _building) return;
+        if (e.OriginalSource != _scroll) return;
+        // Content that grew or shrank moves the page without the reader; anything else away from where a tab brought it is the reader
+        // (the wheel, the bar, the keyboard, touch), and the tab follows what is in view again.
+        if (e.ExtentHeightChange != 0 || e.ViewportHeightChange != 0 || _gliding) { _pinnedAt = _scroll.VerticalOffset; return; }
+        if (e.VerticalChange == 0 || _sub is not null || _building) return;
+        if (_pinned is not null) { if (Math.Abs(_scroll.VerticalOffset - _pinnedAt) < 1) return; _pinned = null; }
         var shown = _sections.Where(section => section.Element.Visibility == Visibility.Visible && section.Spec.Title.Length > 0).ToList();
         if (shown.Count == 0) return;
         // The line that decides moves down the view near the page's end, so the last short sections get their turn.
