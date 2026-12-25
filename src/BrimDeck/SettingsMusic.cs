@@ -76,8 +76,6 @@ public sealed partial class SettingsWindow
         SectionTitle(Loc.T("展开 · ", "Opening · ") + StyleName(style));
         Group(LineOpensRow());
     }
-
-    }
     // The clock's swatches but the gradient: the theme's color (theme), the presets, a custom color and the cover's. Used for the
     // equalizer and for the music page's current lyric; save gets the chosen color and the custom one.
     private StackPanel ColorSwatches(string group, string label, ClockColor selected, string custom, Brush theme, Action<ClockColor, string> save)
