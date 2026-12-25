@@ -1,0 +1,16 @@
+src/BrimDeck/MainWindow.Music.cs
+  h_dc4d9c798f1bc1 138-139,991,1008,1033,1361,1364,1368
+src/BrimDeck/MusicVisuals.cs
+  h_dc4d9c798f1bc1 17-22,27-31,34-35,41-45,49,59-60,83-88,90-93,96-110,114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "1c04bc6386ed8527eb96d5486679144d740826c7",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
