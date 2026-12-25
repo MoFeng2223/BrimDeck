@@ -434,11 +434,12 @@ public sealed partial class SettingsWindow
             {
                 if (section.Title.Length > 0) title = SectionHeading(section.Title, section.Action?.Invoke(), section.Help);
                 if (section.Top is { } top) panel.Children.Add(top());
+                if (section.Table is { } table) panel.Children.Add(CardFrame(table()));
             }
             if (section.Shown is { } shown) _live.Add(() => panel.Visibility = shown(S) ? Visibility.Visible : Visibility.Collapsed);
             _content.Children.Add(panel); _sections.Add((section, panel, title)); Update(_live, from);
             yield return true;
-            if (section.Rows.Count == 0) continue;
+            if (section.Rows.Count == 0 || section.Table is not null) continue;
             var (card, add, settle) = StartCard(); card.Visibility = Visibility.Collapsed; panel.Children.Add(card);
             foreach (var row in section.Rows)
             {

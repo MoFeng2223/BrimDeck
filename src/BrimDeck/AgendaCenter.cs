@@ -297,11 +297,11 @@ internal sealed class AgendaCenter : IDisposable
         _remind.Start();
     }
 
-    // Gives one reminder, unless its time has ended. Whether a notice was posted.
+    // Gives one reminder, unless its time has ended or the planner is switched off. Whether a notice was posted.
     private bool Give(NoticeCenter notices, AgendaEvent time, DateTime at, DateTime now)
     {
         bool ended = time.AllDay ? time.LastDay < DateOnly.FromDateTime(now) : time.End <= now;
-        if (ended) return false;
+        if (ended || (Application.Current as App)?.FeatureOn(SettingsPage.Planner) == false) return false;
         notices.Post(AgendaReminders.Notice(time, now, missed: now - at > NoticeClock.MissedLimit, _zone, Habits.AgendaSnoozeMinutes));
         return true;
     }

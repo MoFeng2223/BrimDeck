@@ -29,13 +29,14 @@ public partial class MainWindow
         if (_weatherView is { } view && !ReferenceEquals(view, source) && IsVisible) view.ReloadSettings();
     }
 
-    // The background reading runs while something uses it: the collapsed part showing the weather, either alert (WeatherNotices),
-    // or, in the smooth memory mode, the weather page kept up to date. With none of them nothing is read or located.
+    // The background reading runs while something uses it: the collapsed part showing the weather, either alert (WeatherNotices)
+    // while the weather is on, or, in the smooth memory mode, the weather page kept up to date. With none of them nothing is
+    // read or located.
     private void UpdateWeatherDemand()
     {
         var settings = _app.Settings;
         bool badge = IsVisible && !IsSuppressed && Settings.ShowsWeather(EffectiveStyle);
-        bool alerts = settings.NoticesEnabled && (settings.Weather.Warnings || settings.Weather.RainAlerts);
+        bool alerts = settings.NoticesEnabled && _app.FeatureOn(SettingsPage.Weather) && (settings.Weather.Warnings || settings.Weather.RainAlerts);
         bool page = settings.MemoryMode == MemoryMode.Smooth && settings.WeatherPage;
         var key = !_app.Exiting && !_preview && IsLoaded && !WeatherData.Offline && (badge || alerts || page)
             ? WeatherSelection(settings) : null;

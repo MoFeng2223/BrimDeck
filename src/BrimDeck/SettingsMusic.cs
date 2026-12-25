@@ -2,7 +2,6 @@
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using BrimDeck.Core;
@@ -68,130 +67,16 @@ public sealed partial class SettingsWindow
             "指示条先变成胶囊或刘海，点击后再打开面板。显示的内容在对应样式中设置。",
             "The indicator first turns into the capsule or the notch; click it to open the panel. Set what it shows under that style."));
     }
+    // Of the three styles only the indicator has choices of its own here; what the notch and the capsule show is switched on the features page.
     private void StyleOptions(CompactStyle style)
     {
+        if (style != CompactStyle.Line) return;
         SectionTitle(Loc.T("显示内容 · ", "Content · ") + StyleName(style));
-        if (style == CompactStyle.Line)
-        {
-            Group(Toggle(Loc.T("显示播放进度", "Show playback progress"), S.MusicIndicatorProgress, v => Change(s => s.MusicIndicatorProgress = v)));
-            SectionTitle(Loc.T("展开 · ", "Opening · ") + StyleName(style));
-            Group(LineOpensRow());
-            return;
-        }
-        // The rows are in the order the collapsed row shows the parts, left to right; only the cover keeps its place at the left.
-        var rows = new StackPanel();
-        _partOptions.Clear();
-        foreach (var part in S.CompactOrder(style))
-            rows.Children.Add(part switch { CompactPart.Clock => ClockRow(style, rows), _ => PartRow(style, part, rows) });
-        UpdateDividers(rows);
-        Group(rows);
+        Group(Toggle(Loc.T("显示播放进度", "Show playback progress"), S.MusicIndicatorProgress, v => Change(s => s.MusicIndicatorProgress = v)));
+        SectionTitle(Loc.T("展开 · ", "Opening · ") + StyleName(style));
+        Group(LineOpensRow());
     }
 
-    private const double PartRowHeight = 44, PartHandleWidth = 40;
-    // The parts whose options are open (the clock, the quota rings), kept while the page is rebuilt or the collapsed style changes.
-    private readonly HashSet<CompactPart> _openParts = [];
-    private readonly List<(Border Row, Border Options, Button Arrow)> _partOptions = [];
-    // One draggable row of the collapsed content: the handle, the name and the switch.
-    private Border PartRow(CompactStyle style, CompactPart part, StackPanel rows)
-    {
-        bool notch = style == CompactStyle.Notch;
-        var (title, shown, help) = part switch
-        {
-            CompactPart.Rings => (Loc.T("配额环", "Quota rings"), S.ShowsSummary(style), null),
-            CompactPart.Equalizer => (Loc.T("律动条", "Equalizer"), S.ShowsEqualizer(style), null),
-            CompactPart.Music => (Loc.T("正在播放的音乐", "Music now playing"), S.ShowsMusic(style),
-                Loc.T("拖动只改变歌名或歌词的位置。封面始终在最左侧。", "Dragging moves only the title or lyric. The cover stays at the left.")),
-            CompactPart.Transfer => (Loc.T("文件中转", "File transfer"), style == CompactStyle.Notch ? S.NotchTransfer : S.CapsuleTransfer,
-                Loc.T("显示文件中转里的文件数量，没有文件时不显示。单击直接展开到剪贴板与文件中转页。", "Shows how many files the file transfer holds, and nothing while it is empty. Clicking it opens the clipboard and file transfer page.")),
-            CompactPart.Weather => (Loc.T("天气", "Weather"), S.ShowsWeather(style), null),
-            CompactPart.Devices => (Loc.T("设备电量", "Device batteries"), S.ShowsDevices(style), null),
-            CompactPart.Notices => (Loc.T("通知", "Notices"), style == CompactStyle.Notch ? S.NotchNotices : S.CapsuleNotices,
-                Loc.T("开启后接收并提示通知，与“展开外观”中的“显示通知”任一开启即可；两者都关闭时不接收通知。显示的内容在“通知 › 通用 › 收起外观”中设置。",
-                    "On, notices are received and shown; either this or \"Show notices\" under Expanded view turns them on, and with both off none are received. What this shows is set under Notices › General › Collapsed view.")),
-            CompactPart.Agenda => (Loc.T("计划", "Planner"), style == CompactStyle.Notch ? S.NotchAgenda : S.CapsuleAgenda, null),
-            _ => (Loc.T("系统监控", "System monitor"), S.ShowsMonitor(style), null)
-        };
-        void Show(bool on) => Change(s =>
-        {
-            switch (part)
-            {
-                case CompactPart.Rings: if (notch) s.NotchSummary = on; else s.CapsuleSummary = on; break;
-                case CompactPart.Music: if (notch) s.NotchMusic = on; else s.CapsuleMusic = on; break;
-                case CompactPart.Equalizer: if (notch) s.NotchEqualizer = on; else s.CapsuleEqualizer = on; break;
-                case CompactPart.Transfer: if (notch) s.NotchTransfer = on; else s.CapsuleTransfer = on; break;
-                case CompactPart.Weather: if (notch) s.NotchWeather = on; else s.CapsuleWeather = on; break;
-                case CompactPart.Devices: if (notch) s.NotchDevices = on; else s.CapsuleDevices = on; break;
-                case CompactPart.Notices: if (notch) s.NotchNotices = on; else s.CapsuleNotices = on; break;
-                case CompactPart.Agenda: if (notch) s.NotchAgenda = on; else s.CapsuleAgenda = on; break;
-                default: if (notch) s.NotchMonitor = on; else s.CapsuleMonitor = on; break;
-            }
-        });
-        var row = new Grid { Background = Brushes.Transparent };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(PartHandleWidth) }); row.ColumnDefinitions.Add(new ColumnDefinition()); row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var handle = new GripHandle { Width = 22, Background = Brushes.Transparent, Cursor = Cursors.SizeAll, HorizontalAlignment = HorizontalAlignment.Left, Child = Grip(TextTertiary) };
-        row.Children.Add(handle);
-        var label = SettingLabel(title, help is null ? null : () => help); Grid.SetColumn(label, 1); row.Children.Add(label);
-        var toggle = new CheckBox { Style = (Style)FindResource("SettingsToggle"), IsChecked = shown, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
-        AutomationProperties.SetName(toggle, title); toggle.Checked += (_, _) => Show(true); toggle.Unchecked += (_, _) => Show(false);
-        Grid.SetColumn(toggle, 2); row.Children.Add(toggle);
-        AttachPartDrag(handle, title, style, rows);
-        return new Border { Child = row, Height = PartRowHeight, BorderBrush = UI.Brush(_palette.RowDivider), BorderThickness = new Thickness(0), Tag = part, RenderTransform = new TranslateTransform() };
-    }
-    // Dropped in a new place, the collapsed row takes the new order at once. The open options close when a drag begins, so every
-    // row is one line high while they move.
-    private void AttachPartDrag(Border handle, string name, CompactStyle style, StackPanel rows) => AttachDrag(handle, name, () => rows, PartRowHeight, list =>
-    {
-        var order = list.Children.OfType<Border>().Where(b => b.Tag is CompactPart).Select(b => (CompactPart)b.Tag).ToArray();
-        Change(s => s.SetCompactOrder(style, order));
-    }, ClosePartOptions);
-    private void ClosePartOptions()
-    {
-        _openParts.Clear();
-        foreach (var (row, options, arrow) in _partOptions) { options.Visibility = Visibility.Collapsed; PointArrow(arrow, false); row.Height = PartRowHeight; }
-    }
-    // A part with options under it: the handle, the title with its arrow, and the switch, which only turns the part on or off.
-    // The title and its arrow open and close the options; the options are dimmed while the part is off. Without padding they lie
-    // under the title, a little indented, as the page rows' sizes do; with it, on a card across the row.
-    private Border OptionsPartRow(CompactStyle style, CompactPart part, StackPanel rows, string title, string arrowName, bool shown, Action<bool> turn, Func<FrameworkElement> content, Thickness? padding = null)
-    {
-        var options = padding is { } card ? new Border { Background = UI.Brush(Inset), CornerRadius = new CornerRadius(10), Padding = card, Margin = new Thickness(0, 0, 0, 12) }
-            : new Border { Margin = new Thickness(20, 0, 0, 8) };
-        void Enable(bool on) { options.IsEnabled = on; options.Opacity = on ? 1 : .45; }
-        Enable(shown);
-        Button arrow = null!;
-        Border item = null!;
-        void Show(bool open)
-        {
-            if (open && options.Child is null)
-                using (OwnFonts()) options.Child = content();
-            if (open) _openParts.Add(part); else _openParts.Remove(part);
-            options.Visibility = open ? Visibility.Visible : Visibility.Collapsed; PointArrow(arrow, open);
-            item.Height = open ? double.NaN : PartRowHeight;
-        }
-        arrow = ChevronButton(arrowName, () => Show(!_openParts.Contains(part)));
-        arrow.Margin = new Thickness(2, 0, 0, 0);
-        var heading = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        heading.Children.Add(SettingLabel(title)); heading.Children.Add(arrow);
-        var toggle = new CheckBox { Style = (Style)FindResource("SettingsToggle"), IsChecked = shown, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
-        AutomationProperties.SetName(toggle, title);
-        toggle.Checked += (_, _) => { turn(true); Enable(true); }; toggle.Unchecked += (_, _) => { turn(false); Enable(false); };
-        var row = new Grid { Background = Brushes.Transparent };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(PartHandleWidth) }); row.ColumnDefinitions.Add(new ColumnDefinition()); row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.RowDefinitions.Add(new RowDefinition { Height = new GridLength(PartRowHeight) }); row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var handle = new GripHandle { Width = 22, Background = Brushes.Transparent, Cursor = Cursors.SizeAll, HorizontalAlignment = HorizontalAlignment.Left, Child = Grip(TextTertiary) };
-        row.Children.Add(handle);
-        Grid.SetColumn(heading, 1); row.Children.Add(heading);
-        Grid.SetColumn(toggle, 2); row.Children.Add(toggle);
-        Grid.SetRow(options, 1); if (padding is null) Grid.SetColumn(options, 1); Grid.SetColumnSpan(options, padding is null ? 2 : 3); row.Children.Add(options);
-        // The handle, the switch and the arrow take their own clicks; a click anywhere else on the title line opens or closes the
-        // options, as the size rows do.
-        row.MouseLeftButtonDown += (_, e) => { if (e.GetPosition(row).Y >= PartRowHeight) return; Show(!_openParts.Contains(part)); e.Handled = true; };
-        AttachPartDrag(handle, title, style, rows);
-        item = new Border { Child = row, BorderBrush = UI.Brush(_palette.RowDivider), BorderThickness = new Thickness(0), Tag = part, RenderTransform = new TranslateTransform() };
-        _partOptions.Add((item, options, arrow));
-        Show(_openParts.Contains(part));
-        return item;
-    }
     // The quota rings' look, on the quota page beside the applications: one ring or nested rings, whether the arcs show what is used
     // or what is left, and whether each application's letter (its display name's) is written inside its ring. They are shared by the
     // notch, the capsule and the side column; each application's quotas are set with the application (RingDetails), and the rings are

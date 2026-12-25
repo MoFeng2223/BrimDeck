@@ -75,6 +75,8 @@ public partial class App
 
     // The settings of every panel on screen; each profile once.
     internal IEnumerable<DeckSettings> ShownSettings => Decks.Select(deck => deck.PanelSettings).Distinct();
+    // Whether a feature is on in any of them; with all of its switches off it stops working.
+    internal bool FeatureOn(SettingsPage page) => ShownSettings.Append(Settings).Any(settings => Features.IsOn(settings, page));
     internal bool QuotaWantedAnywhere => ShownSettings.Any(settings => settings.QuotaWanted);
     // The settings the usage is read with: the applications are shared, and they are read when any panel shows quotas.
     internal DeckSettings DataSettings()

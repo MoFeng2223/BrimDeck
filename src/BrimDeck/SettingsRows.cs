@@ -375,7 +375,8 @@ public sealed partial class SettingsWindow
             {
                 combo.ItemsSource = next.Select(option => option.Name).ToList();
                 // As wide as its longest choice, so it does not change width with the choice.
-                double widest = next.Length == 0 ? 0 : next.Max(option => { var words = TextLine(option.Name, 12.5); words.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); return words.DesiredSize.Width; });
+                // Measuring is slow over many choices; the widest is among the few with the most characters, wide ones counted twice.
+                double widest = next.Length == 0 ? 0 : next.OrderByDescending(option => option.Name.Sum(c => c > 0x2E7F ? 2 : 1)).Take(3).Max(option => { var words = TextLine(option.Name, 12.5); words.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); return words.DesiredSize.Width; });
                 combo.Width = Math.Clamp(Math.Ceiling(widest) + 44, 150, 280);
             }
             shown = next; combo.SelectedIndex = Array.FindIndex(shown, option => Equals(option.Value, now));

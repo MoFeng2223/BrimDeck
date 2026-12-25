@@ -52,6 +52,8 @@ internal static class Checks
         if (args is ["settings-lines", ..]) return SettingsLineChecks.Run(args.Length > 1 ? args[1] : null);
         if (args is ["data-access"]) return DataFolderAccessChecks.Run();
         if (args is ["settings-switches"]) return SettingsSwitchChecks.Run();
+        // "settings-sorting": dragging and moving items in the settings, and the order it saves (SettingsSortingChecks).
+        if (args is ["settings-sorting"]) return SettingsSortingChecks.Run();
         // "agent-icons": the copies of the icons coding agents' reports name (AgentIconChecks), and the time their rings are at (AgentTurnChecks).
         if (args is ["agent-icons"]) return Math.Max(AgentIconChecks.Run(), AgentTurnChecks.Run());
         if (args is ["music-launchers"]) return MusicLauncherChecks.Run();

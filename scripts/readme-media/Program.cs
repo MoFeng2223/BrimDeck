@@ -1143,7 +1143,7 @@ internal sealed partial class Renderer(App app, string output, string language, 
             {
                 _settings.ClockDateFormat = format;
                 foreach (var theme in new[] { SettingsTheme.Light, SettingsTheme.Dark })
-                    await SettingsPage($"clock-settings-{position}-{format}-{theme}".ToLowerInvariant(), 1, 2400, prepare: window => ((HashSet<CompactPart>)Program.Field(window, "_openParts")!).Add(CompactPart.Clock), theme: theme);
+                    await SettingsPage($"clock-settings-{position}-{format}-{theme}".ToLowerInvariant(), -1, 1400, prepare: window => window.Go(new(BrimDeck.SettingsPage.Clock)), theme: theme);
             }
         }
         _settings.ClockDate = false; _settings.NotchClock = false; _settings.ClockSeconds = false; _settings.ClockStyle = default;
@@ -1222,7 +1222,7 @@ internal sealed partial class Renderer(App app, string output, string language, 
         File.WriteAllText(Path.Combine(output, "clock-dates.json"), JsonSerializer.Serialize(list, new JsonSerializerOptions { WriteIndented = true }));
         Console.WriteLine("clock-dates");
         _settings.ClockStyle = ClockStyle.Minimal; _settings.ClockDatePosition = ClockDatePosition.Below; _settings.NotchClock = true;
-        await SettingsPage("clock-date-settings", 1, 2400, prepare: window => ((HashSet<CompactPart>)Program.Field(window, "_openParts")!).Add(CompactPart.Clock));
+        await SettingsPage("clock-date-settings", -1, 1400, prepare: window => window.Go(new(BrimDeck.SettingsPage.Clock)));
         _settings.ClockDate = false; _settings.NotchClock = false; _settings.ClockSeconds = false; _settings.ClockStyle = default;
     }
 
@@ -2517,7 +2517,7 @@ internal sealed partial class Renderer(App app, string output, string language, 
         _settings.Theme = theme;
         var window = new SettingsWindow(app);
         prepare?.Invoke(window);
-        if (place is { } to) window.Go(to); else window.ShowPage(page);
+        if (place is { } to) window.Go(to); else if (page >= 0) window.ShowPage(page);
         var root = window.RootVisual;
         var resources = window.Resources;
         window.Content = null;

@@ -65,6 +65,8 @@ internal sealed class SectionSpec
     // Between the title and the rows: a preview.
     public Func<FrameworkElement>? Top { get; init; }
     public List<RowSpec> Rows { get; init; } = [];
+    // Draws the rows itself, in place of a line for each: a table with several of them on one line. It enters each in _drawn.
+    public Func<FrameworkElement>? Table { get; init; }
     public Func<DeckSettings, bool>? Shown { get; init; }
 }
 
