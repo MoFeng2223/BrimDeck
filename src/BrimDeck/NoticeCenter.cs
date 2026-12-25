@@ -1444,7 +1444,7 @@ internal sealed partial class NoticeCenter : IDisposable
             string chosen = DataHome.Folder(DataPart.Notices);
             read = await Task.Run(() =>
             {
-                // Kept in a folder the user chose (About › 数据存储) that is not there now (a drive not plugged in): nothing is made in
+                // Kept in a folder the user chose (General › 存储) that is not there now (a drive not plugged in): nothing is made in
                 // its place; it is read once it is back (the maintenance tick tries again while Unavailable).
                 if (apart && !Directory.Exists(chosen)) return (NoticeStorage.FolderTrust.Unreachable, NoticeHistoryState.Unavailable, new List<Notice>(), new List<NoticeKnownApp>(), new List<AgentSession>());
                 var trust = check ? NoticeStorage.Prepare(history.DirectoryPath) : NoticeStorage.FolderTrust.Trusted;

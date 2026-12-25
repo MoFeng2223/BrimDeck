@@ -492,6 +492,24 @@
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
+  <!-- A check box in a dialog, for what is taken along or left out; a setting that applies at once is a switch (SettingsToggle). -->
+  <Style x:Key="SettingsCheck" TargetType="CheckBox">
+    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsFocus}"/>
+    <Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/><Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+      <Grid Background="Transparent">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <Border x:Name="Box" Width="17" Height="17" CornerRadius="4" HorizontalAlignment="Left" VerticalAlignment="Center" BorderThickness="1.2" BorderBrush="{DynamicResource SettingsInputBorder}" Background="{DynamicResource SettingsInput}"/>
+        <Path x:Name="Tick" Width="17" Height="17" HorizontalAlignment="Left" VerticalAlignment="Center" Data="M4.6,8.8 L7.4,11.6 L12.4,5.9" Stroke="White" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed" IsHitTestVisible="False"/>
+        <ContentPresenter Grid.Column="1" VerticalAlignment="Center"/>
+      </Grid>
+      <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource SettingsTextPrimary}"/></Trigger>
+        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Box" Property="Background" Value="{DynamicResource SettingsAccentFill}"/><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource SettingsAccentFill}"/><Setter TargetName="Tick" Property="Visibility" Value="Visible"/></Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
   <!-- One of a few choices listed one under another, each with lines of its own (WeChat's two ways): a round mark beside the
        content, filled with the accent when chosen. The whole choice takes the click. -->
   <Style x:Key="SettingsRadio" TargetType="RadioButton">

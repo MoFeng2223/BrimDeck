@@ -101,7 +101,7 @@ public sealed partial class SettingsWindow
         var outer = _live; var own = new List<Action>(); _live = own;
         var stack = new StackPanel();
         FrameworkElement? label = null; RowControl? control = null; TextBlock? name = null; Button? reset = null;
-        if (row.Title.Length > 0 || row.Control is not null)
+        if (!row.IsBare && (row.Title.Length > 0 || row.Control is not null))
         {
             name = TextLine(row.TitleNow?.Invoke() ?? row.Title, 14); name.VerticalAlignment = VerticalAlignment.Center;
             label = RowLabel(row, name);
@@ -463,7 +463,7 @@ public sealed partial class SettingsWindow
             var line = new StackPanel { Orientation = Orientation.Horizontal }; var updates = new List<Action>();
             foreach (var one in buttons)
             {
-                var button = ActionButton(one.NameNow?.Invoke() ?? one.Name, one.Do); button.Style = (Style)FindResource(one.Plain ? "SettingsButton" : "SettingsOutlineButton"); button.FontSize = 12.5; button.MinHeight = 30; button.Padding = new Thickness(13, 0, 13, 0);
+                var button = ActionButton(one.NameNow?.Invoke() ?? one.Name, one.Do); button.Style = (Style)FindResource(one.Plain ? "SettingsButton" : "SettingsOutlineButton"); button.FontSize = 12.5; button.MinHeight = 30; button.Padding = new Thickness(one.Plain ? 10 : 13, 0, one.Plain ? 10 : 13, 0);
                 button.Margin = new Thickness(line.Children.Count == 0 ? 0 : 8, 0, one.Plain && one == buttons[^1] ? -11 : 0, 0); line.Children.Add(button);
                 AutomationProperties.SetName(button, title + " · " + one.Name);
                 updates.Add(() => { button.IsEnabled = one.Enabled?.Invoke() ?? true; if (one.NameNow is { } now) { button.Content = now(); AutomationProperties.SetName(button, title + " · " + now()); } });
@@ -506,7 +506,8 @@ public sealed partial class SettingsWindow
         Action write = () => Change(s => { foreach (var (row, value) in inside) row.Value!.Set(s, value); }, inside.All(one => one.Row.Value!.Refresh == inside[0].Row.Value!.Refresh) ? inside[0].Row.Value!.Refresh : DeckRefresh.All);
         foreach (var around in inside.Select(one => one.Row.Value!.Around).OfType<Action<Action>>().Distinct()) { var within = write; write = () => around(within); }
         if (inside.Count > 0) write();
-        foreach (var (row, _) in list) row.Changed?.Invoke();
+        // What several rows ask for, such as building the window again, is done once.
+        foreach (var changed in list.Select(one => one.Row.Changed).OfType<Action>().Distinct()) changed();
         RefreshRows();
     }
 

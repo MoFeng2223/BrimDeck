@@ -14,13 +14,17 @@ namespace ReadmeMedia;
 // list of the routes. Nothing is downloaded: the backend reports invented transfers. For checking, not for the README.
 internal sealed partial class Renderer
 {
-    private sealed class RouteBackend(string notes, UpdateTransfer? transfer, bool fails) : IAppUpdateBackend
+    private sealed class RouteBackend(string notes, UpdateTransfer? transfer, bool fails, string state) : IAppUpdateBackend
     {
         public string CurrentVersion => "1.4.2";
-        public bool CanInstall => true;
-        public AppRelease? PendingRelease => null;
+        public bool CanInstall => state != "elsewhere";
+        public AppRelease? PendingRelease => state is "ready" or "installing" ? Found : null;
+        private AppRelease Found => new("1.4.3", notes, 132341703);
+        private int _checks;
         public DownloadRoutes? Routes { get; } = new(new HttpClient(new Offline()), GitHubMirrors.Routes);
-        public Task<AppRelease?> CheckAsync(CancellationToken cancellation) => Task.FromResult<AppRelease?>(new("1.4.3", notes, 132341703));
+        public Task<AppRelease?> CheckAsync(CancellationToken cancellation) => ++_checks > 1 || state == "checking" ? Never(cancellation)
+            : state == "offline" ? throw new HttpRequestException() : Task.FromResult(state == "latest" ? null : Found);
+        private static async Task<AppRelease?> Never(CancellationToken cancellation) { await Task.Delay(-1, cancellation); return null; }
         public Task DownloadAsync(AppRelease release, Action<int> progress, CancellationToken cancellation) => throw new NotSupportedException();
         public async Task DownloadAsync(AppRelease release, UpdateDownload run, CancellationToken cancellation)
         {
@@ -44,15 +48,20 @@ internal sealed partial class Renderer
             ("available", "", false, null, false), ("connecting", "", true, null, false), ("downloading", "", true, Moving(47.6, 2.4, "github"), false),
             ("testing", "", true, Moving(2.1, .41, "github", testing: true), false), ("moved", "", true, Moving(9.8, 2.6, axisnow), false),
             ("retrying", v6, true, Moving(47.6, 0, v6, retrying: true), false), ("failed", v6, true, null, true),
+            ("unchecked", "", false, null, false), ("latest", "", false, null, false), ("offline", "", false, null, false), ("checking", "", false, null, false), ("rechecking", "", false, null, false),
+            ("skipped", "", false, null, false), ("elsewhere", "", false, null, false), ("ready", "", false, null, false), ("installing", "", false, null, false),
         };
         foreach (var theme in new[] { SettingsTheme.Dark, SettingsTheme.Light })
             foreach (var (name, route, download, transfer, fails) in states)
             {
-                if (theme == SettingsTheme.Light && name != "downloading") continue;
+                if (theme == SettingsTheme.Dark && name is not ("downloading" or "failed" or "ready")) continue;
                 _settings.Theme = theme;
-                var updates = new AppUpdates(new RouteBackend(notes, transfer, fails), Directory.CreateTempSubdirectory("BrimDeck.ReadmeMedia.").FullName);
+                var updates = new AppUpdates(new RouteBackend(notes, transfer, fails, name), Directory.CreateTempSubdirectory("BrimDeck.ReadmeMedia.").FullName);
                 Program.SetProperty(app, "Updates", updates);
-                await updates.CheckAsync(true);
+                if (name == "checking") _ = updates.CheckAsync(true); else if (name != "unchecked") await updates.CheckAsync(true);
+                if (name == "rechecking") _ = updates.CheckAsync(true);
+                if (name == "skipped") updates.SkipVersion();
+                if (name == "installing") updates.PrepareRestart(() => { });
                 updates.Route = updates.Routes!.Find(route);
                 var speeds = (IDictionary)Program.Field(updates.Routes, "_speeds")!;
                 if (download) { _ = updates.DownloadAsync(); await Settle(); }
@@ -60,8 +69,8 @@ internal sealed partial class Renderer
                     if (name != "testing" || id is "github" or "v4.gh-proxy.org") speeds[id] = new RouteSpeed(speed * MB, DateTimeOffset.UtcNow);
                 if (name == "testing") Program.SetField(updates.Routes, "_testing", "cdn.gh-proxy.org");
                 var tag = $"update-{name}-{(theme == SettingsTheme.Dark ? "dark" : "light")}";
-                await SettingsPage(tag, 7, 600, theme: theme, tips: name == "downloading" && theme == SettingsTheme.Dark);
-                RoutePieces(tag, updates);
+                await SettingsWindowShot(new(BrimDeck.SettingsPage.About), theme, zh ? 1040 : 840, 640, false, null, tag + (zh ? "" : "-en"));
+                if (updates.HasUpdate) RoutePieces(tag + (zh ? "" : "-en"), updates);
                 updates.CancelDownload();
                 await Settle();
             }
@@ -72,9 +81,9 @@ internal sealed partial class Renderer
     {
         const double scale = 1.5;
         var window = new SettingsWindow(app);
-        var card = (FrameworkElement)Program.GetProperty(typeof(SettingsWindow).GetMethod("CreateUpdateView", Program.Any)!.Invoke(window, [false])!, "Root")!;
+        var card = (FrameworkElement)Program.GetProperty(typeof(SettingsWindow).GetMethod("CreateUpdateView", Program.Any)!.Invoke(window, [true])!, "Root")!;
         var list = (FrameworkElement)Program.GetProperty(typeof(SettingsWindow).GetMethod("RouteMenu", Program.Any)!.Invoke(window, [updates, updates.Routes, () => { }])!, "Root")!;
-        card.Width = 456; list.VerticalAlignment = VerticalAlignment.Top; list.Margin = new Thickness(24, 0, 0, 0);
+        card.Width = 456; card.VerticalAlignment = VerticalAlignment.Top; list.VerticalAlignment = VerticalAlignment.Top; list.Margin = new Thickness(24, 0, 0, 0);
         var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(24) };
         row.Children.Add(card); row.Children.Add(list);
         var root = new Border { Child = row, Background = (Brush)window.Resources["SettingsSurface"], Resources = window.Resources };

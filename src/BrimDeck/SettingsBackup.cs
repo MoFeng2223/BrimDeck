@@ -9,21 +9,14 @@ using BrimDeck.Native;
 
 namespace BrimDeck;
 
-// The backup section of the displays and profiles page: exporting the settings to a file, importing one (ConfigBackup,
-// App.Backup.cs) and opening the data folder. Each window is built from a view of plain data, so that every state of it can be
+// General › 备份: exporting the settings to a file and importing one (ConfigBackup, App.Backup.cs). Each window is built from a view of plain data, so that every state of it can be
 // drawn without the file or the PC it describes.
 public sealed partial class SettingsWindow
 {
     private static string BackupFilter => Loc.T("BrimDeck 配置 (*.brimbackup)|*.brimbackup", "BrimDeck settings (*.brimbackup)|*.brimbackup");
 
-    private void BackupSettings()
-    {
-        SectionTitle(Loc.T("备份", "Backup"));
-        Button Action(string text, Action action) { var button = ActionButton(text, action); button.Style = (Style)FindResource("SettingsOutlineButton"); return button; }
-        Group(Row(Loc.T("导出配置", "Export settings"), Action(Loc.T("导出…", "Export…"), ExportBackup)),
-            Row(Loc.T("导入配置", "Import settings"), Action(Loc.T("导入…", "Import…"), ImportBackup)),
-            Row(Loc.T("数据文件夹", "Data folder"), Action(Loc.T("打开", "Open"), () => OpenFolder(_app.Store.DirectoryPath))));
-    }
+    private static string ExportTitle => Loc.T("导出全部设置", "Export all settings");
+    private static string ImportTitle => Loc.T("导入全部设置", "Import all settings");
 
     private void OpenFolder(string folder, string? select = null)
     {
@@ -41,7 +34,7 @@ public sealed partial class SettingsWindow
 
     internal sealed record BackupExportParts(StackPanel Root, CheckBox? Themes, CheckBox? Sounds, CheckBox? Prices, CheckBox? Keys, TextBlock Status, Button Export);
 
-    // The export window: the settings always, a switch for each other part this PC has (themes, imported sounds, prices, keys), and
+    // The export window: the settings always, a check box for each other part this PC has (themes, imported sounds, prices, keys), and
     // what stays out.
     private BackupExportParts BackupExportView(int themes, int sounds, int prices, int keys, bool customScripts)
     {
@@ -52,12 +45,11 @@ public sealed partial class SettingsWindow
         var rows = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
         CheckBox? Part(string title, string count, bool on)
         {
-            var toggle = new CheckBox { Style = (Style)FindResource("SettingsToggle"), IsChecked = on };
-            AutomationProperties.SetName(toggle, title);
-            var subtitle = TextLine(count, 11.5, TextTertiary);
-            if (rows.Children.Count > 0) rows.Children.Add(new Border { Height = 1, Background = UI.Brush(_palette.RowDivider) });
-            rows.Children.Add(Row(title, toggle, subtitle));
-            return toggle;
+            var words = TextLine(title, 13); words.Inlines.Add(new System.Windows.Documents.Run("  " + count) { FontSize = 12, Foreground = UI.Brush(TextSecondary) });
+            var check = new CheckBox { Style = (Style)FindResource("SettingsCheck"), IsChecked = on, Content = words, Margin = new Thickness(0, 5, 0, 5), HorizontalAlignment = HorizontalAlignment.Left };
+            AutomationProperties.SetName(check, title + ", " + count);
+            rows.Children.Add(check);
+            return check;
         }
         var themeSwitch = themes > 0 ? Part(Loc.T("自定义主题", "Custom themes"), Loc.T($"{themes} 个", themes == 1 ? "1 theme" : $"{themes} themes"), true) : null;
         var soundSwitch = sounds > 0 ? Part(Loc.T("导入的提示音", "Imported sounds"), Loc.T($"{sounds} 个文件", sounds == 1 ? "1 file" : $"{sounds} files"), true) : null;
@@ -69,7 +61,7 @@ public sealed partial class SettingsWindow
             var warning = BackupText(Loc.T("密钥会以明文写入文件。不要把这个文件发给别人，也不要放在别人能看到的地方。",
                 "The keys are written to the file as plain text. Do not send the file to anyone or keep it where others can see it."), "#F0A6AA", 12);
             warning.SetResourceReference(TextBlock.ForegroundProperty, "SettingsError");
-            warning.Margin = new Thickness(0, 2, 0, 4);
+            warning.Margin = new Thickness(26, 0, 0, 4);
             warning.Visibility = Visibility.Collapsed;
             keySwitch.Checked += (_, _) => warning.Visibility = Visibility.Visible;
             keySwitch.Unchecked += (_, _) => warning.Visibility = Visibility.Collapsed;
@@ -79,7 +71,7 @@ public sealed partial class SettingsWindow
             "Sign-ins (the mailboxes' codes included), the clipboard sync's connections, the clipboard history, the file transfer and the notices are not exported."), TextTertiary, 11.5);
         left.Margin = new Thickness(0, 14, 0, 0);
         root.Children.Add(left);
-        var agenda = BackupText(Loc.T("日程、待办和便签在“日程与待办”中单独导出。", "Events, to-dos and notes are exported in Events and to-dos."), TextTertiary, 11.5);
+        var agenda = BackupText(Loc.T("日程、待办和便签在“计划 › 数据”中单独导出。", "Events, to-dos and notes are exported in Planner › Data."), TextTertiary, 11.5);
         agenda.Margin = new Thickness(0, 4, 0, 0);
         root.Children.Add(agenda);
         if (customScripts)
@@ -91,8 +83,8 @@ public sealed partial class SettingsWindow
         }
         var status = BackupStatus();
         root.Children.Add(status);
-        var export = BackupButton(Loc.T("导出", "Export"));
-        root.Children.Add(export);
+        var export = BackupButton(Loc.T("导出…", "Export…"));
+        root.Children.Add(BackupButtons(BackupClose(Loc.T("取消", "Cancel")), export));
         return new(root, themeSwitch, soundSwitch, priceSwitch, keySwitch, status, export);
     }
 
@@ -105,7 +97,7 @@ public sealed partial class SettingsWindow
         root.Children.Add(file);
         var open = BackupButton(Loc.T("在文件夹中显示", "Show in folder"), primary: false);
         if (show is not null) open.Click += (_, _) => show();
-        root.Children.Add(open);
+        root.Children.Add(BackupButtons(open, BackupClose(Loc.T("完成", "Done"), primary: true)));
         return root;
     }
 
@@ -113,13 +105,13 @@ public sealed partial class SettingsWindow
     {
         int themes = ConfigBackup.ReadThemes(PanelTheme.Folder).Count, sounds = ConfigBackup.SoundsToExport(_app.SoundFolder, S).Count, prices = _app.Prices.ManualModels.Count, keys = _app.ReadKeys().Count;
         bool customScripts = S.Apps.Any(app => app.QuotaSource == ProviderId.Custom && app.Script.Trim().Length > 0);
-        var shell = SyncDialog(Loc.T("导出配置", "Export settings"));
+        var shell = SyncDialog(ExportTitle);
         var view = BackupExportView(themes, sounds, prices, keys, customScripts);
         shell.Body.Children.Add(view.Root);
         view.Export.Click += (_, _) =>
         {
             bool withKeys = view.Keys?.IsChecked == true;
-            var dialog = new SaveFileDialog { Title = Loc.T("导出配置", "Export settings"), Filter = BackupFilter, DefaultExt = ConfigBackup.Extension, AddExtension = true,
+            var dialog = new SaveFileDialog { Title = ExportTitle, Filter = BackupFilter, DefaultExt = ConfigBackup.Extension, AddExtension = true,
                 OverwritePrompt = true, FileName = ConfigBackup.FileName(DateTime.Today, withKeys) };
             if (dialog.ShowDialog(shell.Window) != true) return;
             try { App.WritePackage(dialog.FileName, _app.ExportContent(view.Themes?.IsChecked == true, view.Sounds?.IsChecked == true, view.Prices?.IsChecked == true, withKeys)); }
@@ -137,7 +129,7 @@ public sealed partial class SettingsWindow
 
     // ---- Import ----
 
-    internal sealed record BackupImportParts(StackPanel Root, IReadOnlyList<ComboBox> Displays, TextBlock Status, Button Import);
+    internal sealed record BackupImportParts(StackPanel Root, IReadOnlyList<ComboBox> Displays, TextBlock Status, Button Import, Button Choose);
 
     // The import window: where the file comes from and what it holds, a choice of display here for each display of the file this PC
     // does not have, and what the import replaces. here: this PC's displays with their labels; guesses: the one each starts at.
@@ -181,16 +173,13 @@ public sealed partial class SettingsWindow
         // The keys of source rows only: a backup made before an import carries the mailboxes' codes too, told on their own line.
         int keyed = package.Keys.Keys.Count(id => settings.Entry(id) is not null);
         lines.Add((Loc.T("API 密钥", "API keys"), keyed > 0 ? Loc.T($"{keyed} 个来源", Plural(keyed, "source")) : Loc.T("不包含", "None")));
-        var table = new Grid { Margin = new Thickness(0, 14, 0, 0) };
-        table.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        table.ColumnDefinitions.Add(new ColumnDefinition());
-        for (int i = 0; i < lines.Count; i++)
+        var table = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
+        foreach (var (label, held) in lines)
         {
-            table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var label = TextLine(lines[i].Item1, 12.5, TextSecondary); label.Margin = new Thickness(0, i == 0 ? 0 : 6, 16, 0);
-            var value = BackupText(lines[i].Item2, TextPrimary); value.Margin = new Thickness(0, i == 0 ? 0 : 6, 0, 0);
-            Grid.SetRow(label, i); Grid.SetRow(value, i); Grid.SetColumn(value, 1);
-            table.Children.Add(label); table.Children.Add(value);
+            var line = new Grid { MinHeight = 34 }; line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); line.ColumnDefinitions.Add(new ColumnDefinition());
+            var kind = TextLine(label, 12.5); kind.VerticalAlignment = VerticalAlignment.Center; kind.Margin = new Thickness(0, 0, 16, 0); line.Children.Add(kind);
+            var value = BackupText(held, TextSecondary, 12); value.TextAlignment = TextAlignment.Right; value.VerticalAlignment = VerticalAlignment.Center; value.Margin = new Thickness(0, 6, 0, 6); Grid.SetColumn(value, 1); line.Children.Add(value);
+            table.Children.Add(line); table.Children.Add(new Border { Height = 1, Background = UI.Brush(_palette.RowDivider) });
         }
         root.Children.Add(table);
 
@@ -253,9 +242,9 @@ public sealed partial class SettingsWindow
         root.Children.Add(undo);
         var status = BackupStatus();
         root.Children.Add(status);
-        var import = BackupButton(Loc.T("导入", "Import"));
-        root.Children.Add(import);
-        return new(root, combos, status, import);
+        var import = BackupButton(Loc.T("导入", "Import")); var choose = BackupButton(Loc.T("选择其他文件", "Choose another file"), primary: false);
+        root.Children.Add(BackupButtons(BackupClose(Loc.T("取消", "Cancel")), choose, import));
+        return new(root, combos, status, import, choose);
     }
 
     private static string Plural(int count, string noun, string? nouns = null) => count == 1 ? $"1 {noun}" : $"{count} {nouns ?? noun + "s"}";
@@ -272,8 +261,8 @@ public sealed partial class SettingsWindow
         root.Children.Add(name);
         var text = BackupText(message, "#F0A6AA"); text.SetResourceReference(TextBlock.ForegroundProperty, "SettingsError"); text.Margin = new Thickness(0, 8, 0, 0);
         root.Children.Add(text);
-        var choose = BackupButton(Loc.T("选择其他文件", "Choose another file"), primary: false);
-        root.Children.Add(choose);
+        var choose = BackupButton(Loc.T("选择其他文件", "Choose another file"));
+        root.Children.Add(BackupButtons(BackupClose(Loc.T("取消", "Cancel")), choose));
         return (root, choose);
     }
 
@@ -307,7 +296,7 @@ public sealed partial class SettingsWindow
         root.Children.Add(file);
         var open = BackupButton(Loc.T("打开备份文件夹", "Open the backup folder"), primary: false);
         if (showBackup is not null) open.Click += (_, _) => showBackup();
-        root.Children.Add(open);
+        root.Children.Add(BackupButtons(open, BackupClose(Loc.T("完成", "Done"), primary: true)));
         return root;
     }
 
@@ -315,11 +304,11 @@ public sealed partial class SettingsWindow
     {
         string? Pick(Window owner)
         {
-            var dialog = new OpenFileDialog { Title = Loc.T("导入配置", "Import settings"), Filter = BackupFilter, CheckFileExists = true };
+            var dialog = new OpenFileDialog { Title = ImportTitle, Filter = BackupFilter, CheckFileExists = true };
             return dialog.ShowDialog(owner) == true ? dialog.FileName : null;
         }
         if (Pick(this) is not { } first) return;
-        var shell = SyncDialog(Loc.T("导入配置", "Import settings"), 460);
+        var shell = SyncDialog(ImportTitle, 460);
         void Show(string title, FrameworkElement view)
         {
             var body = new StackPanel(); body.Children.Add(view);
@@ -334,7 +323,7 @@ public sealed partial class SettingsWindow
             {
                 var (problem, choose) = BackupProblemView(Path.GetFileName(path), BackupProblemText(ex));
                 choose.Click += (_, _) => { if (Pick(shell.Window) is { } next) Open(next); };
-                Show(Loc.T("导入配置", "Import settings"), problem);
+                Show(ImportTitle, problem);
                 return;
             }
             var displays = Native.Displays.Current();
@@ -346,6 +335,7 @@ public sealed partial class SettingsWindow
             bool keptAgents = App.AgentsToTurnOn(package.Settings).Count > 0;
             var keptReading = ConfigBackup.ReadContentDiffers(package.Settings, S).Select(rule => rule.Name).ToList();
             var view = BackupImportView(Path.GetFileName(path), package, missing, here, guesses, keptAgents, keptReading);
+            view.Choose.Click += (_, _) => { if (Pick(shell.Window) is { } next) Open(next); };
             view.Import.Click += (_, _) =>
             {
                 var map = new Dictionary<string, BackupDisplay?>(StringComparer.OrdinalIgnoreCase);
@@ -363,7 +353,7 @@ public sealed partial class SettingsWindow
                 Show(Loc.T("导入完成", "Import complete"), BackupDoneView(outcome.BackupPath, outcome.Notes,
                     () => OpenFolder(Path.GetDirectoryName(outcome.BackupPath)!, outcome.BackupPath)));
             };
-            Show(Loc.T("导入配置", "Import settings"), view.Root);
+            Show(ImportTitle, view.Root);
         }
         Open(first);
         shell.Window.ShowModal();
@@ -397,8 +387,18 @@ public sealed partial class SettingsWindow
     {
         var button = ActionButton(text, () => { }, primary);
         if (!primary) button.Style = (Style)FindResource("SettingsOutlineButton");
-        button.HorizontalAlignment = HorizontalAlignment.Right; button.MinWidth = 96; button.Padding = new Thickness(16, 6, 16, 6);
-        button.Margin = new Thickness(0, 20, 0, 0);
+        button.MinWidth = 84; button.Padding = new Thickness(14, 6, 14, 6);
         return button;
+    }
+    // Closes the window it is shown in.
+    private Button BackupClose(string text, bool primary = false)
+    {
+        var button = BackupButton(text, primary); button.Click += (_, _) => Window.GetWindow(button)?.Close(); return button;
+    }
+    private static StackPanel BackupButtons(params Button[] buttons)
+    {
+        var line = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 20, 0, 0) };
+        foreach (var button in buttons) { if (line.Children.Count > 0) button.Margin = new Thickness(8, 0, 0, 0); line.Children.Add(button); }
+        return line;
     }
 }

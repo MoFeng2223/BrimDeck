@@ -4,7 +4,7 @@ using BrimDeck.Core;
 
 namespace BrimDeck.Native;
 
-// 开机自启动 (Settings › 启动与资源占用), DeckSettings.StartupMode: Off; On, the value under HKCU\...\Run that Explorer and Task Manager ›
+// 开机自启动 (General › 启动), DeckSettings.StartupMode: Off; On, the value under HKCU\...\Run that Explorer and Task Manager ›
 // Startup apps know; HighPriority, the startup service (StartupService). What Windows holds is what counts: App reads it into the
 // settings at every start.
 internal static class StartupRegistration

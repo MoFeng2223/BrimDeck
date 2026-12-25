@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace BrimDeck.Core;
 
-// What the settings ask a data move to do (About › 数据存储). Kind: "root" moves the data folder, "part" one part of it.
+// What the settings ask a data move to do (General › 存储). Kind: "root" moves the data folder, "part" one part of it.
 // Mode: "move" copies the data over, "use" switches to the data already in the new place and leaves the current data where it
 // is, "replace" first renames the data in the new place aside (<name>.replaced-<date>) and then moves the current data there.
 public sealed record DataMoveRequest

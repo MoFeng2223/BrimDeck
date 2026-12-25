@@ -39,7 +39,7 @@ internal sealed partial class Renderer
         const double scale = 1.5, width = 960, height = 1100;
         _settings.Theme = theme; _settings.TimeZone = zone;
         var window = new SettingsWindow(app);
-        window.ShowPage(0);
+        window.Go(new(BrimDeck.SettingsPage.General, "lang"));
         var root = window.RootVisual;
         var resources = window.Resources; window.Content = null; root.Resources = resources;
         TextOptions.SetTextFormattingMode(root, TextFormattingMode.Ideal);
@@ -49,7 +49,7 @@ internal sealed partial class Renderer
         {
             var select = (Button)FindNamed(root, "DropDownButton")!;
             var list = TimeZoneList.Read(Loc.Culture);
-            var open = (Action)typeof(SettingsWindow).GetMethod("TimeZoneMenu", Program.Any)!.Invoke(window, [select, list, Loc.T("跟随 Windows", "Follow Windows"), (Action)(() => { })])!;
+            var open = (Action)typeof(SettingsWindow).GetMethod("TimeZoneMenu", Program.Any)!.Invoke(window, [select, list, Loc.T("跟随 Windows", "Follow Windows"), (Action<string>)(_ => { })])!;
             open(); Lay(); await Settle();
             var surface = ((Canvas)Program.Field(window, "_sourceLayer")!).Children.OfType<Border>().Last();
             if (search.Length > 0) ((TextBox)FindNamed(surface, "LetterBox")!).Text = search;

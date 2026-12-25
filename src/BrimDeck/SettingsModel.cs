@@ -111,6 +111,8 @@ internal sealed class RowSpec(string id, string title)
     public bool IsUnder { get; private set; }
     // Usable while the page's feature is off.
     public bool IsFree { get; private set; }
+    // Only the body is drawn: it says itself what the row is. The title names the row in a search.
+    public bool IsBare { get; private set; }
     // The control on a line of its own under the title, for one too wide to stand beside it.
     public bool IsStacked { get; private set; }
     public (string Name, string? Argument)? DemoShown { get; private set; }
@@ -130,7 +132,9 @@ internal sealed class RowSpec(string id, string title)
     // Values of other rows this one also sets (a size's presets), restored together with it. The page's restore does not list it again.
     public string[] Covers { get; private set; } = [];
     // Said instead of restoring the row with its page: where the data is kept, a paused sync.
-    public string? KeepReason { get; private set; }
+    public string? KeepReason => _keepWhen?.Invoke() == false ? null : _keepReason;
+    private string? _keepReason;
+    private Func<bool>? _keepWhen;
     // Restores the row by a way of its own, with its own questions.
     public Action? OwnReset { get; private set; }
     public Action? Changed { get; private set; }
@@ -154,6 +158,7 @@ internal sealed class RowSpec(string id, string title)
     public RowSpec NotSearched() { Searched = false; return this; }
     public RowSpec Under() { IsUnder = true; return this; }
     public RowSpec Free() { IsFree = true; return this; }
+    public RowSpec Bare() { IsBare = true; return this; }
     public RowSpec Stacked() { IsStacked = true; return this; }
     public RowSpec Demo(string name, string? argument = null) { DemoShown = (name, argument); return this; }
     // key: the body is built again when it changes (the row's own value always counts).
@@ -171,7 +176,8 @@ internal sealed class RowSpec(string id, string title)
     public RowSpec Default(Func<DeckSettings, object?> value) { Value!.Default = value; return this; }
     // What the panels do for a change of this row; all of them lay out again unless said otherwise.
     public RowSpec Refresh(DeckRefresh refresh) { Value!.Refresh = refresh; return this; }
-    public RowSpec Keeps(string reason) { KeepReason = reason; return this; }
+    // when: only while it says so, for a row that some of its values keep from being restored with its page.
+    public RowSpec Keeps(string reason, Func<bool>? when = null) { _keepReason = reason; _keepWhen = when; return this; }
     public RowSpec ResetBy(Action reset) { OwnReset = reset; return this; }
     public RowSpec Covering(params string[] rows) { Covers = rows; return this; }
     public RowSpec Around(Action<Action> write) { Value!.Around = write; return this; }

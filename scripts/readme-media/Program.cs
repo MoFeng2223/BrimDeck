@@ -355,8 +355,8 @@ internal sealed partial class Renderer(App app, string output, string language, 
             if (scenes.Contains("drives")) await DrivesScene();
             // The even-pace line on each quota bar and its hover tooltip; for checking.
             if (scenes.Contains("pace")) await PaceScene();
-            // The backup section of the displays and profiles page, and the export and import windows in each state; for checking.
-            if (scenes.Contains("config-backup")) { await ConfigBackupScene(); await SettingsPage("backup-settings", 16, 1500); }
+            // The export and import windows in each state; for checking.
+            if (scenes.Contains("config-backup")) await ConfigBackupScene();
             // The indicator that opens into the capsule or the notch on each edge: the line, that style in its place, the panel opened from it, and
             // the line after the panel closes; its option on the collapsed view page. For checking, not for the README.
             // The last time's readings, faded, while the devices are read again: the page as tiles, as one device and as a list,
@@ -2433,7 +2433,7 @@ internal sealed partial class Renderer(App app, string output, string language, 
             Console.WriteLine(name + " " + host.ActualHeight.ToString("0"));
             host.Child = null;
         }
-        string exportTitle = _english ? "Export settings" : "导出配置", importTitle = _english ? "Import settings" : "导入配置";
+        string exportTitle = _english ? "Export all settings" : "导出全部设置", importTitle = _english ? "Import all settings" : "导入全部设置";
 
         object Export(int themes, int sounds, int prices, int keys, bool scripts) => Call("BackupExportView", [typeof(int), typeof(int), typeof(int), typeof(int), typeof(bool)], themes, sounds, prices, keys, scripts);
         await Dialog("backup-export", exportTitle, Part<FrameworkElement>(Export(3, 4, 5, 4, true), "Root"), 420);

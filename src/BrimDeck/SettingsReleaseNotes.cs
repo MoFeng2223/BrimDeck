@@ -14,9 +14,8 @@ public sealed partial class SettingsWindow
 
     internal async Task ShowReleaseNotesAsync()
     {
-        const int aboutPage = 7;
         int generation = ++_updateOpenGeneration;
-        ShowPage(aboutPage);
+        Go(new(SettingsPage.About, "info"));
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded);
         if (generation != _updateOpenGeneration || !IsLoaded || !IsVisible || _app.Exiting) return;
         ShowReleaseNotes();

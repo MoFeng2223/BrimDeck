@@ -8,16 +8,14 @@ using BrimDeck.Native;
 
 namespace BrimDeck;
 
-// About › 数据存储: where the data is, the parts kept in folders of their own, and moving them (DataMover). Moving closes
+// General › 存储: where the data is, the parts kept in folders of their own, and moving them (DataMover). Moving closes
 // BrimDeck; it opens again when the move is done and says here how it went (ShowDataMoveResult).
 public sealed partial class SettingsWindow
 {
-    private bool _dataOpen;
-
     internal static string PartName(DataPart part) => part switch
     {
-        DataPart.Agenda => Loc.T("日程、待办和便签", "Events, to-dos and notes"),
-        DataPart.Shelf => Loc.T("剪贴板记录与文件中转", "Clipboard history and file transfer"),
+        DataPart.Agenda => Loc.T("计划", "Planner"),
+        DataPart.Shelf => Loc.T("中转站", "Shelf"),
         DataPart.Notices => Loc.T("通知历史", "Notice history"),
         DataPart.Updates => Loc.T("更新下载", "Update downloads"),
         DataPart.Themes => Loc.T("自定义主题", "Custom themes"),
@@ -35,138 +33,80 @@ public sealed partial class SettingsWindow
         _ => Loc.T("导入配置时无法保存备份，导入会被拒绝。", "Importing settings is refused, as no backup can be saved first."),
     };
 
-    private void DataStorage()
+    private static string[] PartWords(DataPart part) => part switch
     {
-        SectionTitle(Loc.T("数据存储", "Data storage"));
-        string root = DataHome.Root;
-        var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 10, 12, 10) };
-        var heading = new StackPanel { Orientation = Orientation.Horizontal };
-        var title = TextLine(Loc.T("数据位置", "Data folder"), 13, TextPrimary, FontWeights.SemiBold); title.VerticalAlignment = VerticalAlignment.Center;
-        heading.Children.Add(title);
-        var details = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
-        Button? arrow = null;
-        void Show(bool open) { _dataOpen = open; details.Visibility = open ? Visibility.Visible : Visibility.Collapsed; if (arrow is not null) PointArrow(arrow, open); }
-        arrow = ChevronButton(Loc.T("单独设置各项的位置", "Where each part is kept"), () => Show(!_dataOpen));
-        arrow.Margin = new Thickness(2, 0, 0, 0); heading.Children.Add(arrow);
-        labels.Children.Add(heading);
-        var where = TextLine(root, 12, TextSecondary); where.TextWrapping = TextWrapping.Wrap; where.Margin = new Thickness(0, 2, 0, 0);
-        labels.Children.Add(where);
-        if (DataHome.Places.Leftover is { } leftover) labels.Children.Add(LeftoverLine(leftover));
+        DataPart.Agenda => ["日程", "待办", "便签", "events", "to-dos", "notes"],
+        DataPart.Shelf => ["剪贴板记录", "文件中转", "clipboard history", "file transfer"],
+        DataPart.Notices => ["通知记录", "notices"],
+        DataPart.Updates => ["安装包", "installer"],
+        DataPart.Themes => ["主题文件", "theme files"],
+        _ => ["导入前的备份", "backup"],
+    };
 
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        Button Outline(string text, Action action) { var button = ActionButton(text, action); button.Style = (Style)FindResource("SettingsOutlineButton"); button.Margin = new Thickness(8, 0, 0, 0); return button; }
-        var change = Outline(Loc.T("更改…", "Change…"), () => ChangeData(null)); change.Margin = new Thickness(0);
-        buttons.Children.Add(change);
-        buttons.Children.Add(Outline(Loc.T("打开", "Open"), () => OpenDataFolder(root)));
-        var back = Outline(Loc.T("恢复默认", "Use default"), () => AskDataMove(null, DataHome.Default));
-        back.IsEnabled = DataHome.Moved;
-        buttons.Children.Add(back);
-
-        var header = new Grid { MinHeight = 44, Background = Brushes.Transparent };
-        header.ColumnDefinitions.Add(new ColumnDefinition()); header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        header.Children.Add(labels); Grid.SetColumn(buttons, 1); header.Children.Add(buttons);
-
-        var intro = TextLine(Loc.T("数据位置中保存设置、登录信息，以及下列跟随数据位置的各项。", "The data folder holds the settings, sign-ins, and each part below that follows it."), 12, TextSecondary);
-        intro.TextWrapping = TextWrapping.Wrap; intro.Margin = new Thickness(0, 10, 0, 0);
-        details.Children.Add(new Border { Height = 1, Background = UI.Brush(_palette.RowDivider) });
-        details.Children.Add(intro);
-        var partsTitle = TextLine(Loc.T("各项位置", "Where each part is kept"), 12, TextSecondary); partsTitle.Margin = new Thickness(0, 14, 0, 4);
-        details.Children.Add(partsTitle);
-        var sizes = new Dictionary<DataPart, TextBlock>();
-        var problems = new Dictionary<DataPart, TextBlock>();
-        var opens = new Dictionary<DataPart, Button>();
-        foreach (var part in Enum.GetValues<DataPart>())
+    // How much is kept where, and what is wrong with a folder. Read off the UI thread, so a network folder that does not answer
+    // holds up nothing; the last reading stays until the next one is in.
+    private sealed record DataReading(Exception? Error, long Size, IReadOnlyDictionary<DataPart, (Exception? Error, long Size)> Parts);
+    private DataReading? _dataRead;
+    private int _dataRound;
+    private async Task ReadDataAsync()
+    {
+        int round = ++_dataRound;
+        string root = DataHome.Root; var folders = Enum.GetValues<DataPart>().ToDictionary(part => part, DataHome.Folder);
+        var read = await Task.Run(() => new DataReading(DataHome.FolderError(root), FolderSize(root, null), folders.ToDictionary(one => one.Key, one =>
         {
-            details.Children.Add(new Border { Height = 1, Background = UI.Brush(_palette.RowDivider) });
-            details.Children.Add(PartRow(part, sizes, problems, opens));
+            var error = DataHome.FolderError(one.Value);
+            return (error, error is null ? FolderSize(one.Value, DataHome.Names(one.Key)) : -1);
+        })));
+        if (round != _dataRound) return;
+        _dataRead = read; RefreshRows();
+    }
+    private Exception? DataError(DataPart? part) => part is { } one ? _dataRead?.Parts[one].Error : _dataRead?.Error;
+
+    // The data folder (null) or one part of the data: where it is, how much it holds and what is wrong with it. Its default place is
+    // the default folder, a part's the data folder; going back moves the files there, which the move window asks about.
+    private RowSpec DataRow(string id, string title, DataPart? part, string moved)
+    {
+        string Folder() => part is { } one ? DataHome.Folder(one) : DataHome.Root;
+        bool Apart() => part is { } one ? DataHome.KeptApart(one) : DataHome.Moved;
+        string follows = Loc.T("跟随数据位置", "In the data folder");
+        async void Again()
+        {
+            await ReadDataAsync();
+            Toast(DataError(part) is null ? Loc.T("可以访问这个文件夹了", "The folder can be reached again") : Loc.T("仍然无法访问这个文件夹", "The folder still cannot be reached"));
         }
-
-        var row = new StackPanel(); row.Children.Add(header); row.Children.Add(details);
-        header.MouseLeftButtonDown += (_, e) => { if (e.OriginalSource is not Button) { Show(!_dataOpen); e.Handled = true; } };
-        Show(_dataOpen);
-        Group(row);
-
-        // Sizes and whether each folder is there are read off the UI thread: a network folder that does not answer holds up nothing.
-        var places = DataHome.Places;
-        _ = Task.Run(() =>
-        {
-            long total = FolderSize(root, null);
-            var parts = Enum.GetValues<DataPart>().ToDictionary(part => part, part =>
+        var row = ButtonRow(id, title, new RowButton(Loc.T("更改…", "Change…"), () => ChangeData(part)),
+            new RowButton(Loc.T("打开", "Open"), () => { if (DataError(part) is null) OpenDataFolder(Folder()); else Again(); }, Plain: true,
+                NameNow: () => DataError(part) is null ? Loc.T("打开", "Open") : Loc.T("重试", "Retry")));
+        row.Value = new RowValue { Get = _ => Apart() ? Folder() : "", Set = (_, _) => { }, Default = _ => "", Outside = true };
+        return row.DefaultText(part is null ? DataHome.Default : follows).Keeps(moved).ResetBy(() => AskDataMove(part, part is null ? DataHome.Default : DataHome.Root))
+            .Message(() => DataError(part) is { } error ? new(DataStartup.FolderProblem(error) + Loc.T("", " ") + (part is { } one ? PartPaused(one)
+                    : Loc.T("存放在这里的数据暂停保存，接入后自动恢复。", "What is kept here is not saved; it resumes once the folder is back.")), MessageKind.Bad)
+                : part is null && DataHome.Places.Leftover is { } leftover ? new(Loc.T($"原位置还有 {leftover.Files.Count} 个文件未删除", $"{leftover.Files.Count} {(leftover.Files.Count == 1 ? "file" : "files")} could not be deleted from the old place"), MessageKind.Plain,
+                    (Loc.T("查看", "Details"), () => ShowLeftover(null)), (Loc.T("重试删除", "Delete again"), () => _ = DeleteAgain()))
+                : null)
+            .Body(() =>
             {
-                string folder = places.Parts.TryGetValue(part, out var apart) ? apart : root;
-                var error = DataHome.FolderError(folder);
-                return (Error: error, Size: error is null ? FolderSize(folder, DataHome.Names(part)) : -1);
-            });
-            return (total, parts);
-        }).ContinueWith(task =>
-        {
-            if (!task.IsCompletedSuccessfully) return;
-            var (total, parts) = task.Result;
-            where.Text = total >= 0 ? root + " · " + Loc.T("已用 ", "") + DataMoveWindow.Size(total) + Loc.T("", " used") : root;
-            foreach (var (part, (error, size)) in parts)
-            {
-                if (sizes.TryGetValue(part, out var text) && size >= 0) text.Text += " · " + DataMoveWindow.Size(size);
-                if (error is not null && problems.TryGetValue(part, out var problem))
+                var where = TextLine("", 12, TextSecondary); where.TextWrapping = TextWrapping.Wrap; where.LineHeight = 18; where.Margin = new Thickness(0, 1, 0, 2);
+                _live.Add(() =>
                 {
-                    problem.Text = DataStartup.FolderProblem(error) + " " + PartPaused(part);
-                    problem.Visibility = Visibility.Visible;
-                    // Its folder is not there: Open would only say so; Retry looks again.
-                    if (opens.TryGetValue(part, out var open)) { open.Content = Loc.T("重试", "Retry"); AutomationProperties.SetName(open, Loc.T("重试", "Retry") + " " + PartName(part)); open.Tag = "retry"; }
-                }
-            }
-        }, TaskScheduler.FromCurrentSynchronizationContext());
+                    long size = part is { } one ? _dataRead?.Parts[one].Size ?? -1 : _dataRead?.Size ?? -1;
+                    where.Text = (part is null || Apart() ? Folder() : follows) + (size < 0 ? "" : part is null ? Loc.T($" · 已用 {DataMoveWindow.Size(size)}", $" · {DataMoveWindow.Size(size)} used") : " · " + DataMoveWindow.Size(size));
+                });
+                return where;
+            });
+        async Task DeleteAgain()
+        {
+            int left = await DeleteLeftoverAsync();
+            Toast(left == 0 ? Loc.T("已删除原位置的文件", "The files in the old place were deleted") : Loc.T($"仍有 {left} 个文件无法删除", $"{left} {(left == 1 ? "file" : "files")} still cannot be deleted"));
+        }
     }
 
-    // One part: its name, where it is and its size; "更改…" offers a folder, or following the data folder again.
-    private FrameworkElement PartRow(DataPart part, Dictionary<DataPart, TextBlock> sizes, Dictionary<DataPart, TextBlock> problems, Dictionary<DataPart, Button> opens)
+    // On the row that leads to the parts: those whose own folder cannot be reached.
+    private RowMessage? DataPartsMessage()
     {
-        bool apart = DataHome.KeptApart(part);
-        string folder = DataHome.Folder(part);
-        var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 8, 12, 8) };
-        labels.Children.Add(TextLine(PartName(part), 13, TextPrimary));
-        var where = TextLine(apart ? folder : Loc.T("跟随数据位置", "Follows the data folder"), 12, TextSecondary); where.TextWrapping = TextWrapping.Wrap;
-        labels.Children.Add(where); sizes[part] = where;
-        var problem = TextLine("", 12, _palette.Negative); problem.TextWrapping = TextWrapping.Wrap; problem.Visibility = Visibility.Collapsed;
-        AutomationProperties.SetLiveSetting(problem, AutomationLiveSetting.Polite);
-        labels.Children.Add(problem); problems[part] = problem;
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        var change = ActionButton(Loc.T("更改…", "Change…"), () => ChangeData(part)); change.Style = (Style)FindResource("SettingsOutlineButton");
-        AutomationProperties.SetName(change, Loc.T("更改", "Change") + " " + PartName(part));
-        buttons.Children.Add(change);
-        if (apart)
-        {
-            Button? open = null;
-            open = ActionButton(Loc.T("打开", "Open"), () => { if ("retry".Equals(open!.Tag)) ShowPage(7); else OpenDataFolder(folder); });
-            open.Style = (Style)FindResource("SettingsOutlineButton"); open.Margin = new Thickness(8, 0, 0, 0);
-            AutomationProperties.SetName(open, Loc.T("打开", "Open") + " " + PartName(part));
-            buttons.Children.Add(open); opens[part] = open;
-        }
-        // A part's default place is the data folder: going back moves its files there.
-        var back = ActionButton(Loc.T("恢复默认", "Use default"), () => AskDataMove(part, DataHome.Root));
-        back.Style = (Style)FindResource("SettingsOutlineButton"); back.Margin = new Thickness(8, 0, 0, 0); back.IsEnabled = apart;
-        AutomationProperties.SetName(back, Loc.T("恢复默认", "Use default") + " " + PartName(part));
-        buttons.Children.Add(back);
-        var row = new Grid { MinHeight = 44 };
-        row.ColumnDefinitions.Add(new ColumnDefinition()); row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.Children.Add(labels); Grid.SetColumn(buttons, 1); row.Children.Add(buttons);
-        return row;
-    }
-
-    // The line under the data folder while files from where it was could not be deleted, with what to do about them.
-    private FrameworkElement LeftoverLine(DataLeftover leftover)
-    {
-        var line = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
-        var dot = new System.Windows.Shapes.Ellipse { Width = 7, Height = 7, Fill = UI.Brush(_palette.Caution) };
-        var text = TextLine(Loc.T($"原位置还有 {leftover.Files.Count} 个文件未删除", $"{leftover.Files.Count} {(leftover.Files.Count == 1 ? "file" : "files")} could not be deleted from the old place"), 12, TextSecondary);
-        line.Children.Add(new MarkedLine(dot, text, 7));
-        Button Link(string label, Action action)
-        {
-            var button = ActionButton(label, action); button.Style = (Style)FindResource("SettingsLink"); button.Margin = new Thickness(10, 0, 0, 0); button.FontSize = 12;
-            return button;
-        }
-        line.Children.Add(Link(Loc.T("查看", "Details"), () => ShowLeftover(null)));
-        line.Children.Add(Link(Loc.T("重试删除", "Delete again"), () => _ = DeleteLeftoverAsync(null)));
-        return line;
+        var gone = Enum.GetValues<DataPart>().Where(part => DataHome.KeptApart(part) && DataError(part) is not null).Select(PartName).ToList();
+        return gone.Count == 0 ? null : new(Loc.T($"无法访问{string.Concat(gone.Select(name => $"“{name}”"))}的文件夹。", $"The folder of {string.Join(", ", gone)} cannot be reached."), MessageKind.Bad,
+            (Loc.T("查看", "Details"), () => Go(new(SettingsPage.General, "data", "places"))));
     }
 
     private static bool Reachable(string folder)
@@ -261,7 +201,7 @@ public sealed partial class SettingsWindow
         if (part is null)
         {
             folders.Add((from, Loc.T("当前数据位置", "the current data folder")));
-            foreach (var (apart, folder) in DataHome.Places.Parts) folders.Add((folder, Loc.T($"“{PartName(apart)}”单独设置的位置", $"the folder the {PartName(apart).ToLowerInvariant()} are kept in")));
+            foreach (var (apart, folder) in DataHome.Places.Parts) folders.Add((folder, Loc.T($"“{PartName(apart)}”单独设置的位置", $"the folder chosen for {PartName(apart)}")));
         }
         else if (!DataHome.Same(to, DataHome.Root)) folders.Add((DataHome.Root, Loc.T("数据位置", "the data folder")));
         foreach (var (folder, name) in folders)
@@ -346,10 +286,10 @@ public sealed partial class SettingsWindow
         newPlace.Children.Add(inputRow);
         body.Children.Add(newPlace);
         var checks = new StackPanel();
-        var checkCard = new Border { Background = UI.Brush(_palette.Inset), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 14, 0, 0), Child = checks };
+        var checkCard = new Border { Background = UI.Brush(_palette.Inset), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 14, 0, 0), MinHeight = 126, Child = checks };
         AutomationProperties.SetLiveSetting(checks, AutomationLiveSetting.Polite);
         body.Children.Add(checkCard);
-        var keep = new CheckBox { Content = TextLine(Loc.T("迁移后保留原位置的文件", "Keep the files in the old place"), 12.5, TextPrimary), Margin = new Thickness(0, 14, 0, 0), IsChecked = false };
+        var keep = new CheckBox { Style = (Style)FindResource("SettingsCheck"), HorizontalAlignment = HorizontalAlignment.Left, Content = TextLine(Loc.T("迁移后保留原位置的文件", "Keep the files in the old place"), 12.5, TextPrimary), Margin = new Thickness(0, 14, 0, 0), IsChecked = false };
         body.Children.Add(keep);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
         var cancel = ActionButton(Loc.T("取消", "Cancel"), shell.Window.Close); cancel.Style = (Style)FindResource("SettingsOutlineButton");
@@ -500,7 +440,7 @@ public sealed partial class SettingsWindow
             var content = new StackPanel();
             content.Children.Add(TextLine(head, 13, TextPrimary, FontWeights.SemiBold));
             var line = TextLine(detail, 12, TextSecondary); line.TextWrapping = TextWrapping.Wrap; content.Children.Add(line);
-            var option = new RadioButton { Content = content, IsChecked = chosen, GroupName = "DataExisting", Margin = new Thickness(0, 0, 0, 10), VerticalContentAlignment = VerticalAlignment.Top };
+            var option = new RadioButton { Style = (Style)FindResource("SettingsRadio"), Content = content, IsChecked = chosen, GroupName = "DataExisting", Margin = new Thickness(0, 0, 0, 10) };
             AutomationProperties.SetName(option, head);
             body.Children.Add(option);
             return option;
@@ -534,11 +474,10 @@ public sealed partial class SettingsWindow
 
     // ---- After a move ----
 
-    // BrimDeck opened again after a move: the About page, and what failed or was left behind.
+    // BrimDeck opened again after a move: where the data is kept, and what failed or was left behind.
     internal void ShowDataMoveResult(DataMoveResult result)
     {
-        _dataOpen = result.Kind == "part";
-        ShowPage(7);
+        Go(new(SettingsPage.General, "data", result.Kind == "part" ? "places" : null));
         if (!result.Ok) ShowMoveFailed(result);
         else if (DataHome.Places.Leftover is not null) ShowLeftover(result);
     }
@@ -629,8 +568,8 @@ public sealed partial class SettingsWindow
             var more = TextLine(Loc.T($"还有 {leftover.Files.Count - 8} 个", $"{leftover.Files.Count - 8} more"), 12, TextSecondary); more.Margin = new Thickness(0, 6, 0, 0); list.Children.Add(more);
         }
         body.Children.Add(list);
-        var note = TextLine(Loc.T("这些文件已不再使用，可以手动删除。删除之前，关于页的“数据存储”中会一直显示这条提醒；下次启动时也会自动重试删除。",
-            "These files are no longer used and can be deleted by hand. Until then the About page's data storage shows this; BrimDeck also tries again at its next start."), 12, TextSecondary);
+        var note = TextLine(Loc.T("这些文件已不再使用，可以手动删除。删除之前，“常规 › 存储”中会一直显示这条提醒；下次启动时也会自动重试删除。",
+            "These files are no longer used and can be deleted by hand. Until then General › Storage shows this; BrimDeck also tries again at its next start."), 12, TextSecondary);
         note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(0, 12, 0, 0); body.Children.Add(note);
         var status = TextLine("", 12, _palette.Negative); status.TextWrapping = TextWrapping.Wrap; status.Margin = new Thickness(0, 8, 0, 0); status.Visibility = Visibility.Collapsed;
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
@@ -642,7 +581,7 @@ public sealed partial class SettingsWindow
         again = ActionButton(Loc.T("重试删除", "Delete again"), async () =>
         {
             again!.IsEnabled = false;
-            int left = await DeleteLeftoverAsync(null);
+            int left = await DeleteLeftoverAsync();
             if (left == 0) shell.Window.Close();
             else { status.Text = Loc.T($"仍有 {left} 个文件无法删除。", $"{left} files still cannot be deleted."); status.Visibility = Visibility.Visible; again.IsEnabled = true; }
         }, true);
@@ -651,15 +590,14 @@ public sealed partial class SettingsWindow
         shell.Window.ShowModal();
     }
 
-    // Deletes the leftover files again and shows the About page as it now is; returns how many stay.
-    private async Task<int> DeleteLeftoverAsync(Action? done)
+    // Deletes the leftover files again; returns how many stay.
+    private async Task<int> DeleteLeftoverAsync()
     {
         if (DataHome.Places.Leftover is not { } leftover) return 0;
         var left = await Task.Run(() => DataMove.DeleteAgain(leftover));
         try { DataHome.Save(DataHome.Places with { Leftover = left.Count > 0 ? leftover with { Files = left } : null }); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        if (On(7)) ShowPage(7);
-        done?.Invoke();
+        RefreshRows();
         return left.Count;
     }
 }

@@ -1,14 +1,12 @@
-using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Shapes;
 using BrimDeck.Core;
 
 namespace BrimDeck;
 
-// "时区" on the general page: the zone BrimDeck shows times in (DeckTime). It follows Windows unless another is chosen.
+// "时区" on the General page: the zone BrimDeck shows times in (DeckTime). It follows Windows unless another is chosen.
 public sealed partial class SettingsWindow
 {
     // The zones as named in a language. Reading them takes a moment, so it begins with the page and off the UI thread.
@@ -25,37 +23,49 @@ public sealed partial class SettingsWindow
     // Off-peak hours are Windows' own; said beside them while the times are shown in another zone.
     private static string WindowsZoneNote => DeckTime.Zone.Id == TimeZoneInfo.Local.Id ? "" : Loc.T("按 Windows 时区计算。", " In Windows' time zone.");
 
-    private FrameworkElement TimeZoneRow()
+    private RowSpec TimeZoneRow()
     {
         string title = Loc.T("时区", "Time zone"), follow = Loc.T("跟随 Windows", "Follow Windows");
-        var zones = TimeZones();
-        string Label() => S.TimeZone.Length == 0 ? follow : TimeZoneList.Label(S.TimeZone, Loc.Culture, DateTimeOffset.UtcNow) ?? follow;
-        string shown = Label();
-        // Drawn as the other boxes of the group are (SettingsCombo), with the searchable list of the quota sources.
-        var select = new DropDownButton { Style = (Style)FindResource("SettingsButton"), Value = () => shown, Width = 220, Height = 31, Padding = new Thickness(9, 0, 10, 0),
-            HorizontalContentAlignment = HorizontalAlignment.Stretch, Background = UI.Brush(_palette.Input), BorderBrush = UI.Brush(_palette.InputBorder) };
-        var content = new DockPanel();
-        var arrow = new Path { Data = Geometry.Parse("M0.5,0.5 L4.5,4.5 L8.5,0.5"), Width = 9, Height = 5, StrokeThickness = 1.25, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
-            StrokeLineJoin = PenLineJoin.Round, Stroke = UI.Brush(TextSecondary), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 1, 0, 0) };
-        DockPanel.SetDock(arrow, Dock.Right); content.Children.Add(arrow);
-        var words = TextLine(shown, 12, TextPrimary); words.VerticalAlignment = VerticalAlignment.Center; words.TextTrimming = TextTrimming.CharacterEllipsis;
-        content.Children.Add(words);
-        select.Content = content;
-        AutomationProperties.SetName(select, title); AutomationProperties.SetAutomationId(select, "time-zone");
-        void Show() { shown = Label(); words.Text = shown; }
-        select.Click += async (_, _) =>
+        string Name(string id) => id.Length == 0 ? follow : TimeZoneList.Label(id, Loc.Culture, DateTimeOffset.UtcNow) ?? follow;
+        return new RowSpec("timeZone", title)
         {
-            if (select.CloseMenu is { } close) { close(); return; }
-            var list = await zones;
-            if (!select.IsLoaded || select.CloseMenu is not null) return;
-            // Built each time: the offsets are those of the moment, and the choice made last is the one marked.
-            using (OwnFonts()) TimeZoneMenu(select, list, follow, Show)();
-        };
-        return Row(title, select, help: () => Loc.T("时钟、日程、提醒、通知和用量统计按这里的时区显示。日程的时间不会换算：8:00 的日程换时区后仍是 8:00。\n天气仍按城市的当地时间显示；AI 工具的低峰时间和主题的昼夜切换仍按 Windows 的时区。",
-            "The clock, events, reminders, notices and usage statistics are shown in this time zone. Events are not converted: one at 8:00 stays at 8:00 in the new zone.\nWeather stays in the city's own time; AI tools' off-peak hours and a theme's day and night stay in Windows' time zone."));
+            Value = Bind(s => s.TimeZone, (s, id) => s.TimeZone = id), OptionText = id => Name(id as string ?? ""),
+            Control = row =>
+            {
+                var zones = TimeZones(); bool waiting = false;
+                var words = TextLine("", 12.5); words.VerticalAlignment = VerticalAlignment.Center; words.TextTrimming = TextTrimming.CharacterEllipsis;
+                var select = PickButton(title, words); AutomationProperties.SetAutomationId(select, "time-zone");
+                void Show()
+                {
+                    string text = waiting ? Loc.T("正在读取时区…", "Reading the time zones…") : Name(S.TimeZone);
+                    if (words.Text == text) return;
+                    words.Text = text;
+                    // As wide as its words, within the widths of the other lists.
+                    words.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); select.Width = Math.Clamp(Math.Ceiling(words.DesiredSize.Width) + 44, 150, 280);
+                }
+                select.Click += async (_, _) =>
+                {
+                    if (select.CloseMenu is { } close) { close(); return; }
+                    if (waiting) return;
+                    TimeZoneList list;
+                    if (zones.IsCompletedSuccessfully) list = zones.Result;
+                    else
+                    {
+                        waiting = true; Show();
+                        try { list = await zones; } finally { waiting = false; Show(); }
+                    }
+                    if (!select.IsLoaded || select.CloseMenu is not null) return;
+                    // Built each time: the offsets are those of the moment, and the choice made last is the one marked.
+                    using (OwnFonts()) TimeZoneMenu(select, list, follow, id => SetRow(row, id))();
+                };
+                return new(select, Show);
+            }
+        }.Words("时差", "时间不对", "当地时间", "local time", "UTC", "GMT")
+            .Help(Loc.T("时钟、日程、提醒、通知和用量统计按这里的时区显示。日程的时间不会换算：8:00 的日程换时区后仍是 8:00。\n计划页的历法、节日和每周第一天默认跟随这里的时区。\n天气仍按城市的当地时间显示；AI 工具的低峰时间和主题的昼夜切换仍按 Windows 的时区。",
+                "The clock, events, reminders, notices and usage statistics are shown in this time zone. Events are not converted: one at 8:00 stays at 8:00 in the new zone.\nThe planner’s calendar, holidays and first day of the week follow it unless chosen there.\nWeather stays in the city’s own time; AI tools’ off-peak hours and a theme’s day and night stay in Windows’ time zone."));
     }
 
-    private Action TimeZoneMenu(DropDownButton select, TimeZoneList list, string follow, Action chosen)
+    private Action TimeZoneMenu(DropDownButton select, TimeZoneList list, string follow, Action<string> choose)
     {
         var now = DateTimeOffset.UtcNow;
         var items = new StackPanel();
@@ -80,7 +90,7 @@ public sealed partial class SettingsWindow
             {
                 select.CloseMenu?.Invoke();
                 if (id == S.TimeZone) return;
-                PopupMotion.AfterClose(() => { Change(s => s.TimeZone = id); chosen(); });
+                PopupMotion.AfterClose(() => choose(id));
             };
             if (selected) current = item;
             items.Children.Add(item);

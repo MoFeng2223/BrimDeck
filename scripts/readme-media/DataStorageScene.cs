@@ -7,7 +7,7 @@ using BrimDeck.Core;
 
 namespace ReadmeMedia;
 
-// About › 数据存储 (SettingsData): the data folder moved, its parts listed (one kept in a folder that is there, one on a drive
+// General › 存储 (SettingsData): the data folder moved, its parts listed (one kept in a folder that is there, one on a drive
 // that is not) and files a move left behind; and the windows of a move (DataMoveWindow, DataUnavailableDialog). The data folder
 // is a temporary one, so nothing of the user's is read or written. For checking, not for the README.
 internal sealed partial class Renderer
@@ -31,9 +31,9 @@ internal sealed partial class Renderer
                 Leftover = new(Path.Combine(home, "Local", "BrimDeck"), [new("shelf\\a1b2c3.dat", DataMove.InUse), new("notices\\notices.dat", DataMove.Denied), new("crash.log", DataMove.InUse)]),
             }.WithPart(DataPart.Agenda, sync).WithPart(DataPart.Shelf, @"Q:\BrimDeck"));
             string tail = Loc.IsEnglish ? "-en" : "";
-            await CheckPage("data-storage" + tail, 7, 1500, SettingsTheme.Light);
-            await CheckPage("data-storage-open" + tail, 7, 1900, SettingsTheme.Light, window => Program.SetField(window, "_dataOpen", true));
-            await CheckPage("data-storage-open-dark" + tail, 7, 1900, SettingsTheme.Dark, window => Program.SetField(window, "_dataOpen", true));
+            await SettingsWindowShot(new(BrimDeck.SettingsPage.General, "data"), SettingsTheme.Light, 840, 780, false, null, "data-storage" + tail);
+            await SettingsWindowShot(new(BrimDeck.SettingsPage.General, "data", "places"), SettingsTheme.Light, 840, 780, false, null, "data-storage-parts" + tail);
+            await SettingsWindowShot(new(BrimDeck.SettingsPage.General, "data", "places"), SettingsTheme.Dark, 1040, 780, false, null, "data-storage-parts-dark" + tail);
 
             // The windows are internal to BrimDeck: made through reflection, driven through IDataMoveView.
             var moveType = Type.GetType("BrimDeck.DataMoveWindow, BrimDeck")!;

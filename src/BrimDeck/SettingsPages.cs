@@ -39,7 +39,7 @@ public sealed partial class SettingsWindow
         _appRowMotionVersions.Clear(); _sourceRows.Clear(); _ringChoices.Clear(); _appRows = null;
         _exceptionsReservedHeight = 0; _exceptionsOpen = false; _exceptionsHost = null; _ignoredOpen = false; _ignoredHost = null;
         if (_scroll is not null) _scroll.ScrollChanged -= ExceptionsScrollChanged;
-        _refreshSensors = null; _categories = _favorites = null; _aboutUpdateView = null;
+        _refreshSensors = null; _categories = _favorites = null;
     }
     // The displays were connected, removed or rearranged.
     internal void DisplaysChanged() { if (IsLoaded) Rebuild(); }

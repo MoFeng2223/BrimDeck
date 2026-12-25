@@ -151,7 +151,7 @@ public partial class App : Application
         }
         SetCurrentProcessExplicitAppUserModelID("BrimDeck.Desktop");
         ProcessSpeed.UseAboveNormalPriority();
-        // Where the data is (About › 数据存储). A data folder that cannot be reached is asked about before anything is read, so
+        // Where the data is (General › 存储). A data folder that cannot be reached is asked about before anything is read, so
         // that no empty data is started somewhere else.
         if (!DataStartup.Load()) { Shutdown(); return; }
         RecordCrashes();
@@ -276,7 +276,7 @@ public partial class App : Application
             _settingsEvent = new EventWaitHandle(false, EventResetMode.AutoReset, eventName);
             _listener = ThreadPool.RegisterWaitForSingleObject(_settingsEvent, (_, _) => Dispatcher.BeginInvoke(ShowFromRelaunch), null, Timeout.Infinite, false);
         });
-        // After a data move (DataMover) the About page says how it went; files an earlier move could not delete are tried again.
+        // After a data move (DataMover) the settings say how it went; files an earlier move could not delete are tried again.
         Dispatcher.BeginInvoke(() => Step(AfterDataMove), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         _ = DataStartup.CheckParts(Lifetime.Token);
         if (e.Args.Contains("--settings")) OpenSettings();

@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace BrimDeck.Core;
 
-// The parts of BrimDeck's data that can be kept in a folder of their own (About › 数据存储). Each keeps its usual names in
+// The parts of BrimDeck's data that can be kept in a folder of their own (General › 存储). Each keeps its usual names in
 // that folder (Names), so a part that follows the data folder and one kept elsewhere hold the same files.
 public enum DataPart { Agenda, Shelf, Notices, Updates, Themes, Backups }
 

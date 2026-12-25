@@ -5,7 +5,7 @@ using BrimDeck.Core;
 
 namespace BrimDeck;
 
-// The data folder at start (About › 数据存储): one the user moved the data to that cannot be reached now (a drive not plugged
+// The data folder at start (General › 存储): one the user moved the data to that cannot be reached now (a drive not plugged
 // in) is asked about before anything is read, so BrimDeck never starts an empty copy in its place.
 internal static class DataStartup
 {
@@ -87,8 +87,8 @@ internal static class DataStartup
         if (stop.IsCancellationRequested || errors.Count == 0) return;
         var details = string.Join("\n\n", errors.Select(p =>
             $"{SettingsWindow.PartName(p.Key)}\n{p.Value}\n{FolderProblem(p.Error!)} {SettingsWindow.PartPaused(p.Key)}"));
-        MessageBox.Show(Loc.T($"部分数据位置暂时无法访问，原路径已保留。\n\n{details}\n\n可在“设置 → 关于 → 数据存储”中检查这些位置。",
-            $"Some data folders are unavailable. Their paths have been kept.\n\n{details}\n\nCheck them in Settings → About → Data storage."),
+        MessageBox.Show(Loc.T($"部分数据位置暂时无法访问，原路径已保留。\n\n{details}\n\n可在“设置 → 常规 → 存储”中检查这些位置。",
+            $"Some data folders are unavailable. Their paths have been kept.\n\n{details}\n\nCheck them in Settings → General → Storage."),
             "BrimDeck", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
@@ -111,8 +111,8 @@ internal sealed class DataUnavailableDialog : ControlDialog
             : Loc.T($"BrimDeck 的数据保存在 {root}，但现在找不到这个文件夹。为避免在别处生成一份空白数据，BrimDeck 暂不启动。",
                 $"BrimDeck keeps its data in {root}, but this folder cannot be found now. BrimDeck does not start, so that no empty data is made elsewhere."), 14, 13, Palette.Primary);
         var notice = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 12, 14, 12), Margin = new Thickness(0, 16, 0, 0), Background = UI.Brush(Palette.Inset) };
-        notice.Child = Text(Loc.T($"选择“改回默认位置”后，BrimDeck 使用 {DataHome.Default} 中的数据；那里没有数据时，从初始设置开始。{root} 中的数据不会改动，可以之后在“关于”页重新选择它。",
-            $"With \"Use the default place\", BrimDeck uses the data in {DataHome.Default}, starting from the initial settings if there is none. The data in {root} is left as it is; you can choose it again later on the About page."), 12, Palette.Secondary);
+        notice.Child = Text(Loc.T($"选择“改回默认位置”后，BrimDeck 使用 {DataHome.Default} 中的数据；那里没有数据时，从初始设置开始。{root} 中的数据不会改动，可以之后在“设置 → 常规 → 存储”中重新选择它。",
+            $"With \"Use the default place\", BrimDeck uses the data in {DataHome.Default}, starting from the initial settings if there is none. The data in {root} is left as it is; you can choose it again later in Settings → General → Storage."), 12, Palette.Secondary);
         Body.Children.Add(notice);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 22, 0, 0) };
         Button Make(string text, Answer answer, bool primary)
