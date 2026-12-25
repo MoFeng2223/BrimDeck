@@ -57,6 +57,21 @@ internal static class ConfigBackupTests
             && package.Prices.Single().Model == "acme/model-1" && package.Keys[keyed.InstanceId] == "sk-test-123" && package.Manifest.Computer == "STUDY-PC"
             && Unpack(noKeyBytes).Keys.Count == 0 && !Encoding.UTF8.GetString(noKeyBytes).Contains("keys.json"));
 
+        // A package written to a file that is there already, then to one held open: whole, or not at all.
+        var saved = Path.Combine(root, "backup-save", "mine.brimbackup");
+        Directory.CreateDirectory(Path.GetDirectoryName(saved)!);
+        File.WriteAllText(saved, "earlier");
+        bool refused = false;
+        using (File.Open(saved, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            try { ConfigBackup.Save(saved, Content(settings)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { refused = true; }
+        }
+        bool untouched = File.ReadAllText(saved) == "earlier" && Directory.GetFiles(Path.GetDirectoryName(saved)!).Length == 1;
+        ConfigBackup.Save(saved, Content(settings));
+        check("Saving a backup replaces the file, and a failed save keeps the earlier file and leaves no partial one",
+            refused && untouched && Unpack(File.ReadAllBytes(saved)).Settings.Width == 812 && Directory.GetFiles(Path.GetDirectoryName(saved)!).Length == 1);
+
         // Invalid archives, truncated settings, newer-version refusal, and older-version migration.
         using var empty = new MemoryStream();
         using (var zip = new ZipArchive(empty, ZipArchiveMode.Create, true)) zip.CreateEntry("readme.txt");

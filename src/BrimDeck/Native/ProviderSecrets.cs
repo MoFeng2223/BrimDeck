@@ -41,16 +41,19 @@ public sealed class ProviderSecrets(string directory) : IProviderSecrets
         }
     }
 
-    public void Write(Guid instanceId, string secret)
+    public void Write(Guid instanceId, string secret) => Write(new Dictionary<Guid, string> { [instanceId] = secret });
+
+    // Several at once: all of them are written or, when that fails, none. An empty one is taken away.
+    public void Write(IReadOnlyDictionary<Guid, string> secrets)
     {
         lock (_gate)
         {
             var values = new Dictionary<Guid, string>(LoadForWrite());
             // Nothing to take away; a store that could not be read (LoadForWrite) is still started afresh.
-            if (secret.Length == 0 && _cached is not null && !values.ContainsKey(instanceId)) return;
-            if (secret.Length == 0) values.Remove(instanceId);
-            else
+            if (_cached is not null && secrets.All(one => one.Value.Length == 0 && !values.ContainsKey(one.Key))) return;
+            foreach (var (instanceId, secret) in secrets)
             {
+                if (secret.Length == 0) { values.Remove(instanceId); continue; }
                 var plain = Encoding.UTF8.GetBytes(secret);
                 try { values[instanceId] = Convert.ToBase64String(ProtectedData.Protect(plain, null, DataProtectionScope.CurrentUser)); }
                 finally { CryptographicOperations.ZeroMemory(plain); }

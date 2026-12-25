@@ -112,7 +112,7 @@ public sealed partial class SettingsWindow
     }
     private void LeaveUsage()
     {
-        LoginChanged -= LoginsMoved; _sourceTestCancellation?.Cancel();
+        LoginChanged -= LoginsMoved; _sourceTestCancellation?.Cancel(); TellUnsavedKey();
         _priceTable = null; _priceSearch = null; _priceCount = null; _priceUpdated = _priceNote = null; _priceReading++;
     }
 

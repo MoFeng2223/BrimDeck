@@ -16,6 +16,14 @@ namespace BrimDeck;
 public sealed partial class SettingsWindow
 {
     private CancellationTokenSource? _sourceTestCancellation;
+    // What to say of a key that the open page could not save, null once it was saved or typed again.
+    private Func<string?>? _unsavedKey;
+    // The page is being left: said once the next one is shown, which clears the window's line.
+    private void TellUnsavedKey()
+    {
+        if (_unsavedKey?.Invoke() is { } problem) Dispatcher.BeginInvoke(() => WhenShown(() => SaveStatus(problem, true)));
+        _unsavedKey = null;
+    }
 
     private List<RowSpec> ConnectionRows(AppEntry app)
     {
@@ -77,7 +85,7 @@ public sealed partial class SettingsWindow
 
         // ---- Keys ----
         string stored = Loc.T("加密保存在本机。", "Stored encrypted on this PC."), replace = Loc.T("已保存，输入新值以更换", "Saved. Enter a new one to replace it");
-        string keyFault = "", pairFault = "";
+        string keyFault = "", pairFault = ""; RowSpec? key = null;
         string cannotSave = Loc.T("密钥保存失败，请检查本机设置目录。", "The key could not be saved. Check the local settings folder.");
         bool HasKey() => S.Entry(id) is { } now && now.SecretRevision != Guid.Empty;
         // The keys are in an encrypted file, so both go on off the UI thread.
@@ -91,14 +99,22 @@ public sealed partial class SettingsWindow
                 // The application was removed or given another source meanwhile: the key was for the one before.
                 if (S.Entry(id)?.QuotaSource != source) { await Task.Run(() => _app.Secrets.Delete(id)); return true; }
             }
-            catch (Exception ex) when (IsSecretFault(ex)) { return false; }
+            catch (Exception ex) when (IsSecretFault(ex)) { NotSaved(); return false; }
             Change(s => { if (s.Entry(id) is { } now) now.SecretRevision = secret.Length == 0 ? Guid.Empty : Guid.NewGuid(); });
             return true;
+        }
+        // The row says that its key was not saved, for as long as its page is open; from then on the window does, naming the application. The
+        // click that leaves the page is also what saves the key, so the page may be left before the failure or right after it.
+        void NotSaved()
+        {
+            string? Unsaved() => S.Entry(id) is { } now ? Loc.T($"“{now.Name}”的密钥保存失败，请检查本机设置目录。", $"The key for {now.Name} could not be saved. Check the local settings folder.") : null;
+            if (_sub?.Sections.Any(section => section.Rows.Contains(key!)) == true) _unsavedKey = () => keyFault == cannotSave || pairFault == cannotSave ? Unsaved() : null;
+            else if (Unsaved() is { } problem) WhenShown(() => SaveStatus(problem, true));
         }
         // One save at a time, and a test waits for the one under way.
         Task<bool> saving = Task.FromResult(true);
         SecretField? only = null, secretPart = null; TextBox? idPart = null; Action showId = () => { }; bool idTyped = false, filling = false;
-        var key = new RowSpec(AppRowId(id, "key"), Loc.T("API 密钥", "API key"))
+        key = new RowSpec(AppRowId(id, "key"), Loc.T("API 密钥", "API key"))
         {
             Control = row =>
             {

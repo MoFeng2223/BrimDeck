@@ -121,9 +121,9 @@ public sealed partial class SettingsWindow
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return -1; }
     }
 
-    private void OpenDataFolder(string folder)
+    private async void OpenDataFolder(string folder)
     {
-        if (!Reachable(folder)) { SaveStatus(Loc.T("无法访问这个文件夹。", "The folder cannot be reached."), true); return; }
+        if (!await Task.Run(() => Reachable(folder))) { SaveStatus(Loc.T("无法访问这个文件夹。", "The folder cannot be reached."), true); return; }
         OpenFolder(folder);
     }
 
@@ -369,14 +369,26 @@ public sealed partial class SettingsWindow
             typing.Stop(); typing.Start();
         };
         input.KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Enter) { typing.Stop(); Check(); e.Handled = true; } };
-        browse.Click += (_, _) =>
+        bool browsing = false;
+        browse.Click += async (_, _) =>
         {
+            if (browsing) return;
+            // Starts at the folder in the box, or the nearest one above it that exists. A place that does not answer is not waited for long:
+            // the dialog then starts where Windows opens it.
+            string? near = null;
+            if (DataHome.FullPath(input.Text) is { } typed)
+            {
+                browsing = true;
+                var looking = Task.Run(() => Native.DiskSpace.Existing(typed));
+                if (await Task.WhenAny(looking, Task.Delay(1000)) == looking) near = await looking;
+                browsing = false;
+                if (!shell.Window.IsLoaded) return;
+            }
             var dialog = new Microsoft.Win32.OpenFolderDialog
             {
                 Title = part is { } chosenPart ? Loc.T($"选择{PartName(chosenPart)}的位置", $"Choose where to keep the {PartName(chosenPart).ToLowerInvariant()}") : Loc.T("选择数据位置", "Choose the data folder"),
             };
-            // Starts at the folder in the box, or the nearest one above it that exists.
-            if (DataHome.FullPath(input.Text) is { } typed && Native.DiskSpace.Existing(typed) is { } near) dialog.InitialDirectory = near;
+            if (near is not null) dialog.InitialDirectory = near;
             if (dialog.ShowDialog(shell.Window) != true) return;
             input.Text = dialog.FolderName;
             input.CaretIndex = input.Text.Length;
@@ -546,11 +558,19 @@ public sealed partial class SettingsWindow
         string title = Loc.T("数据已迁移，原位置有文件未删除", "Moved; some files stay in the old place");
         var shell = SyncDialog(title, 480);
         var body = shell.Body;
-        long size = leftover.Files.Sum(file => { try { var info = new FileInfo(Path.Combine(leftover.Folder, file.Path)); return info.Exists ? info.Length : 0; } catch (Exception) { return 0; } });
         string now = result?.Kind == "part" && result.Part is { } part ? DataHome.Folder(part) : DataHome.Root;
-        var intro = TextLine(Loc.T($"BrimDeck 现在使用 {now}。原位置 {leftover.Folder} 有 {leftover.Files.Count} 个文件没有删除，仍占用 {DataMoveWindow.Size(size)}：",
-            $"BrimDeck now uses {now}. {leftover.Files.Count} files in {leftover.Folder} could not be deleted and still take {DataMoveWindow.Size(size)}:"), 12.5, TextPrimary);
+        var intro = TextLine(Intro(Loc.T("，正在计算占用的空间", "; reading the space they take")), 12.5, TextPrimary);
         intro.TextWrapping = TextWrapping.Wrap; body.Children.Add(intro);
+        string Intro(string takes) => Loc.T($"BrimDeck 现在使用 {now}。原位置 {leftover.Folder} 有 {leftover.Files.Count} 个文件没有删除{takes}：",
+            $"BrimDeck now uses {now}. {leftover.Files.Count} files in {leftover.Folder} could not be deleted{takes}:");
+        // The old place may be on a drive that is slow or gone; when it cannot be reached, no size is given.
+        async void Measure()
+        {
+            long? size = await Task.Run(() => !Reachable(leftover.Folder) ? (long?)null
+                : leftover.Files.Sum(file => { try { var info = new FileInfo(Path.Combine(leftover.Folder, file.Path)); return info.Exists ? info.Length : 0; } catch (Exception) { return 0; } }));
+            intro.Text = Intro(size is { } taken ? Loc.T($"，仍占用 {DataMoveWindow.Size(taken)}", $" and still take {DataMoveWindow.Size(taken)}") : "");
+        }
+        Measure();
         var list = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
         foreach (var file in leftover.Files.Take(8))
         {
@@ -594,9 +614,13 @@ public sealed partial class SettingsWindow
     private async Task<int> DeleteLeftoverAsync()
     {
         if (DataHome.Places.Leftover is not { } leftover) return 0;
-        var left = await Task.Run(() => DataMove.DeleteAgain(leftover));
-        try { DataHome.Save(DataHome.Places with { Leftover = left.Count > 0 ? leftover with { Files = left } : null }); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        var left = await Task.Run(() =>
+        {
+            var left = DataMove.DeleteAgain(leftover);
+            try { DataHome.Save(DataHome.Places with { Leftover = left.Count > 0 ? leftover with { Files = left } : null }); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            return left;
+        });
         RefreshRows();
         return left.Count;
     }

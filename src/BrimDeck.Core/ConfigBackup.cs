@@ -62,6 +62,20 @@ public static class ConfigBackup
         if (content.ProtectedSecrets is { Length: > 0 } secrets) Add(ProtectedEntry, secrets);
     }
 
+    // Writes a package to a file: all of it, or, when it cannot be written, none of it, and a file already there stays as it was.
+    public static void Save(string path, BackupContent content) => WriteWhole(path, temporary => { using var stream = File.Create(temporary); Write(stream, content); });
+
+    private static void WriteWhole(string path, Action<string> write)
+    {
+        var temporary = path + ".tmp";
+        try { write(temporary); File.Move(temporary, path, true); }
+        catch
+        {
+            try { File.Delete(temporary); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            throw;
+        }
+    }
+
     // Reads a package and brings its settings up to the running version (SettingsMigrations). A file that is not a package, or a
     // damaged one, throws BackupException(NotBackup); one from a later version throws BackupException(Newer).
     public static BackupPackage Read(Stream stream, Version running)
@@ -172,9 +186,7 @@ public static class ConfigBackup
             if (ThemePath(path) is not { } safe) continue;
             var full = Path.Combine(folder, safe.Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-            var temporary = full + ".tmp";
-            File.WriteAllBytes(temporary, bytes);
-            File.Move(temporary, full, true);
+            WriteWhole(full, temporary => File.WriteAllBytes(temporary, bytes));
         }
     }
 
@@ -253,9 +265,7 @@ public static class ConfigBackup
             if (SoundPath(path) is not { } safe) continue;
             var full = Path.Combine(folder, safe.Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-            var temporary = full + ".tmp";
-            File.WriteAllBytes(temporary, bytes);
-            File.Move(temporary, full, true);
+            WriteWhole(full, temporary => File.WriteAllBytes(temporary, bytes));
         }
     }
 

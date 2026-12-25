@@ -452,12 +452,8 @@ public partial class App : Application
                 { _settingsWindow?.SaveStatus(Loc.T("密钥文件无法更新，请检查本机设置目录后重试。", "The key file could not be updated. Check the local settings folder and try again."), true); return; }
             }
         }
-        // A mailbox that was removed takes its saved code or sign-in with it.
-        foreach (var removed in Settings.MailAccounts.Where(account => settings.MailAccounts.All(next => next.Id != account.Id)).ToList())
-        {
-            try { Secrets.Delete(removed.Id); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { NoticeCenter.Log(ex); }
-        }
+        // A mailbox that was removed takes its saved code or sign-in with it, once it is disconnected (below).
+        var removedMail = Settings.MailAccounts.Select(account => account.Id).Except(settings.MailAccounts.Select(account => account.Id)).ToDictionary(id => id, _ => "");
         bool syncEnabled = settings.UsageAutoSync && !Settings.UsageAutoSync;
         // A panel whose collapsed style changes morphs its surface into the new form (MainWindow.MorphShape).
         var styles = Decks.ToDictionary(deck => deck, deck => deck.PanelSettings.Style);
@@ -528,6 +524,7 @@ public partial class App : Application
         Notices.ApplySettings();
         Agents.ApplyDesktopSettings();
         Mail.ApplySettings();
+        if (removedMail.Count > 0) DropMailSecrets(removedMail);
         // The planner's to-dos left on earlier days move to today once the setting says so (AgendaCenter.ApplySettings).
         Agenda.ApplySettings();
         var dataKey = DataKey(); bool dataChanged = dataKey != _dataKey; _dataKey = dataKey;
@@ -947,7 +944,9 @@ public partial class App : Application
             }
         }
     }
-    public void QueueSave() { _save.Stop(); _save.Start(); }
+    public void QueueSave() { _edits++; _save.Stop(); _save.Start(); }
+    // Counts the changes of the settings, each of which asks for a save: an import that goes on in the background notices one made meanwhile.
+    private int _edits;
     // The settings are turned into text here, where they live, and written on the thread pool: writing the file (and the virus
     // scan that follows a write) took 60 ms and more, which showed as a stall after every page switch. Writes run one after
     // another in the order they were asked for, so the newest settings always land last.
@@ -975,15 +974,38 @@ public partial class App : Application
         {
             try { work(); } catch (Exception ex) when (ex is not OutOfMemoryException) { System.Diagnostics.Debug.WriteLine(ex); }
         }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
-    // Before the process ends, the last writes of the settings and the usage readings must have reached the disk (five seconds for both).
-    private void FinishWriting() { try { Task.WaitAll([_writing, _keepingUsage], TimeSpan.FromSeconds(5)); } catch (AggregateException) { } }
+    // Changes of the key file (an empty secret is deleted) are made the same way, in the order they were asked for on the UI thread: the code
+    // of a mailbox just removed is not deleted after an import has brought it back. The caller awaits the task for a failure.
+    private Task _keepingSecrets = Task.CompletedTask;
+    internal Task KeepSecrets(IReadOnlyDictionary<Guid, string> secrets)
+        => _keepingSecrets = _keepingSecrets.ContinueWith(_ => Secrets.Write(secrets), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+    internal async void DropMailSecrets(IReadOnlyDictionary<Guid, string> removed)
+    {
+        try { await KeepSecrets(removed); }
+        catch (Exception ex) when (IsSecretFault(ex))
+        {
+            NoticeCenter.Log(ex);
+            // Told after the save the removal itself asked for, which clears the line when it is done.
+            if (_save.IsEnabled) FlushSettings();
+            await _writing; await Dispatcher.Yield(DispatcherPriority.Background);
+            _settingsWindow?.SaveStatus(Loc.T("无法删除已移除邮箱的登录凭据，请检查本机设置目录。", "The removed mailbox's credential could not be deleted. Check the local settings folder."), true);
+        }
+    }
+    internal static bool IsSecretFault(Exception ex) => ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or System.Security.Cryptography.CryptographicException;
+    // Before the process ends, the last writes of the settings, the usage readings and the key file must have reached the disk (five seconds
+    // for all). An export the user asked for is written to its end, however slow the place it goes to.
+    private void FinishWriting()
+    {
+        try { Task.WaitAll([_writing, _keepingUsage, _keepingSecrets], TimeSpan.FromSeconds(5)); } catch (AggregateException) { }
+        try { _exporting.Wait(); } catch (AggregateException) { }
+    }
     // The settings window records its size before the final save; closing it during shutdown would be too late.
     // Every panel powers off first (MainWindow.Lifecycle.cs): the islands draw back into dots that sink down through the floor, then the process ends. The
     // settings window goes at once, so the exit answers immediately. A panel that never reports back cannot hold the exit up:
     // the process ends anyway once the longest power-off would have finished.
     public void ExitApplication()
     {
-        if (Exiting) return;
+        if (Exiting || AfterImport(ExitApplication)) return;
         Exiting = true; Lifetime.Cancel(); _settingsWindow?.RememberSize(); FlushSettings(); Notices?.Flush(); Agenda?.Flush();
         _settingsWindow?.Hide();
         var decks = Decks.ToList();
@@ -998,7 +1020,15 @@ public partial class App : Application
     }
     internal void InstallUpdate()
     {
+        if (AfterImport(InstallUpdate)) return;
         if (Updates.PrepareRestart(() => { FinishWriting(); Profiles.Keep(Settings); Store.Save(Settings); })) ExitApplication();
+    }
+    // Signing out ends the app without ExitApplication: an import under way is finished first, while the app can still take its settings.
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+    {
+        var frame = new DispatcherFrame();
+        if (AfterImport(() => frame.Continue = false)) Dispatcher.PushFrame(frame);
+        base.OnSessionEnding(e);
     }
     protected override void OnExit(ExitEventArgs e)
     {

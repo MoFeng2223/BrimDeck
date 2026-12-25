@@ -19,7 +19,16 @@ internal static class ProviderSecretsChecks
             store.Write(two, "second-key");
             check("secrets: saved keys read back", store.Read(one) == "first-key" && store.Read(two) == "second-key");
 
+            // Several changes at once: with the file held open none is made, afterwards all are.
             var file = Path.Combine(folder, "secrets.dat");
+            Guid three = Guid.NewGuid(); bool refused = false;
+            var changes = new Dictionary<Guid, string> { [one] = "", [two] = "second-again", [three] = "third-key" };
+            using (File.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+                try { store.Write(changes); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { refused = true; }
+            bool none = store.Read(one) == "first-key" && store.Read(two) == "second-key" && store.Read(three) == "";
+            store.Write(changes);
+            check("secrets: several changes are saved together, or none of them when the file cannot be replaced",
+                refused && none && store.Read(one) == "" && store.Read(two) == "second-again" && store.Read(three) == "third-key");
             var damaged = Encoding.UTF8.GetBytes("{\"" + one + "\":\"AQAAANCMnd8BFdERjHoAwE");
             File.WriteAllBytes(file, damaged);
             check("secrets: writing over an unreadable file succeeds, reads back, and sets aside the damaged file",
