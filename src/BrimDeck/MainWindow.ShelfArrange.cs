@@ -168,7 +168,6 @@ public partial class MainWindow
         share = ShelfLayout.ClampShare(Math.Round(share, 1), Settings.ShelfFileView);
         if (Math.Abs(share - Settings.ShelfFileShare) < .05) { RenderShelf(); return; }
         _app.UpdateSettingsFor(Profile, SettingsWith(s => s.ShelfFileShare = share));
-        _app.ShelfShareChanged();
     }
 
     // ---- Stacked: active column + collapsed sidebar ----

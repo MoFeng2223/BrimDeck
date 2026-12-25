@@ -92,6 +92,8 @@ internal sealed partial class ClipboardSyncService : IDisposable
             finally { CryptographicOperations.ZeroMemory(plain); }
         }
     }
+    // The same off the interface's thread: encrypting and writing wait for the disk.
+    private Task SaveAsync() => Task.Run(Save);
     // The names WeType shows: another device may have renamed this one, or joined or left. The worker reads them itself while it runs.
     public async Task RefreshWeTypeNamesAsync()
     {
@@ -100,12 +102,15 @@ internal sealed partial class ClipboardSyncService : IDisposable
         await client.RefreshNamesAsync(_app.Lifetime.Token);
     }
     public bool CanRename => !Connected(false) && !Connected(true);
-    public void RenameDevice(string name)
+    // The name shows at once; it is taken back when it could not be saved.
+    public async Task RenameDeviceAsync(string name)
     {
         name = name.Trim();
         if (!CanRename || name.Length is 0 or > 48 || name.Any(char.IsControl)) throw new ArgumentException("Invalid device name.");
-        Accounts.DeviceName = name; Accounts.WeType.DeviceName = name;
-        Save(); Changed?.Invoke();
+        string before = Accounts.DeviceName;
+        Accounts.DeviceName = name; Accounts.WeType.DeviceName = name; Changed?.Invoke();
+        try { await SaveAsync(); }
+        catch { if (CanRename && Accounts.DeviceName == name) { Accounts.DeviceName = Accounts.WeType.DeviceName = before; Changed?.Invoke(); } throw; }
     }
     // A laptop back on a network, or awake again: the wait between retries, up to a minute by then, is cut short.
     private void NetworkChanged(object? sender, EventArgs e)
@@ -208,7 +213,7 @@ internal sealed partial class ClipboardSyncService : IDisposable
             catch (Exception ex) when (ex is DoubaoRequestException or InvalidDataException or System.Net.Http.HttpRequestException) { Log("doubao switch on failed: " + Describe(ex)); }
         }
         ct.ThrowIfCancellationRequested();
-        Accounts.Doubao = identity; Save();
+        Accounts.Doubao = identity; await SaveAsync();
         DoubaoCapability = capability;
         Changed?.Invoke();
     }
@@ -250,10 +255,10 @@ internal sealed partial class ClipboardSyncService : IDisposable
             }
             catch (Exception ex) when (ex is not OutOfMemoryException) { Log("doubao sign-out notice failed: " + Describe(ex)); }
         }
-        Disconnect(true);
+        await DisconnectAsync(true);
     }
     // Asks WeType to take this PC off the other devices' lists; false when that did not succeed. The link itself stays until
-    // Disconnect.
+    // DisconnectAsync.
     public async Task<bool> LeaveWeTypeGroupAsync()
     {
         if (!Accounts.WeType.Paired) return true;
@@ -267,7 +272,7 @@ internal sealed partial class ClipboardSyncService : IDisposable
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Log("wetype leaving the group failed: " + Describe(ex)); return false; }
     }
-    public void Disconnect(bool doubao)
+    public async Task DisconnectAsync(bool doubao)
     {
         Stop(doubao);
         if (doubao)
@@ -278,7 +283,8 @@ internal sealed partial class ClipboardSyncService : IDisposable
         else Accounts.WeType = new() { DeviceName = Accounts.DeviceName };
         ApplyFileOffers();
         _status.Remove(doubao);
-        Save(); Changed?.Invoke();
+        Changed?.Invoke();
+        await SaveAsync();
     }
     public void Apply()
     {

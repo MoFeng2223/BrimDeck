@@ -2275,13 +2275,16 @@ internal sealed partial class Renderer(App app, string output, string language, 
         workers[false] = new CancellationTokenSource();
         var accounts = Program.GetProperty(service, "Accounts")!;
         Program.SetProperty(accounts, "DeviceName", _english ? "BrimDeck STUDIO-PC" : "BrimDeck 书房电脑");
+        IReadOnlyList<BrimDeck.Core.ClipboardSync.DoubaoDevice> devicesListed = [];
         // As SettingsPage, without closing the window: closing saves the settings, which this run has none to save.
         async Task Page(string name, double height)
         {
             const double scale = 1.5, width = 960;
             _settings.Theme = SettingsTheme.Dark;
             var page = new SettingsWindow(app);
-            page.ShowPage(18);
+            // The devices are given, so opening the page asks Doubao for nothing.
+            page.GetType().GetField("_doubaoDevices", Program.Any)!.SetValue(page, devicesListed);
+            page.Go(new(BrimDeck.SettingsPage.Shelf, "sync"));
             var root = page.RootVisual;
             var resources = page.Resources;
             page.Content = null;
@@ -2289,13 +2292,13 @@ internal sealed partial class Renderer(App app, string output, string language, 
             TextOptions.SetTextFormattingMode(root, TextFormattingMode.Ideal);
             root.Measure(new Size(width, height)); root.Arrange(new Rect(0, 0, width, height));
             await Settle();
-            root.UpdateLayout();
+            root.UpdateLayout(); page.Go(new(BrimDeck.SettingsPage.Shelf, "sync")); await Settle(); root.UpdateLayout();
             var bitmap = new RenderTargetBitmap((int)(width * scale), (int)(height * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
             bitmap.Render(root); bitmap.Freeze();
             Write(bitmap, Path.Combine(output, name + ".png"));
             Console.WriteLine(name);
         }
-        await Page("sync-page-empty", 560);
+        await Page("sync-page-empty", 800);
 
         var statuses = (System.Collections.IDictionary)Program.Field(service, "_status")!;
         var levels = Type.GetType("BrimDeck.SyncLevel, BrimDeck")!;
@@ -2306,22 +2309,23 @@ internal sealed partial class Renderer(App app, string output, string language, 
         wetype.PeerNames = ["iPhone 15 Pro", "DESKTOP-OFFICE-WORKSTATION-2026", _english ? "Living room tablet" : "客厅平板"];
         Program.SetProperty(accounts, "Doubao", new BrimDeck.Core.ClipboardSync.DoubaoIdentity { DeviceId = "1", Cookies = { ["sessionid"] = "x" } });
         Program.SetProperty(service, "DoubaoCapability", new BrimDeck.Core.ClipboardSync.DoubaoDeviceState(2, true));
+        devicesListed = [new("1", "DESKTOP-BFFEHMI", false), new("2", "BrimDeck DESKTOP-G72GT45-OFFICE-WORKSTATION-2026-LONG-NAME", false),
+            new("3", "Oppo Find X9 Pro", false), new("4", "MacBook Air (15-inch, M5)", false)];
         _settings.LanClipboardSync = _settings.WeTypeClipboardSync = _settings.DoubaoClipboardSync = true;
         Program.SetProperty(service, "LanStatus", _english ? "Connected" : "已连接");
         Program.SetProperty(service, "LanLevel", Enum.Parse(levels, "Active"));
         statuses[false] = Status(_english ? "Image received · 14:02:31" : "已接收图片 · 14:02:31", "Active");
         statuses[true] = Status(_english ? "Sync is turned off for this device" : "此设备的互传开关未开启", "Attention");
-        await Page("sync-page-connected", 700);
+        await Page("sync-page-connected", 1100);
         _settings.WeTypeClipboardSync = false;
         Program.SetProperty(service, "DoubaoCapability", new BrimDeck.Core.ClipboardSync.DoubaoDeviceState(1, true));
         statuses[true] = Status(_english ? "Connection lost. Retrying…" : "连接中断，正在重试…", "Attention");
         Program.SetProperty(service, "LanStatus", _english ? "Waiting for the other PC…" : "正在等待另一台电脑…");
         Program.SetProperty(service, "LanLevel", Enum.Parse(levels, "Idle"));
-        await Page("sync-page-paused", 700);
+        await Page("sync-page-paused", 1100);
 
         _settings.Theme = SettingsTheme.Dark;
         var window = new SettingsWindow(app);
-        window.ShowPage(18);
         object View(string name) => Program.Call(window, name, [])!;
         T Part<T>(object view, string name) => (T)view.GetType().GetProperty(name)!.GetValue(view)!;
         void Say(object status, string text, bool error = false) => Program.Call(window, "SetSyncStatus", [typeof(System.Windows.Controls.TextBlock), typeof(string), typeof(bool)], status, text, error);
@@ -2378,13 +2382,6 @@ internal sealed partial class Renderer(App app, string output, string language, 
         Say(login[0]!, _english ? "The sign-in window was closed." : "登录窗口已关闭。", true);
         ((UIElement)login[1]!).Visibility = Visibility.Visible;
         await Dialog("sync-doubao-retry", _english ? "Sign in to Doubao" : "登录豆包", doubao);
-
-        var advanced = Program.Call(window, "DoubaoAdvanced", [])!;
-        var listed = Part<System.Windows.Controls.StackPanel>(advanced, "List"); listed.Visibility = Visibility.Visible;
-        Program.Call(window, "ShowDoubaoDevices", [typeof(System.Windows.Controls.StackPanel), typeof(IReadOnlyList<BrimDeck.Core.ClipboardSync.DoubaoDevice>)], listed,
-            (IReadOnlyList<BrimDeck.Core.ClipboardSync.DoubaoDevice>)[new("1", "DESKTOP-BFFEHMI", false), new("2", "BrimDeck DESKTOP-G72GT45-OFFICE-WORKSTATION-2026-LONG-NAME", false),
-                new("3", "Oppo Find X9 Pro", false), new("4", "MacBook Air (15-inch, M5)", false)]);
-        await Dialog("sync-doubao-advanced", _english ? "Doubao IME" : "豆包输入法", Part<FrameworkElement>(advanced, "Root"));
 
         string lanTitle = _english ? "Pair another PC" : "配对另一台电脑";
         var lan = View("LanPairView");

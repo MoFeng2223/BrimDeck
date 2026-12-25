@@ -365,7 +365,7 @@ public sealed partial class SettingsWindow
     {
         var root = new StackPanel();
         root.Children.Add(SyncSteps(
-            Loc.T("两台电脑连接同一网络，都在 BrimDeck 的“剪贴板同步”设置中点击局域网的“配对”。", "Connect both PCs to the same network and choose Pair under Local network in BrimDeck's clipboard sync settings on each."),
+            Loc.T("两台电脑连接同一网络，都在 BrimDeck 的“中转站 › 多设备同步”中点击局域网的“配对”。", "Connect both PCs to the same network and choose Pair for the PC on your network under Shelf › Sync in BrimDeck's settings on each."),
             Loc.T("在其中一台输入另一台显示的配对码。", "On either PC, enter the code the other one shows.")));
         TextBlock Caption(string text)
         {
@@ -402,9 +402,9 @@ public sealed partial class SettingsWindow
         // connection's certificate), so neither side is asked to compare anything further.
         static Task<bool> Approve(LanPairingConfirmation details, CancellationToken token) => Task.FromResult(true);
 
-        bool Paired(LanClipboardPeer peer)
+        async Task<bool> PairedAsync(LanClipboardPeer peer)
         {
-            try { service.SetLanPeer(peer); }
+            try { await service.SetLanPeerAsync(peer); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
             {
                 SetSyncStatus(view.Status, Loc.T("无法保存配对信息，请重试。", "The pairing could not be saved. Try again."), true);
@@ -426,7 +426,7 @@ public sealed partial class SettingsWindow
                     token.ThrowIfCancellationRequested();
                     view.Own.Text = host.Code; view.OwnNote.Visibility = Visibility.Collapsed;
                     var peer = await host.AcceptAsync(Approve, token);
-                    if (!token.IsCancellationRequested && Paired(peer)) return;
+                    if (!token.IsCancellationRequested && await PairedAsync(peer)) return;
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
                 catch (OperationCanceledException) { }
@@ -484,7 +484,7 @@ public sealed partial class SettingsWindow
                             var device = found.Count == 1 ? found[0] : await ChooseAsync(found, token);
                             SetSyncStatus(view.Status, Loc.T("正在配对…", "Pairing…"));
                             var peer = await LanClipboardLink.JoinPairingAsync(device, code, name, Approve, token);
-                            if (Paired(peer)) return;
+                            if (await PairedAsync(peer)) return;
                         }
                     }
                     catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }

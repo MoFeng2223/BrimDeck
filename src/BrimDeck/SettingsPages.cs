@@ -31,7 +31,7 @@ public sealed partial class SettingsWindow
     private SectionSpec Legacy(string id, string title, Action build) => new() { Id = id, Title = title, Top = () => Collect(build) };
     private void LegacyLeave()
     {
-        ClearAgentRows(); _expandedSource = null; _openSizes.Clear(); _openSeeThrough.Clear(); _phraseEdit = null; _agendaResult = null;
+        ClearAgentRows(); _expandedSource = null; _openSizes.Clear(); _openSeeThrough.Clear(); _agendaResult = null;
         WatchThemeFolder(false); LeaveLocalLyrics();
     }
     private void LegacyReset()
@@ -39,7 +39,7 @@ public sealed partial class SettingsWindow
         _appRowMotionVersions.Clear(); _sourceRows.Clear(); _ringChoices.Clear(); _appRows = null;
         _exceptionsReservedHeight = 0; _exceptionsOpen = false; _exceptionsHost = null; _ignoredOpen = false; _ignoredHost = null;
         if (_scroll is not null) _scroll.ScrollChanged -= ExceptionsScrollChanged;
-        _refreshSensors = null; _categories = _favorites = null;
+        _refreshSensors = null;
     }
     // The displays were connected, removed or rearranged.
     internal void DisplaysChanged() { if (IsLoaded) Rebuild(); }

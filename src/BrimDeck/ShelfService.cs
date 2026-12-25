@@ -524,10 +524,10 @@ internal sealed class ShelfService : IDisposable
     }
 
     // ---- Saving ----
-    private void Load()
+    private void Load() => Take(Read(out var data), data);
+    private void Take(ShelfTrouble read, ShelfData data)
     {
         bool late = Blocked;
-        var read = Read(out var data);
         if (read != ShelfTrouble.None)
         {
             _blocked = read;
@@ -605,12 +605,25 @@ internal sealed class ShelfService : IDisposable
         return name;
     }
     // Reads the saved list again; true once it is read.
-    public bool Retry()
+    public bool Retry() => !Blocked || Retried(Read(out var data), data);
+    // Asked for by the user: the list is read off this thread, which a long list or a drive that does not answer would hold up.
+    private Task<bool>? _asked;
+    public Task<bool> RetryAsync()
     {
-        if (!Blocked) return true;
+        return _asked is { IsCompleted: false } running ? running : _asked = Ask();
+        async Task<bool> Ask()
+        {
+            if (!Blocked) return true;
+            _retry.Stop();
+            var (read, data) = await Task.Run(() => (Read(out var found), found));
+            return _ended || !Blocked || Retried(read, data);
+        }
+    }
+    private bool Retried(ShelfTrouble read, ShelfData data)
+    {
         var before = Trouble;
         if (!_blockedShown && Environment.TickCount64 - _blockedAt >= Quiet.TotalMilliseconds) _blockedShown = true;
-        Load();
+        Take(read, data);
         if (!Blocked || Trouble != before) Changed?.Invoke();
         return !Blocked;
     }

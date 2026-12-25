@@ -8,11 +8,12 @@ namespace BrimDeck;
 
 // The diagrams on the cards that choose how each column of the clipboard and file transfer page shows its entries ("页面布局":
 // ClipView, FileView). As the arrangement's diagrams (ShelfArrangementPreview) they are not pictures of the panel: bars stand for
-// text and squares for icons, in the settings' own colors, and they stand still. The clipboard's three fill a third of the row
-// each and the file transfer's five a fifth, so the two kinds are drawn on fields of different widths and one height.
+// text and squares for icons, in the settings' own colors, and they stand still. All are drawn on fields of one size, as the
+// cards of both columns are equally wide.
 internal static class ShelfViewPreview
 {
-    private const double Height = 84, ClipWidth = 232, FileWidth = 136;
+    private const double Height = 84, Width = 136;
+    public const double Ratio = Height / Width;
 
     // Ground: the diagram's background. Line: text. Faint: the facts beside or under it. Rule: the line between entries.
     // File: a file's icon. Block: a block of the clipboard.
@@ -26,22 +27,22 @@ internal static class ShelfViewPreview
     public static FrameworkElement Create(ClipView view, SettingsPalette palette)
     {
         var tones = Tones.For(palette);
-        var (box, canvas) = Scene(ClipWidth, tones);
-        const double left = 16, right = ClipWidth - 16;
+        var (box, canvas) = Scene(tones);
+        const double left = 14, right = Width - 14;
         if (view == ClipView.Single)
         {
-            double[] lengths = [130, 92, 148, 110];
+            double[] lengths = [70, 50, 80, 60];
             for (int i = 0; i < 4; i++)
             {
                 Bar(canvas, left, 17 + i * 15, lengths[i], tones.Line);
-                Bar(canvas, right - 20, 17 + i * 15, 20, tones.Faint);
+                Bar(canvas, right - 14, 17 + i * 15, 14, tones.Faint);
             }
         }
         else if (view == ClipView.Three)
         {
             // Two entries, each three lines high: the first with three lines of text, the second with one; three facts beside each.
-            double[] facts = [34, 22, 28];
-            foreach (var (top, lengths) in new[] { (12d, new[] { 140d, 140, 90 }), (51d, new[] { 96d }) })
+            double[] facts = [20, 13, 17];
+            foreach (var (top, lengths) in new[] { (12d, new[] { 80d, 80, 52 }), (51d, new[] { 56d }) })
             {
                 for (int i = 0; i < lengths.Length; i++) Bar(canvas, left, top + i * 10, lengths[i], tones.Line);
                 for (int i = 0; i < 3; i++) Bar(canvas, right - facts[i], top + i * 10, facts[i], tones.Faint);
@@ -50,14 +51,14 @@ internal static class ShelfViewPreview
         }
         else
         {
-            const double gap = 8, tall = 24;
+            const double gap = 6, tall = 25;
             double width = (right - left - 2 * gap) / 3;
             double[][] lines = [[.8, .5], [.8, .66], [.6], [.8, .4], [.5], [.8, .6]];
             for (int i = 0; i < 6; i++)
             {
                 double x = left + i % 3 * (width + gap), y = 14 + i / 3 * (tall + gap);
                 Place(canvas, new Rectangle { Width = width, Height = tall, RadiusX = 4, RadiusY = 4, Fill = UI.Brush(tones.Block) }, x, y);
-                for (int j = 0; j < lines[i].Length; j++) Bar(canvas, x + 6, y + 6 + j * 8, (width - 12) * lines[i][j], tones.Line);
+                for (int j = 0; j < lines[i].Length; j++) Bar(canvas, x + 5, y + 6 + j * 9, (width - 10) * lines[i][j], tones.Line);
             }
         }
         return box;
@@ -66,7 +67,7 @@ internal static class ShelfViewPreview
     public static FrameworkElement Create(FileView view, SettingsPalette palette)
     {
         var tones = Tones.For(palette);
-        var (box, canvas) = Scene(FileWidth, tones);
+        var (box, canvas) = Scene(tones);
         const double left = 14;
         void Icon(double x, double y, double size) => Place(canvas, new Rectangle { Width = size, Height = size, RadiusX = size / 6, RadiusY = size / 6, Fill = UI.Brush(tones.File) }, x, y);
         // An icon with its name under it, both about the middle x.
@@ -86,7 +87,7 @@ internal static class ShelfViewPreview
                 }
                 break;
             case FileView.Grid:
-                double cell = (FileWidth - 2 * left) / 4;
+                double cell = (Width - 2 * left) / 4;
                 // Two rows of four; the last has two, standing at the left.
                 for (int i = 0; i < 6; i++) Tile(left + cell * (i % 4 + .5), 13 + i / 4 * 32, 12, 16);
                 break;
@@ -96,20 +97,20 @@ internal static class ShelfViewPreview
                 break;
             default:
                 // One column that runs on past the bottom edge.
-                for (int i = 0; i < 3; i++) Tile(FileWidth / 2, 10 + i * 34, 16, 34);
+                for (int i = 0; i < 3; i++) Tile(Width / 2, 10 + i * 34, 16, 34);
                 break;
         }
         return box;
     }
 
     // The field, clipped to its rounded frame, in a box that scales it to the card's width.
-    private static (Viewbox Box, Canvas Canvas) Scene(double width, Tones tones)
+    private static (Viewbox Box, Canvas Canvas) Scene(Tones tones)
     {
-        var canvas = new Canvas { Width = width, Height = Height };
+        var canvas = new Canvas { Width = Width, Height = Height };
         var scene = new Grid
         {
-            Width = width, Height = Height, Background = UI.Brush(tones.Ground), IsHitTestVisible = false,
-            Clip = new RectangleGeometry(new Rect(0, 0, width, Height), 9, 9), UseLayoutRounding = false, SnapsToDevicePixels = false, Children = { canvas }
+            Width = Width, Height = Height, Background = UI.Brush(tones.Ground), IsHitTestVisible = false,
+            Clip = new RectangleGeometry(new Rect(0, 0, Width, Height), 9, 9), UseLayoutRounding = false, SnapsToDevicePixels = false, Children = { canvas }
         };
         return (new Viewbox { Child = scene, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Stretch }, canvas);
     }

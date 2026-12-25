@@ -42,6 +42,8 @@ internal sealed partial class Renderer
         long opened = clock.ElapsedMilliseconds; clock.Restart();
         window.Go(place); long built = clock.ElapsedMilliseconds;
         var root = window.RootVisual; var resources = window.Resources; window.Content = null; root.Resources = resources;
+        // The font the window passes on to its lists and buttons.
+        System.Windows.Documents.TextElement.SetFontFamily(root, window.FontFamily);
         TextOptions.SetTextFormattingMode(root, TextFormattingMode.Ideal);
         void Lay() { root.Measure(new Size(width, height)); root.Arrange(new Rect(0, 0, width, height)); root.UpdateLayout(); }
         Lay(); await Settle(); Program.Call(window, "RefreshRows", []); Lay();

@@ -1,4 +1,4 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:BrimDeck">
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:sys="clr-namespace:System;assembly=System.Runtime" xmlns:local="clr-namespace:BrimDeck">
   <PopupAnimation x:Key="{x:Static SystemParameters.ToolTipPopupAnimationKey}">None</PopupAnimation>
   <Style TargetType="ToolTip" BasedOn="{StaticResource BrimDeckToolTip}">
     <!-- The settings follow Windows, not the panel theme: their tooltips keep the rounded corner a pixel theme squares. -->
@@ -493,23 +493,6 @@
     </ControlTemplate></Setter.Value></Setter>
   </Style>
   <!-- A check box in a dialog, for what is taken along or left out; a setting that applies at once is a switch (SettingsToggle). -->
-  <Style x:Key="SettingsCheck" TargetType="CheckBox">
-    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsFocus}"/>
-    <Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/><Setter Property="Cursor" Value="Hand"/>
-    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
-      <Grid Background="Transparent">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition/></Grid.ColumnDefinitions>
-        <Border x:Name="Box" Width="17" Height="17" CornerRadius="4" HorizontalAlignment="Left" VerticalAlignment="Center" BorderThickness="1.2" BorderBrush="{DynamicResource SettingsInputBorder}" Background="{DynamicResource SettingsInput}"/>
-        <Path x:Name="Tick" Width="17" Height="17" HorizontalAlignment="Left" VerticalAlignment="Center" Data="M4.6,8.8 L7.4,11.6 L12.4,5.9" Stroke="White" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed" IsHitTestVisible="False"/>
-        <ContentPresenter Grid.Column="1" VerticalAlignment="Center"/>
-      </Grid>
-      <ControlTemplate.Triggers>
-        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource SettingsTextPrimary}"/></Trigger>
-        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Box" Property="Background" Value="{DynamicResource SettingsAccentFill}"/><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource SettingsAccentFill}"/><Setter TargetName="Tick" Property="Visibility" Value="Visible"/></Trigger>
-        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger>
-      </ControlTemplate.Triggers>
-    </ControlTemplate></Setter.Value></Setter>
-  </Style>
   <!-- One of a few choices listed one under another, each with lines of its own (WeChat's two ways): a round mark beside the
        content, filled with the accent when chosen. The whole choice takes the click. -->
   <Style x:Key="SettingsRadio" TargetType="RadioButton">
@@ -532,36 +515,21 @@
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
-  <!-- A choice among several that can be picked together (the kinds in a category's rule): a pill, filled with the accent when on. -->
-  <Style x:Key="SettingsChip" TargetType="ToggleButton">
+  <!-- A box to tick beside its words (the kinds in a category's rule), for choices that stand side by side. -->
+  <Style x:Key="SettingsCheck" TargetType="CheckBox">
     <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsFocus}"/>
-    <Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/><Setter Property="FontSize" Value="12"/><Setter Property="Cursor" Value="Hand"/>
-    <Setter Property="Height" Value="26"/><Setter Property="Padding" Value="11,0"/><Setter Property="Margin" Value="0,0,6,6"/>
-    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
-      <Border x:Name="Chrome" CornerRadius="13" Background="{DynamicResource SettingsInput}" BorderBrush="{DynamicResource SettingsInputBorder}" BorderThickness="1" Padding="{TemplateBinding Padding}">
-        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-      </Border>
+    <Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/><Setter Property="FontSize" Value="12.5"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Height" Value="26"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+      <Grid Background="Transparent">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <Border x:Name="Box" Width="16" Height="16" CornerRadius="4" Background="{DynamicResource SettingsInput}" BorderBrush="{DynamicResource SettingsInputBorder}" BorderThickness="1.5" VerticalAlignment="Center"/>
+        <Path x:Name="Tick" Data="M 4.2,8.3 L 6.9,11 L 11.8,5.4" Width="16" Height="16" Stroke="White" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" VerticalAlignment="Center" Visibility="Hidden"/>
+        <ContentPresenter Grid.Column="1" Margin="7,0,0,0" VerticalAlignment="Center" ContentTemplateSelector="{x:Static local:InkCentredLabel.Selector}"/>
+      </Grid>
       <ControlTemplate.Triggers>
-        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SettingsFillHover}"/></Trigger>
-        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SettingsAccentFill}"/><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource SettingsAccentFill}"/><Setter Property="Foreground" Value="White"/></Trigger>
-        <MultiTrigger><MultiTrigger.Conditions><Condition Property="IsChecked" Value="True"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SettingsAccentHover}"/><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource SettingsAccentHover}"/></MultiTrigger>
-      </ControlTemplate.Triggers>
-    </ControlTemplate></Setter.Value></Setter>
-  </Style>
-  <!-- A setting with two states said in words, small enough to sit in a list's row: on, the accent on a pale wash of it; off, a
-       thin outline. A click changes it. -->
-  <Style x:Key="SettingsStateChip" TargetType="ToggleButton">
-    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsFocus}"/>
-    <Setter Property="Foreground" Value="{DynamicResource SettingsTextSecondary}"/><Setter Property="FontSize" Value="11.5"/><Setter Property="Cursor" Value="Hand"/>
-    <Setter Property="Height" Value="22"/><Setter Property="Padding" Value="9,0"/>
-    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
-      <Border x:Name="Chrome" CornerRadius="11" Background="Transparent" BorderBrush="{DynamicResource SettingsBorder}" BorderThickness="1" Padding="{TemplateBinding Padding}">
-        <!-- The content takes the chip's whole height and centres its words itself, by their letters (InkCentredText). -->
-        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Stretch"/>
-      </Border>
-      <ControlTemplate.Triggers>
-        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SettingsFillHover}"/><Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/></Trigger>
-        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SettingsAccentTint}"/><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource SettingsAccentTint}"/><Setter Property="Foreground" Value="{DynamicResource SettingsAccentText}"/></Trigger>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource SettingsTextPrimary}"/></Trigger>
+        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Box" Property="Background" Value="{DynamicResource SettingsAccentFill}"/><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource SettingsAccentFill}"/><Setter TargetName="Tick" Property="Visibility" Value="Visible"/></Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
@@ -623,7 +591,10 @@
                font), so it would not share the text's centre. -->
           <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border x:Name="Chrome" Background="{DynamicResource SettingsInput}" BorderBrush="{DynamicResource SettingsInputBorder}" BorderThickness="1" CornerRadius="6"><Path Data="M0.5,0.5 L4.5,4.5 L8.5,0.5" Width="9" Height="5" Stroke="{DynamicResource SettingsTextSecondary}" StrokeThickness="1.25" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,11,0"><Path.RenderTransform><TranslateTransform Y="0.5"/></Path.RenderTransform></Path></Border></ControlTemplate></ToggleButton.Template>
         </ToggleButton>
-        <ContentPresenter x:Name="Selection" Content="{TemplateBinding SelectionBoxItem}" Margin="10,0,28,0" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" IsHitTestVisible="False"/>
+        <ContentPresenter x:Name="Selection" Content="{TemplateBinding SelectionBoxItem}" Margin="10,0,28,0" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" IsHitTestVisible="False">
+          <!-- The choice stays on its one line; where it does not fit, it ends in an ellipsis. -->
+          <ContentPresenter.Resources><DataTemplate DataType="{x:Type sys:String}"><local:BrowserLabel Text="{Binding}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/></DataTemplate></ContentPresenter.Resources>
+        </ContentPresenter>
         <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False">
           <!-- Keep the scrollbar in its own column so it never covers a highlighted item. The column stays reserved while
                the pointer leaves the list, preventing the items from shifting when the scrollbar is hidden. -->

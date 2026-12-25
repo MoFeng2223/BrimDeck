@@ -1,6 +1,6 @@
 # Clipboard sync (in development)
 
-Under Settings → Shelf → Clipboard sync, this PC can sync what you copy with other devices in three ways. They can be used together.
+Under Settings → Shelf → Sync, this PC can sync what you copy with other devices in three ways. They can be used together.
 
 | Way | Syncs with | Content |
 | --- | --- | --- |
@@ -12,7 +12,7 @@ Once connected, "Sync automatically" turns on by itself. While it is on, what yo
 
 ## Local network
 
-1. Connect both PCs to the same network, open Clipboard sync on each, and choose Pair under Local network.
+1. Connect both PCs to the same network, open Sync on each, and choose Pair beside Another PC on your network.
 2. Both windows show that PC's six-digit code. Enter on either PC the code the other one shows.
 
 Content travels encrypted between the two PCs, without the internet or an account. One pair of PCs is supported. Images are sent as PNG, up to 8 MiB and 8192 pixels on a side. What is copied while disconnected is not sent later.
@@ -32,7 +32,7 @@ Notes:
 
 - The other device syncs what it copies only with 跨设备复制粘贴 turned on in its cross-device page; with it off, BrimDeck receives nothing from it. Its other switches (dictionary, phrases, AI recorder) do not concern BrimDeck.
 - WeType puts a received image on the clipboard as an image file, which programs that take only image data may not paste. That is WeType's own behaviour.
-- Other devices can rename this PC. The card then shows the name WeType uses for it. This PC's own name can be changed only before linking.
+- Other devices can rename this PC. The name WeType uses for it is then shown under WeType. This PC's own name can be changed only before linking.
 - If another device removes this PC, the status says so. Choose Unlink, then link again.
 - Unlinking in BrimDeck also removes this PC from My devices (我的设备) on the other devices. If that fails, for example without a network connection, BrimDeck says so; you can still unlink, then delete this PC on those devices yourself, or linking again will list it twice.
 - Images are PNG or JPEG, up to 16 MiB.
@@ -56,7 +56,7 @@ Doubao IME calls this feature 超级互传; the devices of one account sync with
 
 On signing in, BrimDeck turns this PC's switch on once. Afterwards you can turn this PC off or on again among the linked devices on Doubao IME's 超级互传 page: off, BrimDeck stops syncing and says sync is turned off for this device; on again, it resumes by itself. Signing out in BrimDeck takes this PC off Doubao's list of linked devices.
 
-A device that was not removed when it signed out (a BrimDeck signed in before a reinstall, for instance) stays on the list, and Doubao IME itself cannot delete a device. Once signed in, open Advanced at the bottom of the Doubao card to remove the account's other devices one at a time. Normally a device should sign out on itself; a removed device that is still in use needs to sign in again.
+A device that was not removed when it signed out (a BrimDeck signed in before a reinstall, for instance) stays on the list, and Doubao IME itself cannot delete a device. Once signed in, remove such devices one at a time in The account's other devices, under Doubao IME. Normally a device should sign out on itself; a removed device that is still in use needs to sign in again.
 
 Text syncs with its formatting (numbered lists, bold and so on); WeType and the local network sync plain text only. Images up to 2 MiB can be sent for now, a larger one shows "Image too large to send"; received images may be up to 10 MiB.
 
@@ -66,6 +66,6 @@ A PC that already has Doubao IME installed with 超级互传 turned on syncs its
 
 - Connection details are encrypted with Windows data protection for the current user and kept in BrimDeck's data folder. BrimDeck does not read the account files of installed input methods. On another PC you connect again.
 - WeType and Doubao sync go through their own servers; local network sync goes through none.
-- The clipboard's excluded applications and the privacy marks of password managers apply here too: those copies are not synced.
+- The clipboard's Apps not recorded and the privacy marks of password managers apply here too: those copies are not synced.
 - The WeType and Doubao connections are not official public interfaces and may stop working after their updates.
 - `clipboard-sync\events.log` in the data folder records what the sync did, for finding problems: times, the kind and size of content, the names of devices and source applications, and the services' error codes. It holds no copied content, and its older half is dropped at 256 KB.

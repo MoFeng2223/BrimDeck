@@ -21,7 +21,7 @@ public sealed partial class SettingsWindow
     // is cleared when the list is rebuilt, the settings page is left, the window closes, or the row scrolls out of view.
     private double _exceptionsReservedHeight;
     // Executable descriptions read for the list and the menu, by path; the row is rebuilt on every change.
-    private static readonly Dictionary<string, string> AppDescriptions = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> AppDescriptions = new(StringComparer.OrdinalIgnoreCase);
 
     // The apps that keep the panel's style while they cover the screen, as the last row of the window rules. The row opens
     // like the clock row: a click on the row or its arrow shows the apps, set in under the title. With no apps there is
@@ -272,11 +272,22 @@ public sealed partial class SettingsWindow
     }
 
     // The executable's icon at 16 DIP; an app whose path is unknown keeps the space, so the names stay in line.
+    // One not read yet is read off this thread and fades in.
     private static FrameworkElement AppIcon(string path)
     {
-        ProcessIcons.Prepare(path);
-        return new Image { Source = ProcessIcons.For(path), Width = 16, Height = 16, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+        var image = new Image { Source = ProcessIcons.For(path), Width = 16, Height = 16, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+        if (image.Source is null && path.Length > 0) Read();
+        return image;
+        async void Read()
+        {
+            await Task.Run(() => ProcessIcons.Prepare(path));
+            image.Source = ProcessIcons.For(path); Soft.Enter(image, 0);
+        }
     }
+
+    // The name AppName gives, when that needs no file read; null before it was read.
+    private static string? KnownAppName(string processName, string path)
+        => path.Length == 0 ? processName : AppDescriptions.TryGetValue(path, out var known) ? known.Length > 0 ? known : processName : null;
 
     // The executable's description, as Task Manager names apps, or the process name when it has none.
     private static string AppName(string processName, string path)

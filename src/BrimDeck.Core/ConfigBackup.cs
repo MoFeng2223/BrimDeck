@@ -371,7 +371,7 @@ public static class ConfigBackup
         if (keys.Count > 0) notes.Add(new(Loc.T("这些来源需要在“AI 用量”中重新填写 API 密钥：", "Enter the API key again in AI usage for:"), keys));
         if (mailboxes.Count > 0)
             notes.Add(new(Loc.T("这些邮箱需要在“通知 › 邮箱”中重新填写授权码或重新登录：", "Enter the code again, or sign in again, in Notices › Mailboxes for:"), mailboxes));
-        if (sync.Count > 0) notes.Add(new(Loc.T("剪贴板同步需要在“中转站 › 多设备同步”中重新连接：", "Connect the clipboard sync again in Shelf:"), sync));
+        if (sync.Count > 0) notes.Add(new(Loc.T("剪贴板同步需要在“中转站 › 多设备同步”中重新连接：", "Connect the clipboard sync again under Shelf › Sync:"), sync));
         if (agents.Count > 0) notes.Add(new(Loc.T("这些工具需要在“Agent”中开启：", "Turn these tools on in Agents:"), agents));
         if (readContent.Count > 0)
             notes.Add(new(Loc.T("这些应用需要在“通知 › 应用”中开启“读取消息内容”：", "Turn on Read message content in Notices › Apps for:"), readContent));

@@ -9,13 +9,14 @@ namespace BrimDeck;
 // A diagram for the arrangement cards in the settings ("页面布局"): not a picture of the panel, only how its two columns are laid
 // out, drawn large enough to read at a glance in the settings' own colors, and standing still. Side by side, the clipboard and the
 // file transfer are two blocks with the divider between them, always split at the default share: the diagram says what the
-// arrangement is, not how it is set. Stacked, the clipboard is a card
-// in front and the file transfer the side strip behind it at the right, a little lower, with its icon and its name written downward.
+// arrangement is, not how it is set. Stacked, the clipboard is in
+// front and the file transfer the side strip, with its icon and its name written downward, on the side where the panel has it.
 internal static class ShelfArrangementPreview
 {
     // Wider than the collapsed style's diagrams (240 by 136): two cards fill the row that three of those do, at the same height.
     private const double Width = 372, Height = 136, Left = 14, Right = 358, Top = 16, Bottom = 120;
-    // Stacked: narrow sidebar on the left and the active column on the right, separated by a hairline.
+    public const double Ratio = Height / Width;
+    // Stacked: a narrow sidebar and the active column, separated by a hairline.
     private const double Strip = 34, DividerGap = 14;
     private const string ClipboardIcon = "M 8.5,4.5 H 6.5 A 2,2 0 0 0 4.5,6.5 V 19.5 A 2,2 0 0 0 6.5,21.5 H 17.5 A 2,2 0 0 0 19.5,19.5 V 6.5 A 2,2 0 0 0 17.5,4.5 H 15.5 M 9.5,2.5 H 14.5 A 1,1 0 0 1 15.5,3.5 V 5.5 A 1,1 0 0 1 14.5,6.5 H 9.5 A 1,1 0 0 1 8.5,5.5 V 3.5 A 1,1 0 0 1 9.5,2.5 Z M 8.5,11.5 H 15.5 M 8.5,15.5 H 13";
     private const string TrayIcon = "M 3,13 L 6,5 H 18 L 21,13 V 18 A 1.5,1.5 0 0 1 19.5,19.5 H 4.5 A 1.5,1.5 0 0 1 3,18 Z M 3,13 H 8.5 L 10,15 H 14 L 15.5,13 H 21";
@@ -28,7 +29,7 @@ internal static class ShelfArrangementPreview
             : new("#ECEDF2", "#E0E2E9", "#E5E7EE", "#CFD2DA", "#B9BCC6", palette.Primary, palette.Secondary, "#2F74DA", "#B9820F");
     }
 
-    public static FrameworkElement Create(ShelfArrangement arrangement, SettingsPalette palette)
+    public static FrameworkElement Create(ShelfArrangement arrangement, SettingsPalette palette, bool sameSide)
     {
         var tones = Tones.For(palette);
         var scene = new Grid
@@ -53,9 +54,11 @@ internal static class ShelfArrangementPreview
             return box;
         }
         double front = Right - Left - Strip - DividerGap;
-        Place(canvas, StripBlock(Strip, tall, tones), Left, Top);
-        Place(canvas, new Rectangle { Width = 1, Height = tall - 8, Fill = UI.Brush(tones.Rule) }, Left + Strip + DividerGap / 2 - .5, Top + 4);
-        Place(canvas, Block(true, front, tall, tones.Plain, null, tones), Left + Strip + DividerGap, Top);
+        // On one side, both strips stand at the left; on both sides, the file transfer's stands at the right.
+        double strip = sameSide ? Left : Right - Strip, body = sameSide ? Left + Strip + DividerGap : Left;
+        Place(canvas, StripBlock(Strip, tall, tones), strip, Top);
+        Place(canvas, new Rectangle { Width = 1, Height = tall - 8, Fill = UI.Brush(tones.Rule) }, (sameSide ? Left + Strip : Right - Strip - DividerGap) + DividerGap / 2 - .5, Top + 4);
+        Place(canvas, Block(true, front, tall, tones.Plain, null, tones), body, Top);
         return box;
     }
 

@@ -34,15 +34,15 @@ internal sealed partial class ClipboardSyncService
             outgoing.Writer.TryWrite(LanGoodbye);
             await Task.WhenAny(sent.Task, Task.Delay(1500));
         }
-        SetLanPeer(null);
+        await SetLanPeerAsync(null);
     }
 
-    public void SetLanPeer(LanClipboardPeer? peer)
+    public async Task SetLanPeerAsync(LanClipboardPeer? peer)
     {
         StopLan();
         var previous = Accounts.Lan;
         Accounts.Lan = peer;
-        try { Save(); }
+        try { await SaveAsync(); }
         catch
         {
             Accounts.Lan = previous;
@@ -191,10 +191,10 @@ internal sealed partial class ClipboardSyncService
                     // Once this session has unwound: the pairing here goes too.
                     var ended = Accounts.Lan;
                     Log("lan unpaired by the other computer");
-                    _ = _app.Dispatcher.BeginInvoke(() =>
+                    _ = _app.Dispatcher.BeginInvoke(async () =>
                     {
                         if (_disposed || !ReferenceEquals(Accounts.Lan, ended)) return;
-                        try { SetLanPeer(null); }
+                        try { await SetLanPeerAsync(null); }
                         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException) { }
                     });
                     return;
