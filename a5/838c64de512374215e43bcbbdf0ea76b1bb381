@@ -1,0 +1,40 @@
+src/BrimDeck/SettingsWindow.cs
+  s_743ed0bb8cd88e::t_4aed6c91d1862b 793-796
+  s_743ed0bb8cd88e::t_46201d71032b06 290-292,294
+src/BrimDeck/App.xaml.cs
+  s_743ed0bb8cd88e::t_f952e02f3c2287 15
+  s_743ed0bb8cd88e::t_0992c9af67ed0b 459
+  s_743ed0bb8cd88e::t_99c256bbac3e45 475-478,480-481
+src/BrimDeck/MainWindow.Hover.cs
+  s_743ed0bb8cd88e::t_f1f645b07fb3cb 33-52
+src/BrimDeck/SettingsWeather.cs
+  h_dc4d9c798f1bc1 204-205
+  s_743ed0bb8cd88e::t_668a2e06eea4fc 208
+src/BrimDeck/MainWindow.xaml.cs
+  s_743ed0bb8cd88e::t_aa4783ebb258cd 1277
+  s_743ed0bb8cd88e::t_361e8cd4b864e7 485-489,492
+src/BrimDeck/MainWindow.ClickThrough.cs
+  s_743ed0bb8cd88e::t_ac96be1720f039 93
+  s_743ed0bb8cd88e::t_7407bea9fce88f 45,54-57,59-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "a5838c64de512374215e43bcbbdf0ea76b1bb381",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_743ed0bb8cd88e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b1ed28ac-4c47-40bb-aa03-a01dd3e9ab8c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

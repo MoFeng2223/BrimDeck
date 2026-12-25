@@ -1,0 +1,36 @@
+docs/en-US/planner.md
+  s_c80bb6597e1995::t_a337a33d81c480 44
+docs/zh-CN/planner.md
+  s_c80bb6597e1995::t_a337a33d81c480 44
+src/BrimDeck/MainWindow.NoticeAgenda.cs
+  s_aea3de4d48d516::t_74fc0baf10ad4b 98-100
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "6b9a73f260bd78301c5893a039f47100122f31f9",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_aea3de4d48d516": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29780-e348-7593-bb87-40b9711f4930",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_c80bb6597e1995": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "46f8df0e-9f9d-4402-b4fc-4d21c51151cc",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
