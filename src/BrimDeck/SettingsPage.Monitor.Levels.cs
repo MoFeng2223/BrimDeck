@@ -61,7 +61,9 @@ public sealed partial class SettingsWindow
             string Numbers(MonitorLimitChoice choice)
             {
                 var (warning, critical, _) = MonitorLimits.Usual(kind); var said = Loc.T($"{choice.Warning ?? warning:0} 和 {choice.Critical ?? critical:0} {unit}", $"{choice.Warning ?? warning:0} and {choice.Critical ?? critical:0} {unit}");
-                return choice.WarningColor is null && choice.CriticalColor is null ? said : said + Loc.T("，单独的颜色", ", colors of its own");
+                if (choice.WarningColor is { } yellow) said += Loc.T("，预警颜色 ", ", warning color ") + yellow;
+                if (choice.CriticalColor is { } red) said += Loc.T("，告警颜色 ", ", critical color ") + red;
+                return said;
             }
             var row = new RowSpec("lv." + id, title)
             {

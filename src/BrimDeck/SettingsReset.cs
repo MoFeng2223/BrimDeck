@@ -46,12 +46,17 @@ public sealed partial class SettingsWindow
 
     private void AskReset(string title, List<RowSpec> changed, string? keeps, string action, bool everything)
     {
-        var rows = changed.Where(row => row.KeepReason is null).ToList();
+        var rows = changed.Where(row => row.KeepReason is null).ToList(); bool themes = everything && ThemesRemember(); int count = rows.Count + (themes ? 1 : 0);
         string[] notes = [.. changed.Select(row => row.KeepReason).Append(keeps).OfType<string>().Distinct()];
-        if (rows.Count == 0) { Toast(notes.FirstOrDefault() ?? Loc.T("全部设置均为默认值", "Every setting is at its default")); return; }
-        if (!Confirm(title, string.Join("\n", notes), action, danger: everything, subject: ResetList(rows, everything))) return;
-        Restore(rows, Loc.T($"已恢复 {rows.Count} 项", rows.Count == 1 ? "1 setting restored" : $"{rows.Count} settings restored"), everything);
+        if (count == 0) { Toast(notes.FirstOrDefault() ?? Loc.T("全部设置均为默认值", "Every setting is at its default")); return; }
+        if (!Confirm(title, string.Join("\n", notes), action, danger: everything, subject: ResetList(rows, everything, themes))) return;
+        Restore(rows, Loc.T($"已恢复 {count} 项", count == 1 ? "1 setting restored" : $"{count} settings restored"), everything);
     }
+    // Whether another theme keeps application colors or a clock the user chose under it (ThemeChoices).
+    private bool ThemesRemember() => S.ThemeChoices.Any(theme => theme.Key != PanelThemes.NormalizeId(S.PanelTheme)
+        && (theme.Value.Apps.Values.Any(app => app.Theme.Length + app.Warning.Length + app.Critical.Length > 0)
+            || ThemeClock(new DeckSettings { PanelTheme = theme.Key }) is var own && (own.ClockStyle != theme.Value.ClockStyle || own.ClockColor != theme.Value.ClockColor
+                || own.ClockColor == ClockColor.Custom && !string.Equals(own.ClockCustomColor, theme.Value.ClockCustomColor, StringComparison.OrdinalIgnoreCase))));
 
     // everything: what was changed under each theme is forgotten too, or the theme gone back to would bring it back.
     private void Restore(IReadOnlyList<RowSpec> rows, string said, bool everything = false)
@@ -73,21 +78,27 @@ public sealed partial class SettingsWindow
     }
 
     // What a restore changes, each with its present value and its default.
-    internal FrameworkElement ResetList(IReadOnlyList<RowSpec> rows, bool byPage)
+    // themes: what other themes keep (ThemesRemember) goes too.
+    internal FrameworkElement ResetList(IReadOnlyList<RowSpec> rows, bool byPage, bool themes = false)
     {
-        var panel = new StackPanel();
-        var lead = TextLine(Loc.T($"以下 {rows.Count} 项会恢复为默认值：", rows.Count == 1 ? "This setting goes back to its default:" : $"These {rows.Count} settings go back to their defaults:"), 12.5, TextSecondary); lead.TextWrapping = TextWrapping.Wrap; lead.Margin = new Thickness(0, 0, 0, 8); panel.Children.Add(lead);
+        var panel = new StackPanel(); int count = rows.Count + (themes ? 1 : 0);
+        var lead = TextLine(Loc.T($"以下 {count} 项会恢复为默认值：", count == 1 ? "This setting goes back to its default:" : $"These {count} settings go back to their defaults:"), 12.5, TextSecondary); lead.TextWrapping = TextWrapping.Wrap; lead.Margin = new Thickness(0, 0, 0, 8); panel.Children.Add(lead);
         var list = new StackPanel { Margin = new Thickness(0, 0, 8, 0) }; SettingsPage? page = null;
-        foreach (var row in byPage ? rows.OrderBy(row => row.Page) : rows.AsEnumerable())
+        void Line(string what, string how)
         {
-            if (byPage && page != row.Page) { page = row.Page; var heading = TextLine(_pages[row.Page].Title, 12, TextTertiary); heading.Margin = new Thickness(0, list.Children.Count == 0 ? 0 : 12, 0, 2); list.Children.Add(heading); }
             var line = new Grid { MinHeight = 34 }; line.ColumnDefinitions.Add(new ColumnDefinition()); line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MaxWidth = 190 });
-            string kind = KindOf(row, inside: _sub is not null && !byPage), title = row.TitleNow?.Invoke() ?? row.Title;
-            var name = TextLine(kind.Length > 0 ? kind + " › " + title : title, 12.5); name.TextWrapping = TextWrapping.Wrap; name.VerticalAlignment = VerticalAlignment.Center; name.Margin = new Thickness(0, 6, 12, 6); line.Children.Add(name);
-            var change = TextLine(NowWords(row) + " → " + DefaultWords(row), 12, TextSecondary); change.TextWrapping = TextWrapping.Wrap; change.TextAlignment = TextAlignment.Right; change.VerticalAlignment = VerticalAlignment.Center; change.Margin = new Thickness(0, 6, 0, 6); Grid.SetColumn(change, 1); line.Children.Add(change);
+            var name = TextLine(what, 12.5); name.TextWrapping = TextWrapping.Wrap; name.VerticalAlignment = VerticalAlignment.Center; name.Margin = new Thickness(0, 6, 12, 6); line.Children.Add(name);
+            var change = TextLine(how, 12, TextSecondary); change.TextWrapping = TextWrapping.Wrap; change.TextAlignment = TextAlignment.Right; change.VerticalAlignment = VerticalAlignment.Center; change.Margin = new Thickness(0, 6, 0, 6); Grid.SetColumn(change, 1); line.Children.Add(change);
             if (list.Children.Count > 0 && list.Children[^1] is Grid) list.Children.Add(new Border { Height = 1, Background = UI.Brush(_palette.RowDivider) });
             list.Children.Add(line);
         }
+        foreach (var row in byPage ? rows.OrderBy(row => row.Page) : rows.AsEnumerable())
+        {
+            if (byPage && page != row.Page) { page = row.Page; var heading = TextLine(_pages[row.Page].Title, 12, TextTertiary); heading.Margin = new Thickness(0, list.Children.Count == 0 ? 0 : 12, 0, 2); list.Children.Add(heading); }
+            string kind = KindOf(row, inside: _sub is not null && !byPage), title = row.TitleNow?.Invoke() ?? row.Title;
+            Line(kind.Length > 0 ? kind + " › " + title : title, NowWords(row) + " → " + DefaultWords(row));
+        }
+        if (themes) Line(Loc.T("其他面板主题中选择的应用颜色和时间样式", "App colors and clocks chosen under other panel themes"), Loc.T("已修改 → 主题自带", "Changed → the theme's own"));
         panel.Children.Add(new ScrollViewer { Style = (Style)FindResource("SettingsScrollViewer"), Content = list, MaxHeight = 260, Focusable = true, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         return panel;
     }

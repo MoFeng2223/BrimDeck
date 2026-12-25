@@ -601,9 +601,9 @@ public sealed partial class SettingsWindow
         var list = values.Where(one => one.Row.Value is not null).ToList();
         foreach (var (row, value) in list.Where(one => one.Row.Value!.Outside)) row.Value!.Set(S, value(S));
         var inside = list.Where(one => !one.Row.Value!.Outside).ToList();
-        Action write = () => Change(s => { before?.Invoke(s); foreach (var (row, value) in inside) row.Value!.Set(s, value(s)); after?.Invoke(s); }, inside.All(one => one.Row.Value!.Refresh == inside[0].Row.Value!.Refresh) ? inside[0].Row.Value!.Refresh : DeckRefresh.All);
+        Action write = () => Change(s => { before?.Invoke(s); foreach (var (row, value) in inside) row.Value!.Set(s, value(s)); after?.Invoke(s); }, inside.Count == 0 ? DeckRefresh.None : inside.All(one => one.Row.Value!.Refresh == inside[0].Row.Value!.Refresh) ? inside[0].Row.Value!.Refresh : DeckRefresh.All);
         foreach (var around in inside.Select(one => one.Row.Value!.Around).OfType<Action<Action>>().Distinct()) { var within = write; write = () => around(within); }
-        if (inside.Count > 0) write();
+        if (inside.Count > 0 || before is not null || after is not null) write();
         // What several rows ask for, such as building the window again, is done once.
         foreach (var changed in list.Select(one => one.Row.Changed).OfType<Action>().Distinct()) changed();
         RefreshRows();
