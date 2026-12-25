@@ -1,0 +1,24 @@
+src/BrimDeck/MainWindow.NoticeSessions.cs
+  s_ab21a71cb5937f::t_c925f047bbd0f9 373-375
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "f70ee189ef4d098bf3f557f665205624786e0bdc",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_ab21a71cb5937f": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "85354aa7-fbd9-4741-bca0-ae1537f63f39",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
