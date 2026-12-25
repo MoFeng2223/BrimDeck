@@ -1,0 +1,32 @@
+src/BrimDeck/InkCentredText.cs
+  h_dc4d9c798f1bc1 25,47-50,130,146,158-159,164,173,181,191-201
+src/BrimDeck/WeatherView.Days.cs
+  h_dc4d9c798f1bc1 74
+src/BrimDeck/WeatherView.DotMatrix.cs
+  h_dc4d9c798f1bc1 228,296,357
+tests/BrimDeck.Tests/SmoothCornerRuleTests.cs
+  h_dc4d9c798f1bc1 28-30
+src/BrimDeck/AgendaFields.cs
+  h_dc4d9c798f1bc1 166-167,171
+src/BrimDeck/WeatherView.Hours.cs
+  h_dc4d9c798f1bc1 304,306-307,979
+src/BrimDeck/WeatherView.Now.cs
+  h_dc4d9c798f1bc1 372
+src/BrimDeck/WeatherView.Pane.cs
+  h_dc4d9c798f1bc1 185,187,195-197,201,372
+tests/BrimDeck.IslandChecks/TextPlacementChecks.cs
+  h_dc4d9c798f1bc1 91,102-122
+src/BrimDeck/WeatherView.cs
+  h_dc4d9c798f1bc1 615,618
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "d7ff8598d82da8b410bfcf9b79af2bb861f0c809",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
