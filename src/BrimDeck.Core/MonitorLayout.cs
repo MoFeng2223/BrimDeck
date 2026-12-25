@@ -75,7 +75,7 @@ public sealed record MonitorColors(string Performance, string Efficiency, string
         new(drawn(Performance), drawn(Efficiency), drawn(Memory), drawn(Gpu), drawn(Download), drawn(Upload), drawn(Warning), drawn(Critical))
         {
             Drives = Drives is null ? null : drawn(Drives), Power = Power is null ? null : drawn(Power), Battery = Battery is null ? null : drawn(Battery),
-            FrameRate = FrameRate is null ? null : drawn(FrameRate)
+            FrameRate = FrameRate is null ? null : drawn(FrameRate), Limits = Limits.Map(drawn)
         };
 
     // Core groups run from the performance color to the efficiency color in even steps, so a processor with any number of
@@ -83,6 +83,11 @@ public sealed record MonitorColors(string Performance, string Efficiency, string
     public string Core(int group, int groups) => ColorMath.Mix(Performance, Efficiency, groups > 1 ? Math.Clamp(group, 0, groups - 1) / (double)(groups - 1) : 0);
     // A collapsed reading's color at a level: its own color in the normal state, the warning or critical color above it.
     public string Level(MemoryLevel level, string normal) => level switch { MemoryLevel.Critical => Critical, MemoryLevel.Elevated => Warning, _ => normal };
+    // Each kind of reading's levels, their own colors as drawn; the usual ones outside the settings.
+    public MonitorLimits Limits { get; init; } = MonitorLimits.Standard;
+    // The color at a level of a kind of reading that may have level colors of its own.
+    public string Level(MonitorLimit kind, MemoryLevel level, string normal) => level switch
+    { MemoryLevel.Critical => Limits.Get(kind).CriticalColor ?? Critical, MemoryLevel.Elevated => Limits.Get(kind).WarningColor ?? Warning, _ => normal };
 
     public static string Name(MonitorPalette palette) => palette switch
     {

@@ -710,7 +710,7 @@ internal sealed class MemoryBlock : RasterTextElement
             _figureText = MonitorFormat.Gigabytes(_free ? memory.Free : memory.Used);
             _unitText = "/ " + MonitorFormat.GigabytesCompact(memory.Total) + " GB";
             ToolTip = (_free ? Loc.T("物理内存剩余 ", "Physical memory free ") + MonitorFormat.Percent(memory.FreeFraction)
-                    : Loc.T("物理内存 ", "Physical memory ") + MonitorFormat.Percent(memory.UsedFraction)) + "% · " + Level(memory.Level)
+                    : Loc.T("物理内存 ", "Physical memory ") + MonitorFormat.Percent(memory.UsedFraction)) + "% · " + Level(_colors.Limits.OfMemory(memory))
                 + "\n" + Loc.T("缓存 ", "Cached ") + MonitorFormat.Gigabytes(memory.Cached)
                 + " GB\n" + Loc.T("已提交 ", "Committed ") + MonitorFormat.Gigabytes(memory.CommitUsed) + " / " + MonitorFormat.Gigabytes(memory.CommitLimit) + " GB" + Loc.T("（下方细线）", " (the thin line)");
         }
@@ -823,6 +823,8 @@ internal sealed class NetworkBlock : RasterTextElement
     private readonly bool _uploadFirst;
     // A grid tile, which may be a quarter of the page wide: what it shows follows its width, not the rate of the moment (Half).
     private readonly bool _steady;
+    // A grid tile two rows high: the curve takes the room under the rate, the tile's whole width.
+    private readonly bool _tall;
     private NetworkSample? _rates;
     private IReadOnlyList<double> _down = [], _up = [];
     private string _reason = "";
@@ -830,11 +832,11 @@ internal sealed class NetworkBlock : RasterTextElement
     private (double Ppd, string Primary, string Tertiary) _steadyKey;
     private double _steadyWidest;
 
-    public NetworkBlock(MonitorColors colors, MetricsMode mode, double body, double caption, bool download = true, bool upload = true, bool uploadFirst = false, bool steady = false)
+    public NetworkBlock(MonitorColors colors, MetricsMode mode, double body, double caption, bool download = true, bool upload = true, bool uploadFirst = false, bool steady = false, bool tall = false)
     {
         _colors = colors; _mode = mode == MetricsMode.Blocks ? MetricsMode.Lines : mode; _body = body; _caption = caption;
-        _download = download || !upload; _upload = upload || !download; _uploadFirst = uploadFirst; _steady = steady;
-        Height = ExpandedCards.LineHeight(body);
+        _download = download || !upload; _upload = upload || !download; _uploadFirst = uploadFirst; _steady = steady; _tall = tall;
+        if (!tall) Height = ExpandedCards.LineHeight(body);
     }
 
     // For screen readers: "网络 · 下载 1.2 MB/s · 上传 85 KB/s".
@@ -852,7 +854,7 @@ internal sealed class NetworkBlock : RasterTextElement
         InvalidateVisual();
     }
 
-    protected override Size MeasureOverride(Size availableSize) => new(0, Height);
+    protected override Size MeasureOverride(Size availableSize) => new(0, ExpandedCards.LineHeight(_body));
 
     protected override void OnRender(DrawingContext drawing)
     {
@@ -886,7 +888,7 @@ internal sealed class NetworkBlock : RasterTextElement
         MonitorDraw.BaselineKept(drawing, number, x, baseline);
         x += number.WidthIncludingTrailingWhitespace;
         if (q.Unit.Length > 0) { var unit = MonitorDraw.Text(q.Unit, _caption, Look.Tertiary, ppd); MonitorDraw.BaselineKept(drawing, unit, x + 3, baseline); x += 3 + unit.WidthIncludingTrailingWhitespace; }
-        bool curve = _mode != MetricsMode.Line;
+        bool curve = _mode != MetricsMode.Line && !_tall;
         if (_steady)
         {
             var skey = (ppd, Look.Primary, Look.Tertiary);
@@ -918,7 +920,15 @@ internal sealed class NetworkBlock : RasterTextElement
                 break;
             }
         }
-        if (!curve || history.Count < 3) return;
+        if (history.Count < 3) return;
+        if (_tall)
+        {
+            double top = Math.Round(line + 4), room = ActualHeight - top - 2;
+            if (width >= 24 && room >= 6)
+                MonitorDraw.Place(drawing, new Point(left, top), cache.Get((history, width, room, color), context => Sparkline(context, new Rect(0, 0, width, room), history, color)));
+            return;
+        }
+        if (!curve) return;
         // The sparkline takes the rest of the half after the rate, centred on the line and as tall as the power line's curve (a drive
         // line less 4), so the page's small curves are one size. Measured before a Rect is made: a Rect does not take a negative size,
         // and a narrow half leaves none.
@@ -971,7 +981,7 @@ internal sealed class StorageBlock : RasterTextElement
         _colors = colors; _body = body; _caption = caption; _row = row; _columns = Math.Max(1, columns);
         _baselineOffset = body * (alignCardBaseline ? .38 : .36);
         _room = Math.Max(1, lines) * _columns; _free = free; _temperatures = temperatures;
-        _tip = new StorageTip(free);
+        _tip = new StorageTip(free, colors.Limits);
         Height = Math.Max(1, lines) * row;
         SnapsToDevicePixels = true;
         ToolTipOpening += (_, _) => _tip.EnsureBuilt();
@@ -1105,7 +1115,7 @@ internal sealed class StorageBlock : RasterTextElement
             // so a line's first box stands under the line above's.
             double boxes = BoxesWidth(row), x = left + (maxBoxes <= badge ? (badge - boxes) / 2 : 0);
             var busy = row.Activity?.Busy;
-            string busyColor = busy is { } b ? _colors.Level(ReadingLevels.OfShare(b), _colors.Storage) : Look.Tertiary;
+            string busyColor = busy is { } b ? _colors.Level(MonitorLimit.Storage, _colors.Limits.OfShare(MonitorLimit.Storage, b), _colors.Storage) : Look.Tertiary;
             if (row.Others)
             {
                 string text = row.Label.Replace(":", "", StringComparison.Ordinal);
@@ -1136,7 +1146,7 @@ internal sealed class StorageBlock : RasterTextElement
                 {
                     var unit = MonitorDraw.Text("°C", _caption, Look.Tertiary, ppd);
                     MonitorDraw.BaselineKept(drawing, unit, end - unit.WidthIncludingTrailingWhitespace, baseline);
-                    var degrees = MonitorDraw.Text(Temperatures.Format(disk.Celsius), _body, _colors.Level(Temperatures.OfDisk(disk), Look.Primary), ppd, strong: true);
+                    var degrees = MonitorDraw.Text(Temperatures.Format(disk.Celsius), _body, _colors.Level(MonitorLimit.StorageTemperature, _colors.Limits.OfDisk(disk), Look.Primary), ppd, strong: true);
                     MonitorDraw.BaselineKept(drawing, degrees, end - unit.WidthIncludingTrailingWhitespace - 2 - degrees.WidthIncludingTrailingWhitespace, baseline);
                 }
                 end -= heat + Math.Round(_body);
@@ -1144,7 +1154,7 @@ internal sealed class StorageBlock : RasterTextElement
             if (shown.Share)
             {
                 string text = row.Total > 0 ? MonitorFormat.Percent(row.ShownFraction(_free)) + "%" : "—";
-                var drawn = MonitorDraw.Text(text, _body, _colors.Level(row.Level, Look.Primary), ppd, strong: true);
+                var drawn = MonitorDraw.Text(text, _body, _colors.Level(MonitorLimit.Storage, row.Total > 0 ? _colors.Limits.OfShare(MonitorLimit.Storage, row.UsedFraction) : MemoryLevel.Normal, Look.Primary), ppd, strong: true);
                 MonitorDraw.BaselineKept(drawing, drawn, end - drawn.WidthIncludingTrailingWhitespace, baseline);
                 end -= share + after;
             }
@@ -1192,7 +1202,7 @@ internal sealed class StorageBlock : RasterTextElement
             drawing.DrawRoundedRectangle(trackBrush, null, new Rect(x, r.Y, Math.Max(0, width), r.Height), radius, radius);
             var eased = index < _space.Length && _space[index] is { } shares && k < shares.Length ? shares[k].At(now) : _free ? 1 - partUsed : partUsed;
             double space = Math.Clamp(eased, 0, 1) * width;
-            if (space > .5) drawing.DrawRoundedRectangle(UI.Brush(_colors.Level(ReadingLevels.OfShare(partUsed), _colors.Storage)), null, new Rect(x, r.Y, Math.Min(width, Math.Max(r.Height, space)), r.Height), radius, radius);
+            if (space > .5) drawing.DrawRoundedRectangle(UI.Brush(_colors.Level(MonitorLimit.Storage, _colors.Limits.OfShare(MonitorLimit.Storage, partUsed), _colors.Storage)), null, new Rect(x, r.Y, Math.Min(width, Math.Max(r.Height, space)), r.Height), radius, radius);
             x += width + gap;
         }
     }
@@ -1206,11 +1216,12 @@ internal sealed class StorageBlock : RasterTextElement
 internal sealed class StorageTip
 {
     private readonly bool _free;
+    private readonly MonitorLimits _limits;
     private string _key = "";
     private IReadOnlyList<StorageDrive> _drives = [];
     public ToolTip Tip { get; } = new();
 
-    public StorageTip(bool free) => _free = free;
+    public StorageTip(bool free, MonitorLimits limits) { _free = free; _limits = limits; }
 
     private sealed record Line(string Name, string Value, bool Volume = false);
 
@@ -1269,7 +1280,7 @@ internal sealed class StorageTip
                 lines.Add(new Line(volume.Letter + (volume.Label.Length > 0 ? " " + volume.Label : ""), Space(volume.Used, volume.Total, volume.UsedFraction), Volume: true));
         if (drive.Temperature is { } heat)
             lines.Add(new Line(Loc.T("温度", "Temperature"), Temperatures.Detail(heat.Celsius)
-                + (heat.Warning is { } warning ? Loc.T($"（{Temperatures.Format(warning)}°C 时警告）", $" (warns at {Temperatures.Format(warning)}°C)") : "")));
+                + ((_limits.Get(MonitorLimit.StorageTemperature).HasNumbers ? _limits.Warning(MonitorLimit.StorageTemperature) : heat.Warning) is { } warning ? Loc.T($"（{Temperatures.Format(warning)}°C 时警告）", $" (warns at {Temperatures.Format(warning)}°C)") : "")));
         if (drive.Number >= 0)
         {
             var activity = drive.Activity;

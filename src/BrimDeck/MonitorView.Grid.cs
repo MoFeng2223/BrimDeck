@@ -55,7 +55,7 @@ internal sealed partial class MonitorView
             var reading = GridReading(tile, layout, colors, sort, sortChanged, hold, gpuChanged, temperatures,
                 power, coreDisplay, free, matrixColumns, grantNetwork);
             // A reading sits in the middle of its tile's height, so readings side by side in a row line up however many lines each has.
-            if (tile.Item is not (ExpandedItem.Cpu or ExpandedItem.Gpu or ExpandedItem.Processes))
+            if (tile.Item is not (ExpandedItem.Cpu or ExpandedItem.Gpu or ExpandedItem.Processes) && reading is not NetworkBlock { VerticalAlignment: VerticalAlignment.Stretch })
                 reading.VerticalAlignment = VerticalAlignment.Center;
             var frame = new ClipBorder
             {
@@ -102,6 +102,17 @@ internal sealed partial class MonitorView
         Children.Add(_overlay);
     }
 
+    // One reading as its tile draws it, for the settings' picture of the page. A storage tile without a letter stands for all drives,
+    // as the page shows them when it keeps to an order.
+    public MonitorView(ExpandedGridTile tile, MonitorLayout layout, MonitorColors colors, bool temperatures, PowerOptions power, CoreDisplay coreDisplay, bool free, int matrixColumns)
+    {
+        _gridMode = true; _layout = layout; _colors = colors; _temperatures = temperatures;
+        FrameworkElement reading = tile is { Item: ExpandedItem.Storage, Letter: null }
+            ? _storage = new StorageBlock(colors, layout.Body, layout.Caption, layout.StorageRow, 1, 2, free, temperatures: temperatures)
+            : GridReading(tile, layout, colors, ProcessSort.Cpu, _ => { }, _ => { }, _ => { }, temperatures, power, coreDisplay, free, matrixColumns, null);
+        Children.Add(reading);
+    }
+
     private FrameworkElement GridReading(ExpandedGridTile tile, MonitorLayout layout, MonitorColors colors, ProcessSort sort,
         Action<ProcessSort> sortChanged, Action<bool> hold, Action<GpuSample> gpuChanged, bool temperatures,
         PowerOptions power, CoreDisplay coreDisplay, bool free, int matrixColumns, Action? grantNetwork)
@@ -120,11 +131,11 @@ internal sealed partial class MonitorView
                 return _memory = new MemoryBlock(colors, compact: tile.Rows < 2, layout.Body, layout.Caption, free)
                 { VerticalAlignment = VerticalAlignment.Top };
             case ExpandedItem.Download:
-                return _downloadCard = new NetworkBlock(colors, MetricsMode.Lines, layout.Body, layout.Caption, download: true, upload: false, steady: true)
-                { VerticalAlignment = VerticalAlignment.Top };
+                return _downloadCard = new NetworkBlock(colors, MetricsMode.Lines, layout.Body, layout.Caption, download: true, upload: false, steady: true, tall: tile.Rows > 1)
+                { VerticalAlignment = tile.Rows > 1 ? VerticalAlignment.Stretch : VerticalAlignment.Top };
             case ExpandedItem.Upload:
-                return _uploadCard = new NetworkBlock(colors, MetricsMode.Lines, layout.Body, layout.Caption, download: false, upload: true, steady: true)
-                { VerticalAlignment = VerticalAlignment.Top };
+                return _uploadCard = new NetworkBlock(colors, MetricsMode.Lines, layout.Body, layout.Caption, download: false, upload: true, steady: true, tall: tile.Rows > 1)
+                { VerticalAlignment = tile.Rows > 1 ? VerticalAlignment.Stretch : VerticalAlignment.Top };
             case ExpandedItem.Frames:
                 return _frames = new FramesBlock(colors[MonitorRole.Frames], layout.Body, layout.Caption, layout.StorageRow)
                 { VerticalAlignment = VerticalAlignment.Top };

@@ -14,6 +14,7 @@ internal static class CompactReadingTests
         Layout(check);
         EngineBoxes(check);
         LevelColors(check);
+        Limits(check);
         ReplacedChildren(check);
         Copies(check);
         PartOrder(check);
@@ -155,6 +156,44 @@ internal static class CompactReadingTests
     }
 
     // Custom colors, reading levels and older saved palettes.
+    // The numbers and colors set for one kind of reading (MonitorLimits).
+    private static void Limits(Action<string, bool> check)
+    {
+        const MemoryLevel Normal = MemoryLevel.Normal, Elevated = MemoryLevel.Elevated, Critical = MemoryLevel.Critical;
+        var limits = new MonitorLimits();
+        check("Reading limits: the usual numbers hold without a choice, reached at the number itself",
+            limits.OfShare(MonitorLimit.Cpu, .799) == Normal && limits.OfShare(MonitorLimit.Cpu, .8) == Elevated && limits.OfShare(MonitorLimit.Cpu, .92) == Critical
+            && limits.OfRate(MonitorLimit.Upload, 10e6) == Elevated && limits.Key == "");
+        limits.Set(MonitorLimit.Gpu, new(29, 57, "#112233")); limits.Set(MonitorLimit.Download, new(1, 2));
+        check("Reading limits: a kind's own numbers hold for it alone",
+            limits.OfShare(MonitorLimit.Gpu, .29) == Elevated && limits.OfShare(MonitorLimit.Gpu, .57) == Critical && limits.OfShare(MonitorLimit.Cpu, .57) == Normal
+            && limits.OfRate(MonitorLimit.Download, 1_999_999) == Elevated && limits.OfRate(MonitorLimit.Download, 2e6) == Critical);
+
+        MonitorLimitChoice With(bool critical, double number) => MonitorLimits.With(MonitorLimit.Cpu, MonitorLimitChoice.Usual, critical, number);
+        check("Reading limits: a number moved past the other takes it along, stays in range, and back at the usual one is no choice",
+            With(false, 95) == new MonitorLimitChoice(95, 96) && With(true, 60) == new MonitorLimitChoice(59, 60) && With(false, 500) == new MonitorLimitChoice(99, 100)
+            && With(true, -3) == new MonitorLimitChoice(1, 2) && With(false, 80).IsUsual);
+
+        // The commit charge at 95 % of its limit and a drive with limits of its own, before and after the user sets numbers.
+        var memory = new MemorySample(100, 50, 95, 100); var disk = new DiskTemperature("", 62, Warning: 80, Critical: 85); var own = new MonitorLimits();
+        bool before = own.OfMemory(memory) == memory.Level && own.OfDisk(disk) == Normal;
+        own.Set(MonitorLimit.Memory, new(96, 97)); own.Set(MonitorLimit.StorageTemperature, new(61));
+        check("Reading limits: memory's commit charge and a drive's own limits hold until numbers are set",
+            before && own.OfMemory(memory) == Normal && own.OfMemory(new MemorySample(100, 50, 96, 100)) == Elevated && own.OfDisk(disk) == Elevated);
+
+        var strip = new StripColors(MonitorColors.For(MonitorPalette.Warm) with { Limits = limits, Warning = "#445566" });
+        check("Reading limits: a kind's own color is drawn, the shared one where it has none",
+            strip.At(Gpu, MonitorLimit.Gpu, Elevated) == "#112233" && strip.At(Cpu, MonitorLimit.Cpu, Elevated) == "#445566"
+            && limits.Map(_ => "#000000").Get(MonitorLimit.Gpu) == new MonitorLimitChoice(29, 57, "#000000"));
+
+        var read = Read("""{"MonitorLimits":{"Cpu":{"Warning":80,"Critical":92},"Gpu":{"Warning":95.4,"Critical":40,"WarningColor":"nope","CriticalColor":"#aabbcc"},"Memory":{"Warning":-5},"Vram":null}}""").MonitorLimits;
+        check("Reading limits: a damaged file gives whole numbers in order and colors that can be drawn",
+            read.Cpu is null && read.Vram is null && read.Get(MonitorLimit.Gpu) == new MonitorLimitChoice(39, 40, null, "#AABBCC") && read.Get(MonitorLimit.Memory) == new MonitorLimitChoice(1));
+        var settings = new DeckSettings { MonitorLimits = limits }; var copy = settings.Copy(); copy.MonitorLimits.Set(MonitorLimit.Gpu, null);
+        check("Reading limits: a copy is its own, and what is saved is read back",
+            settings.MonitorLimits.OfShare(MonitorLimit.Gpu, .29) == Elevated && Read(System.Text.Json.JsonSerializer.Serialize(settings)).MonitorLimits.Key == limits.Key);
+    }
+
     private static void LevelColors(Action<string, bool> check)
     {
         const MemoryLevel Normal = MemoryLevel.Normal, Elevated = MemoryLevel.Elevated, Critical = MemoryLevel.Critical;

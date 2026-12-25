@@ -352,12 +352,22 @@ public sealed class StripColors(MonitorColors palette)
     public MonitorColors Palette { get; } = palette;
 
     public string Normal(CompactMonitorItems item, int channel = 0) => Palette[CompactMonitor.Role(item, channel)];
-    public string At(CompactMonitorItems item, MemoryLevel level, int channel = 0) => Palette.Level(level, Normal(item, channel));
+    public string At(CompactMonitorItems item, MemoryLevel level, int channel = 0) => Limit(item) is { } kind ? At(item, kind, level, channel) : Palette.Level(level, Normal(item, channel));
+    // The color of a reading's figure of another kind: its temperature, the graphics memory.
+    public string At(CompactMonitorItems item, MonitorLimit kind, MemoryLevel level, int channel = 0) => Palette.Level(kind, level, Normal(item, channel));
+    // The levels a reading goes by; null for one without any, or with a rule of its own (the battery).
+    private static MonitorLimit? Limit(CompactMonitorItems item) => item switch
+    {
+        CompactMonitorItems.Columns or CompactMonitorItems.Cpu => MonitorLimit.Cpu, CompactMonitorItems.Gpu or CompactMonitorItems.Engines => MonitorLimit.Gpu,
+        CompactMonitorItems.Memory => MonitorLimit.Memory, CompactMonitorItems.Storage => MonitorLimit.Storage,
+        CompactMonitorItems.Download => MonitorLimit.Download, CompactMonitorItems.Upload => MonitorLimit.Upload, _ => null
+    };
+    public MonitorLimits Limits => Palette.Limits;
     public string Memory(MemoryLevel level) => At(CompactMonitorItems.Memory, level);
 
     // A core column's color: in the normal state the kinds of core run from the CPU color, for the fastest kind, to the
     // efficiency color in even steps; at the warning and critical levels the scheme's color for that level.
-    public string Core(int group, int groups, MemoryLevel level = MemoryLevel.Normal) => Palette.Level(level, Palette.Core(group, groups));
+    public string Core(int group, int groups, MemoryLevel level = MemoryLevel.Normal) => Palette.Level(MonitorLimit.Cpu, level, Palette.Core(group, groups));
 }
 
 // Widths on whole device pixels, for a DIP width and the device pixels per DIP (1.5 at 150 %). The collapsed row rounds its

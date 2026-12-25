@@ -1,7 +1,6 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -10,13 +9,97 @@ using BrimDeck.Core;
 
 namespace BrimDeck;
 
-// The expanded monitor page's choices ("展开时"): switches for what the page shows, the quick sets, and under them a sketch of the
-// page with a block for each part it keeps together (ExpandedMonitor.Blocks: CPU and GPU, memory with the network, the frame rate,
-// the drives, power), stacked as the page stacks them. Dragging a block, or Alt+Up/Down on it, moves that part on the page. The
-// process list is drawn beside them and does not move: the page's size places it.
+// "展开时" on the monitor's page: how the expanded page is laid out, and, while it keeps to an order, what it shows and a picture of it
+// with a card for each part it keeps together (ExpandedMonitor.Blocks: CPU and GPU, memory with the network, the frame rate, the
+// drives, power), stacked as the page stacks them. Dragging a card, or the arrow keys on it, moves that part on the page. The process
+// list is drawn beside them and does not move: the page's size places it. The free arrangement is SettingsPage.Monitor.Grid.
 public sealed partial class SettingsWindow
 {
-    private const double SketchGap = 6;
+    private const double SketchGap = 8;
+
+    private List<RowSpec> MonitorExpandedRows()
+    {
+        static bool Ordered(DeckSettings s) => !s.ExpandedCustomCards;
+        string free = Loc.T("“排版方式”当前为“自由排布”", "The layout is Free now"), ordered = Loc.T("“排版方式”当前为“按顺序排列”", "The layout is In order now");
+        return
+        [
+            OnMonitorPage(ChoiceRow("mxMode", Loc.T("排版方式", "Layout"), [(false, Loc.T("按顺序排列", "In order")), (true, Loc.T("自由排布", "Free"))], s => s.ExpandedCustomCards, (s, custom) => s.ExpandedCustomCards = custom))
+                .Help(Loc.T("按顺序排列：选择要显示的内容，再拖动预览图调整位置。\n自由排布：在网格中拖动方块，自己决定位置和大小。", "In order: choose what shows, then drag the picture's parts into place.\nFree: drag tiles on a grid and decide where each stands and how large it is."))
+                .Words("网格", "布局", "自定义", "仅调顺序", "网格布局", "grid", "custom", "reorder"),
+            NeedsPanel(new RowSpec("mxItems", Loc.T("显示的内容", "What shows"))
+            {
+                Value = Bind<List<ExpandedItem>>(s => [.. ExpandedMonitor.Order.Where(item => ExpandedOf(s, item).Visible)], (s, items) => s.ExpandedReadings = [.. ExpandedMonitor.Normalize(s.ExpandedReadings).Select(reading => { reading.Visible = items.Contains(reading.Item); return reading; })])
+            }, DeckPage.Monitor).Body(ExpandedChecks, follows: true).DefaultText(Loc.T("除帧率外全部显示", "All but the frame rate")).Now(() => { int count = ExpandedMonitor.Shown(S.ExpandedReadings).Count; return Loc.T($"{count} 项", count == 1 ? "1 item" : $"{count} items"); })
+                .ShowIf(Ordered, "mxMode", free)
+                .Message(() => ExpandedMonitor.Shown(S.ExpandedReadings).Count == 0 ? new(Loc.T("没有选择任何内容，展开后会显示提示。", "Nothing is chosen; the expanded page says so."))
+                    : ExpandedOf(S, ExpandedItem.Frames).Visible && !FramesAskedAbove ? FrameMessage() : null)
+                .Words([.. ExpandedMonitor.Order.Select(ExpandedName)]),
+            NeedsPanel(new RowSpec("mxRows", Loc.T("排列位置", "Order on the page"))
+            {
+                Value = Bind<List<ExpandedItem>>(s => [.. ExpandedMonitor.Normalize(s.ExpandedReadings).Select(reading => reading.Item).Where(item => item != ExpandedItem.Processes)],
+                    (s, order) => s.ExpandedReadings = ExpandedMonitor.Normalize(order.Append(ExpandedItem.Processes).Select(item => ExpandedOf(s, item))))
+            }, DeckPage.Monitor).Body(ExpandedSketch, follows: true).DefaultText(Loc.T("初始顺序", "The first order")).Now(() => Loc.T("自定义顺序", "Your order"))
+                .ShowIf(Ordered, "mxMode", free)
+                .Help(Loc.T("直接拖动图中的内容。内存与网络可以上下调换，下载与上传可以左右调换；拖动左侧的六个点，移动整块。进程列表的位置由面板大小决定，不能拖动。图中的数值为示例。",
+                    "Drag the parts of the picture. Memory and the network change places up and down, the download and the upload side by side; the six dots at the left move the whole block. The panel's size places the process list, which does not move. The figures are examples."))
+                .Words("顺序", "预览", "页面顺序", "order", "preview"),
+            NeedsPanel(new RowSpec("mxGrid", Loc.T("页面排布", "Page layout"))
+            {
+                Value = Bind<List<ExpandedGridTile>?>(s => s.ExpandedGridTiles, (s, tiles) => s.ExpandedGridTiles = tiles is null ? null : [.. tiles])
+            }, DeckPage.Monitor).Body(MonitorGridEditor, follows: true).DefaultText(Loc.T("初始排布", "The first layout")).Now(() => Loc.T("自定义排布", "Your layout"))
+                .ShowIf(s => s.ExpandedCustomCards, "mxMode", ordered)
+                .Message(() => !FramesAskedAbove && GridTiles().Any(tile => tile.Item == ExpandedItem.Frames) ? FrameMessage() : null)
+                .Help(Loc.T("拖动方块移动位置，可以放到任意空格；拖动边缘的把手调整大小；单击右上角的叉号移出网格。放到已有方块上时，原来的方块会让到旁边或下方。CPU 和 GPU 占一行时显示总占用，占两行以上时显示各核心或各引擎。内存、下载和上传可以占两行。图中的数值为示例。",
+                    "Drag a tile to any free cells, drag the handles on its edges to resize it, and click the cross at its top right to remove it. A tile dropped on another moves that one beside or below. A CPU or GPU tile one row high shows total usage; two rows or more show each core or engine. Memory, the download and the upload can take two rows. The figures are examples."))
+                .Words("网格", "网格布局", "自定义布局", "grid"),
+            NeedsPanel(KeepsPreview(ChoiceRow("cores", Loc.T("核心显示", "Cores"), [(CoreDisplay.Auto, Loc.T("自动", "Auto")), (CoreDisplay.Columns, Loc.T("柱状", "Columns")), (CoreDisplay.Matrix, Loc.T("点阵", "Dot matrix"))], s => s.CoreDisplay, (s, v) => s.CoreDisplay = v)), DeckPage.Monitor)
+                .Help(Loc.T("自动：核心较少时用柱状，柱子多到看不清时用点阵。收起时的核心柱也按此显示。", "Auto: columns while there are few cores, the dot matrix when there are too many columns to read. The collapsed core columns follow it too."))
+                .Words("柱状", "点阵", "columns", "matrix"),
+            CoreColumnsRow(),
+        ];
+    }
+    // Permission to read the frame rate is asked for once on the page: under the collapsed readings where they show it too.
+    private bool FramesAskedAbove => Reading(S, CompactMonitorItems.Frames).Visible;
+
+    private RowSpec CoreColumnsRow()
+    {
+        string title = Loc.T("点阵每行核心数", "Cores per matrix row"), auto = Loc.T("自动", "Auto");
+        return OnMonitorPage(new RowSpec("coreCols", title)
+        {
+            Value = Bind(s => s.CoreMatrixColumns, (s, v) => s.CoreMatrixColumns = v), OptionText = now => now is 0 ? auto : Loc.T($"{now} 个", $"{now}"),
+            Control = row =>
+            {
+                var (number, show) = NumberControl(title, () => (0, CoreMatrix.MaxPreferredColumns), 1, Loc.T("个", ""), () => S.CoreMatrixColumns, value => SetRow(row, (int)value), () => S.CoreMatrixColumns == 0 ? auto : null);
+                return new(number, show);
+            }
+        }).Under().Need(s => s.CoreDisplay != CoreDisplay.Columns, "cores", Loc.T("柱状显示时没有点阵", "There is no matrix while the cores are columns"))
+            .Help(Loc.T("0 为自动。空间不足时自动排列，保留保存的设置。", "0 is automatic. Where there is too little room the cores arrange themselves, and the choice is kept."));
+    }
+
+    // ---- What shows ----
+    private WrapPanel ExpandedChecks()
+    {
+        var checks = KeepPreview(new WrapPanel { Margin = new Thickness(0, 2, -18, 2) });
+        foreach (var item in ExpandedMonitor.Order)
+        {
+            string name = ExpandedName(item); var role = ExpandedRole(item);
+            var dot = new Ellipse { Width = 8, Height = 8 }; var words = TextLine(name, 12.5);
+            var check = new CheckBox { Style = (Style)FindResource("SettingsCheck"), Content = new MarkedLine(dot, words, 6), Margin = new Thickness(0, 2, 18, 2), ToolTip = ExpandedHelp(item) };
+            AutomationProperties.SetName(check, Loc.T("展开时显示 ", "Show when expanded: ") + name); AutomationProperties.SetHelpText(check, ExpandedHelp(item));
+            bool filling = false;
+            void Set(bool on)
+            {
+                if (filling) return;
+                Change(s => { var list = ExpandedMonitor.Normalize(s.ExpandedReadings); list.First(reading => reading.Item == item).Visible = on; s.ExpandedReadings = list; }); ShowMonitorPage();
+                // Only a frame rate the user turns on asks for permission.
+                if (on && item == ExpandedItem.Frames) AskFrameAccess();
+            }
+            check.Checked += (_, _) => Set(true); check.Unchecked += (_, _) => Set(false);
+            _live.Add(() => { filling = true; check.IsChecked = ExpandedOf(S, item).Visible; filling = false; dot.Fill = UI.Brush(role is { } its ? RoleColor(MonitorThemeColors.For(S), its) : TextTertiary); });
+            checks.Children.Add(check);
+        }
+        return checks;
+    }
 
     private static string ExpandedName(ExpandedItem item) => item switch
     {
@@ -27,7 +110,7 @@ public sealed partial class SettingsWindow
 
     private static string ExpandedHelp(ExpandedItem item) => item switch
     {
-        ExpandedItem.Cpu => Loc.T("CPU 总占用，可单独隐藏各核心占用。", "Total CPU usage, with an option to hide the individual cores."),
+        ExpandedItem.Cpu => Loc.T("CPU 总占用和各核心的占用。", "Total CPU usage and each core's."),
         ExpandedItem.Gpu => Loc.T("GPU 占用和各引擎的占用。", "The GPU's usage and each engine's."),
         ExpandedItem.Memory => Loc.T("内存占用与提交量。", "Memory in use and the commit charge."),
         ExpandedItem.Download => Loc.T("下载速率。", "The download rate."),
@@ -39,129 +122,29 @@ public sealed partial class SettingsWindow
         _ => Loc.T("按 CPU 或内存列出占用最高的应用。位置随面板大小，在右侧或下方。", "Lists the apps using the most CPU or memory. The panel's size places it, at the side or below.")
     };
 
-    // The scheme's colors of an item, one dot each: the CPU's fastest and slowest cores, the others one.
-    private static MonitorRole[] ExpandedRoles(ExpandedItem item) => item switch
+    // The color an item is known by; the process list has none.
+    private static MonitorRole? ExpandedRole(ExpandedItem item) => item switch
     {
-        ExpandedItem.Cpu => [MonitorRole.Cpu, MonitorRole.Efficiency], ExpandedItem.Gpu => [MonitorRole.Gpu], ExpandedItem.Memory => [MonitorRole.Memory],
-        ExpandedItem.Download => [MonitorRole.Download], ExpandedItem.Upload => [MonitorRole.Upload], ExpandedItem.Frames => [MonitorRole.Frames],
-        ExpandedItem.Storage => [MonitorRole.Storage], ExpandedItem.Power => [MonitorRole.Power, MonitorRole.Battery], _ => []
+        ExpandedItem.Cpu => MonitorRole.Cpu, ExpandedItem.Gpu => MonitorRole.Gpu, ExpandedItem.Memory => MonitorRole.Memory, ExpandedItem.Download => MonitorRole.Download,
+        ExpandedItem.Upload => MonitorRole.Upload, ExpandedItem.Frames => MonitorRole.Frames, ExpandedItem.Storage => MonitorRole.Storage, ExpandedItem.Power => MonitorRole.Power, _ => null
     };
-
     private static ExpandedReading ExpandedOf(DeckSettings settings, ExpandedItem item) => settings.ExpandedReadings.First(reading => reading.Item == item);
-
-    // Changes the table and shows the page. The list is the settings' own or, before one is set, the one the old switches give.
-    private void EditExpanded(Action<List<ExpandedReading>> edit)
-        => Resize(s => { var list = ExpandedMonitor.Normalize(s.ExpandedReadings); edit(list); s.ExpandedReadings = list; }, DeckPage.Monitor);
-
-    private Action? _refreshExpanded;
-
-    // The rows of the "展开时" group that choose what the page shows: the chips and the sketch of the page.
-    private (FrameworkElement Chips, FrameworkElement Sketch) ExpandedOptions()
-    {
-        bool syncing = false;
-        var refresh = new List<Action>();
-        void Refresh() { syncing = true; try { foreach (var update in refresh) update(); } finally { syncing = false; } }
-        _refreshExpanded = Refresh;
-        void Edit(Action<List<ExpandedReading>> edit) { if (syncing) return; EditExpanded(edit); Refresh(); }
-
-        // What the page shows: a chip for each item, five to a line, the temperatures last (a detail of the CPU, the GPU and the drives).
-        var cells = new UniformGrid { Columns = 5, Margin = new Thickness(0, 8, -8, 4) };
-        foreach (var item in ExpandedMonitor.Order) cells.Children.Add(ExpandedChip(item, refresh, Edit));
-        var heat = PickChip(Loc.T("温度", "Temperatures"), [],
-            Loc.T("CPU、GPU 和硬盘的温度。读不到的温度不显示。CPU 温度由主板固件提供，许多电脑没有这项数据；有的电脑读到的是主板的温度，不是 CPU 本身的温度。",
-                "The CPU's, the GPU's and the drives' temperatures. Temperatures that cannot be read are not shown. The CPU temperature comes from the motherboard firmware. Many PCs do not provide it, and on some it is the motherboard's temperature rather than the CPU's."),
-            refresh);
-        heat.Checked += (_, _) => { if (!syncing) Resize(s => s.MonitorTemperatures = true, DeckPage.Monitor); };
-        heat.Unchecked += (_, _) => { if (!syncing) Resize(s => s.MonitorTemperatures = false, DeckPage.Monitor); };
-        refresh.Add(() => heat.IsChecked = S.MonitorTemperatures);
-        var gridOptions = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
-        var title = SettingLabel(Loc.T("显示的内容", "What the page shows"), null);
-        title.Margin = new Thickness(0, 12, 0, 0);
-        var switches = new StackPanel();
-        switches.Children.Add(title);
-        switches.Children.Add(cells);
-        switches.Children.Add(gridOptions);
-
-        var order = ExpandedSketch(refresh);
-        var editor = ExpandedGridEditor(refresh);
-        var layout = new StackPanel();
-        switches.Children.Insert(0, MusicChoice(Loc.T("排版方式", "Layout mode"), S.ExpandedCustomCards,
-            [(false, Loc.T("仅调顺序", "Reorder only")), (true, Loc.T("网格布局", "Grid layout"))],
-            value => { Resize(s => s.ExpandedCustomCards = value, DeckPage.Monitor); Refresh(); FrameAccessChanged?.Invoke(); }, keepPreview: true));
-        layout.Children.Add(order);
-        layout.Children.Add(editor);
-        refresh.Add(() =>
-        {
-            cells.Visibility = order.Visibility = S.ExpandedCustomCards ? Visibility.Collapsed : Visibility.Visible;
-            title.Visibility = cells.Visibility;
-            editor.Visibility = S.ExpandedCustomCards ? Visibility.Visible : Visibility.Collapsed;
-            var holder = S.ExpandedCustomCards ? (Panel)gridOptions : cells;
-            if (heat.Parent != holder)
-            {
-                (heat.Parent as Panel)?.Children.Remove(heat);
-                holder.Children.Add(heat);
-            }
-        });
-        Refresh();
-        return (KeepPreview(switches), layout);
-    }
-
-    // A chip that is on or off: a dot in each of its colors (one neutral dot without any), its name, its help on hover.
-    private ToggleButton PickChip(string name, MonitorRole[] roles, string help, List<Action> refresh)
-    {
-        var dots = new StackPanel { Orientation = Orientation.Horizontal };
-        var fills = Enumerable.Range(0, Math.Max(1, roles.Length)).Select(channel =>
-            new Ellipse { Width = 8, Height = 8, Margin = new Thickness(channel == 0 ? 0 : 3, 0, 0, 0) }).ToArray();
-        foreach (var fill in fills) dots.Children.Add(fill);
-        var content = new MarkedLine(dots, new BrowserLabel { Text = name, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis }, 7);
-        refresh.Add(() =>
-        {
-            var colors = MonitorThemeColors.For(S);
-            for (int channel = 0; channel < fills.Length; channel++) fills[channel].Fill = UI.Brush(roles.Length > 0 ? RoleColor(colors, roles[channel]) : TextTertiary);
-        });
-        var chip = new ToggleButton { Style = (Style)FindResource("SettingsPickChip"), Content = content, Margin = new Thickness(0, 0, 8, 8), ToolTip = help };
-        AutomationProperties.SetName(chip, Loc.T("展开时显示 ", "Show when expanded: ") + name); AutomationProperties.SetHelpText(chip, help);
-        return chip;
-    }
-
-    // One item's chip: on shows it on the page.
-    private ToggleButton ExpandedChip(ExpandedItem item, List<Action> refresh, Action<Action<List<ExpandedReading>>> edit)
-    {
-        var chip = PickChip(ExpandedName(item), ExpandedRoles(item), ExpandedHelp(item), refresh);
-        chip.Checked += (_, _) =>
-        {
-            bool was = ExpandedOf(S, item).Visible;
-            edit(list => list.First(reading => reading.Item == item).Visible = true);
-            // Only a frame rate the user turns on asks for permission.
-            if (item == ExpandedItem.Frames && !was) AskFrameAccess();
-        };
-        chip.Unchecked += (_, _) => { edit(list => list.First(reading => reading.Item == item).Visible = false); if (item == ExpandedItem.Frames) FrameAccessChanged?.Invoke(); };
-        refresh.Add(() => chip.IsChecked = ExpandedOf(S, item).Visible);
-        return chip;
-    }
 
     // The shown items of a block in the table's order, as its block in the sketch names them.
     private static string BlockName(IReadOnlyList<ExpandedItem> block, IReadOnlyList<ExpandedReading> readings)
         => string.Join(" + ", readings.Where(reading => reading.Visible && ExpandedMonitor.BlockOf(reading.Item) == block).Select(reading => ExpandedName(reading.Item)));
 
-    // Each block's height in the sketch: the gauges are the tallest part of the page, memory and the network next.
-    private static double BlockHeight(IReadOnlyList<ExpandedItem> block) => block[0] switch { ExpandedItem.Cpu => 64, ExpandedItem.Memory => 52, _ => 32 };
-
-    // The text of a block or a row of the sketch, in the accent.
-    private static TextBlock SketchText(string name)
+    // ---- The picture of the page ----
+    // The least a part of the picture is high: the gauges are the tallest part of the page.
+    private static double SketchHeight(ExpandedItem item) => item is ExpandedItem.Cpu or ExpandedItem.Gpu ? 92 : 42;
+    private FrameworkElement SketchReading(ExpandedItem item, List<ReadingFace> faces)
     {
-        var text = new BrowserLabel { Text = name, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        text.SetResourceReference(TextBlock.ForegroundProperty, "SettingsAccentText");
-        return text;
+        var face = new ReadingFace(this, new ExpandedGridTile(item, null, 0, 0, 2, item is ExpandedItem.Cpu or ExpandedItem.Gpu ? 2 : 1)) { Height = SketchHeight(item) };
+        faces.Add(face);
+        return face;
     }
-    // A row inside the memory and network block: on a deeper wash of the accent than the block's, without a frame of its own, tall
-    // enough to take hold of.
-    private static Border SketchRow(FrameworkElement child)
-    {
-        var row = new Border { CornerRadius = new CornerRadius(5), Height = 30, Child = child, Background = Brushes.Transparent };
-        row.SetResourceReference(Border.BackgroundProperty, "SettingsAccentTintStrong");
-        return row;
-    }
+    // A part inside the memory and network card, on the picture's own ground, tall enough to take hold of.
+    private Border SketchRow(FrameworkElement child) => new() { CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6, 10, 5), Child = child, Background = UI.Brush(Inset) };
 
     // Two parts side by side (or one above the other: vertical); dragging either past the middle of the other changes their places
     // (swap). As in the list of blocks, the other part makes way while the pointer is past its middle, and the dragged one settles in
@@ -276,115 +259,106 @@ public sealed partial class SettingsWindow
     // down, a rate takes the network's row along. Either row dragged up or down changes places with the other inside the block, and
     // dragged on out of it takes the whole block (grip), the change kept. swap: Memory to change memory and the network round,
     // Download the rates.
-    private FrameworkElement MetricsInside(IReadOnlyList<ExpandedReading> readings, Action<ExpandedItem> swap, SketchGrip grip)
+    private FrameworkElement MetricsInside(IReadOnlyList<ExpandedReading> readings, Action<ExpandedItem> swap, SketchGrip grip, List<ReadingFace> faces)
     {
         var shown = readings.Where(reading => reading.Visible && ExpandedMonitor.BlockOf(reading.Item)[0] == ExpandedItem.Memory).Select(reading => reading.Item).ToList();
         var rates = shown.Where(item => item != ExpandedItem.Memory).ToList();
         // A rate dragged up or down takes the network's row, which changes places with memory inside the block and, dragged on out
         // of it, takes the whole block; without memory, the rate takes the block at once.
         Action<MouseEventArgs>? row = null;
-        FrameworkElement network = rates.Count == 1 ? SketchRow(SketchText(ExpandedName(rates[0])))
-            : SketchPair(SketchRow(SketchText(ExpandedName(rates[0]))), SketchRow(SketchText(ExpandedName(rates[1]))), () => swap(ExpandedItem.Download),
+        FrameworkElement network = rates.Count == 1 ? SketchRow(SketchReading(rates[0], faces))
+            : SketchPair(SketchRow(SketchReading(rates[0], faces)), SketchRow(SketchReading(rates[1], faces)), () => swap(ExpandedItem.Download),
                 escape: (e, _) => { if (row is not null) row(e); else grip.Start?.Invoke(e, null); });
         if (!shown.Contains(ExpandedItem.Memory)) return network;
-        var memory = SketchRow(SketchText(ExpandedName(ExpandedItem.Memory)));
+        var memory = SketchRow(SketchReading(ExpandedItem.Memory, faces));
         void Starters(FrameworkElement part, Action<MouseEventArgs> begin) { if (part == network) row = begin; }
         return shown[0] == ExpandedItem.Memory
             ? SketchPair(memory, network, () => swap(ExpandedItem.Memory), vertical: true, escape: (e, pending) => grip.Start?.Invoke(e, pending), starters: Starters)
             : SketchPair(network, memory, () => swap(ExpandedItem.Memory), vertical: true, escape: (e, pending) => grip.Start?.Invoke(e, pending), starters: Starters);
     }
 
-    // The sketch of the page: the shown blocks in the page's order, the process list beside them. Built again when what it shows
-    // changes; a drag reorders its blocks in place.
-    private FrameworkElement ExpandedSketch(List<Action> refresh)
+    // The page as a picture: the shown blocks in the page's order, the process list beside them. Built again when what it shows
+    // changes; a drag reorders its cards in place.
+    private Border ExpandedSketch()
     {
-        var host = new Border { CornerRadius = new CornerRadius(8), Background = UI.Brush(Inset), Padding = new Thickness(8, 8, 8, 8 - SketchGap), Margin = new Thickness(0, 8, 0, 12) };
-        string built = "";
-        // Puts the page back in the default order; grey while it is in it already. What is shown or hidden stays as it is.
-        Button? restore = null;
-        void Restorable() { if (restore is null) return; bool moved = !ExpandedMonitor.IsDefaultOrder(S.ExpandedReadings); restore.IsEnabled = moved; restore.Opacity = moved ? 1 : .4; }
-        restore = ActionButton(Loc.T("恢复默认顺序", "Restore the default order"), () => { Change(s => s.ExpandedReadings = ExpandedMonitor.InDefaultOrder(s.ExpandedReadings)); Build(); Restorable(); });
-        restore.Style = (Style)FindResource("SettingsLink"); restore.VerticalAlignment = VerticalAlignment.Center;
-        refresh.Add(Restorable);
+        var host = KeepPreview(new Border { CornerRadius = new CornerRadius(10), Background = UI.Brush(Inset), BorderBrush = UI.Brush(_palette.CardLine), BorderThickness = new Thickness(1), Padding = new Thickness(10, 10, 10, 10 - SketchGap), Margin = new Thickness(0, 4, 0, 6) });
+        string built = ""; var faces = new List<ReadingFace>();
         void Build()
         {
             var readings = ExpandedMonitor.Normalize(S.ExpandedReadings);
             var blocks = ExpandedMonitor.BlocksIn(readings).Where(block => block[0] != ExpandedItem.Processes && BlockName(block, readings).Length > 0).ToList();
             string NameOf(IReadOnlyList<ExpandedItem> block) => BlockName(block, readings);
             bool processes = ExpandedOf(S, ExpandedItem.Processes).Visible;
-            string Key(IEnumerable<IReadOnlyList<ExpandedItem>> list) =>
-                string.Join("|", list.Select(NameOf)) + $"|{processes}|{Loc.Language}";
+            string Key(IEnumerable<IReadOnlyList<ExpandedItem>> list) => string.Join("|", list.Select(NameOf)) + "|" + processes;
             string key = Key(blocks);
             if (key == built) return;
-            built = key;
+            built = key; faces.Clear();
             var grid = new Grid();
             if (blocks.Count == 0 && !processes)
             {
-                var none = TextLine(Loc.T("没有选择任何内容，展开页会显示提示。", "Nothing is chosen; the expanded page says so."), 12, TextTertiary);
+                var none = TextLine(Loc.T("没有选择任何内容。", "Nothing is chosen."), 12, TextTertiary);
                 none.HorizontalAlignment = HorizontalAlignment.Center; none.VerticalAlignment = VerticalAlignment.Center;
                 grid.Height = 64; grid.Margin = new Thickness(0, 0, 0, SketchGap); grid.Children.Add(none);
                 host.Child = grid;
                 return;
             }
             var stack = new StackPanel();
-            void Swap(ExpandedItem item) { Change(s => s.ExpandedReadings = ExpandedMonitor.Swap(s.ExpandedReadings, item)); Build(); Restorable(); }
+            void Swap(ExpandedItem item) => Change(s => s.ExpandedReadings = ExpandedMonitor.Swap(s.ExpandedReadings, item));
             foreach (var block in blocks)
             {
                 // Memory and the network show their parts when there is more than one, to be changed round by dragging.
-                var grip = new SketchGrip();
-                var inside = block[0] == ExpandedItem.Memory && NameOf(block).Contains('+') ? MetricsInside(readings, Swap, grip) : null;
-                stack.Children.Add(SketchBlock(block, NameOf(block), inside, grip, stack, order =>
+                var grip = new SketchGrip(); var shown = block.Where(item => readings.Any(reading => reading.Item == item && reading.Visible)).ToList();
+                bool parts = block[0] == ExpandedItem.Memory && shown.Count > 1; FrameworkElement inside;
+                if (parts) inside = MetricsInside(readings, Swap, grip, faces);
+                else
+                {
+                    var line = new UniformGridRow(16); foreach (var item in shown) line.Children.Add(SketchReading(item, faces));
+                    inside = line;
+                }
+                stack.Children.Add(SketchBlock(block, NameOf(block), inside, parts, grip, stack, order =>
                 {
                     built = Key(order.Select(ExpandedMonitor.BlockOf));
                     Change(s => s.ExpandedReadings = ExpandedMonitor.Arrange(s.ExpandedReadings, order));
-                    Restorable();
                 }));
             }
             if (blocks.Count > 0) { grid.ColumnDefinitions.Add(new ColumnDefinition()); grid.Children.Add(stack); }
             if (processes)
             {
                 // The process list: dashed, as it has no fixed place; alone it takes the page.
-                var list = new Grid { Margin = new Thickness(blocks.Count > 0 ? 8 : 0, 0, 0, SketchGap), ToolTip = ExpandedHelp(ExpandedItem.Processes) };
-                if (blocks.Count == 0) list.Height = 64;
-                var outline = new Rectangle { RadiusX = 6, RadiusY = 6, StrokeThickness = 1, StrokeDashArray = [4, 3], Stroke = UI.Brush(TextTertiary) };
-                var name = TextLine(ExpandedName(ExpandedItem.Processes), 12.5, TextSecondary);
-                name.HorizontalAlignment = HorizontalAlignment.Center; name.VerticalAlignment = VerticalAlignment.Center;
-                list.Children.Add(outline); list.Children.Add(name);
-                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = blocks.Count > 0 ? new GridLength(Loc.IsEnglish ? 140 : 120) : new GridLength(1, GridUnitType.Star) });
+                var list = new Grid { Margin = new Thickness(blocks.Count > 0 ? SketchGap : 0, 0, 0, SketchGap), ToolTip = ExpandedHelp(ExpandedItem.Processes), ClipToBounds = true, Background = Brushes.Transparent };
+                var outline = new Rectangle { RadiusX = 8, RadiusY = 8, StrokeThickness = 1, StrokeDashArray = [4, 3], Stroke = UI.Brush(_palette.InputBorder) };
+                // As many rows as the cards beside it leave room for, without making them higher.
+                var face = new ReadingFace(this, new ExpandedGridTile(ExpandedItem.Processes, null, 0, 0, 1, 4)) { Margin = new Thickness(10, 8, 10, 6), Height = blocks.Count > 0 ? 0 : 150, VerticalAlignment = VerticalAlignment.Top };
+                faces.Add(face); list.Children.Add(outline); list.Children.Add(face);
+                if (blocks.Count > 0) list.SizeChanged += (_, _) => face.Height = Math.Max(0, list.ActualHeight - 14);
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = blocks.Count > 0 ? new GridLength(170) : new GridLength(1, GridUnitType.Star) });
                 Grid.SetColumn(list, grid.ColumnDefinitions.Count - 1); grid.Children.Add(list);
             }
             host.Child = grid;
         }
-        refresh.Add(Build);
-
-        var title = new Grid { Margin = new Thickness(0, 12, 0, 0) };
-        title.ColumnDefinitions.Add(new ColumnDefinition()); title.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        title.Children.Add(SettingLabel(Loc.T("页面顺序", "Order on the page"), null));
-        Grid.SetColumn(restore, 1); title.Children.Add(restore);
-        var panel = new StackPanel();
-        panel.Children.Add(title); panel.Children.Add(host);
-        return KeepPreview(panel);
+        _live.Add(() => { Build(); foreach (var face in faces) face.Show(later: true); });
+        return host;
     }
 
     // How a part inside a block hands its drag on to the block: the block sets Start once it is made.
     // pending: a change made inside the block on the way (memory and the network changed round), saved when the block is let go.
     private sealed class SketchGrip { public Action<MouseEventArgs, Action?>? Start; }
 
-    // A block of the sketch, in the accent's tint and outline, named by what it shows (or showing its parts: inside). moved: the shown
+    // A block of the picture on a card of its own, named by what it shows; parts: what is inside moves by itself. moved: the shown
     // blocks' new order (each named by its first item), after a drag or Alt+Up/Down.
-    private Border SketchBlock(IReadOnlyList<ExpandedItem> block, string name, FrameworkElement? inside, SketchGrip? grip, StackPanel stack, Action<List<ExpandedItem>> moved)
+    private Border SketchBlock(IReadOnlyList<ExpandedItem> block, string name, FrameworkElement inside, bool parts, SketchGrip grip, StackPanel stack, Action<List<ExpandedItem>> moved)
     {
-        var label = new BrowserLabel { Text = name, FontSize = 12.5, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        label.SetResourceReference(TextBlock.ForegroundProperty, "SettingsAccentText");
+        // The six dots move the whole card; so does the rest of it, but for parts inside that move by themselves.
+        var dots = Grip(TextTertiary); dots.Margin = new Thickness(8, 0, 7, 0);
+        var line = new DockPanel(); DockPanel.SetDock(dots, Dock.Left); line.Children.Add(dots); line.Children.Add(inside);
         var view = new GripHandle
         {
-            Height = inside is null ? BlockHeight(block) : double.NaN, CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(1), Padding = new Thickness(inside is null ? 0 : 5),
-            Margin = new Thickness(0, 0, 0, SketchGap), Child = inside ?? label, Tag = block[0], Cursor = Cursors.SizeAll, Focusable = true,
+            CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Background = UI.Brush(_palette.Card), BorderBrush = UI.Brush(_palette.CardLine), Padding = parts ? new Thickness(0, 6, 6, 6) : new Thickness(0, 8, 14, 7),
+            Margin = new Thickness(0, 0, 0, SketchGap), Child = line, Tag = block[0], Cursor = Cursors.SizeAll, Focusable = true,
             FocusVisualStyle = (Style)FindResource("SettingsFocus"), RenderTransform = new TranslateTransform()
         };
-        view.SetResourceReference(Border.BackgroundProperty, "SettingsAccentTint");
-        view.SetResourceReference(Border.BorderBrushProperty, "SettingsAccentText");
-        AutomationProperties.SetName(view, Loc.T($"{name}：拖动，或按 Alt+↑/↓ 调整顺序", $"{name}: drag, or press Alt+Up/Down, to move it"));
+        view.MouseEnter += (_, _) => view.BorderBrush = UI.Brush(_palette.InputBorder); view.MouseLeave += (_, _) => view.BorderBrush = UI.Brush(_palette.CardLine);
+        AutomationProperties.SetName(view, Loc.T($"{name}：拖动，或按 ↑、↓ 键调整顺序", $"{name}: drag, or press Up or Down, to move it"));
         List<ExpandedItem> Order() => [.. stack.Children.OfType<Border>().Select(child => (ExpandedItem)child.Tag)];
 
         Border[] blocks = []; double[] tops = [], heights = [];
@@ -449,7 +423,7 @@ public sealed partial class SettingsWindow
             view.Focus(); Panel.SetZIndex(view, 2);
             if (!view.CaptureMouse()) { from = -1; Panel.SetZIndex(view, 0); }
         }
-        if (grip is not null) grip.Start = (e, change) => { Begin(e); if (from >= 0) pending = change; else change?.Invoke(); Follow(e); };
+        grip.Start = (e, change) => { Begin(e); if (from >= 0) pending = change; else change?.Invoke(); Follow(e); };
         view.MouseLeftButtonDown += (_, e) => { Begin(e); e.Handled = true; };
         void Follow(MouseEventArgs e)
         {
@@ -466,16 +440,38 @@ public sealed partial class SettingsWindow
         // LostMouseCapture bubbles: a part inside handing its drag on to the block loses the capture to it, and that must not end the
         // block's drag that has just begun. Only the block's own loss ends it.
         view.LostMouseCapture += (_, e) => { if (e.OriginalSource == view) End(false); };
-        view.PreviewKeyDown += (_, e) =>
+        view.KeyDown += (_, e) =>
         {
-            if (Keyboard.Modifiers != ModifierKeys.Alt || e.Key != Key.System || e.SystemKey is not (Key.Up or Key.Down)) return;
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (key is not (Key.Up or Key.Down) || Keyboard.Modifiers is not (ModifierKeys.None or ModifierKeys.Alt) || from >= 0) return;
             e.Handled = true;
-            int at = stack.Children.IndexOf(view), to = at + (e.SystemKey == Key.Up ? -1 : 1);
+            int at = stack.Children.IndexOf(view), to = at + (key == Key.Up ? -1 : 1);
             if (to < 0 || to >= stack.Children.Count) return;
+            // The two cards glide to each other's place.
+            var other = (Border)stack.Children[to]; double mine = view.ActualHeight + SketchGap, theirs = other.ActualHeight + SketchGap;
             stack.Children.Remove(view); stack.Children.Insert(to, view);
             view.Focus();
+            SetRowOffset(view, to > at ? -theirs : theirs); AnimateRow(view, 0); SetRowOffset(other, to > at ? mine : -mine); AnimateRow(other, 0);
             moved(Order());
         };
         return view;
+    }
+}
+
+// Children side by side at one width, gap apart.
+internal sealed class UniformGridRow(double gap) : Panel
+{
+    private double Share(double width) => double.IsFinite(width) ? Math.Max(0, (width - gap * (InternalChildren.Count - 1)) / Math.Max(1, InternalChildren.Count)) : double.PositiveInfinity;
+    protected override Size MeasureOverride(Size available)
+    {
+        double width = 0, height = 0;
+        foreach (UIElement child in InternalChildren) { child.Measure(new Size(Share(available.Width), available.Height)); width += child.DesiredSize.Width; height = Math.Max(height, child.DesiredSize.Height); }
+        return new(double.IsFinite(available.Width) ? available.Width : width + gap * Math.Max(0, InternalChildren.Count - 1), height);
+    }
+    protected override Size ArrangeOverride(Size final)
+    {
+        double share = Share(final.Width), x = 0;
+        foreach (UIElement child in InternalChildren) { child.Arrange(new Rect(x, 0, share, final.Height)); x += share + gap; }
+        return final;
     }
 }

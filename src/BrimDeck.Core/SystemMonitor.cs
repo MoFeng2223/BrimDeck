@@ -122,7 +122,8 @@ public sealed record NetworkSample(double DownBytesPerSecond, double UpBytesPerS
 
 // The level of each reading of the collapsed strip, by one rule per kind of reading: a share (CPU, GPU, each core column,
 // memory in use) against ElevatedShare and CriticalShare, memory also by its commit charge (MemorySample.Level), and a rate
-// against fixed rates. A rate has no share: Windows reports an adapter's link speed, but that is the nominal speed of the
+// against fixed rates; the user may set other numbers for each kind (MonitorLimits). A rate has no share: Windows reports an adapter's
+// link speed, but that is the nominal speed of the
 // link (a Wi-Fi rate, or 1 Gb/s on a line that delivers far less), so a share of it would hardly ever rise.
 public static class ReadingLevels
 {
@@ -131,20 +132,19 @@ public static class ReadingLevels
     public const double ElevatedRate = 10_000_000, CriticalRate = 50_000_000;
 
     public static MemoryLevel OfShare(double share) => share >= CriticalShare ? MemoryLevel.Critical : share >= ElevatedShare ? MemoryLevel.Elevated : MemoryLevel.Normal;
-    public static MemoryLevel OfRate(double bytesPerSecond) =>
-        bytesPerSecond >= CriticalRate ? MemoryLevel.Critical : bytesPerSecond >= ElevatedRate ? MemoryLevel.Elevated : MemoryLevel.Normal;
 
     // A reading's level as the strip shows it, Normal while it is unavailable. The core columns as a whole take the busiest
     // core's; the strip colors each column by its own core (OfShare).
-    public static MemoryLevel Of(CompactMonitorItems item, MonitorSnapshot? snapshot) => item switch
+    public static MemoryLevel Of(CompactMonitorItems item, MonitorSnapshot? snapshot, MonitorLimits? limits = null) => LevelOf(item, snapshot, limits ?? MonitorLimits.Standard);
+    private static MemoryLevel LevelOf(CompactMonitorItems item, MonitorSnapshot? snapshot, MonitorLimits limits) => item switch
     {
-        CompactMonitorItems.Columns => snapshot?.Cpu.OrDefault is { Cores.Count: > 0 } cores ? OfShare(Busiest(cores.Cores)) : MemoryLevel.Normal,
-        CompactMonitorItems.Cpu => snapshot?.Cpu.OrDefault is { } cpu ? OfShare(cpu.Usage) : MemoryLevel.Normal,
-        CompactMonitorItems.Memory => snapshot?.Memory.OrDefault?.Level ?? MemoryLevel.Normal,
-        CompactMonitorItems.Gpu => snapshot?.Gpu.OrDefault is { } gpu ? OfShare(gpu.Usage) : MemoryLevel.Normal,
-        CompactMonitorItems.Download => snapshot?.Network.OrDefault is { } down ? OfRate(down.DownBytesPerSecond) : MemoryLevel.Normal,
-        CompactMonitorItems.Upload => snapshot?.Network.OrDefault is { } up ? OfRate(up.UpBytesPerSecond) : MemoryLevel.Normal,
-        CompactMonitorItems.Storage => snapshot is not null && Core.Storage.System(snapshot.Storage, Core.Storage.WindowsLetter) is { } drive ? OfShare(drive.UsedFraction) : MemoryLevel.Normal,
+        CompactMonitorItems.Columns => snapshot?.Cpu.OrDefault is { Cores.Count: > 0 } cores ? limits.OfShare(MonitorLimit.Cpu, Busiest(cores.Cores)) : MemoryLevel.Normal,
+        CompactMonitorItems.Cpu => snapshot?.Cpu.OrDefault is { } cpu ? limits.OfShare(MonitorLimit.Cpu, cpu.Usage) : MemoryLevel.Normal,
+        CompactMonitorItems.Memory => snapshot?.Memory.OrDefault is { } memory ? limits.OfMemory(memory) : MemoryLevel.Normal,
+        CompactMonitorItems.Gpu => snapshot?.Gpu.OrDefault is { } gpu ? limits.OfShare(MonitorLimit.Gpu, gpu.Usage) : MemoryLevel.Normal,
+        CompactMonitorItems.Download => snapshot?.Network.OrDefault is { } down ? limits.OfRate(MonitorLimit.Download, down.DownBytesPerSecond) : MemoryLevel.Normal,
+        CompactMonitorItems.Upload => snapshot?.Network.OrDefault is { } up ? limits.OfRate(MonitorLimit.Upload, up.UpBytesPerSecond) : MemoryLevel.Normal,
+        CompactMonitorItems.Storage => snapshot is not null && Core.Storage.System(snapshot.Storage, Core.Storage.WindowsLetter) is { } drive ? limits.OfShare(MonitorLimit.Storage, drive.UsedFraction) : MemoryLevel.Normal,
         _ => MemoryLevel.Normal
     };
 

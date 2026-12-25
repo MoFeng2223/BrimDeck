@@ -57,8 +57,8 @@ public static class CompactFigures
 
     // The share of the graphics adapter's dedicated memory in use in this snapshot and its level; null while it has no reading (an
     // adapter without a memory of its own, a driver that reports none, one asleep).
-    public static (double Share, MemoryLevel Level)? Memory(CompactMonitorItems item, MonitorSnapshot? snapshot) =>
-        item == CompactMonitorItems.Gpu && snapshot?.Gpu.OrDefault is { NoReadings: false } gpu && gpu.DedicatedFraction is { } share ? (share, ReadingLevels.OfShare(share)) : null;
+    public static (double Share, MemoryLevel Level)? Memory(CompactMonitorItems item, MonitorSnapshot? snapshot, MonitorLimits? limits = null) =>
+        item == CompactMonitorItems.Gpu && snapshot?.Gpu.OrDefault is { NoReadings: false } gpu && gpu.DedicatedFraction is { } share ? (share, (limits ?? MonitorLimits.Standard).OfShare(MonitorLimit.Vram, share)) : null;
 
     // Whether the graphics adapter is known to have no memory share to show: it has no dedicated memory size (an adapter without
     // memory of its own, one Windows gives no size for). The size stays while the adapter sleeps, so a share missing for a moment
@@ -66,10 +66,10 @@ public static class CompactFigures
     public static bool MemoryMissing(MonitorSnapshot? snapshot) => snapshot?.Gpu.OrDefault is { DedicatedTotal: null or 0 };
 
     // A ring's temperature in this snapshot and its level; null while it has none.
-    public static (double Celsius, MemoryLevel Level)? Heat(CompactMonitorItems item, MonitorSnapshot? snapshot) => item switch
+    public static (double Celsius, MemoryLevel Level)? Heat(CompactMonitorItems item, MonitorSnapshot? snapshot, MonitorLimits? limits = null) => item switch
     {
-        CompactMonitorItems.Cpu when snapshot?.Cpu.OrDefault?.Temperature is { } cpu => (cpu, Temperatures.OfCpu(cpu)),
-        CompactMonitorItems.Gpu when snapshot?.Gpu.OrDefault?.Temperature is { } gpu => (gpu, Temperatures.OfGpu(gpu)),
+        CompactMonitorItems.Cpu when snapshot?.Cpu.OrDefault?.Temperature is { } cpu => (cpu, (limits ?? MonitorLimits.Standard).OfTemperature(MonitorLimit.CpuTemperature, cpu)),
+        CompactMonitorItems.Gpu when snapshot?.Gpu.OrDefault?.Temperature is { } gpu => (gpu, (limits ?? MonitorLimits.Standard).OfTemperature(MonitorLimit.GpuTemperature, gpu)),
         _ => null
     };
 }
@@ -156,15 +156,15 @@ public static class CompactSources
 
     // A volume's share in use (or free, DeckSettings.MonitorShowFree) and its level, which follows the share in use either way; null
     // while there is none.
-    public static (double Share, MemoryLevel Level)? Share(string letter, MonitorSnapshot? snapshot, bool free = false) =>
+    public static (double Share, MemoryLevel Level)? Share(string letter, MonitorSnapshot? snapshot, bool free = false, MonitorLimits? limits = null) =>
         snapshot is not null && Storage.Find(snapshot.Storage, letter) is { } found
-            ? (free ? found.Volume.FreeFraction : found.Volume.UsedFraction, ReadingLevels.OfShare(found.Volume.UsedFraction)) : null;
+            ? (free ? found.Volume.FreeFraction : found.Volume.UsedFraction, (limits ?? MonitorLimits.Standard).OfShare(MonitorLimit.Storage, found.Volume.UsedFraction)) : null;
 
     // What a letter's box traces (DriveGauge) and its level: the volume's space, or its drive's busy share; null while there is none.
-    public static (double Share, MemoryLevel Level)? Gauge(string letter, MonitorSnapshot? snapshot, DriveGauge gauge, bool free = false) =>
+    public static (double Share, MemoryLevel Level)? Gauge(string letter, MonitorSnapshot? snapshot, DriveGauge gauge, bool free = false, MonitorLimits? limits = null) =>
         gauge == DriveGauge.Activity
-            ? Activity(letter, snapshot) is { } activity ? (activity.Busy, ReadingLevels.OfShare(activity.Busy)) : null
-            : Share(letter, snapshot, free);
+            ? Activity(letter, snapshot) is { } activity ? (activity.Busy, (limits ?? MonitorLimits.Standard).OfShare(MonitorLimit.Storage, activity.Busy)) : null
+            : Share(letter, snapshot, free, limits);
 
     // Whether a letter is known to have nothing to show: no drive is listed at all, or, once the drives are read, none holds it (a
     // drive taken out).
@@ -207,9 +207,9 @@ public static class CompactSources
     }
 
     // The temperature of the physical drive holding a letter's volume and its level (with the drive's own warning and critical
-    // temperatures, Temperatures.OfDisk); null while there is none.
-    public static (double Celsius, MemoryLevel Level)? Heat(string letter, MonitorSnapshot? snapshot) =>
-        snapshot is not null && Storage.Find(snapshot.Storage, letter)?.Drive.Temperature is { } disk ? (disk.Celsius, Temperatures.OfDisk(disk)) : null;
+    // temperatures, MonitorLimits.OfDisk); null while there is none.
+    public static (double Celsius, MemoryLevel Level)? Heat(string letter, MonitorSnapshot? snapshot, MonitorLimits? limits = null) =>
+        snapshot is not null && Storage.Find(snapshot.Storage, letter)?.Drive.Temperature is { } disk ? (disk.Celsius, (limits ?? MonitorLimits.Standard).OfDisk(disk)) : null;
 
     // Whether a letter is known to have no temperature of its own to show: no drive gives one, its drive is not solid-state (only those
     // are asked) or spans drives, or a letter before it among those chosen (letters) lies on the same drive, which shows the drive's

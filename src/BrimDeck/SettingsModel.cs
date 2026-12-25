@@ -118,7 +118,7 @@ internal sealed class RowSpec(string id, string title)
     // The control on a line of its own under the title, for one too wide to stand beside it.
     public bool IsStacked { get; private set; }
     public (string Name, string? Argument)? DemoShown { get; private set; }
-    public Func<RowSpec, RowControl>? Control { get; init; }
+    public Func<RowSpec, RowControl>? Control { get; set; }
     public Func<FrameworkElement?>? BodyBuilder { get; private set; }
     public Func<object?>? BodyKey { get; private set; }
     public bool BodyFollows { get; private set; }

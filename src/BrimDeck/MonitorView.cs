@@ -15,7 +15,7 @@ namespace BrimDeck;
 internal static class MonitorThemeColors
 {
     private static readonly Dictionary<(MonitorPalette Palette, string CustomKey, PanelLook Look, int Generation), MonitorColors> BaseCache = [];
-    private static readonly Dictionary<(MonitorPalette Palette, string CustomKey, string Warning, string Critical, PanelLook Look, int Generation), MonitorColors> SettingsCache = [];
+    private static readonly Dictionary<(MonitorPalette Palette, string CustomKey, string Warning, string Critical, string Limits, PanelLook Look, int Generation), MonitorColors> SettingsCache = [];
 
     internal static void ClearStaticCaches()
     {
@@ -29,12 +29,13 @@ internal static class MonitorThemeColors
         var Look = look ?? PanelTheme.Main;
         var palette = settings.MonitorPalette;
         var key = (palette, palette == MonitorPalette.Custom ? settings.MonitorCustomColors.Key : "",
-            settings.CompactWarningColor ?? "", settings.CompactCriticalColor ?? "", Look, Look.Generation);
+            settings.CompactWarningColor ?? "", settings.CompactCriticalColor ?? "", settings.MonitorLimits.Key, Look, Look.Generation);
         if (SettingsCache.TryGetValue(key, out var cached)) return cached;
         if (SettingsCache.Count >= 32) SettingsCache.Clear();
         return SettingsCache[key] = For(palette, settings.MonitorCustomColors, Look) with
         {
-            Warning = Warning(settings, Look), Critical = Critical(settings, Look)
+            Warning = Warning(settings, Look), Critical = Critical(settings, Look),
+            Limits = settings.MonitorLimits.Map(color => Drawn(Look, color, PanelThemes.LevelContrast)).Copy()
         };
     }
     // They color the readings' values too, so they are held to the text minimum (PanelThemes.LevelContrast).
@@ -118,7 +119,7 @@ internal sealed partial class MonitorView : ClipGrid
     private string CoreHotColor(int group, int groups, MemoryLevel level)
     {
         if (!_coreHotColors.TryGetValue((group, groups, level), out var color))
-            _coreHotColors[(group, groups, level)] = color = _colors.Level(level, CoreBaseColor(group, groups));
+            _coreHotColors[(group, groups, level)] = color = _colors.Level(MonitorLimit.Cpu, level, CoreBaseColor(group, groups));
         return color;
     }
 
@@ -478,7 +479,7 @@ internal sealed partial class MonitorView : ClipGrid
             _cpuGauge.Set(cpu.Usage, MonitorFormat.Percent(cpu.Usage), "%", temperature,
                 "CPU " + MonitorFormat.Percent(cpu.Usage) + "%" + (frequency.Length > 0 ? " · " + frequency : "") + Loc.T($" · {cpu.Cores.Count} 个逻辑处理器", $" · {cpu.Cores.Count} logical processors")
                 + (temperature.Length > 0 ? "\n" + TemperatureLine(cpu, temperature) : ""),
-                motion, heat is { } c ? Hot(Temperatures.OfCpu(c)) : null);
+                motion, heat is { } c ? Hot(MonitorLimit.CpuTemperature, _colors.Limits.OfTemperature(MonitorLimit.CpuTemperature, c)) : null);
             if (_cpuGraph is not null)
             {
                 int groups = Math.Max(1, cpu.GroupCount);
@@ -489,7 +490,7 @@ internal sealed partial class MonitorView : ClipGrid
                 {
                     var core = cpu.Cores[i];
                     var baseColor = CoreBaseColor(core.Group, groups);
-                    var hotColor = CoreHotColor(core.Group, groups, ReadingLevels.OfShare(core.Usage));
+                    var hotColor = CoreHotColor(core.Group, groups, _colors.Limits.OfShare(MonitorLimit.Cpu, core.Usage));
                     columns[i] = new GraphColumn(core.Usage, showClock ? core.FrequencyFraction : null, baseColor, core.Group, "", Hot: hotColor, Describe: () => core.Describe());
                 }
                 _cpuGraph.Set(columns, motion);
@@ -527,7 +528,7 @@ internal sealed partial class MonitorView : ClipGrid
             var memoryShare = (_gridMode ? _gpuBlock is null : !cpuMain) && !idle ? gpu.DedicatedFraction : null;
             string memoryText = memoryShare is { } m ? Loc.T("显存 ", "VRAM ") + MonitorFormat.Percent(m) + "%" : "";
             _gpuGauge.Set(idle ? null : gpu.Usage, idle ? "—" : MonitorFormat.Percent(gpu.Usage), idle ? "" : "%", detail, switchTo.Length > 0 ? tip + "\n" + switchTo : tip, motion,
-                heat is { } c ? Hot(Temperatures.OfGpu(c)) : null, memoryText, memoryShare is { } level ? Hot(ReadingLevels.OfShare(level)) : null,
+                heat is { } c ? Hot(MonitorLimit.GpuTemperature, _colors.Limits.OfTemperature(MonitorLimit.GpuTemperature, c)) : null, memoryText, memoryShare is { } level ? Hot(MonitorLimit.Vram, _colors.Limits.OfShare(MonitorLimit.Vram, level)) : null,
                 compactDetail: kind.Length > 0 && heatText.Length > 0 ? heatText : null);
             _gpuBlock?.Set(idle ? null : gpu.Usage, idle ? null : gpu.DedicatedFraction, tip, motion);
             if (_gpuGraph is not null)
@@ -584,8 +585,8 @@ internal sealed partial class MonitorView : ClipGrid
         }
     }
 
-    // A temperature's or the graphics memory share's color: the text's while normal, the collapsed readings' warning or critical color above.
-    private string? Hot(MemoryLevel level) => level == MemoryLevel.Normal ? null : _colors.Level(level, Look.Tertiary);
+    // A temperature's or the graphics memory share's color: the text's while normal, the warning or critical color above.
+    private string? Hot(MonitorLimit kind, MemoryLevel level) => level == MemoryLevel.Normal ? null : _colors.Level(kind, level, Look.Tertiary);
 
     // The processor's temperature with where it was read: its own sensors (with each core's range, or each CCD's), a hardware
     // monitor, or an ACPI zone, which may be the board near the processor.

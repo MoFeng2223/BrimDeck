@@ -34,8 +34,8 @@ public static class ExpandedGrid
         return PlaceCore(unique);
     }
 
-    // Adds, moves or resizes a tile. The proposed tile has priority over existing occupants; only tiles that overlap it (or
-    // another tile they must move around) are relocated.
+    // Adds, moves or resizes a tile. The proposed tile has priority over existing occupants; only tiles that overlap it
+    // are relocated, to the nearest free cells.
     public static List<ExpandedGridTile> Place(IEnumerable<ExpandedGridTile> tiles, ExpandedGridTile tile)
     {
         ArgumentNullException.ThrowIfNull(tiles);
@@ -44,8 +44,9 @@ public static class ExpandedGrid
         if (!TryConstrain(tile, out var target)) return current;
 
         int oldIndex = current.FindIndex(existing => SameReading(existing, target));
-        var priority = new List<ExpandedGridTile> { target };
-        priority.AddRange(current.Where(existing => !SameReading(existing, target)));
+        // The tiles it does not cover keep their places, and those it covers look for room among them.
+        var others = current.Where(existing => !SameReading(existing, target)).ToLookup(existing => Overlaps(existing, target));
+        List<ExpandedGridTile> priority = [target, .. others[false], .. others[true]];
         var placed = PlaceCore(priority);
         var byReading = placed.ToDictionary(Key);
 
@@ -286,7 +287,8 @@ public static class ExpandedGrid
     }
 
     // How many rows a tile may take: only what shows more when taller can be taller. The gauges gain their graphs from two rows,
-    // memory puts its bar under its figure, the process list shows more rows; a rate, a drive, power and the frame rate are one line.
+    // memory puts its bar under its figure, a rate its curve, the process list shows more rows; a drive, power and the frame rate are
+    // one line.
     // The list up to ten rows and a graph up to eight, so either can run down the page; rows that do not fit the page close up,
     // then the page scrolls.
     public const int TallestList = 10, TallestGraph = 8;
@@ -294,7 +296,7 @@ public static class ExpandedGrid
     {
         ExpandedItem.Processes => (2, TallestList),
         ExpandedItem.Cpu or ExpandedItem.Gpu => (1, TallestGraph),
-        ExpandedItem.Memory => (1, 2),
+        ExpandedItem.Memory or ExpandedItem.Download or ExpandedItem.Upload => (1, 2),
         _ => (1, 1)
     };
 

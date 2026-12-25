@@ -494,10 +494,10 @@ internal sealed class MonitorStrip : RasterTextElement
                     _ => s?.Gpu.OrDefault is { NoReadings: false } gpu ? gpu.Usage : null,
                 };
                 string shareT = (_usage & item) != 0 ? GaugeFigure(share) : "";
-                var heat = (_heat & item) != 0 ? CompactFigures.Heat(item, s) : null;
+                var heat = (_heat & item) != 0 ? CompactFigures.Heat(item, s, _colors.Limits) : null;
                 string heatT = (_heat & item) != 0 ? TemperatureFigure(heat?.Celsius) : "";
                 int heatL = (int)(heat?.Level ?? MemoryLevel.Normal);
-                var mem = (_vram & item) != 0 ? CompactFigures.Memory(item, s) : null;
+                var mem = (_vram & item) != 0 ? CompactFigures.Memory(item, s, _colors.Limits) : null;
                 string memT = (_vram & item) != 0 ? GaugeFigure(mem?.Share) : "";
                 int memL = (int)(mem?.Level ?? MemoryLevel.Normal);
                 return $"{color}|{(int)level}|{shareT}|{heatT}|{heatL}|{memT}|{memL}";
@@ -548,12 +548,12 @@ internal sealed class MonitorStrip : RasterTextElement
                     }
                     for (int k = 0; k < group.Spaces; k++)
                     {
-                        var sh = CompactSources.Share(letters[k], s, _free);
+                        var sh = CompactSources.Share(letters[k], s, _free, _colors.Limits);
                         sb.Append(GaugeFigure(sh?.Share)).Append(':').Append(sh is { } shv ? (int)shv.Level : -1).Append(';');
                     }
                     if (group.Busy)
                     {
-                        var busy = CompactSources.Gauge(letters[0], s, DriveGauge.Activity);
+                        var busy = CompactSources.Gauge(letters[0], s, DriveGauge.Activity, limits: _colors.Limits);
                         sb.Append(GaugeFigure(busy?.Share)).Append(':').Append(busy is { } bv ? (int)bv.Level : -1).Append(';');
                     }
                     if (group.Heat)
@@ -579,7 +579,7 @@ internal sealed class MonitorStrip : RasterTextElement
         {
             int slot = SteadySlot(item);
             if (slot < 0) continue;
-            var level = item == CompactMonitorItems.Charge ? BatteryModel.Level(s?.Battery.OrDefault, BatteryModel.LowPercent) : ReadingLevels.Of(item, s);
+            var level = item == CompactMonitorItems.Charge ? BatteryModel.Level(s?.Battery.OrDefault, BatteryModel.LowPercent) : ReadingLevels.Of(item, s, _colors.Limits);
             string color = _colors.At(item, level);
             var sig = (SteadySignature(item, s, color, level), ground, grid);
             if (_steadySig[slot] == sig) continue;
@@ -621,7 +621,7 @@ internal sealed class MonitorStrip : RasterTextElement
                         {
                             var core = cpu!.Cores[i];
                             double usage = i < _cores.Length ? _cores[i].At(now) ?? core.Usage : core.Usage;
-                            int level = (int)ReadingLevels.OfShare(core.Usage);
+                            int level = (int)_colors.Limits.OfShare(MonitorLimit.Cpu, core.Usage);
                             // Quantize column bars to whole device pixels (subpixel changes on 2px bars are invisible).
                             int val = matrix ? CoreMatrix.Step(usage) : (int)Math.Round(Math.Max(1.5, usage * height) * dpi);
                             int packed = (val << 4) | (core.Group << 2) | level;
@@ -640,7 +640,7 @@ internal sealed class MonitorStrip : RasterTextElement
                 {
                     hasCpu = true;
                     int step = DialStep(_cpu.At(now));
-                    var level = ReadingLevels.Of(item, s);
+                    var level = ReadingLevels.Of(item, s, _colors.Limits);
                     string color = _colors.At(item, level);
                     if (force || step != _lastCpuStep || color != _lastCpuColor)
                     {
@@ -655,7 +655,7 @@ internal sealed class MonitorStrip : RasterTextElement
                 {
                     hasMem = true;
                     int step = DialStep(_memory.At(now));
-                    var level = ReadingLevels.Of(item, s);
+                    var level = ReadingLevels.Of(item, s, _colors.Limits);
                     var memory = s?.Memory.OrDefault;
                     string color = memory is null ? Look.Tertiary : _colors.At(item, level);
                     if (force || step != _lastMemStep || color != _lastMemColor)
@@ -671,7 +671,7 @@ internal sealed class MonitorStrip : RasterTextElement
                 {
                     hasGpu = true;
                     int step = DialStep(_gpu.At(now));
-                    var level = ReadingLevels.Of(item, s);
+                    var level = ReadingLevels.Of(item, s, _colors.Limits);
                     string color = _colors.At(item, level);
                     if (force || step != _lastGpuStep || color != _lastGpuColor)
                     {
@@ -742,7 +742,7 @@ internal sealed class MonitorStrip : RasterTextElement
             }
             double left = Math.Round(x);
             // Each reading in the color of its level (ReadingLevels); the core columns take theirs core by core.
-            var level = item == CompactMonitorItems.Charge ? BatteryModel.Level(s?.Battery.OrDefault, BatteryModel.LowPercent) : ReadingLevels.Of(item, s);
+            var level = item == CompactMonitorItems.Charge ? BatteryModel.Level(s?.Battery.OrDefault, BatteryModel.LowPercent) : ReadingLevels.Of(item, s, _colors.Limits);
             string color = _colors.At(item, level);
             DrawItem(drawing, layer, dial, item, left, width, center, s, color, level, ppd, now);
             if (partial) { drawing.Pop(); drawing.Pop(); drawing.Pop(); }
@@ -772,7 +772,7 @@ internal sealed class MonitorStrip : RasterTextElement
                 var core = cpu.Cores[i];
                 double usage = i < _cores.Length ? _cores[i].At(now) ?? core.Usage : core.Usage;
                 double fill = Math.Max(1.5, usage * height);
-                drawing.DrawRectangle(UI.Brush(CoreColor(core.Group, groups, ReadingLevels.OfShare(core.Usage))), null, new Rect(cx, top + height - fill, column, fill));
+                drawing.DrawRectangle(UI.Brush(CoreColor(core.Group, groups, _colors.Limits.OfShare(MonitorLimit.Cpu, core.Usage))), null, new Rect(cx, top + height - fill, column, fill));
             }
         }
     }
@@ -811,7 +811,7 @@ internal sealed class MonitorStrip : RasterTextElement
             {
                 var core = cpu.Cores[i];
                 double usage = i < _cores.Length ? _cores[i].At(now) ?? core.Usage : core.Usage;
-                var lit = MonitorDraw.CellBrush(CoreColor(core.Group, groups, ReadingLevels.OfShare(core.Usage)), CoreMatrix.Step(usage));
+                var lit = MonitorDraw.CellBrush(CoreColor(core.Group, groups, _colors.Limits.OfShare(MonitorLimit.Cpu, core.Usage)), CoreMatrix.Step(usage));
                 if (radius > 0) drawing.DrawRoundedRectangle(lit, null, cell, radius, radius);
                 else drawing.DrawRectangle(lit, null, cell);
             }
@@ -836,10 +836,10 @@ internal sealed class MonitorStrip : RasterTextElement
         MonitorDraw.Dial(drawing, new Point(x + _dial / 2, center), _dial, Math.Max(1.2, CompactMusicLayout.Half(2 * _scale)), 0, dial, color, "", ppd, parts, look: Look, onCentre: true);
         if ((parts & DialParts.Face) != 0) Label(drawing, letter, x + _dial / 2, center, Look.Primary);
         if ((_values & item) == 0 || (parts & DialParts.Face) == 0) return;
-        var heat = (_heat & item) != 0 ? CompactFigures.Heat(item, s) : null;
+        var heat = (_heat & item) != 0 ? CompactFigures.Heat(item, s, _colors.Limits) : null;
         bool vram = (_vram & item) != 0;
         Figures(drawing, x + _dial + Math.Round(4 * _scale), center, item, (_usage & item) != 0 ? (share, level) : null, (_heat & item) != 0, heat, ppd,
-            vram, vram ? CompactFigures.Memory(item, s) : null);
+            vram, vram ? CompactFigures.Memory(item, s, _colors.Limits) : null);
     }
 
     // The share in use, the graphics memory's share (memory, shown when vram) and the temperature at x: one in the row's type, or the
@@ -852,9 +852,9 @@ internal sealed class MonitorStrip : RasterTextElement
         var heatLevel = degrees?.Level ?? MemoryLevel.Normal;
         string? shareText = usage is { } u ? GaugeFigure(u.Share) : null, heatText = heat ? TemperatureFigure(degrees?.Celsius) : null, memoryText = vram ? GaugeFigure(memory?.Share) : null;
         string shareColor = usage is { } u2 ? FigureColor(u2.Level, _colors.At(item, u2.Level)) : "";
-        string heatColor = heatText is not null ? FigureColor(heatLevel, _colors.At(item, heatLevel)) : "";
+        string heatColor = heatText is not null ? FigureColor(heatLevel, _colors.At(item, item == CompactMonitorItems.Gpu ? MonitorLimit.GpuTemperature : MonitorLimit.CpuTemperature, heatLevel)) : "";
         var memLevel = memory?.Level ?? MemoryLevel.Normal;
-        string memoryColor = memoryText is not null ? FigureColor(memLevel, _colors.At(item, memLevel)) : "";
+        string memoryColor = memoryText is not null ? FigureColor(memLevel, _colors.At(item, MonitorLimit.Vram, memLevel)) : "";
         int count = (shareText is null ? 0 : 1) + (heatText is null ? 0 : 1) + (memoryText is null ? 0 : 1);
         if (count > 1 && (memoryText is not null || (_inline & item) != 0))
         {
@@ -912,7 +912,7 @@ internal sealed class MonitorStrip : RasterTextElement
                 if (k > 0) at += BoxGap;
                 string letter = letters[k];
                 double width = BoxWidth(letter);
-                var gauge = CompactSources.Gauge(letter, s, _gauge, _free);
+                var gauge = CompactSources.Gauge(letter, s, _gauge, _free, _colors.Limits);
                 string color = gauge is { } traced ? _colors.At(CompactMonitorItems.Storage, traced.Level) : Look.Tertiary;
                 Box(drawing, at, center, width, gauge?.Share, color, CompactSources.Tag(letter), ppd);
                 at += width;
@@ -935,14 +935,14 @@ internal sealed class MonitorStrip : RasterTextElement
         {
             double width = EngineBox(kind);
             var share = CompactEngines.Share(kind, s);
-            string color = share is { } value ? _colors.At(CompactMonitorItems.Engines, ReadingLevels.OfShare(value)) : Look.Tertiary;
+            string color = share is { } value ? _colors.At(CompactMonitorItems.Engines, _colors.Limits.OfShare(MonitorLimit.Gpu, value)) : Look.Tertiary;
             Box(drawing, x, center, width, share, color, GpuEngines.Short(kind), ppd);
             x += width + BoxGap;
         }
     }
     // What a box draws of an engine: its name, its outline's step (MonitorDraw.DriveBox) and its level.
-    private static string EngineSignature(string kind, MonitorSnapshot? s) =>
-        CompactEngines.Share(kind, s) is { } share ? $"{kind}:{MonitorDraw.BoxStep(share)}:{(int)ReadingLevels.OfShare(share)};" : kind + ":-;";
+    private string EngineSignature(string kind, MonitorSnapshot? s) =>
+        CompactEngines.Share(kind, s) is { } share ? $"{kind}:{MonitorDraw.BoxStep(share)}:{(int)_colors.Limits.OfShare(MonitorLimit.Gpu, share)};" : kind + ":-;";
     // The busiest engine of those showing; on a tie (all idle) the one shown before stays, else the first.
     private string? _busiest;
     private string BusiestEngine(MonitorSnapshot? s)
@@ -1004,8 +1004,8 @@ internal sealed class MonitorStrip : RasterTextElement
         }
         int shares = group.Spaces + (group.Busy ? 1 : 0), figures = shares + (group.Heat ? 1 : 0);
         string Widest(int k) => k < shares ? WidestPercent : WidestDegrees;
-        (string Text, string Color)? Figure(int k) => k < group.Spaces ? DriveShareText(CompactSources.Share(letters[k], s, _free))
-            : k < shares ? DriveShareText(CompactSources.Gauge(letters[0], s, DriveGauge.Activity)) : DriveHeatText(letters[0], s, group.Highest);
+        (string Text, string Color)? Figure(int k) => k < group.Spaces ? DriveShareText(CompactSources.Share(letters[k], s, _free, _colors.Limits))
+            : k < shares ? DriveShareText(CompactSources.Gauge(letters[0], s, DriveGauge.Activity, limits: _colors.Limits)) : DriveHeatText(letters[0], s, group.Highest);
         for (int k = 0; k < figures; k++)
         {
             var one = Figure(k);
@@ -1032,8 +1032,8 @@ internal sealed class MonitorStrip : RasterTextElement
     // The drive's temperature, a dash while it has none for the moment; nothing for a letter shown alone whose drive has none.
     private (string Text, string Color)? DriveHeatText(string letter, MonitorSnapshot? s, bool alone)
     {
-        if (CompactSources.Heat(letter, s) is not { } heat) return alone ? null : (TemperatureFigure(null), Look.Tertiary);
-        return (TemperatureFigure(heat.Celsius), FigureColor(heat.Level, _colors.At(CompactMonitorItems.Storage, heat.Level)));
+        if (CompactSources.Heat(letter, s, _colors.Limits) is not { } heat) return alone ? null : (TemperatureFigure(null), Look.Tertiary);
+        return (TemperatureFigure(heat.Celsius), FigureColor(heat.Level, _colors.At(CompactMonitorItems.Storage, MonitorLimit.StorageTemperature, heat.Level)));
     }
 
     // The figure of a reading that is a share: "83%", one size and weight for every reading that has one (the dials' figures,
@@ -1105,7 +1105,7 @@ internal sealed class MonitorStrip : RasterTextElement
                 case CompactMonitorItems.Memory when s?.Memory.OrDefault is { } memory: parts.Add(_free ? Loc.T("内存剩余 ", "Memory free ") + MonitorFormat.Percent(memory.FreeFraction) + "%"
                     : Loc.T("内存 ", "Memory ") + MonitorFormat.Percent(memory.UsedFraction) + "%"); break;
                 case CompactMonitorItems.Gpu when s?.Gpu.OrDefault is { NoReadings: false } gpu:
-                    parts.Add(MonitorSpeech.StripGpu(gpu.Usage, (_values & item) != 0 && (_vram & item) != 0 ? CompactFigures.Memory(item, s)?.Share : null)); break;
+                    parts.Add(MonitorSpeech.StripGpu(gpu.Usage, (_values & item) != 0 && (_vram & item) != 0 ? CompactFigures.Memory(item, s, _colors.Limits)?.Share : null)); break;
                 case CompactMonitorItems.Download when s?.Network.OrDefault is { } down: parts.Add(Loc.T("下载 ", "Download ") + MonitorFormat.Rate(down.DownBytesPerSecond).Text); break;
                 case CompactMonitorItems.Upload when s?.Network.OrDefault is { } up: parts.Add(Loc.T("上传 ", "Upload ") + MonitorFormat.Rate(up.UpBytesPerSecond).Text); break;
                 case CompactMonitorItems.DownloadTotal or CompactMonitorItems.UploadTotal when s?.Network.OrDefault is { } traffic
@@ -1134,7 +1134,7 @@ internal sealed class MonitorStrip : RasterTextElement
         if (shares.Any(share => share is not null))
             said += Loc.T("，", ", ") + (_free ? Loc.T("剩余 ", "free ") : Loc.T("占用 ", "used "))
                 + string.Join(Loc.T("、", ", "), shares.Select(share => share is { } value ? MonitorFormat.Percent(value.Share) + "%" : "—"));
-        if (group.Busy && CompactSources.Gauge(letters[0], s, DriveGauge.Activity) is { } busy)
+        if (group.Busy && CompactSources.Gauge(letters[0], s, DriveGauge.Activity, limits: _colors.Limits) is { } busy)
             said += Loc.T("，利用率 ", ", active ") + MonitorFormat.Percent(busy.Share) + "%";
         if (group.Rates && CompactSources.Activity(letters[0], s) is { } activity)
             said += Loc.T("，读取 ", ", read ") + MonitorFormat.Rate(activity.ReadBytesPerSecond).Text + Loc.T("，写入 ", ", write ") + MonitorFormat.Rate(activity.WriteBytesPerSecond).Text;

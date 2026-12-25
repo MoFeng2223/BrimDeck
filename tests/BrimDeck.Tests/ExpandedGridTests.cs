@@ -22,7 +22,7 @@ internal static class ExpandedGridTests
         check("Expanded grid: constrain clears unrelated letters, clamps widths and graph heights, and bounds row extents",
             clamped == new ExpandedGridTile(ExpandedItem.Cpu, null, ExpandedGrid.ColumnCount - 1, 0, 1, ExpandedGrid.TallestGraph)
             && full == new ExpandedGridTile(ExpandedItem.Memory, null, 1, ExpandedGrid.MaxRows - 2, 2, 2)
-            && ExpandedGrid.Constrain(new(ExpandedItem.Storage, "c:", 0, 0, 1, 3)).Rows == 1 && ExpandedGrid.Constrain(new(ExpandedItem.Upload, null, 0, 0, 1, 2)).Rows == 1
+            && ExpandedGrid.Constrain(new(ExpandedItem.Storage, "c:", 0, 0, 1, 3)).Rows == 1 && ExpandedGrid.Constrain(new(ExpandedItem.Power, null, 0, 0, 1, 2)).Rows == 1 && ExpandedGrid.Constrain(new(ExpandedItem.Upload, null, 0, 0, 1, 3)).Rows == 2
             && process == new ExpandedGridTile(ExpandedItem.Processes, null, 1, ExpandedGrid.MaxRows - ExpandedGrid.TallestList, 1, ExpandedGrid.TallestList)
             && tallProcess.Rows == 10 && ExpandedGrid.Constrain(new(ExpandedItem.Gpu, null, 0, 0, 4, 8)).Rows == 8
             && shortProcess.Rows == 2);
@@ -70,6 +70,12 @@ internal static class ExpandedGridTests
             && gpu is { Column: 1, Row: 0 }
             && memory is { Column: 2, Row: 1 }
             && moved.All(a => moved.Where(b => b != a).All(b => !Overlaps(a, b))));
+
+        // Memory dropped over the download, beside the process list: the download looks for room, and the list stays although it comes later.
+        var beside = ExpandedGrid.Place([new(ExpandedItem.Memory, null, 0, 0, 2, 1), new(ExpandedItem.Download, null, 2, 0, 1, 1), new(ExpandedItem.Processes, null, 3, 0, 1, 4)],
+            new(ExpandedItem.Memory, null, 1, 0, 2, 1));
+        check("Expanded grid: a covered tile finds room among the uncovered ones, which stay",
+            beside.Single(tile => tile.Item == ExpandedItem.Processes) is { Column: 3, Row: 0 } && beside.Single(tile => tile.Item == ExpandedItem.Download) is { Row: 0, Column: 0 });
 
         var added = ExpandedGrid.Place(moved, new(ExpandedItem.Storage, "e:", 1, 0, 1, 1));
         check("Expanded grid: adding a tile normalizes its drive identity and relocates the existing occupant",

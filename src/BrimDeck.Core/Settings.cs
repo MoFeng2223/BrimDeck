@@ -976,9 +976,12 @@ public sealed class DeckSettings
     // The Custom scheme's colors; kept while another scheme is chosen.
     public MonitorCustomColors MonitorCustomColors { get; set; } = new();
     // The collapsed readings' colors at the warning and critical levels (ReadingLevels), "#RRGGBB", or null for the panel
-    // theme's warning and critical colors. The expanded page does not change color by level.
+    // theme's warning and critical colors. On the expanded page temperatures, the graphics memory, the drives and the dot matrix's
+    // cores take them too.
     public string? CompactWarningColor { get; set; }
     public string? CompactCriticalColor { get; set; }
+    // The numbers each kind of reading takes those levels from, and level colors of its own.
+    public MonitorLimits MonitorLimits { get; set; } = new();
     // How the processor's cores are drawn, collapsed and expanded: columns, a dot matrix, or by the count and the room (Auto).
     public CoreDisplay CoreDisplay { get; set; } = CoreDisplay.Auto;
     public int CoreMatrixColumns { get; set; }
@@ -1420,6 +1423,7 @@ public sealed class DeckSettings
         copy.ExpandedGridTiles = ExpandedGridTiles is null ? null : [.. ExpandedGridTiles];
         copy.ExpandedCardOrder = [.. ExpandedCardOrder ?? []];
         copy.MonitorCustomColors = (MonitorCustomColors ?? new()).Copy();
+        copy.MonitorLimits = (MonitorLimits ?? new()).Copy();
         copy._notchOrder = [.. _notchOrder]; copy._capsuleOrder = [.. _capsuleOrder]; copy._pageOrder = [.. _pageOrder];
         copy.ClockGradient = [.. ClockGradient ?? [.. ClockColors.Sunset]];
         copy.DisplayMonitors = [.. DisplayMonitors ?? []];
@@ -1562,6 +1566,8 @@ public sealed class DeckSettings
         MonitorCustomColors.Normalize();
         CompactWarningColor = AppPresets.NormalizeColor(CompactWarningColor) is { Length: > 0 } warning ? warning : null;
         CompactCriticalColor = AppPresets.NormalizeColor(CompactCriticalColor) is { Length: > 0 } critical ? critical : null;
+        MonitorLimits ??= new();
+        MonitorLimits.Normalize();
         if (!Enum.IsDefined(MonitorTrafficPeriod)) MonitorTrafficPeriod = TrafficPeriod.Today;
         if (!Enum.IsDefined(MonitorSort)) MonitorSort = ProcessSort.Cpu;
         if (!Enum.IsDefined(MonitorMain)) MonitorMain = MonitorMain.Cpu;

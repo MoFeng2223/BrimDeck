@@ -136,6 +136,9 @@ internal sealed class PanelLook
     // The resources the look's brushes go into: the application's for the main look, the window's for another one's.
     private readonly ResourceDictionary? _target;
     public PanelLook(ResourceDictionary? target) { _target = target; Generation = PanelTheme.NextGeneration(); PanelTheme.Register(this); _hex = Hexes(Current); }
+    // A look of the settings window's own colors, for the page's parts drawn on its cards; no panel shows it.
+    public static PanelLook Of(PanelPalette palette) => new(palette);
+    private PanelLook(PanelPalette palette) { Current = palette; Generation = PanelTheme.NextGeneration(); _hex = Hexes(palette); }
     public bool IsMain => ReferenceEquals(this, PanelTheme.Main);
 
     public PanelPalette Current { get; private set; } = PanelThemes.Resolve(PanelThemes.BuiltIn(PanelThemes.Dark)!);
