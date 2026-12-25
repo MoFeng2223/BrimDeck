@@ -19,7 +19,7 @@ public sealed partial class SettingsWindow
             .. Hidden() is { } hidden ? new[] { (Opens(hidden), PageName(hidden)) } : []
         ];
         DeckPage? PageAt(int place) => DeckPages.Visible(S).Cast<DeckPage?>().ElementAtOrDefault(place);
-        RowSpec PageRow(int place) => HotkeyRow(HotkeyKind.Page1 + place, Loc.T("切换页面", "switch pages")).Body(() =>
+        RowSpec PageRow(int place) => HotkeyRow(HotkeyKind.Page1 + place, Loc.T("切换页面", "switch pages"), $"展开/收起第 {place + 1} 个页面").Body(() =>
         {
             var words = TextLine(PageAt(place) is { } page ? Loc.T($"现在是“{PageName(page)}”", $"Now {PageName(page)}") : Loc.T($"现在没有第 {place + 1} 个页面", $"There is no page {place + 1} now"), 12, TextSecondary);
             words.Margin = new Thickness(0, 0, 0, 3); return words;
@@ -100,7 +100,7 @@ public sealed partial class SettingsWindow
                 new()
                 {
                     Id = "other", Title = Loc.T("快捷键：其他", "Shortcuts: other"),
-                    Rows = [HotkeyRow(HotkeyKind.ClickThrough), HotkeyRow(HotkeyKind.HoldClickThrough, "临时鼠标穿透"), HotkeyRow(HotkeyKind.OpenSettings), HotkeyRow(HotkeyKind.Refresh, "立即同步用量"), HotkeyRow(HotkeyKind.NextProfile), HotkeyRow(HotkeyKind.ReleaseMemory, "释放内存")]
+                    Rows = [HotkeyRow(HotkeyKind.ClickThrough, "开启/关闭鼠标穿透"), HotkeyRow(HotkeyKind.HoldClickThrough, "临时鼠标穿透"), HotkeyRow(HotkeyKind.OpenSettings, "打开/关闭设置"), HotkeyRow(HotkeyKind.Refresh, "立即同步用量"), HotkeyRow(HotkeyKind.NextProfile), HotkeyRow(HotkeyKind.ReleaseMemory, "释放内存")]
                 }
             ],
             // Counted in the order of the page switch; a page that is not shown has no place, so its shortcut does nothing.

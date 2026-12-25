@@ -87,7 +87,7 @@ public sealed partial class SettingsWindow
                 foreach (var (element, column) in new[] { (slider, 0), (warning, 2), (critical, 4) }) { SetColumn(element, column); Children.Add(element); }
             }
             _wide = wide;
-            double[] widths = wide ? [130, 18, 172, 14, 172] : [94, 12, 120, 8, 120];
+            double[] widths = wide ? [118, 16, 178, 14, 178] : [86, 10, 126, 8, 126];
             for (int i = 0; i < widths.Length; i++) ColumnDefinitions[i].Width = new GridLength(widths[i]);
         }
     }
@@ -126,14 +126,14 @@ public sealed partial class SettingsWindow
             string? Own() => critical ? Now().CriticalColor : Now().WarningColor;
             var color = LevelColorButton(Loc.T($"{row.Title}的{level}颜色", $"{row.Title}, {level.ToLowerInvariant()} color"), critical, Own, picked => SetRow(row, critical ? Now() with { CriticalColor = picked } : Now() with { WarningColor = picked }));
             color.ToolTip = Loc.T($"{level}颜色", $"{level} color");
-            var (number, show) = NumberControl(title, () => critical ? (2, most) : (1, most - 1), 1, unit, () => Number(critical), value => Type(critical, value), width: 122);
+            var (number, show) = NumberControl(title, () => critical ? (2, most) : (1, most - 1), 1, unit, () => Number(critical), value => Type(critical, value), width: 134);
             // Where there is little room the steppers go (NumberBox: they and the line before them come first).
             var parts = ((Panel)number.Child).Children.Cast<FrameworkElement>().ToList();
             fits.Add(wide =>
             {
                 foreach (var part in parts.Take(3)) part.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
-                // A rate runs to 2000 and its unit is the longest.
-                number.Width = (wide ? 122 : 74) + (kind is MonitorLimit.Download or MonitorLimit.Upload ? 12 : 0);
+                // Room for a rate of 2000 MB/s, the longest.
+                number.Width = wide ? 134 : 84;
             });
             updates.Add(() => { color.Foreground = UI.Brush(LevelShown(critical, Own())); show(); });
             var line = new DockPanel(); DockPanel.SetDock(number, Dock.Right); number.VerticalAlignment = VerticalAlignment.Center; line.Children.Add(number); color.HorizontalAlignment = HorizontalAlignment.Left; line.Children.Add(color);

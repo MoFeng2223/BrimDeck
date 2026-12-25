@@ -36,8 +36,8 @@ public sealed partial class SettingsWindow
                         "Drag an item left or right, or select it and press the left and right arrow keys. Only what is switched on is listed. The notch and the capsule share one order. The cover always stays at the left; Music moves only the title or the lyric."),
                     Rows =
                     [
-                        OrderRow("in.order", CollapsedWord, s => s.NotchOrder, (s, order) => { s.NotchOrder = [.. order]; s.CapsuleOrder = [.. order]; }, Features.ShowsCollapsed, PartName),
-                        OrderRow("pageOrder", ExpandedWord, s => s.PageOrder, (s, order) => s.PageOrder = [.. order], DeckPages.Shown, page => FeatureName(Features.All.First(feature => feature.Page == page).Part)).Words("页面", "标签页", "pages")
+                        OrderRow("in.order", CollapsedWord, s => s.NotchOrder, (s, order) => { s.NotchOrder = [.. order]; s.CapsuleOrder = [.. order]; }, Features.ShowsCollapsed, PartName).Words("显示内容 · 刘海", "显示内容 · 胶囊", "显示顺序"),
+                        OrderRow("pageOrder", ExpandedWord, s => s.PageOrder, (s, order) => s.PageOrder = [.. order], DeckPages.Shown, page => FeatureName(Features.All.First(feature => feature.Page == page).Part)).Words("显示的页面", "标签页", "pages")
                     ]
                 }
             ]

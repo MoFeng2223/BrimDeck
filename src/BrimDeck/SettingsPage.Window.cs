@@ -58,7 +58,7 @@ public sealed partial class SettingsWindow
                                 "When off, other windows can cover the panel like any window, and it comes to the front when it expands. The rules above still apply.")),
                         SwitchRow("force-top", Loc.T("强制置顶", "Force on top"), s => s.ForceTopmost, (s, v) => s.ForceTopmost = v).Refresh(DeckRefresh.None).Under().Need(s => s.AlwaysOnTop, "on-top").Demo("force")
                             .Help(Loc.T("其他置顶软件遮住 BrimDeck 时，仍把 BrimDeck 显示在最上方。普通窗口不需要开启这一项。", "Keeps BrimDeck above other always-on-top programs that cover it. Ordinary windows do not need this.")),
-                        ButtonRow("raise", Loc.T("立即置顶一次", "Raise once"), new RowButton(Loc.T("置顶", "Raise"), () => { foreach (var deck in _app.Decks.ToList()) Native.WindowsHost.RaiseOnce(deck, S.AlwaysOnTop); Toast(Loc.T("已置顶一次", "Raised once")); })).Under().Demo("raise")
+                        ButtonRow("raise", Loc.T("立即置顶一次", "Raise once"), new RowButton(Loc.T("置顶", "Raise"), () => { foreach (var deck in _app.Decks.ToList()) Native.WindowsHost.RaiseOnce(deck, S.AlwaysOnTop); Toast(Loc.T("已置顶一次", "Raised once")); })).Under().Demo("raise").Words("单次置顶")
                             .Help(Loc.T("再次被其他窗口遮挡时，需要重新点击。", "If another window covers it again, click again."))
                     ]
                 },
