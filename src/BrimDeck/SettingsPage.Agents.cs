@@ -71,10 +71,14 @@ public sealed partial class SettingsWindow
     private void RevealAgent(string key)
     {
         if (_at.Page != SettingsPage.Agents) Go(new(SettingsPage.Agents));
+        WhenShown(() => ShowAgent(key), "agentTools");
+    }
+    private void ShowAgent(string key)
+    {
         _scroll.UpdateLayout(); MakeAgentRows(0, int.MaxValue); _scroll.UpdateLayout();
         if (!_agentHosts.TryGetValue(key, out var host)) return;
         StopScroll();
         _scroll.ScrollToVerticalOffset(Math.Max(0, host.TranslatePoint(new Point(), _content).Y + _content.Margin.Top - _scroll.ViewportHeight / 3));
-        FlashRow(host);
+        _pinnedAt = _scroll.VerticalOffset; FlashRow(host); Land(host);
     }
 }

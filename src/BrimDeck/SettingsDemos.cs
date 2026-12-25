@@ -93,7 +93,7 @@ public sealed partial class SettingsWindow
             }
             _play = Action("", PlayOrPause, "SettingsOutlineButton"); _play.MinWidth = 104;
             var shut = Action(Loc.T("关闭", "Close"), close, "SettingsOutlineButton"); shut.IsCancel = true;
-            _use = Action(Loc.T("改为此项", "Use this"), () => { _window.SetRow(_row, _demo.Options[_option].Value); Refresh(); }, "SettingsPrimaryButton"); _use.Margin = new Thickness(8, 0, 0, 0);
+            _use = Action(Loc.T("改为此项", "Use this"), () => { var value = _demo.Options[_option].Value; if (_row.Chosen is { } choose) choose(value); else _window.SetRow(_row, value); Refresh(); }, "SettingsPrimaryButton"); _use.Margin = new Thickness(8, 0, 0, 0);
             var right = new StackPanel { Orientation = Orientation.Horizontal }; right.Children.Add(shut); right.Children.Add(_use);
             var buttons = new DockPanel { Margin = new Thickness(0, 16, 0, 0), LastChildFill = false }; DockPanel.SetDock(right, Dock.Right); buttons.Children.Add(right); buttons.Children.Add(_play); panel.Children.Add(buttons);
 

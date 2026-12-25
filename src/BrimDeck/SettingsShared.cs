@@ -65,6 +65,8 @@ public sealed partial class SettingsWindow
         {
             case DeckPage.Usage:
                 Sides("Usage", s => s.Width, (s, v) => { s.Width = v; s.QuickSize = null; }, s => s.Height, (s, v) => { s.Height = v; s.QuickSize = null; }, () => (S.MinimumWidth, 1200));
+                // The width never goes under what the applications shown need, so that is the default where it is the greater one.
+                rows[0].Default(s => Math.Max(new DeckSettings().Width, s.MinimumWidth));
                 // The chosen size is written once; removing or adding applications later leaves it untouched.
                 Presets(size => S.PresetSize(size), s => s.QuickSize ?? s.CurrentPreset, size => { var (width, height) = S.PresetSize(size); Change(s => { s.Width = width; s.Height = height; s.QuickSize = size; }); });
                 break;

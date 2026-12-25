@@ -30,7 +30,7 @@ public sealed partial class SettingsWindow
 
     private List<RowSpec> LevelRows()
     {
-        List<RowSpec> rows = [ButtonRow("levels", Loc.T("三种提示方式", "The three kinds"), new RowButton(Loc.T("发送示例", "Send a sample"), () => Center?.SendTest(_levelShown), Plain: true)).Demo("levels").Words("区别", "测试通知", "试一下", "轻提示", "闪动", "常驻", "test notice")];
+        List<RowSpec> rows = [ButtonRow("levels", Loc.T("三种提示方式", "The three kinds"), new RowButton(Loc.T("发送示例", "Send a sample"), () => Center?.SendTest(_levelShown), Plain: true)).Demo("levels").Words("发送示例", "send a sample", "区别", "测试通知", "试一下", "轻提示", "闪动", "常驻", "test notice")];
         foreach (var (prefix, level) in new[] { ("txt", NoticeLevel.Plain), ("fl", NoticeLevel.Glow), ("st", NoticeLevel.Persistent) })
         {
             var look = new LookSource(prefix, level, s => s.NoticeStyles.For(level), (s, edit) => edit(s.NoticeStyles.For(level)), DeckRefresh.All);
@@ -42,7 +42,7 @@ public sealed partial class SettingsWindow
         }
         rows.Add(ScaleRow("volume", Loc.T("提示音音量", "Sound volume"), s => s.NoticeSoundVolume, (s, v) => s.NoticeSoundVolume = (int)Math.Round(v), 0, 100, 5, "%").Refresh(DeckRefresh.None).Words("声音", "静音", "音量", "通知音量", "mute", "volume")
             .After(TryVolume).Message(() => HeardAt("volume")));
-        rows.Add(ButtonRow("soundFolder", Loc.T("导入的提示音", "Imported sounds"), new RowButton(Loc.T("打开文件夹", "Open folder"), () => { if (Center is { } center) OpenFolder(center.SoundFolder); })).Words("自己的提示音", "导入", "删除铃声", "import a sound")
+        rows.Add(ButtonRow("soundFolder", Loc.T("导入的提示音", "Imported sounds"), new RowButton(Loc.T("打开文件夹", "Open folder"), () => { if (Center is { } center) OpenFolder(center.SoundFolder); })).Words("打开文件夹", "open folder", "自己的提示音", "导入", "删除铃声", "import a sound")
             .Help(Loc.T("在“提示音”列表的末尾选择“导入文件…”，可以添加 WAV、MP3、M4A、AAC、FLAC、WMA 文件，不超过 50 MB。文件按闪动、常驻分别保存在 flash、stay 文件夹中，删除文件即可移除。",
                 "Choose Import a file… at the end of a Sound list to add a WAV, MP3, M4A, AAC, FLAC or WMA file of at most 50 MB. The files are kept in the flash and stay folders; delete a file there to remove it.")));
         return rows;

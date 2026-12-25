@@ -13,7 +13,8 @@ public sealed partial class SettingsWindow
 
     private IEnumerable<PageSpec> Describe()
     {
-        _alsoFound.Clear();
+        // Written in the language of the time, which may have changed.
+        _alsoFound.Clear(); _sourceSubs.Clear(); _commonApps = null;
         return [FeaturesPage(), GeneralPage(), LookPage(), WindowPage(), ControlsPage(), ProfilePage(), UsagePage(), MusicPage(), MonitorPage(), ShelfPage(),
             DevicesPage(), WeatherPage(), NoticePage(), AgentsPage(), PlannerPage(), ClockPage(), AboutPage()];
     }

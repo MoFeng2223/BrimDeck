@@ -40,6 +40,9 @@ internal static class SettingsMigrationTests
         var shared = SettingsMigrations.Read("""{"Style":2,"ShapeStyle":1,"NotchMusic":true,"CapsuleMusic":false,"NotchWeather":false,"NotchOrder":[4,0],"CapsuleOrder":[1,0],"Profiles":[{"Values":{"Style":0,"NotchDevices":true,"CapsuleDevices":false}}]}""", v010, out _);
         check("the notch and the capsule take the parts and the order of the form in use", !shared.NotchMusic && !shared.CapsuleMusic && shared.NotchWeather && shared.CapsuleWeather
             && shared.NotchOrder.SequenceEqual(shared.CapsuleOrder) && shared.NotchOrder[0] == CompactPart.Music && (bool)shared.Profiles[0].Values!["CapsuleDevices"]!);
+        // The form the indicator opens into comes before the last one used, in a profile as well.
+        var opened = SettingsMigrations.Read("""{"Style":2,"ShapeStyle":0,"LineOpens":1,"NotchMusic":false,"CapsuleMusic":true,"Profiles":[{"Values":{"Style":2,"ShapeStyle":1,"LineOpens":2,"NotchDevices":true,"CapsuleDevices":false}}]}""", v010, out _);
+        check("for the indicator, the form it opens into counts", opened.NotchMusic && opened.CapsuleMusic && (bool)opened.Profiles[0].Values!["CapsuleDevices"]!);
         check("unknown clock styles and colors fall back to the defaults", clock.ClockStyle == ClockStyle.Minimal && clock.ClockColor == ClockColor.White
             && clock.ClockCustomColor == ClockColors.DefaultCustom && clock.ClockGradient.SequenceEqual(ClockColors.Sunset));
         var colors = SettingsMigrations.Read("""{"AppVersion":"0.1.0","ClockColor":7,"ClockCustomColor":"12ab3c","ClockGradient":["#000000","#ffffff"]}""", v010, out _);

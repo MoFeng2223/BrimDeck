@@ -46,7 +46,7 @@ public sealed partial class SettingsWindow
                 },
                 new()
                 {
-                    Id = "bar", Title = Loc.T("收起时", "When collapsed"), Top = DevicePreview,
+                    Id = "bar", Title = Loc.T("收起时", "Collapsed"), Top = DevicePreview,
                     Rows = [NeedsBar(SwitchRow("devFigures", Loc.T("显示数字", "Show figures"), s => s.DeviceFigures, (s, on) => s.DeviceFigures = on), CompactPart.Devices).Words("百分比", "percentage")]
                 },
                 new() { Id = "level", Title = Loc.T("低电量", "Low battery"), Words = ["电量阈值", "battery thresholds"], Rows = [warn, low] },

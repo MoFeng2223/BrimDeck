@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
@@ -49,7 +50,7 @@ public sealed partial class SettingsWindow
     {
         RememberFocus(rebuildingNavigation: true);
         EndAppDrag(false, false);
-        double kept = _scroll?.VerticalOffset ?? 0;
+        var standing = Standing();
         // A language change rebuilds the window the same way.
         Title = Loc.T("BrimDeck 设置", "BrimDeck Settings");
         _palette = new(SettingsPalette.IsDark(S.Theme)); _palette.Apply(Resources);
@@ -72,7 +73,7 @@ public sealed partial class SettingsWindow
         _head.Height = 34; _head.MaxWidth = ContentWidth; _head.Margin = new Thickness(HeadLeft, 42, 32, 12); _head.HorizontalAlignment = HorizontalAlignment.Stretch;
         var headHolder = new Grid { HorizontalAlignment = HorizontalAlignment.Stretch }; headHolder.Children.Add(new LeftColumn { Limit = HeadLeft + ContentWidth + 32, Child = _head });
         DockPanel.SetDock(headHolder, Dock.Top); main.Children.Add(headHolder);
-        _tabs.Colors(UI.Brush(TextPrimary), UI.Brush(TextSecondary), (Brush)Resources["SettingsAccent"], (Style)FindResource("SettingsTab"));
+        _tabs.Colors(UI.Brush(TextPrimary), UI.Brush(TextSecondary), (Brush)Resources["SettingsAccent"], (Color)ColorConverter.ConvertFromString(Surface), (Style)FindResource("SettingsTab"));
         var tabsHolder = new Border { Child = _tabs, BorderBrush = UI.Brush(Divider), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(HeadLeft - SettingsTabs.Side, 0, 17, 0) };
         DockPanel.SetDock(tabsHolder, Dock.Top); main.Children.Add(tabsHolder);
         _status.Margin = new Thickness(HeadLeft, 12, 32, 0); _status.FontSize = 12; DockPanel.SetDock(_status, Dock.Top); main.Children.Add(_status);
@@ -101,7 +102,7 @@ public sealed partial class SettingsWindow
         RadioGroups.Use(); RadioGroups.SetEnabled(frame, true);
         Content = frame; RootVisual = frame; UpdateCaption(); Native.SettingsChrome.SetTheme(this, _palette.Dark);
         // The window comes up first; its page follows as soon as it is on screen, or at once where a link asks for another.
-        DrawTravel(); if (_opened) BuildPage(kept);
+        DrawTravel(); if (_opened) { BuildAgain(standing); BringUp(); }
         _status.SetResourceReference(TextBlock.ForegroundProperty, "SettingsError"); PaletteChanged?.Invoke();
     }
 
@@ -245,6 +246,8 @@ public sealed partial class SettingsWindow
 
     private void KeepTravel()
     {
+        // The page before is still on screen: where it stands says nothing about this one.
+        if (Coming) return;
         if (_travel >= 0 && _travel < _travelled.Count) _travelled[_travel] = (_travelled[_travel].Place with { Section = _at.Section }, _scroll.VerticalOffset);
         _leftAt[(_at.Page, _at.Sub)] = _scroll.VerticalOffset;
     }
@@ -328,7 +331,7 @@ public sealed partial class SettingsWindow
             BuildPage(top ?? 0, sliced: IsVisible, toSection: top is null && place.Row is null ? place.Section : null);
         }
         else _at = _at with { Section = place.Section ?? _at.Section };
-        if (Building && _host.Shown != _content) { if (!elsewhere && place.Row is null) _goal = _goal with { Top = top ?? 0, Section = top is null ? place.Section : null }; return; }
+        if (Coming) { if (!elsewhere && place.Row is null) _goal = _goal with { Top = top ?? 0, Section = top is null ? place.Section : null }; return; }
         Settle(top, place.Section, smooth: !elsewhere);
     }
     private void Settle(double? top, string? section, bool smooth)
@@ -340,6 +343,8 @@ public sealed partial class SettingsWindow
     // What the page being left holds on to: an app drag, a preview on the panel, a test of a source under way.
     private void LeavePage()
     {
+        // What was said over the page goes with it. Said before the first page is up, it stays (a settings file that could not be read).
+        if (_host.Shown is not null) SaveStatus("");
         StopBuild();
         if (_entered && _pages.TryGetValue(_at.Page, out var page)) page.Left?.Invoke();
         _entered = false;
@@ -348,7 +353,24 @@ public sealed partial class SettingsWindow
     }
 
     // Builds the open page again in place, keeping the reader where they were.
-    internal void Rebuild() { using (OwnFonts()) { DescribePages(); BuildPage(_scroll.VerticalOffset); } RefreshNavigation(); }
+    internal void Rebuild() { var standing = Standing(); using (OwnFonts()) { DescribePages(); BuildAgain(standing); } RefreshNavigation(); }
+    // Where the open page stands, or where it is to stand while the one before is still on screen, and what waits for it to come up.
+    private (double Top, string? Section, string? Row, Action[] Waiting) Standing() => Coming ? (_goal.Top, _goal.Section, _goal.Row, [.. _whenShown]) : (_scroll?.VerticalOffset ?? 0, null, null, []);
+    private void BuildAgain((double Top, string? Section, string? Row, Action[] Waiting) standing)
+    {
+        BuildPage(standing.Top, sliced: IsVisible, toSection: standing.Section);
+        foreach (var act in standing.Waiting) WhenShown(act, standing.Row);
+    }
+    // The window itself was made again and has no page before to keep on screen: as much as shows comes up with it, the rest after.
+    private void BringUp()
+    {
+        while (Coming)
+        {
+            bool more = true; using (OwnFonts()) for (int part = 0; part < 12 && more; part++) more = NextPart();
+            if (!more) { FinishBuild(); return; }
+            _scroll.UpdateLayout(); if (EnoughBuilt()) ShowBuilt();
+        }
+    }
 
     // ---- Building a page ----
     // A page is built a few rows at a time, in turns of a few milliseconds between which the window takes input and draws, so opening one
@@ -357,6 +379,8 @@ public sealed partial class SettingsWindow
     private readonly PageHost _host = new();
     private IEnumerator<bool>? _build;
     private bool Building => _build is not null;
+    // The open page is not on screen yet; the one before it still is.
+    private bool Coming => Building && _host.Shown != _content;
     private bool _entered;
     // Where the page has to stand when it is shown: scrolled to Top, or to a section, or to the row that is revealed after.
     private (double Top, string? Section, string? Row) _goal;
@@ -367,7 +391,7 @@ public sealed partial class SettingsWindow
     private void StopBuild()
     {
         if (_build is null) return;
-        _build.Dispose(); _build = null; _whenShown.Clear();
+        _build.Dispose(); _build = null; _whenShown.Clear(); _lateSection = null;
         if (_host.Shown != _content) _host.Children.Remove(_content);
     }
 
@@ -389,9 +413,10 @@ public sealed partial class SettingsWindow
     private bool NextPart()
     {
         _building = true;
-        try { return _build!.MoveNext(); }
+        var build = _build!;
+        try { return build.MoveNext(); }
         // A part that fails leaves the page with what it has, open to use, and the error to the app's log.
-        catch { Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { if (Building) FinishBuild(); }); throw; }
+        catch { Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { if (build == _build) FinishBuild(); }); throw; }
         finally { _building = false; }
     }
 
@@ -455,7 +480,6 @@ public sealed partial class SettingsWindow
     private void ShowBuilt()
     {
         if (_host.Shown == _content) return;
-        _status.Text = ""; _status.Visibility = Visibility.Collapsed;
         using (OwnFonts()) { int from = _live.Count; BuildHead(_pages[_at.Page]); _foot.Child = _sub?.Footer?.Invoke() is { } footer ? new LeftColumn { Limit = HeadLeft + ContentWidth + 32, Child = footer } : null; for (int i = from; i < _live.Count; i++) _live[i](); }
         StopScroll(); _host.Show(_content); _host.IsHitTestVisible = true;
         _tabs.Set(_sub is not null ? [] : _pages[_at.Page].Sections.Where(section => section.Title.Length > 0).Select(section => (section.Id, section.Tab ?? section.Title)).ToList(), TabChosen);
@@ -604,7 +628,7 @@ public sealed partial class SettingsWindow
         _gliding = true; BeginAnimation(OffsetProperty, glide);
     }
     // The wheel or a press on the page takes over from a glide under way.
-    private void ReaderScrolls() { if (_gliding) { StopScroll(); _pinned = null; } }
+    private void ReaderScrolls() { _lateSection = null; if (_gliding) { StopScroll(); _pinned = null; } }
     private void PageScrolled(object sender, ScrollChangedEventArgs e)
     {
         if (e.OriginalSource != _scroll) return;
@@ -628,9 +652,11 @@ public sealed partial class SettingsWindow
     // ---- A word at the bottom of the window about what was just done, with a way to take it back ----
     private Border? _toast;
     private DispatcherTimer? _toastTimer;
+    // The profile that what the toast can take back was done to.
+    private Guid? _toastUndoes;
     internal void Toast(string text, Action? undo = null)
     {
-        _toastLayer.Children.Clear(); _toastTimer?.Stop();
+        _toastLayer.Children.Clear(); _toastTimer?.Stop(); _toastUndoes = undo is null ? null : S.CurrentProfile;
         var words = TextLine(text, 12.5, "#FFFFFF"); words.VerticalAlignment = VerticalAlignment.Center; words.TextWrapping = TextWrapping.Wrap; words.MaxWidth = 460;
         AutomationProperties.SetLiveSetting(words, AutomationLiveSetting.Polite);
         var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(words);
@@ -641,9 +667,21 @@ public sealed partial class SettingsWindow
         {
             var back = ActionButton(Loc.T("撤销", "Undo"), () => { Away(); undo(); }); back.Style = (Style)FindResource("SettingsToastButton"); back.Margin = new Thickness(14, -4, -8, -4); line.Children.Add(back);
         }
-        _toast = toast; _toastLayer.Children.Add(toast); Soft.Enter(toast, -6);
+        _toast = toast; _toastLayer.Children.Add(toast); Soft.Enter(toast, -6); Announce(words);
         _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(undo is null ? 2.6 : 6) }; _toastTimer.Tick += (_, _) => Away(); _toastTimer.Start();
     }
+
+    // Taking back what was done to a profile no longer in use would write its values into the one in use.
+    private void DropUndo()
+    {
+        if (_toast is null || _toastUndoes is not { } profile || profile == S.CurrentProfile) return;
+        _toast = null; _toastTimer?.Stop(); _toastLayer.Children.Clear();
+    }
+    // Screen readers hear words that have just appeared, once the page has laid them out. A live setting alone does not raise the event in WPF.
+    private void Announce(TextBlock words) => Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+    {
+        if (words.IsVisible && AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged)) UIElementAutomationPeer.CreatePeerForElement(words)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+    });
 
     // Everything built while one is open goes into panel, as Collect does it for a method.
     private readonly struct Collecting : IDisposable

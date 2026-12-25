@@ -7,7 +7,7 @@ namespace BrimDeck;
 public sealed partial class SettingsWindow
 {
     // What is written beside each collapsed ring, or in its place without rings.
-    private sealed record RingWords(bool Name, bool Label, bool Figure, bool Reset)
+    private sealed record RingWords(bool Name = false, bool Label = false, bool Figure = false, bool Reset = false)
     {
         public int Count => (Name ? 1 : 0) + (Label ? 1 : 0) + (Figure ? 1 : 0) + (Reset ? 1 : 0);
     }
@@ -70,7 +70,7 @@ public sealed partial class SettingsWindow
                                     var next = part switch { "name" => now with { Name = on }, "label" => now with { Label = on }, "figure" => now with { Figure = on }, _ => now with { Reset = on } };
                                     if (next.Count == 0 && !S.ShowsQuotaRings) RefreshRows(); else SetRow(row, next);
                                 })
-                        }, CompactPart.Rings).Named(() => S.ShowsQuotaRings ? words : plain).Words("显示文字", "words shown")
+                        }.Default(s => s.ShowsQuotaRings ? new RingWords() : new RingWords(Name: true, Figure: true)), CompactPart.Rings).Named(() => S.ShowsQuotaRings ? words : plain).Words("显示文字", "words shown")
                     ]
                 },
                 new()

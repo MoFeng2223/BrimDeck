@@ -134,7 +134,7 @@ public sealed partial class SettingsWindow
         string title = Loc.T("自适应宽度", "Fit width to content");
         var turned = SwitchRow(id, title, s => s.CompactAutoWidth(style), (s, on) => { if (!on) s.SetCompactWidth(style, ShownWidth(style)); s.SetCompactAutoWidth(style, on); }).After(() => ShowPreview(false, style));
         return Of(style, new RowSpec(id, title) { IsSwitch = true, Value = Bind(s => s.CompactAutoWidth(style), (s, on) => s.SetCompactAutoWidth(style, on)), Control = _ => turned.Control!(turned) })
-            .Named(() => Across(style) ? Loc.T("自适应长度", "Fit length to content") : title).Demo("autoWidth", style.ToString()).Words("自适应长度", "auto width")
+            .Named(() => Across(style) ? Loc.T("自适应长度", "Fit length to content") : title).Demo("autoWidth", style.ToString()).ChooseBy(on => SetRow(turned, on)).Words("自适应长度", "auto width")
             .Help(Loc.T("宽度随显示的内容变化。关闭后保持当前的宽度，可以自己调整。", "The width follows what is shown. Off, it stays as it is now and you can set it."));
     }
 

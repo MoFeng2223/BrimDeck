@@ -56,7 +56,7 @@ public sealed partial class SettingsWindow
                 },
                 new()
                 {
-                    Id = "bar", Title = Loc.T("收起时", "While collapsed"), Words = ["收起外观", "刘海", "胶囊", "collapsed view"],
+                    Id = "bar", Title = Loc.T("收起时", "Collapsed"), Words = ["收起外观", "刘海", "胶囊", "collapsed view"],
                     Rows =
                     [
                         NeedsBar(SwitchRow("nIcons", Loc.T("显示应用图标", "Show app icons"), s => s.NoticeStripIcons, (s, v) => s.NoticeStripIcons = v), CompactPart.Notices).Words("未读图标", "铃铛", "bell")

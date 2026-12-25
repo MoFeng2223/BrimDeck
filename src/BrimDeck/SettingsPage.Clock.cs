@@ -28,9 +28,9 @@ public sealed partial class SettingsWindow
                     Rows =
                     [
                         new RowSpec("clockStyle", Loc.T("时间样式", "Clock style")) { Value = Bind(s => s.ClockStyle, (s, style) => s.ClockStyle = style), OptionText = now => ClockFace.Title((ClockStyle)now!), OptionWords = [.. Enum.GetValues<ClockStyle>().Select(ClockFace.Title)] }
-                            .Body(ClockCards, follows: true),
+                            .Default(s => ThemeClock(s).ClockStyle).Body(ClockCards, follows: true),
                         ColorRow("clockColor", Loc.T("颜色", "Color"), [ClockColor.White, ClockColor.Amber, ClockColor.Cyan, ClockColor.Pink, ClockColor.Lime, ClockColor.Gradient, ClockColor.Cover, ClockColor.Custom], () => ColorSwatchFill(ClockColor.White),
-                            s => s.ClockColor, (s, color) => s.ClockColor = color, s => s.ClockCustomColor, (s, color) => s.ClockCustomColor = color).Words("时间颜色"),
+                            s => s.ClockColor, (s, color) => s.ClockColor = color, s => s.ClockCustomColor, (s, color) => s.ClockCustomColor = color).Default(s => ThemeClock(s) is var clock && clock.ClockColor == ClockColor.Custom ? new PickedColor(ClockColor.Custom, clock.ClockCustomColor) : new PickedColor(clock.ClockColor, "")).Words("时间颜色"),
                         ClockGradientRow("clockGradient", gradient).Under().ShowIf(s => s.ClockColor == ClockColor.Gradient, "clockColor", Loc.T("需要先将“颜色”设为“渐变”", "Set Color to Gradient first")),
                         CustomRow("clockStops", Loc.T("渐变的颜色", "Gradient colors"), ClockStops).Under().ShowIf(s => s.ClockColor == ClockColor.Gradient, "clockColor", Loc.T("需要先将“颜色”设为“渐变”", "Set Color to Gradient first")).Words("起始颜色", "中间颜色", "结束颜色"),
                         SwitchRow("hour24", Loc.T("24 小时制", "24-hour clock"), s => s.Clock24Hour, (s, on) => s.Clock24Hour = on).Words("12 小时制", "上午", "下午", "AM", "PM"),
@@ -48,6 +48,14 @@ public sealed partial class SettingsWindow
                 }
             ]
         };
+    }
+
+    // The clock the panel theme suggests, which is what restoring goes back to.
+    private DeckSettings ThemeClock(DeckSettings settings)
+    {
+        var clock = NewDefaults();
+        PanelThemes.ApplyClock(settings.PanelTheme == S.PanelTheme ? PanelTheme.Current : PanelThemes.Resolve(PanelTheme.Find(settings.PanelTheme)), clock);
+        return clock;
     }
 
     private ClockFace ClockAsSet(ClockStyle style, double scale, bool date = true) => new(style, S.Clock24Hour, S.ClockSeconds, ClockFace.Palette(S, _app.PreviewDeck.CoverColor), DeckTime.Clock, scale, date: date ? ClockDate.Of(S) : null)

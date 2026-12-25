@@ -72,13 +72,14 @@ public sealed partial class SettingsWindow
     }
 
     // Brings a mailbox's line into view and marks it for a moment (a notice's menu leads here).
-    internal void RevealMailbox(string key)
+    internal void RevealMailbox(string key) => WhenShown(() => ShowMailbox(key), "mails");
+    private void ShowMailbox(string key)
     {
         RefreshRows();
         if (!_mailLines.TryGetValue(key, out var line)) return;
         _scroll.UpdateLayout(); StopScroll(); _pinned = "mail";
         _scroll.ScrollToVerticalOffset(Math.Max(0, line.TranslatePoint(new Point(), _content).Y + _content.Margin.Top - _scroll.ViewportHeight / 3));
-        FlashRow(line);
+        _pinnedAt = _scroll.VerticalOffset; FlashRow(line); Land(line);
     }
 
     // A stroked icon that takes its button's color, so that it follows the button's hover.

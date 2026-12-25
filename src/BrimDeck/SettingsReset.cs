@@ -50,16 +50,26 @@ public sealed partial class SettingsWindow
         string[] notes = [.. changed.Select(row => row.KeepReason).Append(keeps).OfType<string>().Distinct()];
         if (rows.Count == 0) { Toast(notes.FirstOrDefault() ?? Loc.T("全部设置均为默认值", "Every setting is at its default")); return; }
         if (!Confirm(title, string.Join("\n", notes), action, danger: everything, subject: ResetList(rows, everything))) return;
-        Restore(rows, Loc.T($"已恢复 {rows.Count} 项", rows.Count == 1 ? "1 setting restored" : $"{rows.Count} settings restored"));
+        Restore(rows, Loc.T($"已恢复 {rows.Count} 项", rows.Count == 1 ? "1 setting restored" : $"{rows.Count} settings restored"), everything);
     }
 
-    private void Restore(IReadOnlyList<RowSpec> rows, string said)
+    // everything: what was changed under each theme is forgotten too, or the theme gone back to would bring it back.
+    private void Restore(IReadOnlyList<RowSpec> rows, string said, bool everything = false)
     {
         // A row that covers others (a size's presets) restores those.
         var all = rows.SelectMany(row => row.Value is not null ? [row] : row.Covers.Select(id => _rows.GetValueOrDefault(id)).OfType<RowSpec>()).Distinct().ToList();
-        var before = all.Select(row => (row, ValueOf(row))).ToList();
-        SetRows(all.Select(row => (row, DefaultOf(row))));
-        Toast(said, () => SetRows(before));
+        var before = all.Select(row => (row, ValueOf(row))).ToList(); var was = S;
+        Action<DeckSettings>? forget = everything ? s => s.ThemeChoices = [] : null;
+        // A default can follow another row (the clock's follow the theme), so each is asked for as the settings stand by then.
+        SetRows(all.Select(row => (row, (Func<DeckSettings, object?>)(s => DefaultIn(row, s)))), forget, forget);
+        Toast(said, () => SetRows(before.Select(one => (one.row, (Func<DeckSettings, object?>)(_ => one.Item2))), after: s => PutBack(s, was, all)));
+    }
+    // What choosing a theme or a display brings along, as it was before a restore.
+    internal static void PutBack(DeckSettings settings, DeckSettings was, IReadOnlyList<RowSpec> rows)
+    {
+        var kept = was.Copy(); settings.ThemeChoices = kept.ThemeChoices;
+        if (rows.Any(row => row.Id == "panelTheme")) ThemeChoices.From(kept).ApplyTo(settings);
+        if (rows.Any(row => row.Page == SettingsPage.Profiles)) { settings.Display = kept.Display; settings.DisplayMonitors = kept.DisplayMonitors; }
     }
 
     // What a restore changes, each with its present value and its default.

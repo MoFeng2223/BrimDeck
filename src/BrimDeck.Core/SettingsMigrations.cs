@@ -332,8 +332,10 @@ public static class SettingsMigrations
         foreach (var values in profiles.Prepend(root))
         {
             CompactStyle Form(string name) => values[name] is NodeValue saved && saved.TryGetValue(out int number) ? (CompactStyle)number : CompactStyle.Notch;
+            static IndicatorOpens Opens(JsonObject values) => values[nameof(DeckSettings.LineOpens)] is NodeValue saved && saved.TryGetValue(out int number) ? (IndicatorOpens)number : new DeckSettings().LineOpens;
             var form = Form(nameof(DeckSettings.Style));
-            if (form == CompactStyle.Line) form = Form(nameof(DeckSettings.ShapeStyle));
+            // The indicator stands for the form it opens into, or for the last one before it where it opens the panel.
+            if (form == CompactStyle.Line) form = Opens(values) switch { IndicatorOpens.Capsule => CompactStyle.Capsule, IndicatorOpens.Notch => CompactStyle.Notch, _ => Form(nameof(DeckSettings.ShapeStyle)) };
             var (used, other) = form == CompactStyle.Capsule ? ("Capsule", "Notch") : ("Notch", "Capsule");
             foreach (var part in SharedParts)
             {

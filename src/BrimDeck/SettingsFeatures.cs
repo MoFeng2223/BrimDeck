@@ -23,8 +23,10 @@ internal static class Features
         new(SettingsPage.Clock, CompactPart.Clock, null, s => s.NotchClock, (s, on) => s.NotchClock = s.CapsuleClock = on)
     ];
 
-    // Whether any switch of the feature set up on this page is on.
-    public static bool IsOn(DeckSettings settings, SettingsPage page) => All.Where(feature => feature.Settings == page).Any(feature => feature.InPart(settings) || feature.InPanel?.Invoke(settings) == true);
+    // Whether the feature set up on this page works: a switch of it is on and takes effect. An indicator that opens the panel has no
+    // collapsed form, where notices count only by their page (DeckSettings.NoticesOn).
+    public static bool IsOn(DeckSettings settings, SettingsPage page) => page == SettingsPage.Notices ? settings.NoticesOn
+        : All.Where(feature => feature.Settings == page).Any(feature => ShowsCollapsed(settings, feature.Part) || feature.InPanel?.Invoke(settings) == true);
 
     // Whether the part's switch takes effect: the file transfer's count and the planner's part need their page (DeckSettings.ShowsTransfer, ShowsAgenda).
     public static bool ShowsCollapsed(DeckSettings settings, CompactPart part) => All.First(feature => feature.Part == part).InPart(settings)

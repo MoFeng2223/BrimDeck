@@ -3,6 +3,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 using BrimDeck.Core;
 
@@ -19,6 +20,9 @@ internal sealed class SettingsTabs : Grid
     private readonly TabLine _line = new() { Height = 2, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Stretch, IsHitTestVisible = false };
     private readonly ScrollViewer _scroll;
     private readonly List<(string Id, Button Button, TextBlock Label)> _tabs = [];
+    // Over an end of the row that goes on out of view.
+    private readonly Rectangle _before = Edge(HorizontalAlignment.Left), _after = Edge(HorizontalAlignment.Right);
+    private static Rectangle Edge(HorizontalAlignment side) => new() { Width = 36, HorizontalAlignment = side, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
     private Brush _on = Brushes.Black, _off = Brushes.Gray;
     private Style? _style;
     private string? _marked;
@@ -28,11 +32,21 @@ internal sealed class SettingsTabs : Grid
         var inner = new Grid(); inner.Children.Add(_row); inner.Children.Add(_line);
         _scroll = new ScrollViewer { Content = inner, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
         _scroll.PreviewMouseWheel += (_, e) => { if (_scroll.ScrollableWidth <= 0) return; _scroll.ScrollToHorizontalOffset(_scroll.HorizontalOffset - e.Delta / 2d); e.Handled = true; };
-        Children.Add(_scroll);
+        Children.Add(_scroll); Children.Add(_before); Children.Add(_after);
+        _scroll.ScrollChanged += (_, _) =>
+        {
+            _before.Visibility = _scroll.HorizontalOffset > .5 ? Visibility.Visible : Visibility.Collapsed;
+            _after.Visibility = _scroll.HorizontalOffset < _scroll.ScrollableWidth - .5 ? Visibility.Visible : Visibility.Collapsed;
+        };
         SizeChanged += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => Place(false));
     }
 
-    public void Colors(Brush on, Brush off, Brush line, Style style) { _on = on; _off = off; _line.Fill = line; _style = style; }
+    public void Colors(Brush on, Brush off, Brush line, Color surface, Style style)
+    {
+        _on = on; _off = off; _line.Fill = line; _style = style;
+        var clear = Color.FromArgb(0, surface.R, surface.G, surface.B);
+        _before.Fill = new LinearGradientBrush(surface, clear, 0); _after.Fill = new LinearGradientBrush(clear, surface, 0);
+    }
 
     public void Set(IReadOnlyList<(string Id, string Title)> tabs, Action<string> chosen)
     {

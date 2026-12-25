@@ -82,8 +82,8 @@ public sealed partial class SettingsWindow
                         SwitchRow("through-keyboard", Loc.T("展开后的面板接收键盘", "Expanded panel takes the keyboard"), s => s.ClickThroughKeyboard, (s, v) => s.ClickThroughKeyboard = v).Refresh(DeckRefresh.ClickThrough).Under().Need(Passes, "click-through", passes)
                             .Help(Loc.T("开启后，用快捷键展开的面板可以用 Tab、方向键、空格、回车操作，按 Esc 收起，这期间游戏收不到这些按键。",
                                 "When on, a panel opened by a shortcut takes Tab, the arrow keys, Space and Enter, and Esc collapses it. Your game does not get these keys meanwhile.")),
-                        OpenRow("through-expand-key", Loc.T("展开面板的快捷键", "Shortcut that expands the panel"), () => new(SettingsPage.Controls, "show"), () => S.ExpandHotkey.Length > 0 ? HotkeyDisplay(S.ExpandHotkey) : Loc.T("未设置", "Not set")).Under().NotSearched(),
-                        OpenRow("through-key", Loc.T("切换鼠标穿透的快捷键", "Shortcut that switches pass-through"), () => new(SettingsPage.Controls, "show"), () => S.ClickThroughHotkey.Length > 0 ? HotkeyDisplay(S.ClickThroughHotkey) : Loc.T("未设置", "Not set")).Under().NotSearched()
+                        OpenRow("through-expand-key", Loc.T("展开面板的快捷键", "Shortcut that expands the panel"), () => new(SettingsPage.Controls, Row: HotkeyRowId(HotkeyKind.Expand)), () => S.ExpandHotkey.Length > 0 ? HotkeyDisplay(S.ExpandHotkey) : Loc.T("未设置", "Not set")).Under().NotSearched(),
+                        OpenRow("through-key", Loc.T("切换鼠标穿透的快捷键", "Shortcut that switches pass-through"), () => new(SettingsPage.Controls, Row: HotkeyRowId(HotkeyKind.ClickThrough)), () => S.ClickThroughHotkey.Length > 0 ? HotkeyDisplay(S.ClickThroughHotkey) : Loc.T("未设置", "Not set")).Under().NotSearched()
                     ]
                 },
                 new()

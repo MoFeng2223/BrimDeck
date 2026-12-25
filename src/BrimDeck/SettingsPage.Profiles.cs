@@ -17,7 +17,7 @@ public sealed partial class SettingsWindow
     {
         if (!IsLoaded) return;
         if (_preview) EndPreview();
-        Rebuild();
+        DropUndo(); Rebuild();
     }
 
     private PageSpec ProfilePage()

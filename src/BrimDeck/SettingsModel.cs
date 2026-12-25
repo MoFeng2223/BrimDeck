@@ -87,8 +87,10 @@ internal sealed class RowValue
     // Wraps the writing of the value, for what has to look before and after it (the window rules).
     public Action<Action>? Around { get; set; }
 
+    // Lists and what holds them are compared by what is in them. A value type says itself whether it is equal: a tuple's fields are
+    // not written to JSON, so two different ones would look the same there.
     public static bool Same(object? a, object? b) => Equals(a, b) || a is not null && b is not null && a.GetType() == b.GetType()
-        && !a.GetType().IsPrimitive && a is not string && a is not Enum && JsonSerializer.Serialize(a) == JsonSerializer.Serialize(b);
+        && !a.GetType().IsValueType && a is not string && JsonSerializer.Serialize(a) == JsonSerializer.Serialize(b);
 }
 
 // Something a row needs before it can be used. Row: the row to change first, which the reason names and links to.
@@ -155,6 +157,8 @@ internal sealed class RowSpec(string id, string title)
     // Drawn in the app's own fonts even where the window follows the chosen one, so a font that is hard to read can be changed back.
     public bool IsPlain { get; private set; }
     public Action? Changed { get; private set; }
+    // What choosing a value in the demonstration does, where the row's control does more than write it.
+    public Action<object?>? Chosen { get; private set; }
     // Whether the control names the row a switch or a choice, for the words of a reason.
     public bool IsSwitch { get; init; }
     public Func<object?, string>? OptionText { get; init; }
@@ -203,5 +207,6 @@ internal sealed class RowSpec(string id, string title)
     public RowSpec Covering(params string[] rows) { Covers = rows; return this; }
     public RowSpec Around(Action<Action> write) { Value!.Around = write; return this; }
     // Runs after the user changes or restores the row.
+    public RowSpec ChooseBy(Action<object?> choose) { Chosen = choose; return this; }
     public RowSpec After(Action changed) { Changed = changed; return this; }
 }

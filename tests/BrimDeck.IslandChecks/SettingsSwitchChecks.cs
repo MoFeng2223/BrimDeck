@@ -169,6 +169,8 @@ internal static class SettingsSwitchChecks
                 "Updating a device switch replaced its row or missed the new value.");
             CheckNavigation(window);
             CheckMoments(window, settings);
+            CheckRestores(window);
+            CheckRules();
             CheckPriceSearch(window, prices);
             CheckCloudyError(app, window);
             Console.WriteLine("PASS settings switches");
@@ -353,6 +355,50 @@ internal static class SettingsSwitchChecks
         Check(Done() is { Show: AgentShow.Flash, Look: { Sound: "finish", Color: "#6CC892", Light: true } }, "The restore did not put the whole look back.");
         Set("mo.done", before);
         Check(Done() is { Show: AgentShow.Stay, Look: { Color: "#A88DEE", Light: false } }, "The restore was not undone.");
+    }
+
+    // A restore reaches every row's default, whatever the settings require of each other, and taking it back leaves nothing changed.
+    private static void CheckRestores(SettingsWindow window)
+    {
+        var rows = ((Dictionary<string, RowSpec>)typeof(SettingsWindow).GetField("_rows", Fields)!.GetValue(window)!).Values.Where(row => row.Value is { Outside: false } && row.KeepReason is null && row.Id != "language").ToList();
+        string[] Changed(DeckSettings s) => [.. rows.Where(row => !RowValue.Same(row.Value!.Get(s), window.DefaultIn(row, s))).Select(row => row.Id)];
+        foreach (var ring in new[] { QuotaRingStyle.Single, QuotaRingStyle.None })
+        {
+            var full = new DeckSettings { Apps = [.. Enumerable.Range(0, 6).Select(_ => new AppEntry())], QuotaRingStyle = ring }; full.Normalize();
+            var words = rows.Single(row => row.Id == "ringWords"); words.Value!.Set(full, window.DefaultIn(words, full));
+            Check(!Changed(full).Except(["ringStyle"]).Any(), "Rows count as changed in new settings: " + string.Join(", ", Changed(full)));
+        }
+
+        // The clock changed under the dark theme, then another theme with a clock of its own.
+        var before = new DeckSettings { ClockStyle = ClockStyle.Neon, ClockColor = ClockColor.Amber, Display = DisplayPlacement.Chosen, DisplayMonitors = [new("second", "Second")] };
+        before.Normalize();
+        PanelThemes.SwitchTheme(before, before.PanelTheme, null, "one-dark-pro", PanelThemes.Resolve(PanelThemes.BuiltIn("one-dark-pro")!));
+        Check(!Changed(before).Contains("clockStyle") && !Changed(before).Contains("clockColor"), "The clock of the theme counts as changed.");
+        before.ClockStyle = ClockStyle.Pixel;
+        var values = rows.Where(row => Changed(before).Contains(row.Id)).Select(row => (Row: row, Value: row.Value!.Get(before))).ToList();
+        var after = before.Copy(); after.ThemeChoices = []; foreach (var (row, _) in values) row.Value!.Set(after, window.DefaultIn(row, after)); after.ThemeChoices = []; after.Normalize();
+        Check(after.PanelTheme == PanelThemes.Dark && after.ClockStyle == new DeckSettings().ClockStyle && Changed(after).Length == 0, "Restoring everything left changes: " + string.Join(", ", Changed(after)));
+        foreach (var (row, value) in values) row.Value!.Set(after, value);
+        SettingsWindow.PutBack(after, before, rows); after.Normalize();
+        string[] left = [.. System.Text.Json.JsonSerializer.SerializeToNode(before)!.AsObject().Where(pair => !System.Text.Json.Nodes.JsonNode.DeepEquals(pair.Value, System.Text.Json.JsonSerializer.SerializeToNode(after)![pair.Key])).Select(pair => pair.Key)];
+        Check(left.Length == 0, "Taking a restore back left changes: " + string.Join(", ", left));
+    }
+
+    // When two values are the same, and when a feature counts as on.
+    private static void CheckRules()
+    {
+        Check(RowValue.Same(new List<int> { 1, 2 }, new List<int> { 1, 2 }) && !RowValue.Same(new List<int> { 1, 2 }, new List<int> { 2, 1 }) && !RowValue.Same(null, new List<int>()), "Lists are not compared by what is in them.");
+        Check(RowValue.Same((1, "a"), (1, "a")) && !RowValue.Same((1, "a"), (2, "a")), "Tuples are not compared by their fields.");
+        // The features with their page on, or with only the parts given on the collapsed island.
+        static bool On(SettingsPage page, bool panel, CompactPart? part = null, CompactStyle style = CompactStyle.Notch, IndicatorOpens opens = IndicatorOpens.Panel)
+        {
+            var s = new DeckSettings { Style = style, LineOpens = opens };
+            foreach (var feature in Features.All) { feature.SetPart(s, feature.Part == part); feature.SetPanel?.Invoke(s, panel); }
+            return Features.IsOn(s, page);
+        }
+        Check(On(SettingsPage.Monitor, true) && On(SettingsPage.Monitor, false, CompactPart.Monitor) && !On(SettingsPage.Monitor, false) && On(SettingsPage.Music, false, CompactPart.Equalizer), "A feature does not follow its switches.");
+        Check(!On(SettingsPage.Planner, false, CompactPart.Agenda) && !On(SettingsPage.Shelf, false, CompactPart.Transfer), "A collapsed part that needs its page keeps the feature on without it.");
+        Check(On(SettingsPage.Notices, false, CompactPart.Notices, CompactStyle.Line, IndicatorOpens.Notch) && !On(SettingsPage.Notices, false, CompactPart.Notices, CompactStyle.Line), "Notices count as on where nothing shows them.");
     }
 
     private static IEnumerable<DependencyObject> Tree(DependencyObject root)

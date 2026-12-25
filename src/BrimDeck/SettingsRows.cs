@@ -42,7 +42,8 @@ public sealed partial class SettingsWindow
 
     // ---- What a row's value is ----
     private object? ValueOf(RowSpec row) => row.Value!.Get(S);
-    private object? DefaultOf(RowSpec row) => row.Value!.Default is { } own ? own(S) : row.Value.Get(_defaults);
+    private object? DefaultOf(RowSpec row) => DefaultIn(row, S);
+    internal object? DefaultIn(RowSpec row, DeckSettings settings) => row.Value!.Default is { } own ? own(settings) : row.Value.Get(_defaults);
     private bool IsChanged(RowSpec row) => row.Unsaved is { } unsaved ? unsaved() : row.Value is not null ? !RowValue.Same(ValueOf(row), DefaultOf(row)) : row.Covers.Any(id => _rows.TryGetValue(id, out var other) && IsChanged(other));
     private string WordsOf(RowSpec row, object? value) => row.Value?.Text is { } own ? own(value) : row.OptionText is { } option ? option(value)
         : value switch { null => Loc.T("未设置", "Not set"), true => Loc.T("开", "On"), false => Loc.T("关", "Off"), string { Length: 0 } => Loc.T("未设置", "Not set"), IFormattable number => number.ToString("0.##", CultureInfo.InvariantCulture), string text => text, _ => Loc.T("初始设置", "Initial setting") };
@@ -121,6 +122,12 @@ public sealed partial class SettingsWindow
     {
         using var plain = row.IsPlain ? Fonts.Plain() : null;
         var outer = _live; var own = new List<Action>(); _live = own;
+        // A row that fails must not take the updates of those before it along.
+        try { return BuildRow(row, own, outer); } finally { _live = outer; }
+    }
+    // own: what the row's parts add while they are made. outer: where the row's own update goes.
+    private DrawnRow BuildRow(RowSpec row, List<Action> own, List<Action> outer)
+    {
         var stack = new StackPanel();
         FrameworkElement? label = null; RowControl? control = null; TextBlock? name = null; Button? reset = null;
         if (!row.IsBare && (row.Title.Length > 0 || row.Control is not null))
@@ -145,16 +152,16 @@ public sealed partial class SettingsWindow
         var message = new WrapPanel { Visibility = Visibility.Collapsed }; if (row.MessageNow is not null) stack.Children.Add(message);
         var reason = Under(""); reason.Visibility = Visibility.Collapsed; stack.Children.Add(reason);
         Border? body = row.BodyBuilder is null ? null : new Border(); if (body is not null) stack.Children.Add(body);
-        var frame = new Border { Child = stack, Padding = new Thickness(row.IsUnder ? RowSide + UnderIndent : RowSide, 8, RowSide, 8), BorderBrush = UI.Brush(_palette.RowDivider), Background = Brushes.Transparent, BorderThickness = new Thickness(0, 0, 0, 1) };
-        AutomationProperties.SetAutomationId(frame, "row-" + row.Id);
-        _live = outer;
+        var frame = new RowFrame { Child = stack, Padding = new Thickness(row.IsUnder ? RowSide + UnderIndent : RowSide, 8, RowSide, 8), BorderBrush = UI.Brush(_palette.RowDivider), Background = Brushes.Transparent, BorderThickness = new Thickness(0, 0, 0, 1) };
+        AutomationProperties.SetAutomationId(frame, "row-" + row.Id); AutomationProperties.SetName(frame, row.TitleNow?.Invoke() ?? row.Title);
 
-        List<Action> bodyLive = []; object? bodyKey = null; bool bodyBuilt = false; string messageShown = "", reasonShown = "";
+        List<Action> bodyLive = []; object? bodyKey = null; bool bodyBuilt = false, updated = false; string messageShown = "", reasonShown = "";
         void Update()
         {
             bool shown = row.Shown?.Invoke(S) != false;
             frame.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
             if (!shown) return;
+            bool told = updated; updated = true;
             var blocked = Blocked(row); bool usable = blocked is null;
             if (control is not null) { control.Element.IsEnabled = usable; control.Element.Opacity = usable ? 1 : .42; }
             if (name is not null) { name.Opacity = usable ? 1 : .42; if (row.TitleNow is { } title) name.Text = title(); }
@@ -175,11 +182,12 @@ public sealed partial class SettingsWindow
                 var now = usable ? say() : null; string key = now is null ? "" : now.Kind + now.Text + string.Join('|', now.Actions.Select(action => action.Label));
                 if (key != messageShown)
                 {
+                    // One that was there when the row was made is read with the row.
                     messageShown = key; message.Children.Clear(); message.Visibility = now is null ? Visibility.Collapsed : Visibility.Visible;
                     if (now is not null)
                     {
                         var words = Under(now.Text); words.Margin = new Thickness(0, 0, 10, 3); words.Foreground = UI.Brush(now.Kind switch { MessageKind.Good => _palette.Positive, MessageKind.Caution => _palette.CautionText, MessageKind.Bad => _palette.Negative, _ => TextSecondary });
-                        AutomationProperties.SetLiveSetting(words, AutomationLiveSetting.Polite); message.Children.Add(words);
+                        AutomationProperties.SetLiveSetting(words, AutomationLiveSetting.Polite); message.Children.Add(words); if (told) Announce(words);
                         foreach (var (text, act) in now.Actions) { var link = TextLink(text, act, 12); link.Margin = new Thickness(0, 0, 10, 3); message.Children.Add(link); }
                     }
                 }
@@ -198,7 +206,7 @@ public sealed partial class SettingsWindow
             }
             foreach (var update in bodyLive) update();
         }
-        _live.Add(Update);
+        outer.Add(Update);
         var drawn = new DrawnRow(row, frame, reason, control, label);
         _drawn[row.Id] = drawn;
         return drawn;
@@ -295,7 +303,17 @@ public sealed partial class SettingsWindow
         StopScroll(); _pinned = row.Section; _at = _at with { Section = row.Section }; MarkTab();
         _pinnedAt = Math.Clamp(drawn.Element.TranslatePoint(new Point(), _content).Y + _content.Margin.Top - _scroll.ViewportHeight / 3, 0, _scroll.ScrollableHeight);
         _scroll.ScrollToVerticalOffset(_pinnedAt);
-        FlashRow(drawn.Element);
+        FlashRow(drawn.Element); Land(drawn.Element);
+    }
+    // Leaves the keyboard at what a link or a search led to: Tab goes on to its first control, and a screen reader reads its name. No
+    // control takes the focus itself, as some act on the keys that follow.
+    private void Land(FrameworkElement element)
+    {
+        if (!IsActive || !element.IsVisible) return;
+        element.Focusable = true; element.FocusVisualStyle = null; KeyboardNavigation.SetIsTabStop(element, false);
+        // It is in view already, a third of the way down.
+        void Stay(object sender, RequestBringIntoViewEventArgs e) => e.Handled = true;
+        element.RequestBringIntoView += Stay; element.Focus(); element.RequestBringIntoView -= Stay;
     }
     internal void FlashRow(Border element)
     {
@@ -576,12 +594,14 @@ public sealed partial class SettingsWindow
     private static RowSpec CustomRow(string id, string title, Func<(FrameworkElement Element, Action? Update)> make, RowValue? value = null) => new(id, title)
     { Value = value, Control = _ => { var (element, update) = make(); return new(element, update ?? (() => { })); } };
     // Several values under one control: the transparency of the whole surface over that of its parts, a page's preset sizes.
-    private void SetRows(IEnumerable<(RowSpec Row, object? Value)> values)
+    private void SetRows(IEnumerable<(RowSpec Row, object? Value)> values) => SetRows(values.Select(one => (one.Row, (Func<DeckSettings, object?>)(_ => one.Value))));
+    // before and after: what is written to the settings besides the rows.
+    private void SetRows(IEnumerable<(RowSpec Row, Func<DeckSettings, object?> Value)> values, Action<DeckSettings>? before = null, Action<DeckSettings>? after = null)
     {
         var list = values.Where(one => one.Row.Value is not null).ToList();
-        foreach (var (row, value) in list.Where(one => one.Row.Value!.Outside)) row.Value!.Set(S, value);
+        foreach (var (row, value) in list.Where(one => one.Row.Value!.Outside)) row.Value!.Set(S, value(S));
         var inside = list.Where(one => !one.Row.Value!.Outside).ToList();
-        Action write = () => Change(s => { foreach (var (row, value) in inside) row.Value!.Set(s, value); }, inside.All(one => one.Row.Value!.Refresh == inside[0].Row.Value!.Refresh) ? inside[0].Row.Value!.Refresh : DeckRefresh.All);
+        Action write = () => Change(s => { before?.Invoke(s); foreach (var (row, value) in inside) row.Value!.Set(s, value(s)); after?.Invoke(s); }, inside.All(one => one.Row.Value!.Refresh == inside[0].Row.Value!.Refresh) ? inside[0].Row.Value!.Refresh : DeckRefresh.All);
         foreach (var around in inside.Select(one => one.Row.Value!.Around).OfType<Action<Action>>().Distinct()) { var within = write; write = () => around(within); }
         if (inside.Count > 0) write();
         // What several rows ask for, such as building the window again, is done once.
@@ -629,4 +649,14 @@ internal static class TypedText
     private static readonly DependencyProperty CleanProperty = DependencyProperty.RegisterAttached("Clean", typeof(string), typeof(TypedText), new PropertyMetadata(""));
     public static void MarkClean(this TextBox box) => box.SetValue(CleanProperty, box.Text);
     public static bool IsModified(this TextBox box) => (string)box.GetValue(CleanProperty) != box.Text;
+}
+
+// The frame of one row, which a screen reader reads as a group under the row's name.
+internal sealed class RowFrame : Border
+{
+    protected override System.Windows.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+    private sealed class Peer(RowFrame owner) : System.Windows.Automation.Peers.FrameworkElementAutomationPeer(owner)
+    {
+        protected override System.Windows.Automation.Peers.AutomationControlType GetAutomationControlTypeCore() => System.Windows.Automation.Peers.AutomationControlType.Group;
+    }
 }

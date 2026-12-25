@@ -36,7 +36,7 @@ public sealed partial class SettingsWindow
 
     private SectionSpec AgentMomentsSection() => new()
     {
-        Id = "moments", Title = Loc.T("提示方式", "Notice styles"), Words = ["提示样式", "样式", "闪动", "常驻", "提示音", "styles", "flash", "stay", "sound"],
+        Id = "moments", Title = Loc.T("提示方式", "Notice styles"), Words = ["提示样式", "新建样式", "样式", "闪动", "常驻", "提示音", "styles", "new style", "flash", "stay", "sound"],
         Help = () => Loc.T(
             "每个工具使用一个样式，新开启的工具使用“默认”。需要让某些工具使用不同的提示方式时，再新建样式。\n\n仅显示文字：显示几秒图标和文字，没有声音。\n闪动：播放一次效果和提示音，随后恢复原样。\n常驻：留在岛上定时闪动，直到处理或超过最长停留时间。\n通用样式：使用“通知 › 提示方式”中闪动与常驻的设置。",
             "Each tool uses one style; a tool just turned on uses “Default”. Make a new style when some tools should show differently.\n\nText only: the icon and words for a few seconds, no sound.\nFlash: the effect and sound play once, then it goes back.\nStay: it stays and flashes until handled or the longest stay is over.\nGeneral: the Flash and Stay set under Notices › Notice styles."),
@@ -114,7 +114,7 @@ public sealed partial class SettingsWindow
     private FrameworkElement StyleTools(AgentStyle now, List<IAgentTool> tools)
     {
         var line = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
-        var title = TextLine(Loc.T("使用此样式的工具", "Tools using this style"), 12.5, TextSecondary); title.Margin = new Thickness(0, 4, 16, 4); line.Children.Add(title);
+        var title = TextLine(Loc.T("使用此样式的工具", "Tools using this style"), 12.5, TextSecondary); title.Margin = new Thickness(0, 4, 16, 4); title.VerticalAlignment = VerticalAlignment.Center; line.Children.Add(title);
         if (tools.Count == 0) { var none = TextLine(Loc.T("尚未开启任何工具。", "No tool is turned on yet."), 12.5, TextSecondary); none.Margin = new Thickness(0, 4, 0, 4); line.Children.Add(none); }
         foreach (var tool in tools)
         {
