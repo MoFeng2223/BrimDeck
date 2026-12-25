@@ -42,7 +42,12 @@ public sealed partial class SettingsWindow
                                 "When on, a window behind the one you are using that is maximized, in full screen or over BrimDeck also follows the rules above. When off, only the window you are using is checked."))
                     ]
                 },
-                Legacy("apps", Loc.T("单独设置应用", "Single apps"), () => Target.Children.Add(CardFrame(ExceptionsRow()))),
+                new()
+                {
+                    Id = "apps", Title = Loc.T("单独设置应用", "Single apps"), Words = ["例外", "应用程序规则", "白名单", "app rules", "exceptions"],
+                    Help = () => Loc.T("为某个应用单独指定 BrimDeck 怎样避让，优先于上面的规则。", "How BrimDeck makes room for one app, before the rules above."),
+                    Rows = [AppRulesRow()]
+                },
                 new()
                 {
                     Id = "top", Title = Loc.T("置顶", "Staying on top"), Words = ["最前面", "被遮住", "层级"],
@@ -77,8 +82,8 @@ public sealed partial class SettingsWindow
                         SwitchRow("through-keyboard", Loc.T("展开后的面板接收键盘", "Expanded panel takes the keyboard"), s => s.ClickThroughKeyboard, (s, v) => s.ClickThroughKeyboard = v).Refresh(DeckRefresh.ClickThrough).Under().Need(Passes, "click-through", passes)
                             .Help(Loc.T("开启后，用快捷键展开的面板可以用 Tab、方向键、空格、回车操作，按 Esc 收起，这期间游戏收不到这些按键。",
                                 "When on, a panel opened by a shortcut takes Tab, the arrow keys, Space and Enter, and Esc collapses it. Your game does not get these keys meanwhile.")),
-                        OpenRow("through-expand-key", Loc.T("展开面板的快捷键", "Shortcut that expands the panel"), () => new(SettingsPage.Controls, "show"), () => S.ExpandHotkey.Length > 0 ? S.ExpandHotkey : Loc.T("未设置", "Not set")).Under().NotSearched(),
-                        OpenRow("through-key", Loc.T("切换鼠标穿透的快捷键", "Shortcut that switches pass-through"), () => new(SettingsPage.Controls, "show"), () => S.ClickThroughHotkey.Length > 0 ? S.ClickThroughHotkey : Loc.T("未设置", "Not set")).Under().NotSearched()
+                        OpenRow("through-expand-key", Loc.T("展开面板的快捷键", "Shortcut that expands the panel"), () => new(SettingsPage.Controls, "show"), () => S.ExpandHotkey.Length > 0 ? HotkeyDisplay(S.ExpandHotkey) : Loc.T("未设置", "Not set")).Under().NotSearched(),
+                        OpenRow("through-key", Loc.T("切换鼠标穿透的快捷键", "Shortcut that switches pass-through"), () => new(SettingsPage.Controls, "show"), () => S.ClickThroughHotkey.Length > 0 ? HotkeyDisplay(S.ClickThroughHotkey) : Loc.T("未设置", "Not set")).Under().NotSearched()
                     ]
                 },
                 new()
@@ -94,4 +99,6 @@ public sealed partial class SettingsWindow
             ]
         };
     }
+    // The shortcut or the tray menu turned pass-through on or off.
+    internal void ClickThroughChanged() => SettingsChanged();
 }

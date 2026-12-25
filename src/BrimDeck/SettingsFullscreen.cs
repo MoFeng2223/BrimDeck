@@ -13,165 +13,86 @@ namespace BrimDeck;
 
 public sealed partial class SettingsWindow
 {
-    // Whether the exception list is open. Kept while the page is rebuilt, so adding or removing an app leaves it as it was.
-    private bool _exceptionsOpen;
-    // Holds the row, so that adding or removing an app rebuilds the row alone; rebuilding the page makes the window flash.
-    private Border? _exceptionsHost;
-    // Height the open list last took. The slot keeps it while the row is open and reserves nothing while it is closed; it
-    // is cleared when the list is rebuilt, the settings page is left, the window closes, or the row scrolls out of view.
-    private double _exceptionsReservedHeight;
     // Executable descriptions read for the list and the menu, by path; the row is rebuilt on every change.
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> AppDescriptions = new(StringComparer.OrdinalIgnoreCase);
 
-    // The apps that keep the panel's style while they cover the screen, as the last row of the window rules. The row opens
-    // like the clock row: a click on the row or its arrow shows the apps, set in under the title. With no apps there is
-    // nothing to open, so the arrow is left out. Adding from the running apps is the shortest path: the app that causes the
-    // problem is usually in front of the user, and its executable name is not obvious.
-    private FrameworkElement ExceptionsRow()
+    // The apps with rules of their own, which come before the rules for every window. Adding from the running apps is the shortest
+    // path: the app that causes the problem is usually in front of the user, and its executable name is not obvious.
+    private RowSpec AppRulesRow()
     {
-        _exceptionsHost = new Border { Child = ExceptionsContent() };
-        _scroll.ScrollChanged -= ExceptionsScrollChanged;
-        _scroll.ScrollChanged += ExceptionsScrollChanged;
-        return _exceptionsHost;
+        string title = Loc.T("已添加的应用", "Apps added");
+        return new RowSpec("appRules", title)
+        {
+            Value = Bind(s => s.FullscreenRules, (s, rules) => s.FullscreenRules = [.. rules]),
+            OptionText = now => now is List<FullscreenRule> { Count: > 0 } rules ? Loc.T($"{rules.Count} 个应用", rules.Count == 1 ? "1 app" : $"{rules.Count} apps") : Loc.T("未添加", "None"),
+            Control = _ =>
+            {
+                var add = AddAppButton(Loc.T("添加应用程序规则", "Add an app rule"), ExceptionMenu); add.FontSize = 12.5; add.MinHeight = 30; add.Padding = new Thickness(13, 0, 13, 0); ToolTipService.SetShowOnDisabled(add, true);
+                return new(add, () =>
+                {
+                    bool full = S.FullscreenRules.Count >= AppPresets.MaximumFullscreenExceptions;
+                    add.IsEnabled = !full; add.ToolTip = full ? Loc.T($"最多添加 {AppPresets.MaximumFullscreenExceptions} 个应用", $"At most {AppPresets.MaximumFullscreenExceptions} apps") : null;
+                });
+            }
+        }.Body(AppRulesList, follows: true).Words("例外", "应用程序规则", "豁免", "app rules", "exceptions");
     }
 
-    private void RefreshExceptions()
+    // The apps one under another. One that stays keeps its controls when another is added or removed.
+    private FrameworkElement AppRulesList()
     {
-        // The list is rebuilt whole, so the slot starts over: the reserved height belongs to the list that held it, and
-        // after an app is removed the new list is shorter. It is re-measured once the rebuilt row is laid out.
-        if (_exceptionsHost is null) return;
-        _exceptionsReservedHeight = 0;
-        _exceptionsHost.Child = ExceptionsContent();
+        var list = new StackPanel(); var drawn = new Dictionary<string, (FrameworkElement Element, Action<FullscreenRule> Show)>(StringComparer.OrdinalIgnoreCase);
+        _live.Add(() =>
+        {
+            var rules = S.FullscreenRules.ToList(); var keys = rules.Select(ScreenPolicy.Key).ToList();
+            foreach (var gone in drawn.Keys.Where(key => !keys.Contains(key, StringComparer.OrdinalIgnoreCase)).ToList()) { list.Children.Remove(drawn[gone].Element); drawn.Remove(gone); }
+            for (int i = 0; i < rules.Count; i++)
+            {
+                if (!drawn.TryGetValue(keys[i], out var app)) drawn[keys[i]] = app = AppRule(rules[i], keys[i]);
+                if (list.Children.IndexOf(app.Element) != i) { list.Children.Remove(app.Element); list.Children.Insert(i, app.Element); }
+                app.Element.Margin = new Thickness(0, i == 0 ? 0 : 10, 0, 0);
+                app.Show(rules[i]);
+            }
+            list.Margin = new Thickness(0, 0, 0, rules.Count > 0 ? 4 : 0);
+        });
+        return list;
     }
 
-    // Leaves the reserved height when the row is fully above or below the page's scroll viewport.
-    private void ExceptionsScrollChanged(object sender, ScrollChangedEventArgs e)
-    {
-        if (_exceptionsReservedHeight <= 0 || _exceptionsHost is not { IsLoaded: true } host) return;
-        try
-        {
-            var top = host.TransformToAncestor(_scroll).Transform(new Point(0, 0)).Y;
-            var bottom = top + host.ActualHeight;
-            if (bottom < 0 || top > _scroll.ViewportHeight) ClearExceptionsReservation();
-        }
-        catch (InvalidOperationException) { }
-    }
-
-    private void ClearExceptionsReservation()
-    {
-        if (_exceptionsReservedHeight <= 0 && !_exceptionsOpen) return;
-        _exceptionsReservedHeight = 0;
-        _exceptionsOpen = false;
-        _scroll.ScrollChanged -= ExceptionsScrollChanged;
-        RefreshExceptions();
-    }
-
-    private FrameworkElement ExceptionsContent()
-    {
-        string title = Loc.T("应用程序规则", "App rules");
-        var exceptions = S.FullscreenRules;
-        // With no apps there is nothing open: a leftover open flag would expand the list the moment the first app is added.
-        if (exceptions.Count == 0) _exceptionsOpen = false;
-        var list = new StackPanel { Margin = new Thickness(20, 0, 0, 6) };
-        foreach (var exception in exceptions)
-        {
-            list.Children.Add(new Border { Height = 1, Background = UI.Brush(_palette.RowDivider) });
-            list.Children.Add(ExceptionRow(exception));
-        }
-        // The list's slot. While the row is open its minimum height is the height the list last took; a closed row reserves
-        // nothing, so hiding the list leaves no blank block above the groups below it.
-        var space = new Border { Child = list, MinHeight = 0 };
-        var label = TextLine(title, 13, TextPrimary, FontWeights.SemiBold); label.VerticalAlignment = VerticalAlignment.Center;
-        var info = HelpIcon(title, () => Loc.T("为单个应用分别指定三种情境下面板的行为；选“跟随全局”的情境沿用上面的三项设置。",
-            "Chooses what the panel does in each of the three contexts for one app; a context left on Follow follows the three settings above."), 14);
-        // Pointing at the icon shows the description; a click on it should not also open the row.
-        info.MouseLeftButtonDown += (_, e) => e.Handled = true;
-        var heading = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        heading.Children.Add(new HelpHeading(label, info));
-        Button? arrow = null;
-        void CaptureHeight()
-        {
-            if (list.Visibility != Visibility.Visible) return;
-            // The measurement is posted after the row is laid out, and the page may have rebuilt the list since (removing
-            // an app). This closure's slot then belongs to a list that is no longer shown: measuring it would write that
-            // list's height into the shared reservation and bring back the blank block for the new, shorter list.
-            if (_exceptionsHost is not { } host || !host.IsAncestorOf(space)) return;
-            // Measure the list on its own: with the reserved height still on the slot, ActualHeight would report that
-            // height back and the reservation could never shrink after apps were removed.
-            space.MinHeight = 0;
-            space.UpdateLayout();
-            if (space.ActualHeight > 0) _exceptionsReservedHeight = space.ActualHeight;
-            space.MinHeight = _exceptionsReservedHeight;
-        }
-        void Show(bool open)
-        {
-            list.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-            space.MinHeight = open ? _exceptionsReservedHeight : 0;
-            if (arrow is not null) PointArrow(arrow, open);
-            if (open) Dispatcher.BeginInvoke(CaptureHeight, System.Windows.Threading.DispatcherPriority.Loaded);
-        }
-        void Flip()
-        {
-            if (_exceptionsOpen) CaptureHeight();
-            _exceptionsOpen = !_exceptionsOpen;
-            Show(_exceptionsOpen);
-        }
-        if (exceptions.Count > 0)
-        {
-            arrow = ChevronButton(Loc.T("展开应用程序规则", "Show app rules"), Flip);
-            arrow.Margin = new Thickness(2, 0, 0, 0);
-            heading.Children.Add(arrow);
-        }
-        int n = exceptions.Count;
-        var count = TextLine(n == 0 ? Loc.T("未添加", "None") : Loc.T($"{n} 个应用", n == 1 ? "1 app" : $"{n} apps"), 12, TextTertiary);
-        count.VerticalAlignment = VerticalAlignment.Center; count.Margin = new Thickness(0, 0, 12, 0);
-        var add = AddAppButton(Loc.T("添加应用程序规则", "Add an app rule"), ExceptionMenu);
-        var controls = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        controls.Children.Add(count); controls.Children.Add(add);
-        var header = new Grid { MinHeight = 44, Background = Brushes.Transparent };
-        header.ColumnDefinitions.Add(new ColumnDefinition()); header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        header.Children.Add(heading); Grid.SetColumn(controls, 1); header.Children.Add(controls);
-        // The buttons handle their own clicks; a click anywhere else on the row opens or closes it, as the clock row does.
-        header.MouseLeftButtonDown += (_, e) => { if (arrow is not null) Flip(); e.Handled = true; };
-        Show(_exceptionsOpen && n > 0);
-        var row = new StackPanel(); row.Children.Add(header); row.Children.Add(space); return row;
-    }
-
-    // One app under the row: its icon, the name its executable gives, the file name, and under them one behaviour pick
-    // per context, each offering the global rules' three behaviours and a fourth choice that follows them.
-    private FrameworkElement ExceptionRow(FullscreenRule rule)
+    // One app: its icon, the name its executable gives, the file name, and under them one choice for each situation.
+    private (FrameworkElement Element, Action<FullscreenRule> Show) AppRule(FullscreenRule rule, string key)
     {
         string name = AppName(rule.Name, rule.Path);
-        string key = ScreenPolicy.Key(rule);
-        int At(DeckSettings settings) => settings.FullscreenRules.FindIndex(entry => string.Equals(ScreenPolicy.Key(entry), key, StringComparison.OrdinalIgnoreCase));
-        var column = new StackPanel();
-        var row = new Grid { MinHeight = 40, Background = Brushes.Transparent };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.ColumnDefinitions.Add(new ColumnDefinition());
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        if (rule.Path.Length > 0) row.ToolTip = rule.Path;
-        row.Children.Add(AppIcon(rule.Path));
-        var labels = new Grid { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
-        labels.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); labels.ColumnDefinitions.Add(new ColumnDefinition());
-        var title = TextLine(name, 13, TextPrimary); title.VerticalAlignment = VerticalAlignment.Center; title.TextTrimming = TextTrimming.CharacterEllipsis;
-        var file = TextLine(FileName(rule.Name, rule.Path), 11.5, TextTertiary);
-        file.VerticalAlignment = VerticalAlignment.Center; file.Margin = new Thickness(8, 1, 0, 0); file.TextTrimming = TextTrimming.CharacterEllipsis;
-        Grid.SetColumn(file, 1);
-        labels.Children.Add(title); labels.Children.Add(file);
-        Grid.SetColumn(labels, 1); row.Children.Add(labels);
-        var remove = RemoveButton(name, () => { Change(s => s.FullscreenRules.RemoveAll(entry => string.Equals(ScreenPolicy.Key(entry), key, StringComparison.OrdinalIgnoreCase))); RefreshExceptions(); });
-        Grid.SetColumn(remove, 2);
-        row.Children.Add(remove);
-        column.Children.Add(row);
-        var picks = new StackPanel { Margin = new Thickness(26, 0, 0, 8) };
-        picks.Children.Add(RulePick(name, Loc.T("窗口最大化时", "Maximized"), rule.Maximized,
-            choice => Change(s => { var i = At(s); if (i >= 0) s.FullscreenRules[i] = s.FullscreenRules[i] with { Maximized = choice }; })));
-        picks.Children.Add(RulePick(name, Loc.T("无边框全屏时", "Borderless full screen"), rule.Borderless,
-            choice => Change(s => { var i = At(s); if (i >= 0) s.FullscreenRules[i] = s.FullscreenRules[i] with { Borderless = choice }; })));
-        picks.Children.Add(RulePick(name, Loc.T("独占全屏时", "Exclusive full screen"), rule.Exclusive,
-            choice => Change(s => { var i = At(s); if (i >= 0) s.FullscreenRules[i] = s.FullscreenRules[i] with { Exclusive = choice }; })));
-        column.Children.Add(picks);
-        return column;
+        void Set(Func<FullscreenRule, FullscreenRule> edit) => Change(s => { int at = s.FullscreenRules.FindIndex(entry => string.Equals(ScreenPolicy.Key(entry), key, StringComparison.OrdinalIgnoreCase)); if (at >= 0) s.FullscreenRules[at] = edit(s.FullscreenRules[at]); });
+        void Remove()
+        {
+            var before = S.FullscreenRules.ToList();
+            Change(s => s.FullscreenRules.RemoveAll(entry => string.Equals(ScreenPolicy.Key(entry), key, StringComparison.OrdinalIgnoreCase)));
+            Toast(Loc.T($"已移除“{name}”", $"Removed {name}"), () => Change(s => s.FullscreenRules = before));
+        }
+        var row = new DockPanel { MinHeight = 40, Background = Brushes.Transparent, ToolTip = rule.Path.Length > 0 ? rule.Path : null };
+        var remove = RemoveButton(name, Remove); remove.Margin = new Thickness(12, 0, -8, 0); DockPanel.SetDock(remove, Dock.Right); row.Children.Add(remove);
+        const double icon = 24, beside = 10;
+        FrameworkElement picture = AppIcon(rule.Path);
+        // Without a path there is no icon to read: its first letter stands in.
+        if (rule.Path.Length == 0) picture = new Border { Child = new BrowserLabel { Text = name[..1].ToUpperInvariant(), FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }, Background = UI.Brush("#6F7683"), CornerRadius = new CornerRadius(6), VerticalAlignment = VerticalAlignment.Center };
+        picture.Width = picture.Height = icon; picture.Margin = new Thickness(0, 0, beside, 0); row.Children.Add(picture);
+        var file = TextLine(FileName(rule.Name, rule.Path), 12, TextSecondary); file.VerticalAlignment = VerticalAlignment.Center; file.TextTrimming = TextTrimming.CharacterEllipsis;
+        var title = TextLine(name, 14); title.VerticalAlignment = VerticalAlignment.Center; title.TextTrimming = TextTrimming.CharacterEllipsis;
+        row.Children.Add(new NameAndDetail(title, file, 8));
+
+        (WindowBehavior? Value, string Name)[] choices = [(null, Loc.T("按上面的规则", "Rules above")), .. new[] { WindowBehavior.Normal, WindowBehavior.Line, WindowBehavior.Hide }.Select(choice => ((WindowBehavior?)choice, BehaviorName(choice)))];
+        var panel = new StackPanel(); panel.Children.Add(row); var shows = new List<Action<FullscreenRule>>();
+        void Pick(string situation, Func<FullscreenRule, WindowBehavior?> get, Func<FullscreenRule, WindowBehavior?, FullscreenRule> set)
+        {
+            var (list, show) = DropDown(name + " · " + situation, () => choices, choice => Set(entry => set(entry, choice)));
+            var label = TextLine(situation, 13); label.VerticalAlignment = VerticalAlignment.Center;
+            var line = new DockPanel { Margin = new Thickness(icon + beside, 0, 0, 0), MinHeight = 44 }; list.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(list, Dock.Right); line.Children.Add(list); line.Children.Add(label);
+            panel.Children.Add(new Border { Height = 1, Background = UI.Brush(_palette.RowDivider), Margin = new Thickness(panel.Children.Count == 1 ? 0 : icon + beside, 0, 0, 0) });
+            panel.Children.Add(line); shows.Add(now => show(get(now)));
+        }
+        Pick(Loc.T("窗口最大化时", "Maximized"), entry => entry.Maximized, (entry, choice) => entry with { Maximized = choice });
+        Pick(Loc.T("无边框全屏时", "Borderless full screen"), entry => entry.Borderless, (entry, choice) => entry with { Borderless = choice });
+        Pick(Loc.T("独占全屏时", "Exclusive full screen"), entry => entry.Exclusive, (entry, choice) => entry with { Exclusive = choice });
+        return (panel, now => { foreach (var show in shows) show(now); });
     }
 
     // The cross at the end of an app's line that takes the app off its list.
@@ -199,25 +120,6 @@ public sealed partial class SettingsWindow
         return add;
     }
 
-    // One context's pick: the label, then a four-way segment — Follow and the three behaviours the global rules offer.
-    private FrameworkElement RulePick(string app, string title, WindowBehavior? selected, Action<WindowBehavior?> changed)
-    {
-        var options = new UniformGrid { Columns = 4, Width = 428 };
-        foreach (var choice in new (WindowBehavior? Value, string Label)[]
-        {
-            (null, Loc.T("跟随全局", "Follow")), (WindowBehavior.Normal, BehaviorName(WindowBehavior.Normal)),
-            (WindowBehavior.Line, BehaviorName(WindowBehavior.Line)), (WindowBehavior.Hide, BehaviorName(WindowBehavior.Hide))
-        })
-        {
-            var option = new RadioButton { Content = choice.Label, Style = (Style)FindResource("SettingsSegment"), GroupName = "Rule" + app + title, IsChecked = selected == choice.Value };
-            AutomationProperties.SetName(option, app + " · " + title + " · " + choice.Label);
-            WindowBehavior? picked = choice.Value;
-            option.Checked += (_, _) => changed(picked);
-            options.Children.Add(option);
-        }
-        return Row(title, SegmentBorder(options));
-    }
-
     // Runs as the button's menu, so the menu is anchored to the button that opened it.
     private void ExceptionMenu(Button anchor)
     {
@@ -228,11 +130,9 @@ public sealed partial class SettingsWindow
             .OrderBy(entry => entry.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
         foreach (var (app, name) in apps)
-            menu.Items.Add(AppMenuItem(name, FileName(app.Name, app.Path), app.Path, () => AddException(new FullscreenRule(app.Name, app.Path)
-                { Maximized = WindowBehavior.Normal, Borderless = WindowBehavior.Normal, Exclusive = WindowBehavior.Normal })));
+            menu.Items.Add(AppMenuItem(name, FileName(app.Name, app.Path), app.Path, () => AddException(new(app.Name, app.Path))));
         if (apps.Count == 0) menu.Items.Add(new MenuItem { Header = Loc.T("没有可添加的应用", "No apps to add"), IsEnabled = false });
-        AddBrowseItem(menu, Loc.T("选择要豁免的应用", "Choose an app to exempt"), path => AddException(new FullscreenRule(System.IO.Path.GetFileNameWithoutExtension(path), path)
-            { Maximized = WindowBehavior.Normal, Borderless = WindowBehavior.Normal, Exclusive = WindowBehavior.Normal }));
+        AddBrowseItem(menu, Loc.T("选择应用", "Choose an app"), path => AddException(new(System.IO.Path.GetFileNameWithoutExtension(path), path)));
         menu.IsOpen = true;
     }
 
@@ -264,11 +164,11 @@ public sealed partial class SettingsWindow
         return item;
     }
 
-    // The list stays open or closed as it was; the count beside the button shows the app was added.
+    // A new app keeps the panel as it is, whatever it does; the list then lets each situation be chosen.
     private void AddException(FullscreenRule rule)
     {
-        Change(s => s.FullscreenRules.Add(rule));
-        RefreshExceptions();
+        if (S.FullscreenRules.Any(entry => string.Equals(ScreenPolicy.Key(entry), ScreenPolicy.Key(rule), StringComparison.OrdinalIgnoreCase))) { Toast(Loc.T("这个应用已在列表中", "This app is already listed")); return; }
+        Change(s => s.FullscreenRules.Add(rule with { Maximized = WindowBehavior.Normal, Borderless = WindowBehavior.Normal, Exclusive = WindowBehavior.Normal }));
     }
 
     // The executable's icon at 16 DIP; an app whose path is unknown keeps the space, so the names stay in line.
@@ -307,4 +207,30 @@ public sealed partial class SettingsWindow
 
     private static string FileName(string processName, string path)
         => path.Length > 0 ? System.IO.Path.GetFileName(path) : ScreenPolicy.NormalizeName(processName) + ".exe";
+}
+
+// A name and, lighter after it, a detail on one line. A long name leaves the detail up to a third of the line; each ends in an
+// ellipsis where it has no room.
+internal sealed class NameAndDetail : Panel
+{
+    private readonly double _gap;
+    public NameAndDetail(TextBlock name, TextBlock detail, double gap) { _gap = gap; Children.Add(name); Children.Add(detail); VerticalAlignment = VerticalAlignment.Center; }
+    protected override Size MeasureOverride(Size available)
+    {
+        var any = new Size(double.PositiveInfinity, available.Height); Children[0].Measure(any); Children[1].Measure(any);
+        double name = Children[0].DesiredSize.Width, detail = Children[1].DesiredSize.Width;
+        if (name + _gap + detail > available.Width)
+        {
+            detail = Math.Min(detail, Math.Max(available.Width / 3, available.Width - _gap - name)); Children[1].Measure(new Size(Math.Max(0, detail), available.Height));
+            Children[0].Measure(new Size(Math.Max(0, available.Width - _gap - Children[1].DesiredSize.Width), available.Height));
+        }
+        return new Size(Children[0].DesiredSize.Width + _gap + Children[1].DesiredSize.Width, Math.Max(Children[0].DesiredSize.Height, Children[1].DesiredSize.Height));
+    }
+    protected override Size ArrangeOverride(Size final)
+    {
+        // Both on one baseline.
+        double at = 0, line = Children.Cast<TextBlock>().Max(words => words.BaselineOffset);
+        foreach (TextBlock words in Children) { words.Arrange(new Rect(at, line - words.BaselineOffset, words.DesiredSize.Width, words.DesiredSize.Height)); at += words.DesiredSize.Width + _gap; }
+        return final;
+    }
 }

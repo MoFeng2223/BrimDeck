@@ -116,7 +116,7 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         _app.Updates.Changed += UpdatesChanged;
         Native.SensorGuard.Changed += SensorStopsChanged;
         SizeChanged += (_, _) => FitPriceTable();
-        Closed += (_, _) => { LeavePage(); WatchThemeFolder(false); EndAppDrag(false, false); _updateOpenGeneration++; _app.Updates.Changed -= UpdatesChanged; Native.SensorGuard.Changed -= SensorStopsChanged; SystemEvents.UserPreferenceChanged -= SystemThemeChanged; _app.Prices.Changed -= PricesChanged; _exceptionsReservedHeight = 0; _exceptionsOpen = false; _exceptionsHost = null; _scroll.ScrollChanged -= ExceptionsScrollChanged; if (!_app.Exiting) { _app.PreviewDeck.Preview(false); _app.FlushSettings(); } };
+        Closed += (_, _) => { LeavePage(); WatchThemeFolder(false); EndAppDrag(false, false); _updateOpenGeneration++; _app.Updates.Changed -= UpdatesChanged; Native.SensorGuard.Changed -= SensorStopsChanged; SystemEvents.UserPreferenceChanged -= SystemThemeChanged; _app.Prices.Changed -= PricesChanged; if (!_app.Exiting) { _app.PreviewDeck.Preview(false); _app.FlushSettings(); } };
         StateChanged += (_, _) =>
         {
             UpdateCaption();
@@ -233,16 +233,6 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         try { _app.UpdateSettings(settings, refresh); } finally { _changing = false; }
         RefreshRows();
     }
-
-    // A window rule changed (WindowRules): saved without rebuilding the row, then each panel whose answer for its current
-    // context changed applies it, so a rule edited while that situation is on screen takes effect at once.
-    private void RuleChanged(Action<DeckSettings> edit)
-    {
-        var before = _app.RuleAnswers();
-        Change(edit, DeckRefresh.None);
-        _app.RulesChanged(before);
-    }
-
 
     // Many choices rebuild the page. The control that had keyboard focus is replaced by an identical one, so focus
     // moves to it by name (and position among controls of the same name) instead of being dropped.
