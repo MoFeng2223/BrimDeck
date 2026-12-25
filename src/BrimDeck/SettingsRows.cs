@@ -594,6 +594,17 @@ public sealed partial class SettingsWindow
     {
         var link = ActionButton(text, act); link.Style = (Style)FindResource("SettingsInlineLink"); link.FontSize = size; link.VerticalAlignment = VerticalAlignment.Center; AutomationProperties.SetName(link, text); return link;
     }
+    // Leads to a page on the web: the words and the mark of leaving the window. about: what it is to a screen reader, where the words
+    // alone do not say.
+    private Button WebLink(string text, string url, string? about = null)
+    {
+        var words = TextLine(text, 13, _palette.Link); words.VerticalAlignment = VerticalAlignment.Center;
+        var mark = Stroke("M 5,2.5 H 2 V 11.5 H 11 V 8.5 M 7.5,2 H 11.5 V 6 M 11.5,2 L 6,7.5", 13, 13, _palette.Link); mark.Margin = new Thickness(5, 0, 0, 0);
+        var link = TextLink("", () => UI.OpenUrl(url)); link.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { words, mark } }; link.ToolTip = Uri.UnescapeDataString(url);
+        AutomationProperties.SetName(link, about ?? text); return link;
+    }
+    // The "how it works" of a section, a file of the documentation.
+    private Button GuideLink(string file, string about) => WebLink(Loc.T("使用说明", "How it works"), Updates.GitHubUpdates.RepositoryUrl + Loc.T("/blob/main/docs/zh-CN/", "/blob/main/docs/en-US/") + file, about);
     private System.Windows.Documents.Hyperlink InlineLink(string text, Action act)
     {
         var link = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(text)) { Foreground = UI.Brush(_palette.Link), TextDecorations = null, Cursor = Cursors.Hand };

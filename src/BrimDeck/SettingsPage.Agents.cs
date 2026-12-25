@@ -61,10 +61,8 @@ public sealed partial class SettingsWindow
     private FrameworkElement AgentToolsAction()
     {
         var line = new StackPanel { Orientation = Orientation.Horizontal };
-        string guide = Loc.T("使用说明", "How it works");
-        var open = ActionButton(guide + " ↗", () => UI.OpenUrl(Updates.GitHubUpdates.RepositoryUrl + Loc.T("/blob/main/docs/zh-CN/agents.md", "/blob/main/docs/en-US/agents.md")));
-        open.FontSize = 12.5; open.MinHeight = 30; open.Padding = new Thickness(11, 0, 11, 0); AutomationProperties.SetName(open, guide); line.Children.Add(open);
-        var find = FindButton(primary: false, out var show); find.Margin = new Thickness(6, 0, 0, 0); line.Children.Add(find);
+        line.Children.Add(GuideLink("agents.md", Loc.T("Agent 使用说明", "How agents work")));
+        var find = FindButton(primary: false, out var show); find.Margin = new Thickness(16, 0, 0, 0); line.Children.Add(find);
         _live.Add(() => { show(); find.Visibility = HasAgents ? Visibility.Visible : Visibility.Collapsed; });
         return line;
     }

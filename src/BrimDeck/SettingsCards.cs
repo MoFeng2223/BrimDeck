@@ -17,13 +17,18 @@ public sealed partial class SettingsWindow
 
     private OptionCard Card(string group, string name, FrameworkElement picture, Action chosen)
     {
-        var button = new RadioButton { Style = (Style)FindResource("SettingsOptionCard"), GroupName = group, Content = picture };
-        var (line, markName) = CardName(name, out _); button.Tag = line; button.ToolTip = null;
-        AutomationProperties.SetName(button, name);
-        bool marking = false;
-        button.Checked += (_, _) => { markName(true); if (!marking) chosen(); };
-        button.Unchecked += (_, _) => markName(false);
+        var button = CardButton(group, name, picture); bool marking = false;
+        button.Checked += (_, _) => { if (!marking) chosen(); };
         return new(button, button, on => { marking = true; button.IsChecked = on; marking = false; });
+    }
+
+    private RadioButton CardButton(string group, string name, object picture)
+    {
+        var button = new RadioButton { Style = (Style)FindResource("SettingsOptionCard"), GroupName = group, Content = picture };
+        var (line, mark) = CardName(name, out _); button.Tag = line; button.ToolTip = null;
+        AutomationProperties.SetName(button, name);
+        button.Checked += (_, _) => mark(true); button.Unchecked += (_, _) => mark(false);
+        return button;
     }
 
     // Pictures that take a while to draw, and the end of a long list, come after the page: a few at a time, between the frames, each
@@ -74,6 +79,8 @@ internal sealed class CardGrid : Panel
 {
     public double Least { get; init; } = 150;
     public double Gap { get; init; } = 12;
+    // Between one line of cards and the next.
+    public double Below { get; init; } = 12;
     // How many children there will be, each as high as Row, once those still to come are added: the grid takes their room already.
     public int Expected { get; set; }
     public double Row { get; init; }
@@ -100,7 +107,7 @@ internal sealed class CardGrid : Panel
         var (columns, width) = Plan(available.Width);
         foreach (UIElement child in InternalChildren) child.Measure(new Size(width, double.PositiveInfinity));
         var rows = Rows(columns);
-        return new Size(double.IsFinite(available.Width) ? available.Width : columns * width + Gap * (columns - 1), rows.Sum() + Gap * Math.Max(0, rows.Count - 1));
+        return new Size(double.IsFinite(available.Width) ? available.Width : columns * width + Gap * (columns - 1), rows.Sum() + Below * Math.Max(0, rows.Count - 1));
     }
     protected override Size ArrangeOverride(Size final)
     {
@@ -108,7 +115,7 @@ internal sealed class CardGrid : Panel
         var rows = Rows(columns); double top = 0;
         for (int i = 0; i < InternalChildren.Count; i++)
         {
-            if (i > 0 && i % columns == 0) top += rows[i / columns - 1] + Gap;
+            if (i > 0 && i % columns == 0) top += rows[i / columns - 1] + Below;
             InternalChildren[i].Arrange(new Rect(i % columns * (width + Gap), top, width, rows[i / columns]));
         }
         return final;

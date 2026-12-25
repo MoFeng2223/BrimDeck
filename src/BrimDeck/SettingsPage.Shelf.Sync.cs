@@ -24,16 +24,9 @@ public sealed partial class SettingsWindow
 
     private SectionSpec SyncSection()
     {
-        FrameworkElement Manual()
-        {
-            var link = TextLink("", () => UI.OpenUrl(Updates.GitHubUpdates.RepositoryUrl + Loc.T("/blob/main/docs/zh-CN/clipboard-sync.md", "/blob/main/docs/en-US/clipboard-sync.md")));
-            var words = TextLine(Loc.T("使用说明", "How it works"), 13, _palette.Link); var arrow = Stroke("M 6.5,3.5 H 3.5 V 12.5 H 12.5 V 9.5 M 9,3 H 13 V 7 M 13,3 L 7.5,8.5", 16, 16, _palette.Link);
-            words.VerticalAlignment = VerticalAlignment.Center; arrow.Margin = new Thickness(4, 0, -3, 0); link.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { words, arrow } };
-            AutomationProperties.SetName(link, Loc.T("多设备同步使用说明", "How syncing works")); return link;
-        }
         return new()
         {
-            Id = "sync", Title = Loc.T("多设备同步", "Sync between devices"), Tab = Loc.T("多设备同步", "Sync"), Action = Manual,
+            Id = "sync", Title = Loc.T("多设备同步", "Sync between devices"), Tab = Loc.T("多设备同步", "Sync"), Action = () => GuideLink("clipboard-sync.md", Loc.T("多设备同步使用说明", "How syncing works")),
             Words = ["剪贴板同步", "手机", "另一台电脑", "跨设备", "clipboard sync", "phone", "another PC"],
             Help = () => Loc.T("只同步开启之后新复制的文字和图片。其他设备复制的内容会写入本机剪贴板。中转站关闭后，同步仍然有效。",
                 "Only text and pictures copied after syncing is turned on are synced. What other devices copy is put on this PC's clipboard. Syncing keeps working while the shelf is off."),

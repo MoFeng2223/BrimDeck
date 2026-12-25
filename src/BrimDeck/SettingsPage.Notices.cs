@@ -193,7 +193,7 @@ public sealed partial class SettingsWindow
         foreach (bool left in new[] { true, false })
         {
             string side = left ? Loc.T("左侧", "Left") : Loc.T("右侧", "Right");
-            var card = new RadioButton { Style = (Style)FindResource("SettingsChoice"), Content = NoticeLayoutPreview.Create(left, _palette), Margin = new Thickness(6, 3, 6, 0), Tag = side, GroupName = group };
+            var card = CardButton(group, side, NoticeLayoutPreview.Create(left, _palette)); card.Margin = new Thickness(6, 3, 6, 0);
             AutomationProperties.SetName(card, name + " · " + side);
             card.Checked += (_, _) => { if (!filling) SetRow(_rows["nList"], left); };
             cards.Children.Add(card); buttons.Add((left, card));

@@ -52,13 +52,5 @@ public sealed partial class SettingsWindow
     };
 
     // Leads to a page on the web.
-    private RowSpec WebRow(string id, string title, string text, string url) => CustomRow(id, title, () =>
-    {
-        var words = TextLine(text, 13, _palette.Link); words.VerticalAlignment = VerticalAlignment.Center;
-        var mark = Stroke("M 5,2.5 H 2 V 11.5 H 11 V 8.5 M 7.5,2 H 11.5 V 6 M 11.5,2 L 6,7.5", 13, 13, _palette.Link); mark.Margin = new Thickness(5, 0, 0, 0);
-        var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(words); line.Children.Add(mark);
-        var link = ActionButton("", () => UI.OpenUrl(url)); link.Style = (Style)FindResource("SettingsInlineLink"); link.Content = line; link.ToolTip = Uri.UnescapeDataString(url);
-        AutomationProperties.SetName(link, title + " · " + text);
-        return (link, null);
-    });
+    private RowSpec WebRow(string id, string title, string text, string url) => CustomRow(id, title, () => (WebLink(text, url, title + " · " + text), null));
 }

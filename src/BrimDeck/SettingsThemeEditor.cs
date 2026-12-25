@@ -74,7 +74,7 @@ public sealed partial class SettingsWindow
                     Rows =
                     [
                         ButtonRow("themeBase", Loc.T("正在编辑的主题", "Theme being edited"), new RowButton(Loc.T("打开主题文件夹", "Open themes folder"), OpenThemeFolder, Plain: true),
-                                new RowButton(Loc.T("主题制作指南 ↗", "Theme guide ↗"), () => OpenOutside(() => UI.OpenUrl(Updates.GitHubUpdates.RepositoryUrl + Loc.T("/blob/main/docs/zh-CN/themes.md", "/blob/main/docs/en-US/themes.md"))), Plain: true))
+                                new RowButton(Loc.T("主题制作指南", "Theme guide"), () => OpenOutside(() => UI.OpenUrl(Updates.GitHubUpdates.RepositoryUrl + Loc.T("/blob/main/docs/zh-CN/themes.md", "/blob/main/docs/en-US/themes.md"))), Plain: true))
                             .Named(() => Loc.T($"以“{ShownTheme().Theme.DisplayName}”为基础", $"Based on {ShownTheme().Theme.DisplayName}")).NotSearched()
                             .Message(() => ShownTheme() is { CanEdit: false } now ? new(now.Missing && now.Broken is null ? Loc.T("找不到所选的主题文件，放回并重新加载后才能编辑。", "The chosen theme file was not found. Put it back and reload to edit it.")
                                 : Loc.T("所选的主题文件有错误，修正并保存后才能编辑。", "The chosen theme file has an error. Fix and save it to edit it here."), MessageKind.Bad,

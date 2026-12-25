@@ -88,12 +88,12 @@ public sealed partial class SettingsWindow
     private FrameworkElement ClockCards()
     {
         const double scale = 1.5, legible = 1.3, inside = 81;
-        var cards = new SettingsCardGrid { Least = Loc.IsEnglish ? 130 : 100, Margin = new Thickness(0, 6, 0, 0) }; string group = "clock" + Guid.NewGuid().ToString("N"); bool filling = false;
+        var cards = new CardGrid { Below = 8, Least = Loc.IsEnglish ? 130 : 100, Margin = new Thickness(0, 6, 0, 0) }; string group = "clock" + Guid.NewGuid().ToString("N"); bool filling = false;
         var all = new List<(ClockStyle Style, RadioButton Card, Border Face)>();
         foreach (var style in Enum.GetValues<ClockStyle>())
         {
             var face = new Border { Height = 50, CornerRadius = new CornerRadius(9), Background = UI.Brush(PanelTheme.Hex("surface")) };
-            var card = new RadioButton { Style = (Style)FindResource("SettingsChoice"), GroupName = group, Tag = ClockFace.Title(style), Content = face, Opacity = 1 }; // The row dims all of them together.
+            var card = CardButton(group, ClockFace.Title(style), face); card.Opacity = 1; // The row dims all of them together.
             AutomationProperties.SetName(card, Loc.T("时间样式 · ", "Clock style · ") + ClockFace.Title(style)); AutomationProperties.SetAutomationId(card, "clockStyle." + style);
             card.Checked += (_, _) => { if (!filling) SetRow(_rows["clockStyle"], style); };
             all.Add((style, card, face)); cards.Children.Add(card);

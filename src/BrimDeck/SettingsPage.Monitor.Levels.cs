@@ -127,14 +127,12 @@ public sealed partial class SettingsWindow
             var color = LevelColorButton(Loc.T($"{row.Title}的{level}颜色", $"{row.Title}, {level.ToLowerInvariant()} color"), critical, Own, picked => SetRow(row, critical ? Now() with { CriticalColor = picked } : Now() with { WarningColor = picked }));
             color.ToolTip = Loc.T($"{level}颜色", $"{level} color");
             var (number, show) = NumberControl(title, () => critical ? (2, most) : (1, most - 1), 1, unit, () => Number(critical), value => Type(critical, value));
-            // The number's room is what the unit and the steppers leave.
+            // Where there is little room the steppers go (NumberBox: they and the line before them come first).
             var parts = ((Panel)number.Child).Children.Cast<FrameworkElement>().ToList();
             fits.Add(wide =>
             {
-                foreach (var part in parts.Skip(2)) part.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
-                number.Width = wide ? 122 : 74; var any = new Size(double.PositiveInfinity, double.PositiveInfinity); double rest = 0;
-                foreach (var part in parts.Skip(1)) { part.Measure(any); rest += part.DesiredSize.Width; }
-                parts[0].Width = Math.Max(20, number.Width - 2 - number.Padding.Left - number.Padding.Right - rest);
+                foreach (var part in parts.Take(3)) part.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
+                number.Width = wide ? 122 : 74;
             });
             updates.Add(() => { color.Foreground = UI.Brush(LevelShown(critical, Own())); show(); });
             var line = new DockPanel(); DockPanel.SetDock(number, Dock.Right); number.VerticalAlignment = VerticalAlignment.Center; line.Children.Add(number); color.HorizontalAlignment = HorizontalAlignment.Left; line.Children.Add(color);

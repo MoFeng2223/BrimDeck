@@ -59,7 +59,7 @@ public sealed partial class SettingsWindow
         var cards = new WrapPanel { Margin = new Thickness(0, 4, 0, 4) }; bool filling = false;
         foreach (bool table in new[] { false, true })
         {
-            var card = new RadioButton { Style = (Style)FindResource("SettingsChoice"), Content = FiguresPreview(table), Width = 220, Margin = new Thickness(0, 0, 12, 0), Tag = LayoutName(table), GroupName = "AgentFiguresLayout" };
+            var card = CardButton("AgentFiguresLayout", LayoutName(table), FiguresPreview(table)); card.Width = 220; card.Margin = new Thickness(0, 0, 12, 0);
             AutomationProperties.SetName(card, Loc.T("布局", "Layout") + " · " + LayoutName(table));
             card.Checked += (_, _) => { if (!filling) SetRow(_rows["figTable"], table); };
             _live.Add(() => { filling = true; card.IsChecked = S.AgentFiguresTable == table; filling = false; });

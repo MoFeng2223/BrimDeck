@@ -38,7 +38,7 @@ public sealed partial class SettingsWindow
         Id = "mail", Title = Loc.T("邮箱", "Mailboxes"), Words = ["邮件", "Gmail", "Outlook", "QQ 邮箱", "网易邮箱", "iCloud", "验证码", "email", "mail"],
         Help = () => Loc.T("连接邮箱后，新邮件显示在通知页和岛上，邮件里的验证码可以直接复制。邮件客户端或网页邮箱已经发出 Windows 通知的，不需要再连接。",
             "Once a mailbox is connected, its new mail shows on the notices page and the island, and a verification code in it can be copied at once. Where a mail app or webmail already sends Windows notifications, no connection is needed."),
-        Action = () => TextLink(Loc.T("使用说明", "How it works"), () => UI.OpenUrl(Updates.GitHubUpdates.RepositoryUrl + Loc.T("/blob/main/docs/zh-CN/mail.md", "/blob/main/docs/en-US/mail.md"))),
+        Action = () => GuideLink("mail.md", Loc.T("邮箱使用说明", "How mailboxes work")),
         Rows =
         [
             ButtonRow("mails", Loc.T("已连接的邮箱", "Connected mailboxes"), new RowButton(Loc.T("添加邮箱", "Add mailbox"), () => ShowMailDialog(null))).Words("添加邮箱", "IMAP", "授权码", "add mailbox")

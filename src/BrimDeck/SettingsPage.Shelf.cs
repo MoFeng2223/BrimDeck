@@ -143,7 +143,7 @@ public sealed partial class SettingsWindow
                 var cards = new CardColumns { Span = span }; bool filling = false, soon = CardsDrawn.Add(id); object? drawn = key?.Invoke();
                 foreach (var (value, name) in choices)
                 {
-                    var card = new RadioButton { Style = (Style)FindResource("SettingsChoice"), Content = new DiagramPlace { Ratio = ratio }, Tag = name, GroupName = "cards-" + id };
+                    var card = CardButton("cards-" + id, name, new DiagramPlace { Ratio = ratio });
                     AutomationProperties.SetName(card, title + " · " + name);
                     card.Checked += (_, _) => { if (!filling) SetRow(row, value); };
                     cards.Children.Add(card);

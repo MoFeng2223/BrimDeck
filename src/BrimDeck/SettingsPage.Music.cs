@@ -151,7 +151,7 @@ public sealed partial class SettingsWindow
                 foreach (var (value, name, picture) in cards())
                 {
                     // The row dims what cannot be used as a whole; the card's own dimming would come on top of it.
-                    var card = new RadioButton { Style = (Style)FindResource("SettingsChoice"), Content = picture(), Tag = name, GroupName = group, Width = wide, Margin = new Thickness(shown.Count == 0 ? 0 : gap, 0, 0, 0), Opacity = 1 };
+                    var card = CardButton(group, name, picture()); card.Width = wide; card.Margin = new Thickness(shown.Count == 0 ? 0 : gap, 0, 0, 0); card.Opacity = 1;
                     AutomationProperties.SetName(card, title + " · " + name);
                     card.Checked += (_, _) => { if (!filling) choose(value); };
                     shown.Add((value, card)); line.Children.Add(card);
