@@ -45,6 +45,7 @@ public sealed class NoticeHub
     // Newest first, by when BrimDeck received them.
     public IReadOnlyList<Notice> Notices => _notices;
     public IEnumerable<NoticeKnownApp> KnownApps => _apps.Values.OrderByDescending(app => app.LastSeen);
+    public NoticeKnownApp? KnownApp(string key) => _apps.GetValueOrDefault(key);
     public int UnviewedCount { get; private set; }
     // Raised after every change: a notice added, updated, removed or marked viewed, or the list cleared or loaded.
     public event Action? Changed;

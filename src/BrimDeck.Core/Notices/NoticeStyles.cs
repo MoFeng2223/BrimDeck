@@ -57,6 +57,15 @@ public sealed class NoticeStyle
     public static double Step(double seconds)
         => double.IsFinite(seconds) ? SecondsSteps.MinBy(step => Math.Abs(step - seconds)) : DefaultSeconds;
 
+    // The step a control asks for that moves by halves: the nearest one, and the next in the direction asked where that is the
+    // present one, so that no press is without effect.
+    public static double Move(double now, double asked)
+    {
+        double next = Step(asked);
+        if (next != now || asked == now) return next;
+        return asked > now ? SecondsSteps.FirstOrDefault(step => step > now, now) : SecondsSteps.LastOrDefault(step => step < now, now);
+    }
+
     internal void Normalize() => Normalize(allowLiquid: true, allowLight: true, requireVisual: false);
 
     // requireVisual: a look that stays needs something that plays again: the backlight, the liquid, or the rebound (which shakes).

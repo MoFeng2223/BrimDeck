@@ -245,7 +245,6 @@ internal sealed partial class Renderer(App app, string output, string language, 
             if (scenes.Contains("lyric-timing")) await LyricTimingScene();
             if (scenes.Contains("media-apps")) await MediaApps();
             // The row of the notices' "Apps" settings that says brim is not on PATH, in each of its states; for checking.
-            if (scenes.Contains("brim-path")) await BrimPathScene();
             // The AI coding tools' settings page with its switches for answering on the island; for checking.
             if (scenes.Contains("agent-asks")) await AgentAsksScene();
             if (scenes.Contains("agent-icons")) await AgentIconsScene();
@@ -291,7 +290,6 @@ internal sealed partial class Renderer(App app, string output, string language, 
             // The notices' "Apps" settings page in each state, and the menu that adds an app from the notice history; for checking.
             if (scenes.Contains("notice-apps")) await NoticeAppsScene();
             // The notices' "通用" page and the group titles' spacing on several pages; for checking.
-            if (scenes.Contains("notice-general-check")) await NoticeGeneralCheckScene();
             // The general page's "时区" with its list, and the planner through a change of time zone; for checking.
             if (scenes.Contains("time-zone")) await TimeZoneScene();
             if (scenes.Contains("settings-window")) await SettingsWindowScene();
@@ -302,7 +300,6 @@ internal sealed partial class Renderer(App app, string output, string language, 
             // The checks of a new data place: each tick's and cross's ink against its first line's letters; for checking.
             if (scenes.Contains("data-checks")) await DataChecksScene();
             // The apps page with applications' "提示样式" open at three widths; for checking.
-            if (scenes.Contains("notice-own-looks")) await NoticeOwnLooksScene();
             // The windows that ask before DingTalk's and WeChat's messages are read, beside NetEase's full control; for checking.
             if (scenes.Contains("chat-read")) await ChatReadScene();
             // What one frame of dragging the panel's edges costs on the notices page, beside the system monitor; for checking.
@@ -443,21 +440,6 @@ internal sealed partial class Renderer(App app, string output, string language, 
         await Settle();
         await Save("notices-badge", 3);
         _deck.SetExpanded(false, true);
-        await SettingsPage("notices-settings", 19, height: 2000, tips: true);
-        await SettingsPage("notice-apps-settings", 20, height: 1100, tips: true);
-        // Applications' own looks open under their rows: a level-3 application, a chat at level 2 with its glow color and its
-        // calls' look, and the Clock, whose alarms stay whatever its level.
-        _settings.NoticeRule("windows:QQ")!.Styles = new() { Flash = new() { Color = "#6E9CF0", Seconds = 8 }, Call = new() { Color = "#5DC98C", Liquid = true } };
-        string clock = NoticeKeys.Windows("Microsoft.WindowsAlarms_8wekyb3d8bbwe!App");
-        if (_settings.NoticeRule(clock) is null) _settings.NoticeApps.Add(new NoticeAppRule { Key = clock, Name = Loc.T("时钟", "Clock") });
-        _settings.NoticeRule(clock)!.Styles = new() { Stay = new() { Color = NoticeStyle.AppColor } };
-        await SettingsPage("notice-apps-own", 20, height: 2600, prepare: window =>
-        {
-            ((HashSet<string>)Program.Field(window, "_noticeAppsOpen")!).Add("windows:Claude Desktop With A Very Long Application Name (User Setup)");
-            ((HashSet<string>)Program.Field(window, "_noticeAppsOpen")!).Add("windows:QQ");
-            ((HashSet<string>)Program.Field(window, "_noticeAppsOpen")!).Add(clock);
-            ((HashSet<string>)Program.Field(window, "_noticeAppsOpen")!).Add("windows:Outlook");
-        });
     }
 
     // The island with a notice on it (IslandNotice). Its window is never shown: it is laid out as it lays itself out, its motion

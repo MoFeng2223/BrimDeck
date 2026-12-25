@@ -33,12 +33,12 @@ internal sealed partial class Renderer
         }
     }
 
-    private async Task SettingsWindowShot(SettingsPlace place, SettingsTheme theme, double width, double height, bool tall, string? find, string? name = null)
+    private async Task SettingsWindowShot(SettingsPlace place, SettingsTheme theme, double width, double height, bool tall, string? find = null, string? called = null, Action<SettingsWindow>? prepare = null)
     {
         const double scale = 1.5;
         _settings.Theme = theme;
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var window = new SettingsWindow(app);
+        var window = new SettingsWindow(app); prepare?.Invoke(window);
         long opened = clock.ElapsedMilliseconds; clock.Restart();
         window.Go(place); long built = clock.ElapsedMilliseconds;
         var root = window.RootVisual; var resources = window.Resources; window.Content = null; root.Resources = resources;
@@ -53,7 +53,7 @@ internal sealed partial class Renderer
         if (tall) { height = Math.Min(9000, height + scroll.ScrollableHeight + 2); Lay(); await Settle(); Lay(); }
         if (place.Section is not null || place.Row is not null) { window.Go(place); await Settle(); Lay(); }
         if (find is not null) { ((TextBox)Program.Field(window, "_searchBox")!).Text = find; Lay(); await Settle(); Lay(); }
-        name ??= $"{place.Page}{(place.Sub is null ? "" : "-" + string.Concat(place.Sub.Split(Path.GetInvalidFileNameChars())))}{(place.Section is null ? "" : "-" + place.Section)}{(place.Row is null ? "" : "-" + place.Row)}{(find is null ? "" : "-find")}-{(theme == SettingsTheme.Dark ? "dark" : "light")}-{width}{(tall ? "-tall" : "")}{(Loc.IsEnglish ? "-en" : "")}";
+        string name = called is not null ? called + (Loc.IsEnglish && !called.EndsWith("-en") ? "-en" : "") : $"{place.Page}{(place.Sub is null ? "" : "-" + string.Concat(place.Sub.Split(Path.GetInvalidFileNameChars())))}{(place.Section is null ? "" : "-" + place.Section)}{(place.Row is null ? "" : "-" + place.Row)}{(find is null ? "" : "-find")}-{(theme == SettingsTheme.Dark ? "dark" : "light")}-{width}{(tall ? "-tall" : "")}{(Loc.IsEnglish ? "-en" : "")}";
         var bitmap = new RenderTargetBitmap((int)(width * scale), (int)(height * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
         bitmap.Render(root); bitmap.Freeze(); Write(bitmap, Path.Combine(output, name + ".png"));
         Console.WriteLine($"{name}: window {opened} ms, page {built} ms, {height:0} high");

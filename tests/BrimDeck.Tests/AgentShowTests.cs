@@ -101,6 +101,9 @@ internal static class AgentShowTests
         saved.AgentStyles[0].Approval.Look.Color = "#F0A35E"; saved.AgentStyles[0].Question.Look.Color = "#6e9cf0";
         saved.NoticeStyles.Stay.Color = "#EF6A6A"; saved.NoticeStyles.Flash.Color = "#123456"; saved.AgentStyles[0].Done.Look.Color = "#98DBB0";
         saved.Normalize();
+        // Present, asked, expected: a half step moves on to the next offered time, an exact one stays, the ends hold.
+        check("NoticeStyle: a time asked by halves always reaches the next step", new[] { (3d, 3.5, 4d), (3, 2.5, 2), (1, .5, .5), (.5, 0, .5), (10, 10.5, 10), (3, 7.2, 7), (3, 3, 3) }
+            .All(one => NoticeStyle.Move(one.Item1, one.Item2) == one.Item3));
         check("NoticeStyle: legacy swatch colors migrate to soft equivalents while custom colors stay",
             saved.AgentStyles[0].Approval.Look.Color == "#EDA067" && saved.AgentStyles[0].Question.Look.Color == "#6FA0F2"
             && saved.NoticeStyles.Stay.Color == "#EC7B7B" && saved.NoticeStyles.Flash.Color == "#123456" && saved.AgentStyles[0].Done.Look.Color == "#6CC892");

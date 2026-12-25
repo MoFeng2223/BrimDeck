@@ -439,10 +439,10 @@ public sealed partial class SettingsWindow
             _content.Children.Add(panel); _sections.Add((section, panel, title)); Update(_live, from);
             yield return true;
             if (section.Rows.Count == 0) continue;
-            var (card, stack, drawn, settle) = StartCard(); card.Visibility = Visibility.Collapsed; panel.Children.Add(card);
+            var (card, add, settle) = StartCard(); card.Visibility = Visibility.Collapsed; panel.Children.Add(card);
             foreach (var row in section.Rows)
             {
-                from = _live.Count; var made = BuildRow(row); drawn.Add(made); stack.Children.Add(made.Element); Update(_live, from); settle();
+                from = _live.Count; add(row); Update(_live, from); settle();
                 yield return true;
             }
             _live.Add(settle);
@@ -572,7 +572,7 @@ public sealed partial class SettingsWindow
         var target = _sections.FirstOrDefault(section => section.Spec.Id == id);
         if (target.Element is null) target = _sections[0];
         _scroll.UpdateLayout();
-        double to = ReferenceEquals(target.Element, _sections[0].Element) ? 0 : target.Element.TranslatePoint(new Point(), _content).Y + _content.Margin.Top + 14;
+        double to = ReferenceEquals(target.Element, _sections[0].Element) ? 0 : target.Element.TranslatePoint(new Point(), _content).Y + _content.Margin.Top - 14;
         _at = _at with { Section = target.Spec.Id }; _pinned = target.Spec.Id; MarkTab();
         ScrollPage(Math.Min(to, _scroll.ScrollableHeight), smooth);
     }

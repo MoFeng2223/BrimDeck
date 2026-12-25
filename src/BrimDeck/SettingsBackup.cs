@@ -18,13 +18,12 @@ public sealed partial class SettingsWindow
     private static string ExportTitle => Loc.T("导出全部设置", "Export all settings");
     private static string ImportTitle => Loc.T("导入全部设置", "Import all settings");
 
-    private void OpenFolder(string folder, string? select = null)
+    private async void OpenFolder(string folder, string? select = null)
     {
         try
         {
-            Directory.CreateDirectory(folder);
             string arguments = select is null ? "\"" + folder + "\"" : "/select,\"" + select + "\"";
-            Process.Start(new ProcessStartInfo("explorer.exe", arguments) { UseShellExecute = true });
+            await Task.Run(() => { Directory.CreateDirectory(folder); Process.Start(new ProcessStartInfo("explorer.exe", arguments) { UseShellExecute = true })?.Dispose(); });
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         { SaveStatus(Loc.T("无法打开文件夹。", "The folder could not be opened."), true); }

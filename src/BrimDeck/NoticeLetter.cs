@@ -103,6 +103,8 @@ internal static class NoticeLetter
     // notices page makes a plate for every row it builds (ReadmeMedia page-switch-perf, 2026-11-30). Kept by the font they were made
     // with, as the display font follows the language.
     private static readonly Dictionary<(string Letter, double FontSize, double Size, FontFamily Font, string Culture), Geometry> Outlines = [];
+    // The first letter drawn reads the font, which takes about 100 ms: done on another thread by whoever is about to show plates.
+    internal static void Warm() => new FormattedText("A", Loc.Culture, FlowDirection.LeftToRight, new Typeface(UI.DisplayFont, FontStyles.Normal, FontWeights.Bold, FontStretches.Normal), 11, Brushes.Transparent, 1.0).BuildGeometry(new Point(0, 0));
     private static Geometry Outline(string letter, double fontSize, double size)
     {
         var key = (letter, fontSize, size, UI.DisplayFont, Loc.Culture.Name);

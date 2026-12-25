@@ -39,7 +39,7 @@ public sealed partial class SettingsWindow
             .Refresh(DeckRefresh.LyricLead).NotSearched()
             .Need(s => s.MusicPage || s.ShowsMusic(s.Style) && s.MusicText == CompactMusicText.Lyrics, InPanel(DeckPage.Music), Loc.T("展开和收起时都没有显示歌词", "Lyrics show neither when expanded nor when collapsed"))
             .Need(_ => !_untimedLeads.Contains(id), null, Loc.T("这个播放器没有提供播放进度，歌词不能随歌曲滚动，调整后不会生效。", "This player does not report its progress, so its lyrics cannot follow the song and this setting has no effect."))
-            .Body(() => live = new LyricLive(this, name, plays, untimed => { if (untimed ? _untimedLeads.Add(id) : _untimedLeads.Remove(id)) RefreshRows(); }), ofValue: false);
+            .Body(() => live = new LyricLive(this, name, plays, untimed => { if (untimed ? _untimedLeads.Add(id) : _untimedLeads.Remove(id)) RefreshRows(); }), follows: true);
     }
 
     // The players' songs as they are now. The rendering of this page for checking puts its own in their place.

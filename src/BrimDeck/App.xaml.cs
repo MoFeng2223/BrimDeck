@@ -362,9 +362,8 @@ public partial class App : Application
     // A window open over the settings (adding a city) is brought forward with them, and the page under it is left as it is.
     internal void OpenSettingsPage(SettingsPlace place) { ShowSettings(false); if (_settingsWindow?.FrontDialog() != true) _settingsWindow?.Go(place); }
     // The weather settings with the window for adding a city open (the weather page's "选择城市").
-    // The settings of a notice's source, on its row (NoticeSourceRules.PageOf).
-    internal void OpenNoticeSource(string key, SettingsPlace place) { OpenSettingsPage(place); _settingsWindow?.RevealNoticeSource(key); }
-    internal void NoticeSourcesChanged() => _settingsWindow?.NoticeSourcesChanged();
+    // The settings of a notice's source: its own page, or its line among the mailboxes.
+    internal void OpenNoticeSource(string key, bool mail) { OpenSettingsPage(SettingsWindow.NoticeSourcePlace(key, mail)); if (mail && _settingsWindow?.FrontDialog() != true) _settingsWindow?.RevealMailbox(key); }
     internal void OpenWeatherAddCity() { OpenSettingsPage(new(SettingsPage.Weather)); _settingsWindow?.OpenWeatherAddCity(); }
     // Starting BrimDeck while it runs shows the hidden panels as well as the settings, so the panels come back even without
     // the tray icon.

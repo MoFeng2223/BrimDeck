@@ -82,15 +82,30 @@ public sealed partial class SettingsWindow
     private const double RowSide = 16, UnderIndent = 18;
     // A card whose rows are added one by one; Settle, run after each and on every refresh, takes the line from under the last row shown and
     // hides a card with nothing in it.
-    private (Border Card, StackPanel Rows, List<DrawnRow> Drawn, Action Settle) StartCard()
+    private (Border Card, Action<RowSpec> Add, Action Settle) StartCard()
     {
-        var stack = new StackPanel(); var drawn = new List<DrawnRow>(); var card = CardFrame(stack);
-        return (card, stack, drawn, () =>
+        var stack = new StackPanel(); var drawn = new List<DrawnRow?>(); var card = CardFrame(stack);
+        void Add(RowSpec row)
         {
-            var last = drawn.LastOrDefault(row => row.Element.Visibility == Visibility.Visible);
+            if (row.Shown?.Invoke(S) != false) { var made = BuildRow(row); drawn.Add(made); stack.Children.Add(made.Element); return; }
+            // One that is not shown is made when it first is.
+            int at = drawn.Count; List<Action>? own = null; drawn.Add(null); stack.Children.Add(new Border { Visibility = Visibility.Collapsed });
+            _live.Add(() =>
+            {
+                if (own is null)
+                {
+                    if (!row.Shown(S)) return;
+                    var before = _live; _live = own = [];
+                    try { var late = BuildRow(row); drawn[at] = late; stack.Children.RemoveAt(at); stack.Children.Insert(at, late.Element); } finally { _live = before; }
+                }
+                foreach (var update in own) update();
+            });
+        }
+        return (card, Add, () =>
+        {
             // The first and the last carry the card's corners, for the tint of a row just gone to.
-            var top = drawn.FirstOrDefault(row => row.Element.Visibility == Visibility.Visible);
-            foreach (var row in drawn)
+            var shown = drawn.OfType<DrawnRow>().Where(row => row.Element.Visibility == Visibility.Visible).ToList(); var top = shown.FirstOrDefault(); var last = shown.LastOrDefault();
+            foreach (var row in shown)
             {
                 row.Element.BorderThickness = new Thickness(0, 0, 0, row == last ? 0 : 1);
                 row.Element.CornerRadius = new CornerRadius(row == top ? 7 : 0, row == top ? 7 : 0, row == last ? 7 : 0, row == last ? 7 : 0);
@@ -170,7 +185,7 @@ public sealed partial class SettingsWindow
             control?.Update();
             foreach (var update in own) update();
             if (body is null) return;
-            object? wanted = (row.Value is null || !row.BodyOfValue ? null : System.Text.Json.JsonSerializer.Serialize(ValueOf(row)), row.BodyKey?.Invoke());
+            object? wanted = (row.Value is null || row.BodyFollows ? null : System.Text.Json.JsonSerializer.Serialize(ValueOf(row)), row.BodyKey?.Invoke());
             if (!bodyBuilt || !Equals(bodyKey?.ToString(), wanted.ToString()))
             {
                 bodyBuilt = true; bodyKey = wanted; RememberFocus();
@@ -306,12 +321,14 @@ public sealed partial class SettingsWindow
 
     // A few choices side by side; a list where the row is too narrow for them.
     private RowSpec ChoiceRow<T>(string id, string title, (T Value, string Name)[] options, Func<DeckSettings, T> get, Action<DeckSettings, T> set) => ChoiceRow(id, title, options, Bind(get, set));
-    private RowSpec ChoiceRow<T>(string id, string title, (T Value, string Name)[] options, RowValue value) => new(id, title)
+    // ask: a question before a choice is made; answered with false, the row stays as it is.
+    private RowSpec ChoiceRow<T>(string id, string title, (T Value, string Name)[] options, RowValue value, Func<T, bool>? ask = null) => new(id, title)
     {
         Value = value, OptionText = now => options.FirstOrDefault(option => Equals(option.Value, now)).Name ?? Loc.T("自定义", "Custom"), OptionWords = [.. options.Select(option => option.Name)],
         Control = row =>
         {
-            var (segments, showSegments) = Segments(title, options, now => SetRow(row, now)); var (list, showList) = DropDown(title, () => options, now => SetRow(row, now));
+            void Choose(T now) { if (ask?.Invoke(now) == false) RefreshRows(); else SetRow(row, now); }
+            var (segments, showSegments) = Segments(title, options, Choose); var (list, showList) = DropDown(title, () => options, Choose);
             list.Visibility = Visibility.Collapsed; list.HorizontalAlignment = HorizontalAlignment.Right;
             var both = new Grid(); both.Children.Add(segments); both.Children.Add(list);
             return new(both, () => { var now = ValueOf(row); showSegments(now); showList(now); }, Fit: new(string.Join('|', options.Select(option => option.Name)), segments, list));

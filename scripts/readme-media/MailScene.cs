@@ -13,7 +13,7 @@ using BrimDeck.Core.Notices;
 
 namespace ReadmeMedia;
 
-// The "邮箱" settings page without a mailbox and with mailboxes in each state (connected with mail lately, connecting, connection
+// The mailboxes among the notices' settings without a mailbox and with mailboxes in each state (connected with mail lately, connecting, connection
 // lost, refused, switched off, a very long address, a mailbox with its own server opened), in the light and the dark theme; the
 // window that adds a mailbox at its first step (empty, an address recognized, an address not recognized, words that filter the
 // list, words that find nothing) and its second (every service; QQ connecting and refused; Outlook waiting for the browser), the
@@ -32,12 +32,9 @@ internal sealed partial class Renderer
         var center = Activator.CreateInstance(centerType, Program.Any, null, [app], null)!;
         Program.SetProperty(app, "Mail", center);
         _settings.MailAccounts = [];
+        var mailboxes = new SettingsPlace(BrimDeck.SettingsPage.Notices, "mail");
         var themes = new[] { (SettingsTheme.Light, "light"), (SettingsTheme.Dark, "dark") };
-        foreach (var (theme, name) in themes) await SettingsPage("mail-settings-empty-" + name, 22, height: 760, tips: theme == SettingsTheme.Light, theme: theme);
-        // Codes not recognized: hiding them is off as well.
-        _settings.NoticeCodeCopy = false;
-        await SettingsPage("mail-settings-codes-off-light", 22, height: 760, theme: SettingsTheme.Light);
-        _settings.NoticeCodeCopy = true;
+        foreach (var (theme, name) in themes) await SettingsWindowShot(mailboxes, theme, 1040, 900, tall: false, called: "mail-settings-empty-" + name);
 
         var entries = (IDictionary)Program.Field(center, "_entries")!;
         var entryType = centerType.GetNestedType("Entry", Program.Any)!;
@@ -68,10 +65,10 @@ internal sealed partial class Renderer
         Add(MailProviders.Exmail, "zhang.wei@studio-with-a-very-long-company-domain-name.example.com", new(MailState.Watching));
         _settings.NoticeApps.Add(new() { Key = gmail.AppKey, Name = "Gmail", Level = NoticeLevel.Silent });
         void Open(SettingsWindow window) { var open = (HashSet<Guid>)Program.Field(window, "_mailOpen")!; open.Add(qq.Id); open.Add(company.Id); }
-        foreach (var (theme, name) in themes) await SettingsPage("mail-settings-" + name, 22, height: 1180, theme: theme, prepare: Open);
-        await SettingsPage("mail-settings-narrow-light", 22, height: 1180, width: 840, theme: SettingsTheme.Light, prepare: Open);
+        foreach (var (theme, name) in themes) await SettingsWindowShot(mailboxes, theme, 1040, 1180, tall: false, called: "mail-settings-" + name, prepare: Open);
+        await SettingsWindowShot(mailboxes, SettingsTheme.Light, 840, 1180, tall: false, called: "mail-settings-narrow-light", prepare: Open);
         _settings.NoticesPage = false;
-        await SettingsPage("mail-settings-notices-off-light", 22, height: 1180, theme: SettingsTheme.Light);
+        await SettingsWindowShot(mailboxes, SettingsTheme.Light, 1040, 1180, tall: false, called: "mail-settings-notices-off-light");
         _settings.NoticesPage = true;
 
         var shellType = typeof(SettingsWindow).GetNestedType("MailDialogShell", Program.Any)!;
@@ -185,7 +182,7 @@ internal sealed partial class Renderer
             var item = new AttentionItem { Lane = "main", Kind = AttentionKind.Notice, Key = notice.Id, Payload = notice, Level = NoticeLevel.Plain, Count = 1, Duration = TimeSpan.FromSeconds(6),
                 Style = _settings.NoticeStyles.For(NoticeLevel.Plain) };
             Program.SetField(window, "_item", item);
-            Program.Call(window, "Layout", []); Program.Call(window, "Dress", []); Program.Call(window, "BuildContent", []); Program.Call(window, "KeepAt", [typeof(double)], scale);
+            Program.Call(window, "Layout", [typeof(bool)], false); Program.Call(window, "Dress", []); Program.Call(window, "BuildContent", []); Program.Call(window, "KeepAt", [typeof(double)], scale);
             var stage = (FrameworkElement)window.Content;
             var size = new Size(window.Width, window.Height);
             stage.Measure(size); stage.Arrange(new Rect(size)); stage.UpdateLayout();

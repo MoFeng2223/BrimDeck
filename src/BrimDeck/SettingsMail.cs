@@ -19,113 +19,66 @@ using BrimDeck.Core.Notices;
 
 namespace BrimDeck;
 
-// "邮箱" (MailSettingsPage): the mailboxes whose new mail comes as notices. Each row is one mailbox: the service's icon, the address,
-// a line on its connection, and the island and receive switches under the same column headings as the "应用" page; opened, it
-// shows where it connects and who signs in, and connects it again. "添加邮箱" opens a window that recognizes the service from the
-// address or offers the services to choose from, then says what to do on the service's website and takes the authorization code
-// (or signs in to the Microsoft account). A mailbox is saved only once it has connected. Below the mailboxes, the switches for
-// verification codes, which apply to every notice.
+// The mailboxes whose new mail comes as notices ("通知 › 邮箱"). Each one's line holds the service's icon, the address, which opens
+// where it connects and who signs in, a line on its connection, and its island and receive switches. "添加邮箱" opens a window that
+// recognizes the service from the address or offers the services to choose from, then says what to do on the service's website and
+// takes the authorization code (or signs in to the Microsoft account). A mailbox is saved only once it has connected.
 public sealed partial class SettingsWindow
 {
-    internal const int MailSettingsPage = 22;
-    // Each shown mailbox row's reading of its connection; filled as the page is built, emptied with it.
-    private readonly List<Action> _mailRows = [];
-    // The mailboxes whose rows are open, by id: they stay open while the page is built again (a switch, the connection).
+    // The mailboxes whose lines are open, by id.
     private readonly HashSet<Guid> _mailOpen = [];
+    // Each mailbox's line on the page, by its notices' key.
+    private readonly Dictionary<string, Border> _mailLines = new(StringComparer.Ordinal);
 
     // The window that adds a mailbox or connects one again: its title row, which each step fills (back, icon, title), and its body.
     private sealed record MailDialogShell(Window Window, DockPanel Heading, StackPanel Body);
 
-    private enum MailDot { Good, Waiting, Caution, Problem }
-
-    private void MailSettings()
+    private SectionSpec MailSection() => new()
     {
-        _mailRows.Clear();
-        _noticeSourceRows.Clear();
-        var intro = TextLine(Loc.T("连接邮箱后，新邮件显示在通知页和岛上，邮件里的验证码可以直接复制。邮件客户端或网页邮箱已经发出 Windows 通知的，不需要再连接。",
-            "Once a mailbox is connected, its new mail shows on the notices page and the island, and a verification code in it can be copied at once. Where a mail app or webmail already sends Windows notifications, no connection is needed."), 12.5, TextSecondary);
-        intro.TextWrapping = TextWrapping.Wrap; intro.Margin = new Thickness(0, 0, 0, 24);
-        intro.Inlines.Add(new Run(" "));
-        intro.Inlines.Add(InlineLink(Loc.T("使用说明 ↗", "How it works ↗"), Updates.GitHubUpdates.RepositoryUrl + Loc.T("/blob/main/docs/zh-CN/mail.md", "/blob/main/docs/en-US/mail.md")));
-        Target.Children.Add(intro);
-        NoticesOffRow();
+        Id = "mail", Title = Loc.T("邮箱", "Mailboxes"), Words = ["邮件", "Gmail", "Outlook", "QQ 邮箱", "网易邮箱", "iCloud", "验证码", "email", "mail"],
+        Help = () => Loc.T("连接邮箱后，新邮件显示在通知页和岛上，邮件里的验证码可以直接复制。邮件客户端或网页邮箱已经发出 Windows 通知的，不需要再连接。",
+            "Once a mailbox is connected, its new mail shows on the notices page and the island, and a verification code in it can be copied at once. Where a mail app or webmail already sends Windows notifications, no connection is needed."),
+        Action = () => TextLink(Loc.T("使用说明", "How it works"), () => UI.OpenUrl(Updates.GitHubUpdates.RepositoryUrl + Loc.T("/blob/main/docs/zh-CN/mail.md", "/blob/main/docs/en-US/mail.md"))),
+        Rows =
+        [
+            ButtonRow("mails", Loc.T("已连接的邮箱", "Connected mailboxes"), new RowButton(Loc.T("添加邮箱", "Add mailbox"), () => ShowMailDialog(null))).Words("添加邮箱", "IMAP", "授权码", "add mailbox")
+                .Help(Loc.T("只读取收件箱里新到的邮件，不改变已读状态，不发送也不删除邮件。授权码或登录凭据加密保存在本机，只发往邮箱服务商的服务器。",
+                    "Only mail new to the inbox is read; nothing is marked read, sent or deleted. The authorization code or sign-in credential is stored encrypted on this PC and sent only to the mail provider's servers."))
+                .Body(MailList, () => string.Join('|', S.MailAccounts.Select(account => $"{account.Id} {account.Address} {account.Provider} {account.Host} {account.UserName}"))),
+            ChoiceRow("mailRich", Loc.T("邮件正文的显示方式", "Message format"), [(true, Loc.T("富文本", "Rich text")), (false, Loc.T("纯文本", "Plain text"))], s => s.MailPreferRichText, (s, v) => s.MailPreferRichText = v).Refresh(DeckRefresh.Notices).Words("首选显示方式", "HTML", "preferred format")
+                .Help(Loc.T("在通知页右键单击正文，可以单独切换这封邮件的显示方式。", "Right-click a message's body on the notices page to change the format for that message.")),
+            SwitchRow("mailImages", Loc.T("加载邮件中的图片", "Load images in mail"), s => s.MailLoadImages, (s, v) => s.MailLoadImages = v).Refresh(DeckRefresh.Notices).Words("加载邮件图片", "远程图片", "隐私", "remote images")
+                .Help(Loc.T("用于以富文本显示的邮件，包括单独切换为富文本的邮件。关闭后用“[图片]”标出图片位置。", "For mail shown as rich text, a message switched to it on its own included. When off, “[Image]” marks each picture's place."))
+                .Note(Loc.T("发件人可能通过远程图片得知你打开了邮件。", "Remote images may tell the sender that you opened the message."))
+        ]
+    };
 
-        string title = Loc.T("已连接的邮箱", "Connected mailboxes");
-        string Help() => Loc.T("只读取收件箱里新到的邮件，不改变已读状态，不发送也不删除邮件。授权码或登录凭据加密保存在本机，只发往邮箱服务商的服务器。",
-            "Only mail new to the inbox is read; nothing is marked read, sent or deleted. The authorization code or sign-in credential is stored encrypted on this PC and sent only to the mail provider's servers.");
+    private FrameworkElement MailList()
+    {
+        _mailLines.Clear();
         if (S.MailAccounts.Count == 0)
         {
-            SectionTitle(title, help: Help);
-            Group(MailEmpty());
+            var none = TextLine(Loc.T("还没有连接邮箱。支持 QQ、网易、Gmail、Outlook、iCloud 等邮箱，以及任何提供 IMAP 的公司或学校邮箱。",
+                "No mailbox is connected yet. QQ, NetEase, Gmail, Outlook, iCloud and other mail services are supported, and any work or school mailbox that offers IMAP."), 12, TextSecondary);
+            none.TextWrapping = TextWrapping.Wrap; none.LineHeight = 18; none.Margin = new Thickness(0, 0, 0, 3); return none;
         }
-        else
+        var list = new StackPanel();
+        foreach (var account in S.MailAccounts)
         {
-            SectionTitle(title, MailAddButton(), Help);
-            var rows = new List<FrameworkElement> { MailColumns() };
-            foreach (var account in S.MailAccounts) rows.Add(MailRow(account));
-            Group([.. rows]);
+            var line = new Border { Child = MailLine(account.Id, account.AppKey, account.Address, MailProviders.Find(account.Provider)), BorderBrush = UI.Brush(_palette.RowDivider), BorderThickness = new Thickness(0, 0, 0, account == S.MailAccounts[^1] ? 0 : 1), Background = Brushes.Transparent };
+            _mailLines[account.AppKey] = line; list.Children.Add(line);
         }
-
-        SectionTitle(Loc.T("邮件正文", "Message body"));
-        Group(NoticeChoice(Loc.T("首选显示方式", "Preferred format"), "MailBodyFormat", S.MailPreferRichText,
-                [(true, Loc.T("富文本", "Rich text")), (false, Loc.T("纯文本", "Plain text"))],
-                value => Change(s => s.MailPreferRichText = value, DeckRefresh.Notices), 200,
-                () => Loc.T("右键点击正文可单独切换这封邮件的显示方式。", "Right-click the message body to change the format for that message.")),
-            Toggle(Loc.T("加载邮件图片", "Load email images"), S.MailLoadImages, value => Change(s => s.MailLoadImages = value, DeckRefresh.Notices),
-                help: Loc.T("富文本中，开启后加载内嵌图片和远程图片，关闭后用“[图片]”标出图片位置。发件人可能通过远程图片得知你打开了邮件。",
-                    "Load inline and remote images in rich text. When off, “[Image]” marks each picture’s location. Remote images may tell the sender you opened the message.")));
-
-        // Recognizing codes applies to every notice, not only mail; it sits here, where codes matter most.
-        SectionTitle(Loc.T("验证码", "Verification codes"));
-        var hide = Toggle(Loc.T("遮住验证码", "Hide verification codes"), S.NoticeCodes, value => Change(s => s.NoticeCodes = value, DeckRefresh.Notices),
-            help: Loc.T("用圆点遮住识别到的验证码，只能用按钮复制。", "Hides a recognized code with dots; it can only be copied with the button."));
-        hide.IsEnabled = S.NoticeCodeCopy;
-        Group(Toggle(Loc.T("识别验证码", "Recognize verification codes"), S.NoticeCodeCopy, value => { Change(s => s.NoticeCodeCopy = value, DeckRefresh.Notices); hide.IsEnabled = value; },
-                help: Loc.T("识别邮件和应用通知里的验证码，在岛上和通知页提供“复制验证码”按钮。",
-                    "Recognizes a verification code in mail and app notices and offers a \"Copy code\" button on the island and the notices page.")),
-            hide);
-
-        // The rows follow their connections, and when mail last came, while the page shows.
-        var watcher = new Border();
-        Action refresh = () => { foreach (var row in _mailRows.ToList()) row(); };
-        watcher.Loaded += (_, _) => { _app.Mail.Changed += refresh; if (_app.Notices is { } center) center.Changed += refresh; };
-        watcher.Unloaded += (_, _) => { _app.Mail.Changed -= refresh; if (_app.Notices is { } center) center.Changed -= refresh; };
-        Target.Children.Add(watcher);
+        return list;
     }
 
-    // Without a mailbox: some services' icons, what can be connected, and the button that adds one.
-    private FrameworkElement MailEmpty()
+    // Brings a mailbox's line into view and marks it for a moment (a notice's menu leads here).
+    internal void RevealMailbox(string key)
     {
-        var panel = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(16, 34, 16, 38) };
-        var icons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 16) };
-        foreach (var id in new[] { MailProviders.Qq, MailProviders.NetEase, MailProviders.Gmail, MailProviders.Outlook, MailProviders.ICloud })
-        {
-            var icon = MailIcon(MailProviders.Find(id), 28); icon.Margin = new Thickness(4, 0, 4, 0);
-            icons.Children.Add(icon);
-        }
-        panel.Children.Add(icons);
-        var heading = TextLine(Loc.T("还没有连接邮箱", "No mailbox connected yet"), 13, TextPrimary, FontWeights.SemiBold); heading.HorizontalAlignment = HorizontalAlignment.Center;
-        panel.Children.Add(heading);
-        var note = TextLine(Loc.T("支持 QQ、网易、Gmail、Outlook、iCloud 等邮箱，以及任何提供 IMAP 的公司或学校邮箱。",
-            "QQ, NetEase, Gmail, Outlook, iCloud and other mail services, and any work or school mailbox that offers IMAP."), 12, TextSecondary);
-        note.TextWrapping = TextWrapping.Wrap; note.TextAlignment = TextAlignment.Center; note.MaxWidth = 340; note.Margin = new Thickness(0, 6, 0, 0);
-        panel.Children.Add(note);
-        var add = ActionButton(Loc.T("添加邮箱", "Add mailbox"), () => ShowMailDialog(null), true);
-        add.HorizontalAlignment = HorizontalAlignment.Center; add.MinWidth = 96; add.Padding = new Thickness(14, 6, 14, 6); add.Margin = new Thickness(0, 18, 0, 0);
-        panel.Children.Add(add);
-        return panel;
-    }
-
-    private Button MailAddButton()
-    {
-        var add = new Button { Style = (Style)FindResource("SettingsOutlineButton"), VerticalAlignment = VerticalAlignment.Center };
-        var content = new StackPanel { Orientation = Orientation.Horizontal };
-        content.Children.Add(MailGlyph("M 6,2.5 V 9.5 M 2.5,6 H 9.5", 12, 12));
-        content.Children.Add(new BrowserLabel { Text = Loc.T("添加邮箱", "Add mailbox"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) });
-        add.Content = content;
-        AutomationProperties.SetName(add, Loc.T("添加邮箱", "Add mailbox"));
-        add.Click += (_, _) => ShowMailDialog(null);
-        return add;
+        RefreshRows();
+        if (!_mailLines.TryGetValue(key, out var line)) return;
+        _scroll.UpdateLayout(); StopScroll(); _pinned = "mail";
+        _scroll.ScrollToVerticalOffset(Math.Max(0, line.TranslatePoint(new Point(), _content).Y + _content.Margin.Top - _scroll.ViewportHeight / 3));
+        FlashRow(line);
     }
 
     // A stroked icon that takes its button's color, so that it follows the button's hover.
@@ -137,47 +90,15 @@ public sealed partial class SettingsWindow
         return path;
     }
 
-    // icon · address and state · island · receive · remove: the "应用" page's columns without the banner's.
-    private static Grid MailGrid()
-    {
-        var row = new Grid { MinHeight = 58, Background = Brushes.Transparent };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.ColumnDefinitions.Add(new ColumnDefinition());
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(80) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(72) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) });
-        return row;
-    }
-
-    private FrameworkElement MailColumns()
-    {
-        var row = MailGrid();
-        row.MinHeight = 28;
-        row.Children.Add(Heading(2, Loc.T("岛上提示", "Island"), () => Loc.T("关闭后，新邮件只进入通知页，不在岛上提示。", "When off, new mail only goes to the notices page and does not show on the island.")));
-        row.Children.Add(Heading(3, Loc.T("接收", "Receive"), () => Loc.T("关闭后断开这个邮箱，不再收取新邮件。凭据仍保存在本机，重新打开即可恢复。",
-            "When off, the mailbox is disconnected and no new mail comes in. Its credential stays on this PC; turning it on again connects it.")));
-        return row;
-
-        FrameworkElement Heading(int column, string title, Func<string> help)
-        {
-            // As the apps' columns: the mark centered on the heading's letters, with no room added beside its own box, and the room
-            // after the mark left out of the heading's width.
-            var info = HelpIcon(title, help, 12);
-            info.Margin = new Thickness(0, 0, -4, 0);
-            var heading = new HelpHeading(TextLine(title, 11, TextTertiary), info) { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            Grid.SetColumn(heading, column);
-            return heading;
-        }
-    }
-
     // A service's icon as the service gives it, in a square of that size; a mailbox with its own server has BrimDeck's envelope on a
     // plate of the inset's color.
     private FrameworkElement MailIcon(MailProvider provider, double size)
     {
-        if (MailIconImage(provider) is { } image)
+        if (MailProviders.IconRef(provider).StartsWith("brand:", StringComparison.Ordinal))
         {
-            var picture = new Image { Source = image, Width = size, Height = size, Stretch = Stretch.Uniform };
+            var picture = new Image { Width = size, Height = size, Stretch = Stretch.Uniform };
             RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality);
+            ShowMailIcon(picture, provider);
             return picture;
         }
         var glyph = NoticeBadges.Glyph(NoticeGlyph.Mail, Math.Round(size * .62), (Color)ColorConverter.ConvertFromString(TextSecondary));
@@ -189,21 +110,27 @@ public sealed partial class SettingsWindow
 
     private static readonly Dictionary<string, ImageSource?> s_mailIcons = new(StringComparer.Ordinal);
 
-    // The service's built-in icon (AppBrandIcons), read once; null for the mailbox with its own server.
-    private static ImageSource? MailIconImage(MailProvider provider)
+    // The service's built-in icon (AppBrandIcons), decoded once, away from the UI thread.
+    private static async void ShowMailIcon(Image picture, MailProvider provider)
     {
-        if (s_mailIcons.TryGetValue(provider.Id, out var known)) return known;
-        ImageSource? image = null;
-        if (MailProviders.IconRef(provider) is var reference && reference.StartsWith("brand:", StringComparison.Ordinal) && AppBrandIcons.Read(reference[6..]) is { } bytes)
-            try
+        if (!s_mailIcons.TryGetValue(provider.Id, out var image))
+        {
+            image = await Task.Run(() =>
             {
-                var bitmap = new BitmapImage();
-                bitmap.BeginInit(); bitmap.CacheOption = BitmapCacheOption.OnLoad; bitmap.StreamSource = new MemoryStream(bytes); bitmap.EndInit();
-                bitmap.Freeze();
-                image = bitmap;
-            }
-            catch (Exception ex) when (ex is NotSupportedException or IOException or FileFormatException or ArgumentException) { }
-        return s_mailIcons[provider.Id] = image;
+                try
+                {
+                    if (AppBrandIcons.Read(MailProviders.IconRef(provider)[6..]) is not { } bytes) return null;
+                    var bitmap = new BitmapImage();
+                    bitmap.BeginInit(); bitmap.CacheOption = BitmapCacheOption.OnLoad; bitmap.StreamSource = new MemoryStream(bytes); bitmap.EndInit();
+                    bitmap.Freeze();
+                    return (ImageSource)bitmap;
+                }
+                catch (Exception ex) when (ex is NotSupportedException or IOException or FileFormatException or ArgumentException) { return null; }
+            });
+            s_mailIcons[provider.Id] = image;
+            Soft.Enter(picture, 0);
+        }
+        picture.Source = image;
     }
 
     // Which service a mailbox is with, as its row says it: the service's name, or a mailbox's own server by its host name.
@@ -226,18 +153,18 @@ public sealed partial class SettingsWindow
     }
 
     // What a mailbox's row says of its connection, and the dot before it. Refused: the sign-in was refused (or there is no server),
-    // so the row offers to enter the code again.
-    private (MailDot Dot, string Text, bool Refused) MailStateLine(MailAccount account)
+    // so the line offers to enter the code again.
+    private (NoteDot Dot, string Text, bool Refused) MailStateLine(MailAccount account)
     {
-        if (!account.Enabled) return (MailDot.Waiting, Loc.T("已关闭接收", "Receiving is off"), false);
-        if (!S.NoticesEnabled) return (MailDot.Waiting, Loc.T("未连接", "Not connected"), false);
-        return _app.Mail.Status(account.Id) switch
+        if (!account.Enabled) return (NoteDot.Waiting, Loc.T("已关闭接收", "Receiving is off"), false);
+        if (!S.NoticesEnabled) return (NoteDot.Waiting, Loc.T("未连接", "Not connected"), false);
+        return _app.Mail?.Status(account.Id) switch
         {
-            { State: MailState.Watching } => (MailDot.Good, Loc.T("已连接", "Connected"), false),
-            { State: MailState.Retrying } => (MailDot.Caution, Loc.T("连接中断，稍后自动重连", "Connection lost; trying again shortly"), false),
-            { State: MailState.Refused } => (MailDot.Problem, Loc.T("登录被拒绝", "Sign-in refused"), true),
-            null => (MailDot.Problem, Loc.T("没有填写服务器地址", "No server given"), true),
-            _ => (MailDot.Waiting, Loc.T("正在连接…", "Connecting…"), false)
+            { State: MailState.Watching } => (NoteDot.Good, Loc.T("已连接", "Connected"), false),
+            { State: MailState.Retrying } => (NoteDot.Caution, Loc.T("连接中断，稍后自动重连", "Connection lost; trying again shortly"), false),
+            { State: MailState.Refused } => (NoteDot.Problem, Loc.T("登录被拒绝", "Sign-in refused"), true),
+            null => (NoteDot.Problem, Loc.T("没有填写服务器地址", "No server given"), true),
+            _ => (NoteDot.Waiting, Loc.T("正在连接…", "Connecting…"), false)
         };
     }
 
@@ -245,126 +172,73 @@ public sealed partial class SettingsWindow
     private DateTimeOffset? MailLastSeen(MailAccount account)
         => _app.Notices?.Hub.KnownApps.FirstOrDefault(app => app.Key == account.AppKey)?.LastSeen;
 
-    // One mailbox: its service's icon; its address with the arrow that opens it, and under them a dot and its state, then the
-    // service (or its own server) and when mail last came, or what to do when the sign-in was refused; its island and receive
-    // switches; the cross that removes it. Opened: the server, the sign-in name where it is not the address, and "重新连接".
-    private FrameworkElement MailRow(MailAccount account)
+    // One mailbox. Its state: the connection, then the service (or its own server) and when mail last came; when the sign-in was
+    // refused, the links that enter the code again and try once more. Opened: the server, the sign-in name and "重新连接".
+    private FrameworkElement MailLine(Guid id, string key, string address, MailProvider provider)
     {
-        var provider = MailProviders.Find(account.Provider);
-        string address = account.Address, source = MailProviders.SourceName(provider, address);
-        var row = MailGrid();
-        _noticeSourceRows[account.AppKey] = row;
-        var icon = MailIcon(provider, 32); icon.Margin = new Thickness(0, 0, 12, 0); icon.VerticalAlignment = VerticalAlignment.Center;
-        row.Children.Add(icon);
+        // The settings' copy, which the switches change.
+        MailAccount? Now() => S.MailAccounts.FirstOrDefault(account => account.Id == id);
+        void Again() => ShowMailDialog(Now());
+        var icon = MailIcon(provider, 24); icon.Margin = new Thickness(0, 0, 11, 0); icon.VerticalAlignment = VerticalAlignment.Center;
 
-        var title = account.Enabled ? TextLine(address, 13, TextPrimary, FontWeights.SemiBold) : TextLine(address, 13, TextSecondary);
-        title.TextTrimming = TextTrimming.CharacterEllipsis; title.VerticalAlignment = VerticalAlignment.Center; title.ToolTip = address;
-        var detail = MailDetails(account);
-        Button? arrowButton = null;
-        var arrow = ChevronButton(Loc.T("展开 ", "Open ") + address, () =>
-        {
-            bool open = _mailOpen.Add(account.Id) || !_mailOpen.Remove(account.Id);
-            detail.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-            PointArrow(arrowButton!, open);
-        });
-        arrowButton = arrow;
-        arrow.Height = 22; arrow.Margin = new Thickness(2, 0, 0, 0);
-        bool opened = _mailOpen.Contains(account.Id);
-        PointArrow(arrow, opened); detail.Visibility = opened ? Visibility.Visible : Visibility.Collapsed;
-        var heading = new DockPanel { LastChildFill = false };
-        heading.Children.Add(title); heading.Children.Add(arrow);
-        var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 9, 12, 9) };
-        labels.Children.Add(heading);
-        labels.Children.Add(MailStatus(account, provider, out var readStatus));
-        // The address takes what the arrow leaves of the column, and is cut short beyond it.
-        labels.SizeChanged += (_, e) => title.MaxWidth = Math.Max(0, e.NewSize.Width - 24);
-        Grid.SetColumn(labels, 1); row.Children.Add(labels);
+        var arrow = Stroke("M 1,1 L 5,5 L 9,1", 10, 6, TextSecondary); arrow.Margin = new Thickness(7, 1, 0, 0); arrow.VerticalAlignment = VerticalAlignment.Center;
+        var name = TextLine(address, 14); name.TextTrimming = TextTrimming.CharacterEllipsis;
+        var title = new DockPanel { LastChildFill = true }; DockPanel.SetDock(arrow, Dock.Right); title.Children.Add(arrow); title.Children.Add(name);
+        var open = ActionButton("", () => { if (!_mailOpen.Remove(id)) _mailOpen.Add(id); RefreshRows(); }); open.Content = title; open.Padding = new Thickness(6, 1, 6, 1); open.Margin = new Thickness(-7, 0, 0, 0); open.HorizontalAlignment = HorizontalAlignment.Left; open.ToolTip = address;
+        AutomationProperties.SetName(open, address);
 
-        var island = IslandSwitch(account.AppKey, source, S.NoticeRule(account.AppKey));
-        island.IsEnabled = account.Enabled;
-        AutomationProperties.SetName(island, address + " · " + Loc.T("岛上提示", "On the island"));
-        Grid.SetColumn(island, 2); row.Children.Add(island);
-        var receive = NoticeToggle(address + " · " + Loc.T("接收", "Receive"), account.Enabled, value =>
+        var state = StateLine(() =>
         {
-            Change(s => { if (s.MailAccounts.FirstOrDefault(a => a.Id == account.Id) is { } saved) saved.Enabled = value; }, DeckRefresh.None);
-            island.IsEnabled = value;
-            title.SetResourceReference(TextBlock.ForegroundProperty, value ? "SettingsTextPrimary" : "SettingsTextSecondary");
-            title.FontWeight = value ? FontWeights.SemiBold : FontWeights.Normal;
-            readStatus();
+            if (Now() is not { } account) return (NoteDot.Waiting, "");
+            var (dot, text, refused) = MailStateLine(account);
+            if (refused) return (dot, text);
+            return (dot, text + (MailService(provider, account) is { Length: > 0 } service ? " · " + service : "") + (MailLastSeen(account) is { } seen ? " · " + Loc.T("最近收到：", "Last mail: ") + NoticeText.Relative(seen, DateTimeOffset.UtcNow) : ""));
         });
-        CenterInColumn(receive);
-        Grid.SetColumn(receive, 3); row.Children.Add(receive);
+        var again = TextLink(provider.SignIn == MailSignIn.Microsoft ? Loc.T("重新登录", "Sign in again") : Loc.T("重新填写", "Enter again"), Again, 12); var retry = TextLink(Loc.T("重试", "Retry"), () => _app.Mail?.Retry(id), 12);
+        foreach (var link in new[] { again, retry }) { link.Margin = new Thickness(10, 0, 0, 0); AutomationProperties.SetName(link, AutomationProperties.GetName(link) + " " + address); }
+        var under = new WrapPanel { Margin = new Thickness(0, 1, 0, 0) }; under.Children.Add(state); under.Children.Add(again); under.Children.Add(retry);
+        var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 8, 14, 8) }; labels.Children.Add(open); labels.Children.Add(under);
+
+        string source = MailProviders.SourceName(provider, address);
+        var switches = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        void Labelled(string words, string help, Func<bool> get, Func<bool>? usable, Action<bool> set)
+        {
+            var toggle = TableSwitch(address + " · " + words, get, usable, set); toggle.HorizontalAlignment = HorizontalAlignment.Left; toggle.Margin = new Thickness(7, 0, 12, 0); toggle.ToolTip = help;
+            switches.Children.Add(TextLine(words, 12, TextSecondary)); ((FrameworkElement)switches.Children[^1]).VerticalAlignment = VerticalAlignment.Center; switches.Children.Add(toggle);
+        }
+        Labelled(Loc.T("岛上提示", "On the island"), Loc.T("关闭后，新邮件只进入通知页，不在岛上提示。", "When off, new mail only goes to the notices page and does not show on the island."),
+            () => NoticeSourceRules.OnIsland(S, key), () => Now()?.Enabled == true, on => Change(s => NoticeSourceRules.SetOnIsland(s, key, source, on), DeckRefresh.Notices));
+        Labelled(Loc.T("接收", "Receive"), Loc.T("关闭后断开这个邮箱，不再收取新邮件。凭据仍保存在本机，重新打开即可恢复。", "When off, the mailbox is disconnected and no new mail comes in. Its credential stays on this PC; turning it on again connects it."),
+            () => Now()?.Enabled == true, null, on => Change(s => { if (s.MailAccounts.FirstOrDefault(account => account.Id == id) is { } saved) saved.Enabled = on; }, DeckRefresh.None));
         var cross = RemoveButton(address, () =>
         {
+            if (Now() is not { } account) return;
             string secret = MailProviders.SecretName(provider);
             if (!Confirm(Loc.T("移除这个邮箱？", "Remove this mailbox?"),
                 Loc.Joined(Loc.T($"同时删除保存在本机的 {secret}。邮箱里的邮件不受影响。", $"This also deletes its {secret.ToLowerInvariant()} saved on this PC. The mail in the mailbox is not touched.")),
                 Loc.T("移除", "Remove"), subject: MailIdentity(provider, address, MailService(provider, account)))) return;
-            Change(s => { s.MailAccounts.RemoveAll(a => a.Id == account.Id); s.NoticeApps.RemoveAll(rule => rule.Key == account.AppKey); });
-            _mailOpen.Remove(account.Id);
-            ShowPage(MailSettingsPage);
+            Change(s => { s.MailAccounts.RemoveAll(one => one.Id == id); s.NoticeApps.RemoveAll(rule => rule.Key == key); });
+            _mailOpen.Remove(id); RefreshRows();
         });
-        Grid.SetColumn(cross, 4); row.Children.Add(cross);
+        cross.VerticalAlignment = VerticalAlignment.Center; cross.Margin = new Thickness(0, 0, -7, 0); switches.Children.Add(cross);
 
-        _mailRows.Add(readStatus);
-        var stack = new StackPanel();
-        stack.Children.Add(row); stack.Children.Add(detail);
+        var line = new DockPanel { MinHeight = 50 }; DockPanel.SetDock(icon, Dock.Left); DockPanel.SetDock(switches, Dock.Right); line.Children.Add(icon); line.Children.Add(switches); line.Children.Add(labels);
+        var details = MailDetails(Now()!, Again);
+        var stack = new StackPanel(); stack.Children.Add(line); stack.Children.Add(details);
+        _live.Add(() =>
+        {
+            var account = Now(); bool opened = _mailOpen.Contains(id), refused = account is not null && MailStateLine(account).Refused; var status = _app.Mail?.Status(id);
+            details.Visibility = opened ? Visibility.Visible : Visibility.Collapsed; arrow.RenderTransformOrigin = new Point(.5, .5); arrow.RenderTransform = opened ? new ScaleTransform(1, -1) : Transform.Identity;
+            AutomationProperties.SetItemStatus(open, opened ? Loc.T("已展开", "Expanded") : Loc.T("已收起", "Collapsed"));
+            again.Visibility = refused ? Visibility.Visible : Visibility.Collapsed; retry.Visibility = refused && status is not null ? Visibility.Visible : Visibility.Collapsed;
+            // The server's own words, where it gave any, for whoever wants them.
+            state.ToolTip = account?.Enabled == true && status is { Detail.Length: > 0 } ? status.Detail : null;
+        });
         return stack;
     }
 
-    // The line under a mailbox's address: a dot and the state, then the service and when mail last came; when the sign-in was
-    // refused, the links that enter the code again and try once more. read reads it again.
-    private FrameworkElement MailStatus(MailAccount account, MailProvider provider, out Action read)
-    {
-        var dot = new Ellipse { Width = 6, Height = 6 };
-        var state = TextLine("", 11.5, TextSecondary);
-        AutomationProperties.SetLiveSetting(state, AutomationLiveSetting.Polite);
-        TextBlock Separator() { var dotText = TextLine("·", 11.5, TextTertiary); dotText.Margin = new Thickness(6, 0, 6, 0); return dotText; }
-        var tailSeparator = Separator();
-        var tail = TextLine("", 11.5, TextSecondary);
-        var lastSeparator = Separator();
-        var last = TextLine("", 11.5, TextSecondary);
-        Button Link(string text, string name, Action act)
-        {
-            var link = ActionButton(text, act); link.Style = (Style)FindResource("SettingsLink"); link.FontSize = 11.5;
-            link.Foreground = UI.Brush(_palette.Link); link.VerticalAlignment = VerticalAlignment.Top;
-            AutomationProperties.SetName(link, text + " " + name);
-            return link;
-        }
-        var againSeparator = Separator();
-        var again = Link(provider.SignIn == MailSignIn.Microsoft ? Loc.T("重新登录", "Sign in again") : Loc.T("重新填写", "Enter again"), account.Address, () => ShowMailDialog(account));
-        var retrySeparator = Separator();
-        var retry = Link(Loc.T("重试", "Retry"), account.Address, () => _app.Mail.Retry(account.Id));
-        var line = new WrapPanel { Margin = new Thickness(0, 2, 0, 0) };
-        // The dot on the middle of the state's letters (StepLine).
-        foreach (var part in new FrameworkElement[] { new StepLine(dot, state, 6), tailSeparator, tail, lastSeparator, last, againSeparator, again, retrySeparator, retry }) line.Children.Add(part);
-        read = () =>
-        {
-            // The settings' copy, which the switches change: the row's own account is the one read when it was built.
-            var current = S.MailAccounts.FirstOrDefault(a => a.Id == account.Id) ?? account;
-            var (kind, text, refused) = MailStateLine(current);
-            state.Text = text;
-            state.SetResourceReference(TextBlock.ForegroundProperty, kind == MailDot.Problem ? "SettingsError" : "SettingsTextSecondary");
-            // The server's own words, where it gave any, for whoever wants them.
-            state.ToolTip = _app.Mail.Status(current.Id) is { Detail.Length: > 0 } status && current.Enabled ? status.Detail : null;
-            dot.Fill = kind switch { MailDot.Good => UI.Brush(_palette.Positive), MailDot.Problem => UI.Brush(_palette.Negative), _ => Brushes.Transparent };
-            dot.Stroke = kind switch { MailDot.Caution => UI.Brush(CautionColor), MailDot.Waiting => UI.Brush(_palette.InputBorder), _ => null };
-            dot.StrokeThickness = kind is MailDot.Caution or MailDot.Waiting ? 1.2 : 0;
-            tail.Text = MailService(provider, account);
-            last.Text = MailLastSeen(account) is { } seen ? Loc.T("最近收到：", "Last mail: ") + NoticeText.Relative(seen, DateTimeOffset.UtcNow) : "";
-            tail.Visibility = tailSeparator.Visibility = !refused && tail.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            last.Visibility = lastSeparator.Visibility = !refused && last.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            again.Visibility = againSeparator.Visibility = refused ? Visibility.Visible : Visibility.Collapsed;
-            retry.Visibility = retrySeparator.Visibility = refused && _app.Mail.Status(account.Id) is not null ? Visibility.Visible : Visibility.Collapsed;
-        };
-        read();
-        return line;
-    }
-
-    // An opened mailbox, laid out as the opened rows of the "应用" page: under a line that starts at the address, the server it
-    // connects to and, where it is not the address, the name it signs in with; "重新连接" (whatever its state) at the right. The
-    // service and the last mail are already on the line under the address.
-    private FrameworkElement MailDetails(MailAccount account)
+    // Where an opened mailbox connects and who signs in, with the button that connects it again, whatever its state.
+    private FrameworkElement MailDetails(MailAccount account, Action connect)
     {
         var list = new Grid { VerticalAlignment = VerticalAlignment.Center };
         list.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); list.ColumnDefinitions.Add(new ColumnDefinition());
@@ -373,23 +247,19 @@ public sealed partial class SettingsWindow
         {
             int at = list.RowDefinitions.Count;
             list.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var name = TextLine(label, 12, TextSecondary); name.Margin = new Thickness(0, at == 0 ? 0 : 4, 16, 0);
-            var text = TextLine(value, 12, TextPrimary); text.Margin = new Thickness(0, at == 0 ? 0 : 4, 0, 0); text.TextWrapping = TextWrapping.Wrap;
+            var name = TextLine(label, 12.5, TextSecondary); name.Margin = new Thickness(0, at == 0 ? 0 : 5, 16, 0);
+            var text = TextLine(value, 12.5, TextPrimary); text.Margin = new Thickness(0, at == 0 ? 0 : 5, 0, 0); text.TextWrapping = TextWrapping.Wrap;
             Grid.SetRow(name, at); Grid.SetRow(text, at); Grid.SetColumn(text, 1);
             list.Children.Add(name); list.Children.Add(text);
         }
         string host = endpoint?.Host ?? account.Host;
         Item(Loc.T("IMAP 服务器", "IMAP server"), host.Length > 0 ? Loc.T($"{host}，{MailProviders.Port} 端口", $"{host}, port {MailProviders.Port}") : Loc.T("未填写", "Not given"));
-        string user = endpoint?.UserName ?? account.Address;
-        if (!string.Equals(user, account.Address, StringComparison.OrdinalIgnoreCase)) Item(Loc.T("登录名", "Sign-in name"), user);
-        var again = ActionButton(Loc.T("重新连接", "Connect again"), () => ShowMailDialog(account));
-        again.Style = (Style)FindResource("SettingsOutlineButton"); again.VerticalAlignment = VerticalAlignment.Center; again.Margin = new Thickness(16, 0, 0, 0);
+        Item(Loc.T("登录名", "Sign-in name"), endpoint?.UserName ?? account.Address);
+        var again = ActionButton(Loc.T("重新连接…", "Connect again…"), connect);
+        again.Style = (Style)FindResource("SettingsOutlineButton"); again.FontSize = 12.5; again.VerticalAlignment = VerticalAlignment.Center; again.Margin = new Thickness(16, 0, 0, 0);
         AutomationProperties.SetName(again, Loc.T("重新连接 ", "Connect again: ") + account.Address);
-        var content = new Grid();
-        content.ColumnDefinitions.Add(new ColumnDefinition()); content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        content.Children.Add(list); Grid.SetColumn(again, 1); content.Children.Add(again);
-        return new Border { Child = content, BorderBrush = UI.Brush(_palette.RowDivider), BorderThickness = new Thickness(0, 1, 0, 0),
-            Padding = new Thickness(0, 10, 0, 10), Margin = new Thickness(44, 0, 0, 0) };
+        var content = new DockPanel(); DockPanel.SetDock(again, Dock.Right); content.Children.Add(again); content.Children.Add(list);
+        return new Border { Child = content, Padding = new Thickness(0, 2, 0, 12), Margin = new Thickness(35, 0, 0, 0) };
     }
 
     // A text input of the window that adds a mailbox: its font and colors, drawn on the frame around it (MailInputFrame).
@@ -514,7 +384,7 @@ public sealed partial class SettingsWindow
         shell.Window.Closed += (_, _) => stop.Cancel();
         if (existing is null) ShowMailProviders(shell, stop.Token); else ShowMailForm(shell, MailProviders.Find(existing.Provider), existing, stop.Token);
         shell.Window.ShowModal();
-        ShowPage(MailSettingsPage);
+        RefreshRows();
     }
 
     // The title row of a step: the back button (with back), the service's icon (with provider) and the title, which is also the window's.
@@ -884,6 +754,7 @@ public sealed partial class SettingsWindow
                     if (at < 0) s.MailAccounts.Add(draft); else { draft.Enabled = s.MailAccounts[at].Enabled; s.MailAccounts[at] = draft; }
                 });
                 shell.Window.Close();
+                Toast(Loc.T($"已连接 {draft.Address}", $"{draft.Address} connected"));
             }
             // Cancelled by the button: the window stays, with nothing to say; closed, there is nothing left to show.
             catch (OperationCanceledException) { if (!stop.IsCancellationRequested) Say(""); }

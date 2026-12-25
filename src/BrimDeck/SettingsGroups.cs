@@ -110,10 +110,6 @@ public sealed partial class SettingsWindow
     private Grid SliderRow(string title, double value, double min, double max, double tick, string unit, Action<double> changed, string? help = null)
         => SliderRow(title, value, min, max, tick, unit, changed, help, null);
 
-    // A slider row through the given values only (NumericControls).
-    private Grid StepsRow(string title, double value, double[] steps, string unit, Action<double> changed, string? help = null)
-        => SliderRow(title, value, steps[0], steps[^1], 1, unit, changed, help, steps);
-
     private Grid SliderRow(string title, double value, double min, double max, double tick, string unit, Action<double> changed, string? help, double[]? steps)
     {
         var row=new Grid { Height=44 };

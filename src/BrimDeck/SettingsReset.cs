@@ -25,7 +25,14 @@ public sealed partial class SettingsWindow
                 foreach (var (id, _) in made())
                     if ((_sub?.Id != id || _at.Page != page.Id) && make(id) is { } sub) Index(page, sub);
         }
-        return _rows.Values.Where(row => row.Value is not null && (row.Sub is null || FindSub(_pages[row.Page], row.Sub) is not null)).ToList();
+        var there = new Dictionary<(SettingsPage, string), bool>();
+        bool There(RowSpec row)
+        {
+            if (row.Sub is not { } sub) return true;
+            if (!there.TryGetValue((row.Page, sub), out bool found)) there[(row.Page, sub)] = found = FindSub(_pages[row.Page], sub) is not null;
+            return found;
+        }
+        return _rows.Values.Where(row => row.Value is not null && There(row)).ToList();
     }
 
     private void ResetPage()
