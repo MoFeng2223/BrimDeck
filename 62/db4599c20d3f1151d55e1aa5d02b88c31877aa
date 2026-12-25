@@ -1,0 +1,45 @@
+src/BrimDeck/Native/StartupRegistration.cs
+  h_dc4d9c798f1bc1 2-4,10-18,22-37,41-43,45-47,50-54,56-59,61-63,65,68-75,77,81-187
+  s_8d7470e7089d7c::t_fe00b9c1cc2b93 60,64,76
+src/BrimDeck/Program.cs
+  h_dc4d9c798f1bc1 19-20
+tests/BrimDeck.WindowsTests/Program.cs
+  h_dc4d9c798f1bc1 68-69,132-133
+tests/BrimDeck.WindowsTests/BrimDeck.WindowsTests.csproj
+  h_dc4d9c798f1bc1 22-23
+installer/BrimDeck.iss
+  h_dc4d9c798f1bc1 871,875,880-882
+src/BrimDeck.Core/Profiles.cs
+  h_dc4d9c798f1bc1 62
+src/BrimDeck.Core/Settings.cs
+  h_dc4d9c798f1bc1 514-515
+src/BrimDeck/SettingsWindow.cs
+  h_dc4d9c798f1bc1 441-443,703
+tests/BrimDeck.WindowsTests/StartupChecks.cs
+  h_dc4d9c798f1bc1 1-93
+src/BrimDeck/App.xaml.cs
+  h_dc4d9c798f1bc1 122-125,142-143,148,184-186,189,429
+src/BrimDeck/Native/ProcessSpeed.cs
+  h_dc4d9c798f1bc1 1-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "62db4599c20d3f1151d55e1aa5d02b88c31877aa",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_8d7470e7089d7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c16254a5-e009-4ca2-9555-3bb407b6e5a3",
+        "model": "unknown"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

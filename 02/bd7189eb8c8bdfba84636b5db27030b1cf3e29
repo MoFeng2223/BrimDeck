@@ -1,0 +1,20 @@
+tests/BrimDeck.IslandChecks/FontFaceChecks.cs
+  h_77b547a3ff5b7d 1-88
+.github/workflows/ci.yml
+  h_77b547a3ff5b7d 90-96
+src/BrimDeck/DirectText/GlyphPaint.cs
+  h_77b547a3ff5b7d 15,18-22,24-42,45,47-66,68-69,71-91,93-98,100,127,133,146
+tests/BrimDeck.IslandChecks/Program.cs
+  h_77b547a3ff5b7d 43-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "02bd7189eb8c8bdfba84636b5db27030b1cf3e29",
+  "prompts": {},
+  "humans": {
+    "h_77b547a3ff5b7d": {
+      "author": "y00812621 <yuhao84@huawei.com>"
+    }
+  }
+}

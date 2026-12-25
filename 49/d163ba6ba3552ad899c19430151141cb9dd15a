@@ -1,0 +1,37 @@
+src/BrimDeck/DragHint.cs
+  s_337918bd028df5::t_5e57ae77794f80 16
+src/BrimDeck/FileTransferDialog.cs
+  s_337918bd028df5::t_5e57ae77794f80 17
+src/BrimDeck/DrawnAutomation.cs
+  s_337918bd028df5::t_68656c8cef826e 155-169
+src/BrimDeck/ModelDateWindow.cs
+  s_337918bd028df5::t_5e57ae77794f80 13
+src/BrimDeck/MainWindow.xaml.cs
+  s_337918bd028df5::t_5e57ae77794f80 20
+src/BrimDeck/SettingsWindow.cs
+  s_337918bd028df5::t_5e57ae77794f80 18
+tests/BrimDeck.WindowsTests/DrawnAutomationTests.cs
+  s_337918bd028df5::t_68656c8cef826e 58-74
+src/BrimDeck/ControlDialog.cs
+  s_337918bd028df5::t_5e57ae77794f80 16
+src/BrimDeck/MoveOverlay.cs
+  s_337918bd028df5::t_5e57ae77794f80 28
+src/BrimDeck/IslandNotice.cs
+  s_337918bd028df5::t_5e57ae77794f80 49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.6",
+  "base_commit_sha": "49d163ba6ba3552ad899c19430151141cb9dd15a",
+  "prompts": {},
+  "sessions": {
+    "s_337918bd028df5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b4fcd344-4775-461b-9d05-a48e9fac117f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

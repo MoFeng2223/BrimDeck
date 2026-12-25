@@ -1,0 +1,26 @@
+src/BrimDeck.Core/ClipboardNotice.cs
+  s_428ca87d9b95b5::t_2b47069d92b4d8 57
+tests/BrimDeck.Tests/ClipboardNoticeTests.cs
+  s_428ca87d9b95b5::t_2b47069d92b4d8 47,56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.6",
+  "base_commit_sha": "15ac069ff902a9c24fbecadc4e1ebf9f972f4a04",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_428ca87d9b95b5": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24fc0-ec3c-7b51-9a35-df23f17a9ed9",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

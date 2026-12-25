@@ -1,0 +1,14 @@
+src/BrimDeck/MainWindow.Notices.cs
+  h_77b547a3ff5b7d 2433-2434
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "5aa9710bfad9bfafd1e445040977ce9953f5b3a4",
+  "prompts": {},
+  "humans": {
+    "h_77b547a3ff5b7d": {
+      "author": "y00812621 <yuhao84@huawei.com>"
+    }
+  }
+}

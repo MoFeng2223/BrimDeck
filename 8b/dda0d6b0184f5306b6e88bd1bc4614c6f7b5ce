@@ -1,0 +1,44 @@
+tests/BrimDeck.Tests/WslAgentRelayTests.cs
+  s_70e3a64291f244::t_77a73349f60bbe 256-264
+src/BrimDeck.Core/Agents/AgentHarnesses.cs
+  s_636eb0198621e0::t_04de38f762fc3b 760-761
+src/BrimDeck.Core/Notices/NoticeIntake.cs
+  s_636eb0198621e0::t_d7154abefb5810 26-30,46,69
+src/BrimDeck.Protocol/AgentTranscripts.cs
+  s_636eb0198621e0::t_a138775a2e8771 104-106,108-109,123,125-127,130-132,169-171,174-180,182-195,197-204,206-210,212-214,216-217,219-220,222,224
+src/BrimDeck/AgentCenter.cs
+  s_636eb0198621e0::t_2609c0c19a4176 425-426,457-458
+tests/BrimDeck.Tests/AgentHookTests.Prompts.cs
+  s_636eb0198621e0::t_1ab5f0d9b64dd4 218-237
+tests/BrimDeck.Tests/AgentSystemV2CoreTests.cs
+  s_636eb0198621e0::t_81d8aaf5f59179 158-162,178
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "8bdda0d6b0184f5306b6e88bd1bc4614c6f7b5ce",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_636eb0198621e0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "db3f7e12-a49a-4fff-8459-e8afa79e4043",
+        "model": "unknown"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_70e3a64291f244": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2723d-8d91-7ff3-aae7-17ff2f221ee1",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

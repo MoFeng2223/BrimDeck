@@ -1,0 +1,21 @@
+src/BrimDeck/MarkedLine.cs
+  s_c1bba41d2ee4d6::t_d9801e47c8cc2a 82-107
+src/BrimDeck/UsagePanel.cs
+  s_c1bba41d2ee4d6::t_d9801e47c8cc2a 887-891,896,904
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "5bf6ecafa3484a9b7e4e31ef99ab630df297ef3c",
+  "prompts": {},
+  "sessions": {
+    "s_c1bba41d2ee4d6": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "2df3e8f7-affc-4a9d-9f2e-5819a31b47dd",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "y00812621 <yuhao84@huawei.com>"
+    }
+  }
+}

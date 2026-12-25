@@ -1,0 +1,21 @@
+src/BrimDeck/MonitorProcesses.cs
+  s_c1bba41d2ee4d6::t_3a091612b3784e 483-484
+src/BrimDeck/ShelfResources.xaml
+  s_c1bba41d2ee4d6::t_3a091612b3784e 51,56,65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "f37f7e90e20f1844c9c481639cba1bff4da29324",
+  "prompts": {},
+  "sessions": {
+    "s_c1bba41d2ee4d6": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "2df3e8f7-affc-4a9d-9f2e-5819a31b47dd",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "y00812621 <yuhao84@huawei.com>"
+    }
+  }
+}

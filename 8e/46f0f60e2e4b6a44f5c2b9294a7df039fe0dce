@@ -1,0 +1,34 @@
+tests/BrimDeck.IslandChecks/SettingsSwitchChecks.cs
+  h_dc4d9c798f1bc1 207-209
+  s_8f46ffadbd42db::t_31e1b744d2709d 2,5,167,175-206,210-226
+  s_dbfc84334feaee::t_276f275bff0fd8 227-228
+docs/en-US/music-players.md
+  s_dbfc84334feaee::t_80a42c17a80934 70-71
+docs/zh-CN/music-players.md
+  s_dbfc84334feaee::t_e37c3c5fecd332 70-71
+src/BrimDeck/Native/MediaSessions.cs
+  s_dbfc84334feaee::t_34fa78adc9d452 67-69,97,520-522,525-526
+src/BrimDeck/SettingsMusic.cs
+  s_dbfc84334feaee::t_a1d84afee07f25 559-571
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "8e46f0f60e2e4b6a44f5c2b9294a7df039fe0dce",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_dbfc84334feaee": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4218d47e-67ff-4e2f-a824-8a044fa1b1cf",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

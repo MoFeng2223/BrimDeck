@@ -1,0 +1,22 @@
+src/BrimDeck/InteractionFx.Draw.cs
+  h_77b547a3ff5b7d 140
+tests/BrimDeck.Tests/SmoothCornerRuleTests.cs
+  h_77b547a3ff5b7d 22-23,86
+src/BrimDeck/SmoothBorder.cs
+  h_77b547a3ff5b7d 61-62,64,66-67,69,71-84
+tests/BrimDeck.IslandChecks/ThemeInteractionChecks.cs
+  h_77b547a3ff5b7d 197,215-231
+src/BrimDeck/InteractionFx.Shapes.cs
+  h_77b547a3ff5b7d 23-24,50-51,83,85
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "8eb7b0244c61d61278b146b9f501a3b2b9159f24",
+  "prompts": {},
+  "humans": {
+    "h_77b547a3ff5b7d": {
+      "author": "y00812621 <yuhao84@huawei.com>"
+    }
+  }
+}

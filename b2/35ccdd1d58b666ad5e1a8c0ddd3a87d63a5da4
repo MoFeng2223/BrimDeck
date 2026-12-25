@@ -1,0 +1,35 @@
+src/BrimDeck/NoticeLetter.cs
+  s_184649f4ad4bd5::t_9b5934fe078f3b 54
+src/BrimDeck.Core/Notices/NoticeGlow.cs
+  s_80c87ec9c700e4::t_d84793ef01d27b 1-31
+src/BrimDeck/MainWindow.Notices.cs
+  s_184649f4ad4bd5::t_10d0322aee8246 1723-1727
+tests/BrimDeck.Tests/NoticeGlowTests.cs
+  s_80c87ec9c700e4::t_f6e2c10fc911df 1-45
+tests/BrimDeck.Tests/Program.cs
+  s_184649f4ad4bd5::t_de8e70dda5f650 89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b235ccdd1d58b666ad5e1a8c0ddd3a87d63a5da4",
+  "prompts": {},
+  "sessions": {
+    "s_184649f4ad4bd5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e048f60-a4a9-4f24-9062-0aa67cde60e1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_80c87ec9c700e4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74c35216-0e00-4938-8803-7edc8b7f2f73",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

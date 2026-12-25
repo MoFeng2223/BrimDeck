@@ -1,0 +1,19 @@
+tests/BrimDeck.IslandChecks/TextPlacementChecks.cs
+  s_c1bba41d2ee4d6::t_53c83e69873ff2 246
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "c870f3fbe18d7e5b80c76ac06977dfb26c11d8dc",
+  "prompts": {},
+  "sessions": {
+    "s_c1bba41d2ee4d6": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "2df3e8f7-affc-4a9d-9f2e-5819a31b47dd",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "y00812621 <yuhao84@huawei.com>"
+    }
+  }
+}
