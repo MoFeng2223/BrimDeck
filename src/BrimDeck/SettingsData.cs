@@ -81,7 +81,7 @@ public sealed partial class SettingsWindow
         return row.DefaultText(part is null ? DataHome.Default : follows).Keeps(moved).ResetBy(() => AskDataMove(part, part is null ? DataHome.Default : DataHome.Root))
             .Message(() => DataError(part) is { } error ? new(DataStartup.FolderProblem(error) + Loc.T("", " ") + (part is { } one ? PartPaused(one)
                     : Loc.T("存放在这里的数据暂停保存，接入后自动恢复。", "What is kept here is not saved; it resumes once the folder is back.")), MessageKind.Bad)
-                : part is null && DataHome.Places.Leftover is { } leftover ? new(Loc.T($"原位置还有 {leftover.Files.Count} 个文件未删除", $"{leftover.Files.Count} {(leftover.Files.Count == 1 ? "file" : "files")} could not be deleted from the old place"), MessageKind.Plain,
+                : part is null && DataHome.Places.Leftover is { } leftover ? new(Loc.T($"原位置还有 {leftover.Files.Count} 个文件未删除", $"{leftover.Files.Count} {(leftover.Files.Count == 1 ? "file is" : "files are")} still in the old place"), MessageKind.Plain,
                     (Loc.T("查看", "Details"), () => ShowLeftover(null)), (Loc.T("重试删除", "Delete again"), () => _ = DeleteAgain()))
                 : null)
             .Body(() =>
@@ -97,7 +97,7 @@ public sealed partial class SettingsWindow
         async Task DeleteAgain()
         {
             int left = await DeleteLeftoverAsync();
-            Toast(left == 0 ? Loc.T("已删除原位置的文件", "The files in the old place were deleted") : Loc.T($"仍有 {left} 个文件无法删除", $"{left} {(left == 1 ? "file" : "files")} still cannot be deleted"));
+            Toast(left == 0 ? Loc.T("已删除原位置的文件", "The files in the old place were deleted") : Loc.T($"仍有 {left} 个文件未删除", $"{left} {(left == 1 ? "file is" : "files are")} still not deleted"));
         }
     }
 
@@ -192,29 +192,29 @@ public sealed partial class SettingsWindow
         return new(checks, existing, saved, existingSize, canGrant);
     }
 
-    // The new place against the folders the data is in now: neither inside one nor holding one. The data folder is checked
-    // against where it is and every part kept apart (a part's folder holds only its own names, so the data folder cannot share it);
-    // a part only against the data folder, which it may also be put back in. A failure says which folder it meets, and how.
+    // The new place against the folders the data is in now (DataHome.Conflict, which the move checks again). A failure says
+    // which folder it meets, and how.
     private static DataCheck Overlap(DataPart? part, string from, string to)
     {
-        var folders = new List<(string Folder, string Name)>();
-        if (part is null)
+        // The same place again has a line of its own.
+        if (!DataHome.Same(from, to) && DataHome.Conflict(DataHome.Places, part, to) is { } met)
         {
-            folders.Add((from, Loc.T("当前数据位置", "the current data folder")));
-            foreach (var (apart, folder) in DataHome.Places.Parts) folders.Add((folder, Loc.T($"“{PartName(apart)}”单独设置的位置", $"the folder chosen for {PartName(apart)}")));
+            string name = met.Part is not { } other ? part is null ? Loc.T("当前数据位置", "the current data folder") : Loc.T("数据位置", "the data folder")
+                : other == part ? Loc.T("这一项的当前位置", "this part's current folder")
+                : Loc.T($"“{PartName(other)}”单独设置的位置", $"the folder chosen for {PartName(other)}");
+            return new(false, met.How switch
+            {
+                DataMeeting.Same => Loc.T($"新位置就是{name}", $"The new place is {name}"),
+                DataMeeting.Inside => Loc.T($"新位置在{name}之内", $"The new place is inside {name}"),
+                _ => Loc.T($"新位置包含{name}", $"The new place holds {name}"),
+            });
         }
-        else if (!DataHome.Same(to, DataHome.Root)) folders.Add((DataHome.Root, Loc.T("数据位置", "the data folder")));
-        foreach (var (folder, name) in folders)
-        {
-            if (DataHome.Same(folder, from) && DataHome.Same(to, from)) continue;
-            if (DataHome.Same(to, folder)) return new(false, Loc.T($"新位置就是{name}", $"The new place is {name}"));
-            if (DataHome.Within(to, folder)) return new(false, Loc.T($"新位置在{name}之内", $"The new place is inside {name}"));
-            if (DataHome.Within(folder, to)) return new(false, Loc.T($"新位置包含{name}", $"The new place holds {name}"));
-        }
+        bool apart = DataHome.Places.Parts.Count > 0;
         return new(true, part is null
-            ? DataHome.Places.Parts.Count > 0 ? Loc.T("不在当前数据位置和各项单独设置的位置之内，也不包含它们", "Neither inside the current data folder or a part's own folder, nor holding one")
+            ? apart ? Loc.T("不在当前数据位置和各项单独设置的位置之内，也不包含它们", "Neither inside the current data folder or a part's own folder, nor holding one")
                 : Loc.T("不在当前数据位置之内，也不包含当前数据位置", "Neither inside the current data folder nor holding it")
-            : Loc.T("不在数据位置之内，也不包含数据位置", "Neither inside the data folder nor holding it"));
+            : apart ? Loc.T("不与数据位置和各项单独存放的数据重叠", "Does not overlap the data folder or the data kept in folders of its own")
+                : Loc.T("不在数据位置之内，也不包含数据位置", "Neither inside the data folder nor holding it"));
     }
 
     // Writing is tried in the target itself: made if missing, then removed again with the folders above it made for it.
@@ -472,9 +472,10 @@ public sealed partial class SettingsWindow
         shell.Window.Content = SyncDialogFrame(title, body, shell.Window.Close);
     }
 
-    private void StartDataMove(Window dialog, DataMoveRequest request)
+    private async void StartDataMove(Window dialog, DataMoveRequest request)
     {
-        if (!DataMover.Start(request))
+        dialog.IsEnabled = false;
+        if (!await Task.Run(() => DataMover.Start(request)))
         {
             dialog.Close();
             SaveStatus(Loc.T("无法开始迁移，数据保持原样。", "The move could not start; the data is unchanged."), true);
@@ -508,6 +509,7 @@ public sealed partial class SettingsWindow
             DataMove.Missing => Loc.T("找不到新位置，可能是磁盘被拔出或网络位置断开。", "The new place cannot be found. A drive may have been unplugged, or a network location disconnected."),
             DataMove.Mismatch => Loc.T($"核对时发现复制的文件与原文件大小不一致：{file}", $"A copy does not match its original in size: {file}"),
             DataMove.Exists => Loc.T($"新位置已有同名文件：{file}", $"The new place already has a file of the same name: {file}"),
+            "overlap" => Loc.T($"新位置与正在使用的数据位置重叠：{file}", $"The new place overlaps a folder in use: {file}"),
             "busy" => Loc.T("BrimDeck 没有在 60 秒内关闭。", "BrimDeck did not close within 60 seconds."),
             "source-unavailable" => Loc.T($"无法读取原位置 {file}。请检查磁盘连接和读取权限。", $"Cannot read the original folder {file}. Check the drive and read permissions."),
             _ => result.Detail.Length > 0 ? result.Detail : Loc.T("发生了未知错误。", "Something unexpected went wrong."),
@@ -548,10 +550,12 @@ public sealed partial class SettingsWindow
         DataMove.InUse => Loc.T("文件正被其他程序使用", "In use by another program"),
         DataMove.Denied => Loc.T("拒绝访问", "Access denied"),
         DataMove.Missing => Loc.T("找不到文件", "Not found"),
+        DataMove.NotCopied => Loc.T("新位置中没有此文件", "Not in the new place"),
+        DataMove.Changed => Loc.T("与新位置中的文件不一致", "Differs from the new place"),
         _ => Loc.T("无法删除", "Could not be deleted"),
     };
 
-    // The files the move could not delete from the old place: open it, delete them again, or later.
+    // The files the move left in the old place: open it, delete them again, or later.
     private void ShowLeftover(DataMoveResult? result)
     {
         if (DataHome.Places.Leftover is not { } leftover) return;
@@ -562,7 +566,7 @@ public sealed partial class SettingsWindow
         var intro = TextLine(Intro(Loc.T("，正在计算占用的空间", "; reading the space they take")), 12.5, TextPrimary);
         intro.TextWrapping = TextWrapping.Wrap; body.Children.Add(intro);
         string Intro(string takes) => Loc.T($"BrimDeck 现在使用 {now}。原位置 {leftover.Folder} 有 {leftover.Files.Count} 个文件没有删除{takes}：",
-            $"BrimDeck now uses {now}. {leftover.Files.Count} files in {leftover.Folder} could not be deleted{takes}:");
+            $"BrimDeck now uses {now}. {leftover.Files.Count} {(leftover.Files.Count == 1 ? "file" : "files")} in {leftover.Folder} {(leftover.Files.Count == 1 ? "was" : "were")} not deleted{takes}:");
         // The old place may be on a drive that is slow or gone; when it cannot be reached, no size is given.
         async void Measure()
         {
@@ -588,8 +592,12 @@ public sealed partial class SettingsWindow
             var more = TextLine(Loc.T($"还有 {leftover.Files.Count - 8} 个", $"{leftover.Files.Count - 8} more"), 12, TextSecondary); more.Margin = new Thickness(0, 6, 0, 0); list.Children.Add(more);
         }
         body.Children.Add(list);
-        var note = TextLine(Loc.T("这些文件已不再使用，可以手动删除。删除之前，“常规 › 存储”中会一直显示这条提醒；下次启动时也会自动重试删除。",
-            "These files are no longer used and can be deleted by hand. Until then General › Storage shows this; BrimDeck also tries again at its next start."), 12, TextSecondary);
+        // Files not known to be in the new place are kept, however often deleting is tried.
+        var note = TextLine(leftover.Files.Any(file => file.Length is null)
+            ? Loc.T("与新位置不一致或新位置中没有的文件可能在迁移期间有改动，BrimDeck 不会删除。请核对并将需要的内容复制到新位置，再手动删除。处理之前，“常规 › 存储”中会一直显示这条提醒。",
+                "Files that differ from the new place or are not in it may have changed during the move; BrimDeck does not delete them. Check them, copy what you need to the new place, then delete them by hand. Until then General › Storage shows this.")
+            : Loc.T("这些文件已不再使用，可以手动删除。删除之前，“常规 › 存储”中会一直显示这条提醒；下次启动时也会自动重试删除。",
+                "These files are no longer used and can be deleted by hand. Until then General › Storage shows this; BrimDeck also tries again at its next start."), 12, TextSecondary);
         note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(0, 12, 0, 0); body.Children.Add(note);
         var status = TextLine("", 12, _palette.Negative); status.TextWrapping = TextWrapping.Wrap; status.Margin = new Thickness(0, 8, 0, 0); status.Visibility = Visibility.Collapsed;
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
@@ -603,7 +611,7 @@ public sealed partial class SettingsWindow
             again!.IsEnabled = false;
             int left = await DeleteLeftoverAsync();
             if (left == 0) shell.Window.Close();
-            else { status.Text = Loc.T($"仍有 {left} 个文件无法删除。", $"{left} files still cannot be deleted."); status.Visibility = Visibility.Visible; again.IsEnabled = true; }
+            else { status.Text = Loc.T($"仍有 {left} 个文件未删除。", $"{left} {(left == 1 ? "file is" : "files are")} still not deleted."); status.Visibility = Visibility.Visible; again.IsEnabled = true; }
         }, true);
         again.Margin = new Thickness(8, 0, 0, 0);
         buttons.Children.Add(open); buttons.Children.Add(later); buttons.Children.Add(again); body.Children.Add(buttons);
@@ -613,15 +621,8 @@ public sealed partial class SettingsWindow
     // Deletes the leftover files again; returns how many stay.
     private async Task<int> DeleteLeftoverAsync()
     {
-        if (DataHome.Places.Leftover is not { } leftover) return 0;
-        var left = await Task.Run(() =>
-        {
-            var left = DataMove.DeleteAgain(leftover);
-            try { DataHome.Save(DataHome.Places with { Leftover = left.Count > 0 ? leftover with { Files = left } : null }); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-            return left;
-        });
+        int left = await Task.Run(DataMove.CleanLeftover);
         RefreshRows();
-        return left.Count;
+        return left;
     }
 }

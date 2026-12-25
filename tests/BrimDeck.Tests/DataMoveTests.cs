@@ -20,6 +20,9 @@ static class DataMoveTests
             Reasons(check);
             AgendaWaits(Path.Combine(root, "data-agenda"), check);
             Jobs(Path.Combine(root, "data-jobs"), check);
+            Conflicts(Path.Combine(root, "data-conflicts"), check);
+            Returned(Path.Combine(root, "data-returned"), check);
+            Meanwhile(Path.Combine(root, "data-meanwhile"), check);
             Removal(Path.Combine(root, "data-uninstall"), check);
         }
         finally { DataHome.UseDefault(original); }
@@ -206,24 +209,51 @@ static class DataMoveTests
 
     private static void Leftovers(string folder, Action<string, bool> check)
     {
-        string from = Path.Combine(folder, "from");
+        DataHome.UseDefault(Path.Combine(folder, "home"));
+        string from = Path.Combine(folder, "from"), shelf = Path.Combine(folder, "shelf");
+        // The shelf is kept in a folder of its own now; what is under "from" is the old place.
+        DataHome.Save(DataPlaces.Defaults.WithPart(DataPart.Shelf, shelf));
         Directory.CreateDirectory(Path.Combine(from, "shelf"));
         string locked = Path.Combine(from, "shelf", "held.dat");
         File.WriteAllText(locked, "held");
         File.WriteAllText(Path.Combine(from, "shelf", "free.dat"), "free");
         List<DataLeftoverFile> left;
+        var (files, folders) = DataMove.List(from, ["shelf"]);
+        var copy = new DataMove.Copy(from, shelf);
+        copy.Run(files, folders, null, CancellationToken.None);
         using (new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.None))
-            left = DataMove.Delete(from, ["shelf"]);
+            left = DataMove.DeleteCopied(from, ["shelf"], copy.Copied);
         check("data leftover: a file in use stays and says why", left is [{ Reason: DataMove.InUse }] && left[0].Path == Path.Combine("shelf", "held.dat"));
         check("data leftover: the other files go", !File.Exists(Path.Combine(from, "shelf", "free.dat")));
         var again = DataMove.DeleteAgain(new DataLeftover(from, left));
         check("data leftover: deleted once free, with its folder", again.Count == 0 && !Directory.Exists(Path.Combine(from, "shelf")));
         check("data leftover: a file already gone counts as deleted", DataMove.DeleteAgain(new DataLeftover(from, left)).Count == 0);
+
+        // As recorded by earlier versions, without size and time: only what is the same in the place used now is deleted, whether
+        // the file or the folder it is in was recorded.
+        string kept = Path.Combine(shelf, "shelf", "held.dat");
+        foreach (string recorded in new[] { "shelf\\held.dat", "shelf" })
+        {
+            var old = new DataLeftover(from, [new(recorded, DataMove.InUse)]);
+            Directory.CreateDirectory(Path.Combine(from, "shelf"));
+            File.WriteAllText(locked, "edited");
+            var differs = DataMove.DeleteAgain(old);
+            check("data leftover: an old record of a differing file deletes nothing " + recorded, differs is [{ Reason: DataMove.Changed }] && File.Exists(locked));
+            File.Copy(kept, locked, true);
+            check("data leftover: an old record of a file that is in the new place is deleted " + recorded, DataMove.DeleteAgain(old).Count == 0 && !Directory.Exists(Path.Combine(from, "shelf")) && File.Exists(kept));
+        }
+        // Versions without these checks delete every listed file under the folder, but refuse a full path.
+        DataHome.Save(DataHome.Places with { Leftover = new(from, [new("shelf\\new.ics", DataMove.NotCopied), new("shelf.dat", DataMove.InUse) { Length = 1, Written = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc) }]) });
+        string text = File.ReadAllText(DataHome.PlacePath);
+        var written = DataHome.Places.Leftover!.Files;
+        check("data leftover: a file not copied is written with its full path and read back as it was", text.Contains(System.Text.Json.JsonEncodedText.Encode(Path.Combine(from, "shelf", "new.ics")).ToString())
+            && text.Contains("\"shelf.dat\"") && DataHome.Load().Leftover!.Files.SequenceEqual(written));
     }
 
     private static void Overlaps(Action<string, bool> check)
     {
         check("data paths: inside", DataHome.Within(@"D:\Data\BrimDeck\sub", @"D:\Data\BrimDeck") && DataHome.Within(@"d:\data\brimdeck", @"D:\Data\BrimDeck\"));
+        check("data paths: inside a drive root", DataHome.Within(@"D:\Data", @"D:\") && !DataHome.Within(@"D:\", @"D:\Data"));
         check("data paths: a name that only starts the same is not inside", !DataHome.Within(@"D:\Data\BrimDeck2", @"D:\Data\BrimDeck"));
         check("data paths: same ignores case and the last separator", DataHome.Same(@"D:\Data\BrimDeck\", @"d:\data\brimdeck"));
     }
@@ -247,18 +277,122 @@ static class DataMoveTests
         check("data agenda: read once the folder is there", read.State != AgendaReadState.Unavailable && Directory.Exists(Path.Combine(missing, AgendaFolder.FolderName)));
     }
 
-    private sealed class View : IDataMoveView
+    private sealed class View(Action<DataMoveStep>? at = null) : IDataMoveView
     {
         public readonly List<DataMoveStep> Steps = [];
         public bool Stopped;
-        public void Step(DataMoveStep step) => Steps.Add(step);
+        public void Step(DataMoveStep step) { Steps.Add(step); at?.Invoke(step); }
         public void Total(int files, long bytes) { }
         public void Progress(int done, long bytes) { }
         public void NoCancel() => Stopped = true;
     }
 
-    private static DataMoveResult Move(string kind, DataPart? part, string from, string to, string mode = "move", long free = long.MaxValue, bool keep = false, CancellationToken stop = default)
-        => DataMoveJob.Run(new DataMoveRequest { Kind = kind, Part = part, From = from, To = to, Mode = mode, KeepOld = keep }, new View(), _ => free, _ => true, stop);
+    private static DataMoveResult Move(string kind, DataPart? part, string from, string to, string mode = "move", long free = long.MaxValue, bool keep = false, CancellationToken stop = default, Action<DataMoveStep>? at = null)
+        => DataMoveJob.Run(new DataMoveRequest { Kind = kind, Part = part, From = from, To = to, Mode = mode, KeepOld = keep }, new View(at), _ => free, _ => true, stop);
+
+    // A place that meets data in use is refused by the rule the settings show, and by the move whatever the request says.
+    private static void Conflicts(string folder, Action<string, bool> check)
+    {
+        string home = Path.Combine(folder, "home"), own = Path.Combine(folder, "own"), other = Path.Combine(folder, "other");
+        DataHome.UseDefault(home);
+        string item = Path.Combine(own, "agenda", "events", "x.ics"), clip = Path.Combine(other, "shelf", "a.html");
+        foreach (string file in new[] { item, clip, Path.Combine(home, "settings.json") })
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, "kept");
+        }
+        var places = DataPlaces.Defaults.WithPart(DataPart.Agenda, own).WithPart(DataPart.Shelf, other);
+        DataHome.Save(places);
+        DataConflict? Met(DataPart? part, string to) => DataHome.Conflict(places, part, to);
+        check("data conflict: a part inside its own data", Met(DataPart.Agenda, Path.Combine(own, "agenda", "deep")) is { Part: DataPart.Agenda, How: DataMeeting.Inside });
+        check("data conflict: a part inside another part's data", Met(DataPart.Agenda, Path.Combine(other, "shelf")) is { Part: DataPart.Shelf, How: DataMeeting.Inside });
+        check("data conflict: a part whose names would hold its current folder", DataHome.Conflict(places.WithPart(DataPart.Agenda, Path.Combine(folder, "up", "agenda", "deep")), DataPart.Agenda, Path.Combine(folder, "up")) is { Part: DataPart.Agenda, How: DataMeeting.Holds });
+        check("data conflict: a part inside the data folder", Met(DataPart.Agenda, Path.Combine(home, "sub")) is { Part: null, How: DataMeeting.Inside });
+        check("data conflict: a part where it is, kept apart or not", Met(DataPart.Agenda, own) is { Part: DataPart.Agenda, How: DataMeeting.Same } && Met(DataPart.Themes, home) is { Part: null, How: DataMeeting.Same });
+        check("data conflict: a part may share another's folder, sit beside its own data and go back to the data folder",
+            Met(DataPart.Agenda, other) is null && Met(DataPart.Agenda, Path.Combine(own, "beside")) is null && Met(DataPart.Agenda, home) is null);
+        check("data conflict: the data folder inside, holding or in place of a part's folder", Met(null, Path.Combine(own, "sub")) is { How: DataMeeting.Inside }
+            && Met(null, folder) is { How: DataMeeting.Holds } && Met(null, own) is { Part: DataPart.Agenda, How: DataMeeting.Same } && Met(null, Path.Combine(folder, "free")) is null);
+
+        foreach (string mode in new[] { "move", "replace", "use" })
+        {
+            var nested = Move("part", DataPart.Agenda, own, Path.Combine(own, "agenda", "deep"), mode);
+            check("data conflict: the move itself refuses and touches nothing, " + mode, !nested.Ok && nested.Reason == "overlap" && File.Exists(item)
+                && !Directory.Exists(nested.To) && DataHome.Load().Parts[DataPart.Agenda] == own);
+        }
+        // The same folder under another name.
+        string link = Path.Combine(folder, "link");
+        using (var made = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{own}\"") { CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true })!)
+            made.WaitForExit();
+        check("data conflict: a junction to the folder is the folder", Directory.Exists(link) && Met(DataPart.Agenda, Path.Combine(link, "agenda", "deep")) is { How: DataMeeting.Inside }
+            && Met(DataPart.Agenda, link) is { How: DataMeeting.Same } && DataHome.InUse(link, places)(@"agenda\events\x.ics"));
+        Directory.Delete(link);
+    }
+
+    // A -> B leaves a file at A; once the data is at A again, that file is the data in use.
+    private static void Returned(string folder, Action<string, bool> check)
+    {
+        string home = Path.Combine(folder, "home"), a = Path.Combine(folder, "a"), b = Path.Combine(folder, "b");
+        foreach (string mode in new[] { "replace", "use" })
+        {
+            DataHome.UseDefault(home);
+            foreach (string old in new[] { home, a, b }) if (Directory.Exists(old)) Directory.Delete(old, true);
+            Directory.CreateDirectory(Path.Combine(a, "agenda"));
+            string file = Path.Combine(a, "shelf.dat"), item = Path.Combine(a, "agenda", "x.ics");
+            File.WriteAllText(file, "first"); File.WriteAllText(item, "x");
+            DataHome.Save(new DataPlaces { Root = a });
+            using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read)) Move("root", null, a, b);
+            var record = DataHome.Load().Leftover!;
+            check("data returned: the locked file is recorded as it was copied, " + mode, record.Files is [{ Path: "shelf.dat", Reason: DataMove.InUse, Length: 5 }]);
+            File.WriteAllText(Path.Combine(b, "shelf.dat"), "latest");
+            var back = Move("root", null, b, a, mode);
+            string now = mode == "use" ? "first" : "latest";
+            check("data returned: the record goes when the place is used again, " + mode, back.Ok && DataHome.Load() is { Leftover: null } places && places.Root == a && File.ReadAllText(file) == now);
+            // A record earlier versions kept through the switch, as they wrote it.
+            string json(string path) => System.Text.Json.JsonSerializer.Serialize(path);
+            File.WriteAllText(DataHome.PlacePath, $"{{\"root\":{json(a)},\"leftover\":{{\"folder\":{json(a)},\"files\":[{{\"path\":\"shelf.dat\",\"reason\":\"in-use\"}},{{\"path\":\"agenda\",\"reason\":\"denied\"}}]}}}}");
+            DataHome.Load();
+            check("data returned: cleaning up deletes no data in use, " + mode, DataMove.CleanLeftover() == 0 && File.ReadAllText(file) == now && (mode == "use" || File.Exists(item)) && DataHome.Load().Leftover is null);
+        }
+        // The data folder is in use again, but not for a part kept apart since: its old file is still a leftover.
+        string apart = Path.Combine(folder, "apart"), held = Path.Combine(a, "themes", "t.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(held)!);
+        File.WriteAllText(held, "t");
+        using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.Read)) Move("part", DataPart.Themes, a, apart);
+        check("data returned: an old file of a part kept apart is still cleaned up", DataHome.Load().Leftover is { Files.Count: 1 } && DataMove.CleanLeftover() == 0
+            && !Directory.Exists(Path.Combine(a, "themes")) && File.Exists(Path.Combine(apart, "themes", "t.json")) && DataHome.Load().Leftover is null);
+    }
+
+    // Files another program writes in the old place while the data moves.
+    private static void Meanwhile(string folder, Action<string, bool> check)
+    {
+        string home = Path.Combine(folder, "home"), a = Path.Combine(folder, "a"), b = Path.Combine(folder, "b");
+        DataHome.UseDefault(home);
+        string events = Path.Combine(a, "agenda", "events");
+        Directory.CreateDirectory(events);
+        string Old(string name) => Path.Combine(events, name);
+        foreach (string name in new[] { "same.ics", "length.ics", "time.ics" }) File.WriteAllText(Old(name), "before");
+        File.SetAttributes(Old("same.ics"), FileAttributes.ReadOnly);
+        DataHome.Save(DataPlaces.Defaults.WithPart(DataPart.Agenda, a));
+        var moved = Move("part", DataPart.Agenda, a, b, at: step =>
+        {
+            if (step != DataMoveStep.Checking) return;
+            File.WriteAllText(Old("late.ics"), "late");
+            File.WriteAllText(Old("length.ics"), "changed since");
+            File.WriteAllText(Old("time.ics"), "after!");
+            File.SetLastWriteTimeUtc(Old("time.ics"), DateTime.UtcNow.AddMinutes(1));
+        });
+        File.SetAttributes(Path.Combine(b, "agenda", "events", "same.ics"), FileAttributes.Normal);
+        string? Why(string name) => DataHome.Load().Leftover?.Files.SingleOrDefault(file => file.Path == Path.Combine("agenda", "events", name))?.Reason;
+        check("data meanwhile: the move goes through and the unchanged file is deleted", moved.Ok && DataHome.Folder(DataPart.Agenda) == b && !File.Exists(Old("same.ics")) && Why("same.ics") is null);
+        check("data meanwhile: files written or changed since the copy stay and are listed", File.ReadAllText(Old("late.ics")) == "late" && File.ReadAllText(Old("length.ics")) == "changed since" && File.ReadAllText(Old("time.ics")) == "after!"
+            && Why("late.ics") == DataMove.NotCopied && Why("length.ics") == DataMove.Changed && Why("time.ics") == DataMove.Changed);
+        check("data meanwhile: deleting again keeps them", DataMove.CleanLeftover() == 3 && Directory.GetFiles(events).Length == 3 && DataHome.Load().Leftover!.Files.Count == 3);
+        // Taken over by hand: one copied to the new place, one deleted.
+        File.Copy(Old("late.ics"), Path.Combine(b, "agenda", "events", "late.ics"));
+        File.Delete(Old("time.ics"));
+        check("data meanwhile: one put in the new place by hand can go", DataMove.CleanLeftover() == 1 && Directory.GetFiles(events).Length == 1 && Why("length.ics") == DataMove.Changed);
+    }
 
     private static void Jobs(string folder, Action<string, bool> check)
     {

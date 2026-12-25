@@ -1,7 +1,7 @@
 namespace BrimDeck.Core;
 
-// A file to move, by its path under the folder it is moved from.
-public sealed record DataFile(string Relative, long Length);
+// A file to move, by its path under the folder it is moved from. Written: when it was last written, once it is copied.
+public sealed record DataFile(string Relative, long Length, DateTime Written = default);
 
 // Why a step of a move failed: a code (DataMove.Reason) and the file it failed at, relative to the folder it was in.
 public sealed class DataMoveException(string reason, string path, Exception? inner = null)
@@ -16,7 +16,9 @@ public sealed class DataMoveException(string reason, string path, Exception? inn
 public static class DataMove
 {
     public const string DiskFull = "disk-full", InUse = "in-use", Denied = "denied", Missing = "missing", Mismatch = "mismatch",
-        Exists = "exists", Other = "other", Cancelled = "cancelled";
+        Exists = "exists", Other = "other", Cancelled = "cancelled",
+        // Why a file stays in an old place: the new one has no such file, or one that differs.
+        NotCopied = "not-copied", Changed = "changed";
 
     // Links are neither followed nor moved: what is behind one is not BrimDeck's to copy or delete. Hidden and system files are.
     // The top-level names moved from a folder: the given ones that are there, or (names null) everything in it but skip.
@@ -54,8 +56,9 @@ public static class DataMove
             folders.Add(name);
             Walk(new DirectoryInfo(path), entry =>
             {
+                if (Linked(entry)) return;
                 string relative = Path.GetRelativePath(from, entry.FullName);
-                if (entry is FileInfo file) files.Add(new(relative, file.Length)); else if (!Linked(entry)) folders.Add(relative);
+                if (entry is FileInfo file) files.Add(new(relative, file.Length)); else folders.Add(relative);
             });
         }
         return (files, folders);
@@ -66,9 +69,8 @@ public static class DataMove
     {
         foreach (var entry in folder.EnumerateFileSystemInfos("*", Shallow).ToList())
         {
-            if (entry is FileInfo file) { if (!Linked(file)) visit(file); continue; }
             visit(entry);
-            if (!Linked(entry)) Walk((DirectoryInfo)entry, visit);
+            if (entry is DirectoryInfo inner && !Linked(inner)) Walk(inner, visit);
         }
     }
     private static bool Linked(FileSystemInfo entry) => (entry.Attributes & FileAttributes.ReparsePoint) != 0;
@@ -78,6 +80,9 @@ public static class DataMove
     public sealed class Copy(string from, string to)
     {
         private readonly List<string> _files = [], _folders = [];
+        private readonly List<DataFile> _copied = [];
+        // The files copied, each as it was right before its copy.
+        public IReadOnlyList<DataFile> Copied => _copied;
         public int Retries { get; set; } = 6;
         public TimeSpan RetryDelay { get; set; } = TimeSpan.FromSeconds(1);
 
@@ -94,7 +99,12 @@ public static class DataMove
                 if (File.Exists(target)) throw new DataMoveException(Exists, file.Relative);
                 for (int attempt = 0; ; attempt++)
                 {
-                    try { File.Copy(source, target, false); _files.Add(target); break; }
+                    try
+                    {
+                        var now = new FileInfo(source);
+                        var taken = file with { Length = now.Length, Written = now.LastWriteTimeUtc };
+                        File.Copy(source, target, false); _files.Add(target); _copied.Add(taken); break;
+                    }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
                         // A copy cut off part way (a full disk) leaves its start behind: it goes with the rest.
@@ -145,7 +155,8 @@ public static class DataMove
         }
     }
 
-    // Deletes the entries from a folder, file by file; returns those that stayed. Folders left empty go too.
+    // Deletes the entries from a folder, whatever is in them now, for removing the data for good (DataRemoval); a move deletes
+    // only what it copied (DeleteCopied). Returns the files that stayed. Folders left empty go too.
     public static List<DataLeftoverFile> Delete(string from, IEnumerable<string> entries)
     {
         var left = new List<DataLeftoverFile>();
@@ -185,22 +196,120 @@ public static class DataMove
         return left;
     }
 
-    // Deletes leftover files again; returns those that still stay. A file already gone counts as deleted.
-    public static List<DataLeftoverFile> DeleteAgain(DataLeftover leftover)
+    // After the switch: deletes from the old place the files that were copied and are still as they were then, and the folders
+    // left empty. Returns what stays: files that could not be deleted, and those written there or changed since the copy, which
+    // another program (one that syncs the planner's folder) may do at any time.
+    public static List<DataLeftoverFile> DeleteCopied(string from, IReadOnlyList<string>? names, IReadOnlyList<DataFile> copied)
     {
         var left = new List<DataLeftoverFile>();
-        var checkedPaths = new List<string>();
+        var used = DataHome.InUse(from, DataHome.Places);
+        foreach (var file in copied)
+            if (!used(file.Relative) && Remove(from, new(file.Relative, "") { Length = file.Length, Written = file.Written }) is { } stays) left.Add(stays);
+        var listed = left.Select(file => file.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (string name in Entries(from, names, DataHome.StaysHome))
+                try
+                {
+                    RemoveEmptyTree(Path.Combine(from, name));
+                    foreach (string path in Under(from, name))
+                        if (!listed.Contains(path) && !used(path)) left.Add(new(path, NotCopied));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { left.Add(new(name, Reason(ex))); }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        return left;
+    }
+
+    // Tries the files an earlier move left behind again and records those that still stay; returns how many do. Both BrimDeck's
+    // start and "Delete again" in the settings come here.
+    public static int CleanLeftover()
+    {
+        lock (Cleaning)
+        {
+            if (DataHome.Places.Leftover is not { } leftover) return 0;
+            var left = DeleteAgain(leftover);
+            if (left.SequenceEqual(leftover.Files)) return left.Count;
+            try { DataHome.Save(DataHome.Places with { Leftover = left.Count > 0 ? leftover with { Files = left } : null }); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            return left.Count;
+        }
+    }
+    private static readonly Lock Cleaning = new();
+
+    // Deletes leftover files again; returns those that still stay. A file already gone counts as deleted, and one that is data in
+    // use again is neither deleted nor a leftover any more.
+    public static List<DataLeftoverFile> DeleteAgain(DataLeftover leftover)
+    {
+        string folder = leftover.Folder;
+        // With its drive unplugged nothing can be told about the files.
+        if (!Directory.Exists(Path.GetPathRoot(folder))) return [.. leftover.Files];
+        var left = new List<DataLeftoverFile>(); var gone = new List<string>();
+        var used = DataHome.InUse(folder, DataHome.Places);
         foreach (var file in leftover.Files)
         {
-            if (!DataRemoval.SafeEntry(leftover.Folder, file.Path)) { left.Add(file with { Reason = Denied }); continue; }
-            checkedPaths.Add(file.Path);
-            string path = Path.Combine(leftover.Folder, file.Path);
-            if (Directory.Exists(path)) { left.AddRange(Delete(leftover.Folder, [file.Path])); continue; }
-            try { if (File.Exists(path)) { File.SetAttributes(path, FileAttributes.Normal); File.Delete(path); } }
+            if (used(file.Path)) continue;
+            if (!DataRemoval.SafeEntry(folder, file.Path)) { left.Add(file.Reason == NotCopied ? file : file with { Reason = Denied }); continue; }
+            string path = Path.Combine(folder, file.Path);
+            if (!Directory.Exists(path))
+            {
+                if (Remove(folder, file) is { } stays) left.Add(stays); else gone.Add(file.Path);
+                continue;
+            }
+            // A folder that could not be listed: each file in it is judged on its own.
+            try
+            {
+                foreach (string one in Under(folder, file.Path))
+                    if (!used(one) && Remove(folder, new(one, "")) is { } stays) left.Add(stays);
+                RemoveEmptyTree(path);
+            }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { left.Add(file with { Reason = Reason(ex) }); }
         }
-        RemoveEmptyFolders(leftover.Folder, checkedPaths);
-        return left;
+        RemoveEmptyFolders(folder, gone);
+        return [.. left.DistinctBy(file => file.Path, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    // Deletes a file from an old place if what it holds is known to be in the new one: it is as it was when copied, or the same as
+    // the file there now. Null once it is gone, otherwise the file with why it stays.
+    private static DataLeftoverFile? Remove(string folder, DataLeftoverFile file)
+    {
+        string path = Path.Combine(folder, file.Path);
+        try
+        {
+            // Held open, so that nothing writes to it between the check and the delete.
+            using var hold = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 1);
+            var old = new FileInfo(path);
+            if (old.Length != file.Length || old.LastWriteTimeUtc != file.Written)
+            {
+                var current = new FileInfo(DataHome.Current(file.Path));
+                if (!current.Exists) return new(file.Path, NotCopied);
+                if (old.Length != current.Length || old.LastWriteTimeUtc != current.LastWriteTimeUtc) return new(file.Path, Changed);
+            }
+            if (old.IsReadOnly) old.IsReadOnly = false;
+            File.Delete(path);
+            return null;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return file with { Reason = Reason(ex) }; }
+    }
+
+    // The files and links at an entry of a folder, as paths under the folder.
+    private static List<string> Under(string folder, string name)
+    {
+        string path = Path.Combine(folder, name);
+        if (File.Exists(path)) return [name];
+        var found = new List<string>();
+        if (Directory.Exists(path))
+            Walk(new DirectoryInfo(path), entry => { if (entry is FileInfo || Linked(entry)) found.Add(Path.GetRelativePath(folder, entry.FullName)); });
+        return found;
+    }
+
+    private static void RemoveEmptyTree(string folder)
+    {
+        if (!Directory.Exists(folder)) return;
+        foreach (var inner in new DirectoryInfo(folder).EnumerateDirectories("*", Shallow).ToList())
+            if (!Linked(inner)) RemoveEmptyTree(inner.FullName);
+        RemoveIfEmpty(folder);
     }
 
     // Removes the folders under from that held the given paths, once empty, innermost first.

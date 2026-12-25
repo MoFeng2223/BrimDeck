@@ -47,8 +47,8 @@ public interface IDataMoveView
     void NoCancel();
 }
 
-// The move itself (DataMover runs it with BrimDeck closed): copies, checks every copy, switches to the new place, deletes the old
-// files (unless kept). Anything that fails before the switch is taken back, so the data stays usable where it was.
+// The move itself (DataMover runs it with BrimDeck closed): copies, checks every copy, switches to the new place, deletes the
+// files copied from the old one (unless kept). Anything that fails before the switch is taken back, so the data stays usable where it was.
 public static class DataMoveJob
 {
     public static DataMoveResult Failed(DataMoveRequest request, string reason, string file, string detail = "", long needed = 0, int undoLeft = 0) => new()
@@ -71,6 +71,8 @@ public static class DataMoveJob
         var places = DataHome.Places;
         if (!DataHome.Same(from, part ? DataHome.Folder(request.Part!.Value) : DataHome.Root))
             return Failed(request, "location-changed", DataHome.PlacePath);
+        // The settings refused such a place already; the request may be older than the places, or not be theirs.
+        if (DataHome.Conflict(places, part ? request.Part : null, to) is { } met) return Failed(request, "overlap", met.Folder);
 
         // Switching to the data already there moves nothing.
         if (request.Mode == "use")
@@ -84,6 +86,13 @@ public static class DataMoveJob
         if (DataHome.FolderError(from) is { } sourceError)
             return Failed(request, "source-unavailable", from, sourceError.Message);
         window.Step(DataMoveStep.Copying);
+        // What moves is listed before anything in the new place is touched.
+        List<DataFile> files; List<string> folders;
+        try { (files, folders) = DataMove.List(from, DataMove.Entries(from, names, DataHome.StaysHome)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Failed(request, DataMove.Reason(ex), "", ex.Message); }
+        long total = files.Sum(file => file.Length);
+        if (freeFor(to) is { } free && free < total + 16L * 1024 * 1024)
+            return Failed(request, DataMove.DiskFull, "", needed: total + 16L * 1024 * 1024 - free);
         // The data already in the new place is put aside first, and put back if the move fails: a part's names are renamed
         // <name>.replaced-<date> beside it; the data folder's entries go into <folder>.replaced-<date> next to it (never the
         // folder itself: the default one keeps where the data is).
@@ -129,18 +138,6 @@ public static class DataMoveJob
                 return Failed(request, DataMove.Reason(ex), Path.GetFileName(to), ex.Message);
             }
         }
-
-        List<string> entries; List<DataFile> files; List<string> folders;
-        try
-        {
-            entries = DataMove.Entries(from, names, DataHome.StaysHome);
-            (files, folders) = DataMove.List(from, entries);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        { PutBack(); return Failed(request, DataMove.Reason(ex), "", ex.Message); }
-        long total = files.Sum(file => file.Length);
-        if (freeFor(to) is { } free && free < total + 16L * 1024 * 1024)
-        { PutBack(); return Failed(request, DataMove.DiskFull, "", needed: total + 16L * 1024 * 1024 - free); }
         window.Total(files.Count, total);
 
         var copy = new DataMove.Copy(from, to);
@@ -154,7 +151,7 @@ public static class DataMoveJob
                 lastShown = now; window.Progress(done, bytes);
             }, stop);
             window.Step(DataMoveStep.Checking);
-            DataMove.Verify(to, files);
+            DataMove.Verify(to, copy.Copied);
             if (stop.IsCancellationRequested) throw new DataMoveException(DataMove.Cancelled, "");
             window.Step(DataMoveStep.Switching);
             window.NoCancel();
@@ -168,16 +165,21 @@ public static class DataMoveJob
             return Failed(request, ex.Reason, ex.FilePath, ex.InnerException?.Message ?? "", undoLeft: left) with { Copied = files.Count };
         }
 
-        // Switched: the old files go now, unless they are to be kept; what could not be deleted is remembered and shown.
+        // Switched: the old files go now, unless they are to be kept; what stays there is remembered and shown.
         if (!request.KeepOld)
         {
             window.Step(DataMoveStep.Deleting);
-            var left = DataMove.Delete(from, entries);
+            var left = DataMove.DeleteCopied(from, names, copy.Copied);
             // A folder BrimDeck made for itself goes once empty; the default one stays (it keeps where the data is).
             if (!DataHome.Same(from, DataHome.Default) && !DataHome.Same(from, DataHome.Root)) DataMove.RemoveIfEmpty(from);
             if (left.Count > 0)
+            {
+                // Another part may have left files in the same folder.
+                if (DataHome.Places.Leftover is { } before && DataHome.Same(before.Folder, from))
+                    left = [.. left.Concat(before.Files).DistinctBy(file => file.Path, StringComparer.OrdinalIgnoreCase)];
                 try { DataHome.Save(DataHome.Places with { Leftover = new DataLeftover(from, left) }); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
         }
         window.Step(DataMoveStep.Opening);
         return Done(request, files.Count);

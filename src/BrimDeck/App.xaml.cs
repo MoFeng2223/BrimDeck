@@ -283,10 +283,12 @@ public partial class App : Application
         // An update that kept this version says why on the About page.
         else if (Updates.RestartFailed) OpenUpdateSettings();
     }
-    private void AfterDataMove()
+    private async void AfterDataMove()
     {
         if (Exiting) return;
-        if (DataMover.TakeResult() is { Cancelled: false } moved)
+        var result = await Task.Run(DataMover.TakeResult);
+        if (Exiting) return;
+        if (result is { Cancelled: false } moved)
         {
             if (moved.Reason is "interrupted" or "location-changed")
             {
@@ -304,17 +306,7 @@ public partial class App : Application
             _settingsWindow?.ShowDataMoveResult(moved);
             return;
         }
-        if (DataHome.Places.Leftover is not { } leftover) return;
-        _ = Task.Run(() =>
-        {
-            var left = DataMove.DeleteAgain(leftover);
-            Dispatcher.BeginInvoke(() =>
-            {
-                if (DataHome.Places.Leftover != leftover) return;
-                try { DataHome.Save(DataHome.Places with { Leftover = left.Count > 0 ? leftover with { Files = left } : null }); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-            });
-        });
+        if (DataHome.Places.Leftover is not null) _ = Task.Run(DataMove.CleanLeftover);
     }
     // A resident app must not vanish without a trace. Unhandled errors are appended to crash.log in the data folder;
     // errors on the UI thread are logged and the app keeps running, and unobserved task errors are only logged.

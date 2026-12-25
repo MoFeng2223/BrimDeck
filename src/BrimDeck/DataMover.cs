@@ -37,7 +37,7 @@ internal static class DataMover
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException) { error = ex; return true; }
     }
 
-    // Writes the request and starts the move; the caller exits BrimDeck once this returns true.
+    // Writes the request and starts the move, off the UI thread; the caller exits BrimDeck once this returns true.
     public static bool Start(DataMoveRequest request)
     {
         string path = Path.Combine(DataHome.Default, DataHome.MoveRequestFile);
@@ -60,7 +60,7 @@ internal static class DataMover
         }
     }
 
-    // The result of the last move, taken once: the file goes as it is read.
+    // The result of the last move, taken once, off the UI thread: the file goes as it is read.
     public static DataMoveResult? TakeResult()
     {
         string path = ResultPath;
