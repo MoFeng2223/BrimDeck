@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 namespace BrimDeck.Core;
 
 // A word of a timed line (Karaoke): the second it is sung, how many characters of the line it covers, and how long it is
-// sung (0 where the lyric does not say: the word then lasts until the next one). The words keep the order they are sung,
+// sung (0 can mean an omitted duration, except when the source gives explicit end times). The words keep the order they are sung,
 // so each lights up as its time passes.
 public sealed record LyricWord(double Time, int Count, double Duration = 0);
 // How far a word-timed line is sung at a time (Karaoke): the characters the words cover so far, how fast the sweep moves
@@ -238,13 +238,15 @@ public sealed partial record Lyrics(IReadOnlyList<LyricLine> Lines, bool Synced,
     // A word covers its characters over the time it is sung — its own duration where the lyric gives one (yrc), otherwise
     // until the next word — so the sweep crosses the word a character at a time instead of lighting it whole. Before the
     // first word, and between one word's end and the next one's start, it rests where it stands.
-    private static LyricSweep Swept(IReadOnlyList<LyricWord> words, double seconds)
+    private LyricSweep Swept(IReadOnlyList<LyricWord> words, double seconds)
     {
         int sung = 0, index = 0;
         while (index < words.Count && words[index].Time <= seconds) sung += words[index++].Count;
         if (index == 0) return new(0, 0, 0);
         var word = words[index - 1];
-        double end = word.Duration > 0 ? word.Time + word.Duration : index < words.Count ? words[index].Time : 0;
+        // Cloudy always supplies an end time. A zero-length word finishes at its start, even before a gap.
+        double end = word.Duration > 0 || Source == LyricsService.CloudySource ? word.Time + word.Duration
+            : index < words.Count ? words[index].Time : 0;
         if (end <= word.Time) return new(sung, 0, sung);
         double part = Math.Clamp((seconds - word.Time) / (end - word.Time), 0, 1);
         return part >= 1 ? new(sung, 0, sung) : new(sung - (1 - part) * word.Count, word.Count / (end - word.Time), sung);

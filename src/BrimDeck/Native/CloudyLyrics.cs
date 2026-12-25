@@ -15,6 +15,10 @@ internal sealed partial class CloudyMediaConnection
     private sealed record LyricRow(long? StartMs, string? Text, string? Translation, string? Roman, bool Timed, JsonElement Words);
     private sealed record Word(string? Text, long? StartMs, long? EndMs);
 
+    // A broken socket can still be followed by a perfectly healthy state poll. Keep only the
+    // failed lookup across that reconnect so an online fallback can finish in both lyric views.
+    private (int Pid, LyricsTarget Target, PlayerLyrics Reader, bool Retry)? _interruptedLyrics;
+
     // A missing or malformed optional extension must not take the media connection down with it.
     private static LyricsInfo? Summary(State state)
     {
@@ -25,6 +29,8 @@ internal sealed partial class CloudyMediaConnection
 
     private (PlayerLyrics? Reader, double Offset) LyricsFor(Wire wire, State state)
     {
+        var interrupted = _interruptedLyrics;
+        _interruptedLyrics = null;
         if (!wire.CanGetLyrics || state.Track is not { Source.Length: > 0 } track ||
             Summary(state) is not { Status: "ready" or "loading" or "instrumental" } info)
         {
@@ -33,7 +39,13 @@ internal sealed partial class CloudyMediaConnection
         }
 
         var target = new LyricsTarget(track.Source, track.Id, track.EpisodeId, info.Status, info.Revision);
-        if (wire.Lyrics is not { } cached || cached.Target != target)
+        if (interrupted is { } lost && lost.Pid == wire.Pid && lost.Target == target && _reading?.Track.PlayerLyrics == lost.Reader)
+        {
+            wire.Lyrics = (target, lost.Reader);
+            // Retry once behind the current poll. Only a usable reply should replace the fallback.
+            if (lost.Retry) _ = RetryLyricsAsync(wire, target);
+        }
+        else if (wire.Lyrics is not { } cached || cached.Target != target)
         {
             PlayerLyrics reader = info.Status switch
             {
@@ -54,7 +66,13 @@ internal sealed partial class CloudyMediaConnection
         return null;
     }
 
-    private async Task<Lyrics?> ReadLyricsAsync(Wire wire, LyricsTarget target)
+    private async Task RetryLyricsAsync(Wire wire, LyricsTarget target)
+    {
+        try { await ReadLyricsAsync(wire, target, retry: true).ConfigureAwait(false); }
+        catch (OperationCanceledException) { } // Stopped, or a newer target won while waiting for the socket.
+    }
+
+    private async Task<Lyrics?> ReadLyricsAsync(Wire wire, LyricsTarget target, bool retry = false)
     {
         CancellationToken lifetime;
         lock (_lifetime) lifetime = _enabled?.Token ?? throw new OperationCanceledException();
@@ -74,6 +92,7 @@ internal sealed partial class CloudyMediaConnection
                 // An interrupted read cannot leave a pending reply for the next state or command.
                 Disconnect();
                 lifetime.ThrowIfCancellationRequested();
+                _interruptedLyrics = (wire.Pid, target, cached.Reader, !retry);
                 return null;
             }
             if (wire.Lyrics?.Reader != cached.Reader) throw new OperationCanceledException();
@@ -82,9 +101,15 @@ internal sealed partial class CloudyMediaConnection
 
             // A replacement or late word timings may have arrived since the poll. Bind the single read to
             // the returned revision before publishing its state, and keep the large payload out of polls.
-            if (info.Status == "ready") wire.Lyrics = (target with { Revision = info.Revision }, cached.Reader);
+            if (info.Status == "ready")
+            {
+                if (retry && ConvertLyrics(state.Lyrics) is { } recovered)
+                    cached.Reader = new(() => Task.FromResult<Lyrics?>(recovered));
+                wire.Lyrics = (target with { Revision = info.Revision }, cached.Reader);
+            }
             Publish(Build(wire, state with { Lyrics = default }, null), lifetime);
             if (info.Status != "ready") throw new OperationCanceledException();
+            if (retry) return null;
             payload = state.Lyrics;
         }
         finally { _access.Release(); }

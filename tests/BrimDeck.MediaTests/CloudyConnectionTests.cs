@@ -250,6 +250,7 @@ internal static class CloudyConnectionTests
                         {
                             case var _ when Volatile.Read(ref socketPlayer) is { } active:
                                 reply = Volatile.Read(ref nullReply) ? null : active.Respond(request);
+                                if (active.StallLyrics && request.GetProperty("action").GetString() == "get_lyrics") continue;
                                 break;
                             case "hello":
                                 Interlocked.Increment(ref hellos);
@@ -283,6 +284,7 @@ internal static class CloudyConnectionTests
         private int _likes, _modes, _hellos;
         private sealed record Info(string Status, ulong Revision, long Offset = 0);
         private volatile bool _advertiseLyrics, _rejectOnce;
+        public volatile bool StallLyrics;
         private volatile Info? _info;
         private volatile object? _payload;
         private Action? _onRead;
@@ -539,6 +541,24 @@ internal static class CloudyConnectionTests
             var stuck = await Change(new("loading", 0));
             check("A Cloudy song stuck loading yields to fallback without a get_lyrics request",
                 await stuck.ReadAsync(default).WaitAsync(TimeSpan.FromSeconds(6)) == null && _reads == 11 && connection.Snapshot?.PlayerLyrics == stuck);
+
+            // The player answers state and control requests, but never answers get_lyrics. A new
+            // lookup key on every reconnect would cancel the panel and preview's online fallback.
+            _payload = new { lines = new[] { new { start_ms = 1000, text = "AB", timed = true,
+                words = new[] { new { text = "A", start_ms = 1000, end_ms = 1000 }, new { text = "B", start_ms = 3000, end_ms = 4000 } } } } };
+            StallLyrics = true;
+            var stalled = await Change(new("ready", 15));
+            int beforeReconnect = Volatile.Read(ref _hellos);
+            var fallback = await stalled.ReadAsync(default).WaitAsync(TimeSpan.FromSeconds(8));
+            await Until(() => Volatile.Read(ref _hellos) >= beforeReconnect + 2 || connection.Snapshot?.PlayerLyrics != stalled);
+            check("Repeated Cloudy lyric timeouts preserve the online lookup across reconnects and leave controls usable",
+                fallback == null && await connection.SetPlaybackModeAsync(MusicPlaybackMode.Order) == DesktopCommandResult.Sent &&
+                connection.Snapshot?.PlayerLyrics == stalled && await stalled.ReadAsync(default) == null && _reads == 13 && connection.Error == null);
+            StallLyrics = false;
+            var restored = await Change(new("ready", 16));
+            var recovered = await restored.ReadAsync(default);
+            check("A new Cloudy revision replaces the fallback and keeps zero-duration words instantaneous across a gap",
+                recovered?.Karaoke(2).Sweep is { Sung: 1, Rate: 0 } && recovered.Karaoke(3.5).Sweep.Sung == 1.5 && _reads == 14);
         }
 
         public async Task CheckSourcesAsync(CloudyMediaConnection connection, Action<string, bool> check)
