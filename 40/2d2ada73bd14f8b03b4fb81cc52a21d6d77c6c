@@ -1,0 +1,61 @@
+src/BrimDeck.Core/Agenda/AgendaStore.cs
+  s_79ac0f69ed4466::t_6178f4cd0fc676 115,133-135,178-179,197-198,200-201
+src/BrimDeck.Core/Agenda/AgendaZones.cs
+  s_79ac0f69ed4466::t_6178f4cd0fc676 1-43
+src/BrimDeck.Core/Agenda/AgendaReminders.cs
+  s_79ac0f69ed4466::t_6178f4cd0fc676 142-152
+src/BrimDeck.Core/Agenda/AgendaBook.cs
+  s_79ac0f69ed4466::t_6178f4cd0fc676 166,169,185-186,197,214,233-246,263,276
+src/BrimDeck.Core/Agenda/AgendaText.cs
+  s_79ac0f69ed4466::t_6178f4cd0fc676 172-183
+tests/BrimDeck.Tests/AgendaRuleTests.cs
+  s_80edea64f59ad7::t_085b071f9604b7 30-31,330-430
+src/BrimDeck.Core/Agenda/AgendaModel.cs
+  s_79ac0f69ed4466::t_6178f4cd0fc676 68-73,94-98,102-105,110-112,123-127,146-151,157-158,161,163-164,167-168,171-176,181-185,187
+src/BrimDeck.Core/Agenda/AgendaFolder.cs
+  s_79ac0f69ed4466::t_6178f4cd0fc676 47-48,364
+src/BrimDeck.Core/Agenda/AgendaQuery.cs
+  s_79ac0f69ed4466::t_6178f4cd0fc676 136-137
+src/BrimDeck.Core/Agenda/AgendaIcsItems.cs
+  s_79ac0f69ed4466::t_6178f4cd0fc676 2,111,117,120-121,123,132,142,144-195,220-221,223,285,291,294-295,300,330,338,360-361,370,372,375,422,429-432,443-445,447,473-478,487,496,533,631,635-654
+  s_b2058a05a65529::t_9434194fb6c918 655
+src/BrimDeck.Core/Agenda/AgendaIcs.cs
+  s_79ac0f69ed4466::t_6178f4cd0fc676 361-368
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "402d2ada73bd14f8b03b4fb81cc52a21d6d77c6c",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_79ac0f69ed4466": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "a9d10c80-0287-440d-9631-b2d9cbdeb849",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_80edea64f59ad7": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "abdc324c-7194-4537-a40d-fe896442e1c0",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_b2058a05a65529": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2585d-b4df-7a70-989d-df7356dc1b3a",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
