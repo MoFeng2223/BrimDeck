@@ -582,6 +582,12 @@ public partial class App : Application
         foreach (var deck in Decks.ToList()) if (changed || own.Contains(deck)) deck.ApplySettings();
         if (changed && !reload) _settingsWindow?.PanelThemeChanged();
     }
+    // The themes folder was read again, away from the UI thread.
+    internal void ThemesRead(IReadOnlyList<PanelThemeInfo> themes)
+    {
+        PanelTheme.Given = themes;
+        try { ApplyPanelTheme(reload: true); } finally { PanelTheme.Given = null; }
+    }
     // A theme with a night look changes look at its hours (PanelThemes.LookAt): the timer is set for the next change, and at
     // most ten minutes ahead, so a clock changed by hand or a machine that slept past the hour catches up soon after. The switch
     // carries a preset clock gradient over, as Windows switching "system" between dark and light does.

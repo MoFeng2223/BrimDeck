@@ -11,12 +11,12 @@ namespace BrimDeck;
 // not change when another panel theme is chosen.
 internal static class CompactStylePreview
 {
-    private const double Width = 240, Height = 136;
+    public const double Width = 240, Height = 136;
     private static readonly DrawingBrush DarkDesktop = CreateDesktop(true);
     private static readonly DrawingBrush LightDesktop = CreateDesktop(false);
     private static PanelPalette? _fixed;
     private static PanelPalette Fixed => _fixed ??= PanelThemes.Resolve(PanelThemes.BuiltIn(PanelThemes.Dark)!);
-    // A theme card's height; the custom section's new-theme tile takes it too.
+    // A theme card's height; the card that makes a new theme is as high (SettingsAddCard).
     public const double ThemeHeight = 84;
 
     public static FrameworkElement Create(CompactStyle style, bool dark = true, bool clock = false)
@@ -120,17 +120,27 @@ internal static class CompactStylePreview
         corner.Children.Add(Bar(22, 8, "accent", new Thickness(96, 15, 0, 0)));
         var panel = new IslandBorder
         {
-            MaterialOpacity = 1, Width = 136, Height = 64, CornerRadius = new CornerRadius(12), Background = UI.Brush(Hex("surface")),
-            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, -14, -26), Child = corner
+            MaterialOpacity = 1, Width = 136, Height = 100, CornerRadius = new CornerRadius(12), Background = UI.Brush(Hex("surface")),
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, -14, -62), Child = corner
         };
         PanelTheme.Dress(panel, palette);
         // Room around the capsule for a wide glow to fade out before the card's edge.
-        var scene = new Grid { Width = width + 48, Height = ThemeHeight, IsHitTestVisible = false, ClipToBounds = true };
+        // The panel goes on past the scene, which a narrow card shows smaller, down to the card's own edge.
+        var scene = new Grid { Width = width + 48, Height = ThemeHeight, IsHitTestVisible = false };
         scene.Children.Add(panel); scene.Children.Add(shadow); scene.Children.Add(island);
-        var card = new Border { Height = ThemeHeight, CornerRadius = new CornerRadius(9), ClipToBounds = true,
+        var card = new Border { Height = ThemeHeight, CornerRadius = new CornerRadius(7),
             Child = new Viewbox { Child = scene, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly } };
         card.SetResourceReference(Border.BackgroundProperty, "SettingsInset");
+        card.SizeChanged += (_, e) => card.Clip = new RectangleGeometry(new Rect(e.NewSize), 7, 7);
         return card;
+    }
+
+    // The card of the choice that follows Windows: dark at the left up to the third ring, light from there on.
+    public static FrameworkElement Theme(PanelPalette dark, PanelPalette light)
+    {
+        var left = new Border { Child = Theme(dark) }; left.SizeChanged += (_, e) => left.Clip = new RectangleGeometry(new Rect(0, 0, e.NewSize.Width / 2 - 18 * Math.Min(1, e.NewSize.Width / 228), e.NewSize.Height));
+        var both = new Grid(); both.Children.Add(Theme(light)); both.Children.Add(left);
+        return both;
     }
 
     // The shadow under the collapsed surface, or the glow of a theme that gives it no depth, as the real island draws it: on a

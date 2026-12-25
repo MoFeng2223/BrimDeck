@@ -43,7 +43,7 @@ public sealed partial class SettingsWindow
     // ---- What a row's value is ----
     private object? ValueOf(RowSpec row) => row.Value!.Get(S);
     private object? DefaultOf(RowSpec row) => row.Value!.Default is { } own ? own(S) : row.Value.Get(_defaults);
-    private bool IsChanged(RowSpec row) => row.Value is not null ? !RowValue.Same(ValueOf(row), DefaultOf(row)) : row.Covers.Any(id => _rows.TryGetValue(id, out var other) && IsChanged(other));
+    private bool IsChanged(RowSpec row) => row.Unsaved is { } unsaved ? unsaved() : row.Value is not null ? !RowValue.Same(ValueOf(row), DefaultOf(row)) : row.Covers.Any(id => _rows.TryGetValue(id, out var other) && IsChanged(other));
     private string WordsOf(RowSpec row, object? value) => row.Value?.Text is { } own ? own(value) : row.OptionText is { } option ? option(value)
         : value switch { null => Loc.T("未设置", "Not set"), true => Loc.T("开", "On"), false => Loc.T("关", "Off"), string { Length: 0 } => Loc.T("未设置", "Not set"), IFormattable number => number.ToString("0.##", CultureInfo.InvariantCulture), string text => text, _ => Loc.T("初始设置", "Initial setting") };
     private string NowWords(RowSpec row) => row.ValueNow is { } now ? now() : row.Value is null ? "" : WordsOf(row, ValueOf(row));
@@ -89,7 +89,9 @@ public sealed partial class SettingsWindow
         {
             if (row.Shown?.Invoke(S) != false) { var made = BuildRow(row); drawn.Add(made); stack.Children.Add(made.Element); return; }
             // One that is not shown is made when it first is.
-            int at = drawn.Count; List<Action>? own = null; drawn.Add(null); stack.Children.Add(new Border { Visibility = Visibility.Collapsed });
+            int at = drawn.Count; List<Action>? own = null; var place = new Border { Visibility = Visibility.Collapsed }; drawn.Add(null); stack.Children.Add(place);
+            // A link to it finds its place before it is made (EnoughBuilt).
+            _drawn[row.Id] = new(row, place, null, null, null);
             _live.Add(() =>
             {
                 if (own is null)
@@ -117,6 +119,7 @@ public sealed partial class SettingsWindow
 
     private DrawnRow BuildRow(RowSpec row)
     {
+        using var plain = row.IsPlain ? Fonts.Plain() : null;
         var outer = _live; var own = new List<Action>(); _live = own;
         var stack = new StackPanel();
         FrameworkElement? label = null; RowControl? control = null; TextBlock? name = null; Button? reset = null;
@@ -128,7 +131,7 @@ public sealed partial class SettingsWindow
             var line = new Grid { MinHeight = 32 };
             line.ColumnDefinitions.Add(new ColumnDefinition()); line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             line.Children.Add(label);
-            if (row.Value is not null || row.OwnReset is not null || row.Covers.Length > 0) { reset = RestoreButton(row); Grid.SetColumn(reset, 1); line.Children.Add(reset); }
+            if (row.Value is not null || row.OwnReset is not null || row.Covers.Length > 0) { reset = RestoreButton(row); if (row.IsStacked) reset.Margin = new Thickness(10, 0, -5, 0); Grid.SetColumn(reset, 1); line.Children.Add(reset); }
             if (control is { } made)
             {
                 made.Element.VerticalAlignment = VerticalAlignment.Center;
@@ -229,9 +232,9 @@ public sealed partial class SettingsWindow
         var button = GlyphButton("M 2,1.8 V 5.8 H 6 M 2.4,5.6 A 5.6,5.6 0 1 1 2,8.6", 15, 15, "", () => ResetRow(row));
         button.Style = (Style)FindResource("SettingsRestoreButton"); button.Width = 26; button.Height = 26; button.Margin = new Thickness(10, 0, 8, 0); button.VerticalAlignment = VerticalAlignment.Center; button.Visibility = Visibility.Hidden;
         button.ToolTipOpening += (_, _) => button.ToolTip = Tip(); button.ToolTip = Tip();
-        AutomationProperties.SetName(button, Loc.T("恢复默认：" + row.Title, "Restore default: " + row.Title));
+        AutomationProperties.SetName(button, row.Unsaved is null ? Loc.T("恢复默认：" + row.Title, "Restore default: " + row.Title) : Loc.T("撤销修改：" + row.Title, "Undo change: " + row.Title));
         return button;
-        string Tip() => Loc.T("恢复默认：" + DefaultWords(row), "Restore default: " + DefaultWords(row));
+        string Tip() => row.Unsaved is not null ? Loc.T("撤销修改", "Undo change") : Loc.T("恢复默认：" + DefaultWords(row), "Restore default: " + DefaultWords(row));
     }
 
     // Rows one under another that cannot be used for the same reason say it once.
@@ -255,7 +258,7 @@ public sealed partial class SettingsWindow
     private void FitRows()
     {
         if (_scroll is null) return;
-        bool wide = ActualWidth is 0 or >= 900 || RootVisual.ActualWidth >= 900;
+        bool wide = Math.Max(ActualWidth, RootVisual.ActualWidth) is 0 or >= 900;
         foreach (var section in _sections)
         {
             var fits = section.Spec.Rows.Select(row => _drawn.GetValueOrDefault(row.Id)).OfType<DrawnRow>().Where(row => row.Element.Visibility == Visibility.Visible).ToList();
@@ -417,27 +420,35 @@ public sealed partial class SettingsWindow
         combo.SelectionChanged += (_, _) => { if (!filling && combo.SelectedIndex >= 0 && combo.SelectedIndex < shown.Length) chosen(shown[combo.SelectedIndex].Value); };
         return (combo, Show);
     }
-    private (FrameworkElement Element, Action<object?> Show) SearchedList<T>(string title, string hint, Func<(T Value, string Name)[]> options, Action<T> chosen)
+    // nameOf: the name of the present choice, where listing the options takes a while and waits for the list to open.
+    private (FrameworkElement Element, Action<object?> Show) SearchedList<T>(string title, string hint, Func<(T Value, string Name)[]> options, Action<T> chosen, Func<object?, string>? nameOf = null, Func<Task>? prepare = null)
     {
-        object? now = null;
+        object? now = null; bool plain = Fonts.IsPlain;
         var label = TextLine("", 12.5); label.TextTrimming = TextTrimming.CharacterEllipsis; label.VerticalAlignment = VerticalAlignment.Center;
         var select = PickButton(title, label);
-        select.Click += (_, _) =>
+        bool preparing = false;
+        select.Click += async (_, _) =>
         {
             if (select.CloseMenu is { } close) { close(); return; }
-            using (OwnFonts())
+            if (preparing) return;
+            if (prepare is not null) { var page = _live; preparing = true; try { await prepare(); } finally { preparing = false; } if (page != _live) return; }
+            using (plain ? Fonts.Plain() : OwnFonts())
             {
-                var items = new StackPanel(); var all = new List<(string Name, Button Item)>(); Button? current = null;
-                foreach (var (value, name) in options())
+                var items = new StackPanel(); var shown = now;
+                var all = options().Select(option => (option.Name, On: Equals(option.Value, shown), Item: new Lazy<Button>(() =>
                 {
-                    bool on = Equals(value, now); var item = MenuEntry(name, "", true, on); if (on) current = item;
-                    item.Click += (_, _) => { select.CloseMenu?.Invoke(); PopupMotion.AfterClose(() => chosen(value)); };
-                    all.Add((name, item)); items.Children.Add(item);
-                }
-                SearchMenu(select, hint, Math.Max(240, select.ActualWidth), items, current, text => all.Where(one => one.Name.Contains(text.Trim(), StringComparison.CurrentCultureIgnoreCase)).OrderBy(one => one.Name.StartsWith(text.Trim(), StringComparison.CurrentCultureIgnoreCase) ? 0 : 1).Select(one => one.Item))();
+                    var item = MenuEntry(option.Name, "", true, Equals(option.Value, shown));
+                    item.Click += (_, _) => { select.CloseMenu?.Invoke(); PopupMotion.AfterClose(() => chosen(option.Value)); };
+                    return item;
+                }))).ToList();
+                // What shows as it opens, down to the present choice; the rest follows.
+                int first = Math.Max(24, all.FindIndex(one => one.On) + 12);
+                foreach (var one in all.Take(first)) items.Children.Add(one.Item.Value);
+                var current = all.FirstOrDefault(one => one.On).Item?.Value;
+                SearchMenu(select, hint, Math.Max(240, select.ActualWidth), items, current, text => all.Where(one => one.Name.Contains(text.Trim(), StringComparison.CurrentCultureIgnoreCase)).OrderBy(one => one.Name.StartsWith(text.Trim(), StringComparison.CurrentCultureIgnoreCase) ? 0 : 1).Select(one => one.Item.Value), all.Skip(first).Select(one => one.Item.Value))();
             }
         };
-        return (select, value => { now = value; label.Text = options().FirstOrDefault(option => Equals(option.Value, value)).Name ?? value?.ToString() ?? ""; });
+        return (select, value => { now = value; label.Text = nameOf is not null ? nameOf(value) : options().FirstOrDefault(option => Equals(option.Value, value)).Name ?? value?.ToString() ?? ""; });
     }
     // A button that looks and reads as a drop-down list, for menus of its own (SearchMenu).
     private DropDownButton PickButton(string title, TextBlock label, double width = 200)
@@ -464,33 +475,36 @@ public sealed partial class SettingsWindow
     {
         var slider = new Slider { Style = (Style)FindResource(min < 0 ? "SettingsCenteredSlider" : "SettingsSlider"), Minimum = min, Maximum = max, SmallChange = step, LargeChange = step * 5, TickFrequency = step, IsSnapToTickEnabled = true, IsMoveToPointEnabled = true, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(slider, title);
-        var (number, show) = NumberControl(title, () => (slider.Minimum, slider.Maximum), step, unit, get, put, words); number.Width = 126;
-        // The centered slider's fill runs from 0 to the knob, whose middle travels 8 DIP inside each end.
-        void Fill()
-        {
-            if (min >= 0 || slider.ActualWidth <= 16 || slider.Template?.FindName("CenterFill", slider) is not FrameworkElement fill) return;
-            double At(double value) => 8 + (slider.ActualWidth - 16) * (value - slider.Minimum) / Math.Max(1e-9, slider.Maximum - slider.Minimum);
-            double zero = At(Math.Clamp(0, slider.Minimum, slider.Maximum)), knob = At(slider.Value);
-            fill.Margin = new Thickness(Math.Min(zero, knob), 0, 0, 0); fill.Width = Math.Abs(knob - zero);
-        }
-        slider.Loaded += (_, _) => Fill(); slider.SizeChanged += (_, _) => Fill(); slider.ValueChanged += (_, _) => Fill();
+        var (number, show) = NumberControl(title, () => (slider.Minimum, slider.Maximum), step, unit, get, put, words, 126);
         bool filling = false;
         slider.ValueChanged += (_, _) => { if (filling) return; double now = Math.Round(slider.Value, 2); if (Math.Abs(now - get()) > step / 100) put(now); };
+        // From 0, wherever it stands between the least and the greatest value, to the knob.
+        void Centre()
+        {
+            if (slider.Template?.FindName("CenterFill", slider) is not FrameworkElement fill || slider.Template.FindName("CenterTick", slider) is not FrameworkElement tick) return;
+            double track = slider.ActualWidth - 16, span = slider.Maximum - slider.Minimum;
+            if (track <= 0 || span <= 0) { fill.Width = 0; tick.Visibility = Visibility.Hidden; return; }
+            double X(double at) => 8 + track * (Math.Clamp(at, slider.Minimum, slider.Maximum) - slider.Minimum) / span;
+            double zero = X(0), knob = X(slider.Value);
+            fill.Margin = new Thickness(Math.Min(zero, knob), 0, 0, 0); fill.Width = Math.Abs(knob - zero);
+            tick.HorizontalAlignment = HorizontalAlignment.Left; tick.Margin = new Thickness(zero - .5, 0, 0, 0); tick.Visibility = Visibility.Visible;
+        }
+        if (min < 0) { slider.Loaded += (_, _) => Centre(); slider.SizeChanged += (_, _) => Centre(); slider.ValueChanged += (_, _) => Centre(); }
         var line = new DockPanel { Width = 380 }; DockPanel.SetDock(number, Dock.Right); slider.Margin = new Thickness(0, 0, 14, 0); line.Children.Add(number); line.Children.Add(slider);
         return new(line, () =>
         {
             filling = true;
-            if (limits?.Invoke() is { } range) { slider.Minimum = range.Min; slider.Maximum = Math.Max(range.Min, range.Max); }
+            if (limits?.Invoke() is { } range) { slider.Minimum = range.Min; slider.Maximum = Math.Max(range.Min, range.Max); slider.IsEnabled = range.Max > range.Min; }
             // A value between two steps, set on the panel or typed, stands where it is.
             double now = get(); slider.IsSnapToTickEnabled = Math.Abs(Math.Round((now - slider.Minimum) / step) * step + slider.Minimum - now) < .001; slider.Value = now;
-            filling = false; Fill(); show();
+            filling = false; if (min < 0) Centre(); show();
         }, Wide: true);
     }
     // A framed number with its unit and steppers.
-    private (Border Element, Action Show) NumberControl(string title, Func<(double Min, double Max)> limits, double step, string unit, Func<double> get, Action<double> put, Func<string?>? words = null)
+    private (Border Element, Action Show) NumberControl(string title, Func<(double Min, double Max)> limits, double step, string unit, Func<double> get, Action<double> put, Func<string?>? words = null, double width = double.NaN)
     {
         static string Write(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
-        var box = new TextBox { Style = (Style)FindResource("SettingsNumber"), Width = 40, VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(box, Loc.T(title + "数值", title + " value"));
+        var box = new TextBox { Style = (Style)FindResource("SettingsNumber"), Width = double.IsNaN(width) ? 40 : double.NaN, VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(box, Loc.T(title + "数值", title + " value"));
         var units = TextLine(unit, 11, TextTertiary); units.Margin = new Thickness(4, 0, 6, 0); units.VerticalAlignment = VerticalAlignment.Center;
         RepeatButton Stepper(string sign, string name, int way)
         {
@@ -499,13 +513,13 @@ public sealed partial class SettingsWindow
             return button;
         }
         var chip = NumberBox.Create(box, units, Stepper("−", Loc.T("减少" + title, "Decrease " + title), -1), Stepper("+", Loc.T("增加" + title, "Increase " + title), 1), UI.Brush(Divider), UI.Brush(_palette.Input), UI.Brush(_palette.InputBorder));
-        FieldFocus(chip, box, () => UI.Brush(_palette.InputBorder));
-        void Show() { if (box.IsKeyboardFocusWithin && box.IsModified()) return; var special = words?.Invoke(); box.Text = string.IsNullOrEmpty(special) ? Write(get()) : special; units.Visibility = string.IsNullOrEmpty(special) ? Visibility.Visible : Visibility.Collapsed; box.MarkClean(); }
+        chip.Width = width; FieldFocus(chip, box, () => UI.Brush(_palette.InputBorder));
+        void Show() { if (box.IsKeyboardFocusWithin && box.IsModified()) return; var special = words?.Invoke(); box.Text = string.IsNullOrEmpty(special) ? Write(get()) : special; units.Visibility = string.IsNullOrEmpty(special) ? Visibility.Visible : Visibility.Collapsed; box.Margin = new Thickness(0, 0, string.IsNullOrEmpty(special) ? 0 : 6, 0); box.MarkClean(); }
         void Commit()
         {
             if (!box.IsModified()) return;
             box.MarkClean();
-            if (TypedNumber.Parse(box.Text, unit) is { } typed) { var (low, high) = limits(); double next = Math.Clamp(typed, low, high); if (next != get()) put(next); }
+            if (TypedNumber.Parse(box.Text, unit) is { } typed) { var (low, high) = limits(); double next = Math.Clamp(typed, low, high); if (next != get() || !string.IsNullOrEmpty(words?.Invoke())) put(next); }
             Show();
         }
         box.LostKeyboardFocus += (_, _) => Commit();

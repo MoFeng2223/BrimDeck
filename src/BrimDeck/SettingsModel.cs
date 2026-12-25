@@ -52,6 +52,8 @@ internal sealed class SubSpec
     public required string Section { get; init; }
     public string? Parent { get; init; }
     public required List<SectionSpec> Sections { get; init; }
+    // Under the page, in view however far it is scrolled: what is still to be saved.
+    public Func<FrameworkElement>? Footer { get; init; }
 }
 
 internal sealed class SectionSpec
@@ -148,6 +150,10 @@ internal sealed class RowSpec(string id, string title)
     private Func<bool>? _keepWhen;
     // Restores the row by a way of its own, with its own questions.
     public Action? OwnReset { get; private set; }
+    // The restore button takes back a change that is not saved yet, while this says there is one. The page's restore leaves it alone.
+    public Func<bool>? Unsaved { get; private set; }
+    // Drawn in the app's own fonts even where the window follows the chosen one, so a font that is hard to read can be changed back.
+    public bool IsPlain { get; private set; }
     public Action? Changed { get; private set; }
     // Whether the control names the row a switch or a choice, for the words of a reason.
     public bool IsSwitch { get; init; }
@@ -192,6 +198,8 @@ internal sealed class RowSpec(string id, string title)
     // when: only while it says so, for a row that some of its values keep from being restored with its page.
     public RowSpec Keeps(string reason, Func<bool>? when = null) { _keepReason = reason; _keepWhen = when; return this; }
     public RowSpec ResetBy(Action reset) { OwnReset = reset; return this; }
+    public RowSpec UndoBy(Func<bool> unsaved, Action undo) { Unsaved = unsaved; OwnReset = undo; return this; }
+    public RowSpec PlainFonts() { IsPlain = true; return this; }
     public RowSpec Covering(params string[] rows) { Covers = rows; return this; }
     public RowSpec Around(Action<Action> write) { Value!.Around = write; return this; }
     // Runs after the user changes or restores the row.

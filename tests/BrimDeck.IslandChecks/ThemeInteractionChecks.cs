@@ -30,8 +30,11 @@ internal static class ThemeInteractionChecks
             var makeRow = typeof(SettingsWindow).GetMethod("MotionStyleRow", BindingFlags.NonPublic | BindingFlags.Instance)!;
             foreach (var (key, style) in new[] { ("hover", "lift"), ("press", "jelly"), ("focus", "caret") })
             {
-                var row = (FrameworkElement)makeRow.Invoke(window, [theme, null, key, key, "none"])!;
-                var choice = LogicalTreeHelper.GetChildren(row).OfType<ComboBox>().Single();
+                var row = makeRow.Invoke(window, [key, key])!;
+                var made = ((Delegate)Read(row, "Control")!).DynamicInvoke(row)!;
+                // The list is filled as it is brought up to date.
+                ((Action)Read(made, "Update")!)();
+                var choice = (ComboBox)Read(made, "Element")!;
                 choice.SelectedIndex = Array.IndexOf(MotionStyles.Names(key)!, style);
             }
             bool drafted = PanelTheme.DraftOf(theme.Id) is { Count: 3 } && Matches(PanelTheme.PaletteOf(theme).Motion)
@@ -52,6 +55,7 @@ internal static class ThemeInteractionChecks
             data.Delete(true);
         }
 
+        static object? Read(object from, string name) => from.GetType().GetProperty(name)!.GetValue(from);
         void SetApp(string name, object value) => typeof(App).GetProperty(name)!.SetValue(app, value);
         static bool Matches(ThemeMotion motion) => motion is { Hover: HoverFx.Lift, Press: PressFx.Jelly, Focus: FocusFx.Caret };
     }

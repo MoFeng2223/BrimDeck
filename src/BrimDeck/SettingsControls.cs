@@ -162,10 +162,6 @@ public sealed partial class SettingsWindow
     // A slider and its framed number. With steps, the slider moves through those values (not evenly apart) and a typed number
     // takes the nearest of them; without, through whole numbers from min to max by tick.
     private (Slider Slider, Border Number) NumericControls(string title, double value, double min, double max, double tick, string unit, Action<double> changed, double[]? steps = null)
-        => NumericControls(title, value, min, max, tick, unit, changed, steps, out _);
-
-    // input: the number's text box, for a row that shows a word in place of the number (TransparencyRow).
-    private (Slider Slider, Border Number) NumericControls(string title, double value, double min, double max, double tick, string unit, Action<double> changed, double[]? steps, out TextBox input)
     {
         // The slider's position of a number, and the number of a position.
         double Position(double number) => steps is null ? Math.Clamp(Math.Round(number),min,max) : Array.IndexOf(steps,steps.MinBy(step=>Math.Abs(step-number)));
@@ -175,7 +171,6 @@ public sealed partial class SettingsWindow
         var slider = new Slider { Style=(Style)FindResource("SettingsSlider"),Minimum=min,Maximum=max,Value=Position(value),
             SmallChange=tick,LargeChange=tick*2,TickFrequency=tick,IsSnapToTickEnabled=true,IsMoveToPointEnabled=true,VerticalAlignment=VerticalAlignment.Center };
         var box = new TextBox { Style=(Style)FindResource("SettingsNumber"),Width=40,Text=Shown(slider.Value),VerticalAlignment=VerticalAlignment.Center };
-        input = box;
         AutomationProperties.SetName(slider,title); AutomationProperties.SetName(box,Loc.T(title+"数值", title+" value"));
         var units=TextLine(unit,10,TextTertiary);units.Margin=new Thickness(4,0,6,0);units.VerticalAlignment=VerticalAlignment.Center;
         var minus=new RepeatButton { Style=(Style)FindResource("SettingsStepper"),Content="−" };

@@ -77,6 +77,8 @@ public partial class MainWindow : Window
     private bool _compactWeatherDirty;   // 展开期间的天气变更先记下，收起时重建紧凑徽标
     // A preview from the settings window either holds the panel open or keeps it collapsed while a collapsed size is adjusted.
     private bool _previewExpanded;
+    // The style a collapsed preview shows, which may not be the one in use: the settings lay out each style apart.
+    private CompactStyle? _previewStyle;
     private Rect? _popupReturnArea;
     private int _days = 1;
     private bool _details;
@@ -983,12 +985,12 @@ public partial class MainWindow : Window
         System.Windows.Automation.AutomationProperties.SetName(AgendaPageButton, Loc.T("计划", "Planner"));
         System.Windows.Automation.AutomationProperties.SetName(SettingsButton, Loc.T("设置", "Settings"));
     }
-    public void Preview(bool enabled, bool expanded = true)
-    { _preview = enabled; _previewExpanded = enabled && expanded; if (enabled) _pageSwitchHold.Stop(); ApplySettings(); SetExpanded(enabled && expanded, true); }
+    public void Preview(bool enabled, bool expanded = true, CompactStyle? style = null)
+    { _preview = enabled; _previewExpanded = enabled && expanded; _previewStyle = enabled && !expanded ? style : null; if (enabled) _pageSwitchHold.Stop(); ApplySettings(); SetExpanded(enabled && expanded, true); }
     internal void ResumeAfterPreview()
     {
         if (!_preview) return;
-        _preview = false; _previewExpanded = false; _pageSwitchHold.Stop();
+        _preview = false; _previewExpanded = false; _previewStyle = null; _pageSwitchHold.Stop();
         ApplySettings();
         PointerChanged(_pointerInside);
     }

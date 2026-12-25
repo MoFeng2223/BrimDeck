@@ -19,6 +19,16 @@ public sealed class PanelThemeDraft(string themeId)
     public int Version { get; private set; }
     public bool IsEmpty => Count == 0;
     public int Count => Colors.Count + Apps.Count + Effects.Count + MotionEdits.Count;
+    // As it is now, for writing it away from the UI thread.
+    public PanelThemeDraft Copy()
+    {
+        var copy = new PanelThemeDraft(ThemeId);
+        foreach (var (key, value) in Colors) copy.Colors[key] = value;
+        foreach (var (key, value) in Apps) copy.Apps[key] = value;
+        foreach (var (key, value) in Effects) copy.Effects[key] = value;
+        foreach (var (key, value) in _motionStyles) copy._motionStyles[key] = value;
+        return copy;
+    }
 
     // null takes the change back.
     public void SetColor(PanelThemeFile file, string key, ThemeColor? value) { Set(Colors, Own(file.Colors, key), key, value); Version++; }

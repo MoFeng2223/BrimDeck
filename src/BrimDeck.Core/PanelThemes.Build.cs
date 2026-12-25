@@ -8,7 +8,7 @@ public static partial class PanelThemes
 {
     // Built-in palettes never change. A user file is resolved once per reading: an edited file is read again into a new entry.
     // A theme with a night look resolves to two palettes, or three with a dusk look, kept side by side.
-    private static readonly Dictionary<(string, DaylightLook), PanelPalette> ResolvedBuiltIns = [];
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string, DaylightLook), PanelPalette> ResolvedBuiltIns = [];
     private static readonly ConditionalWeakTable<PanelThemeInfo, PanelPalette> ResolvedFiles = new(), ResolvedDusks = new(), ResolvedNights = new();
     // The day look. The one-argument form stays so the method group still fits a Select (themes.Select(PanelThemes.Resolve)).
     public static PanelPalette Resolve(PanelThemeInfo theme) => Resolve(theme, DaylightLook.Day);
@@ -19,8 +19,8 @@ public static partial class PanelThemes
         var files = look switch { DaylightLook.Night => ResolvedNights, DaylightLook.Dusk => ResolvedDusks, _ => ResolvedFiles };
         if (theme.BuiltIn ? ResolvedBuiltIns.TryGetValue((theme.Id, look), out var cached) : files.TryGetValue(theme, out cached)) return cached;
         var palette = Build(theme.Id, theme.File, look);
-        if (theme.BuiltIn) ResolvedBuiltIns[(theme.Id, look)] = palette; else files.AddOrUpdate(theme, palette);
-        return palette;
+        if (theme.BuiltIn) return ResolvedBuiltIns.GetOrAdd((theme.Id, look), palette);
+        files.AddOrUpdate(theme, palette); return palette;
     }
     // A look the file does not write is its day look.
     private static DaylightLook Available(PanelThemeFile file, DaylightLook look) => look switch

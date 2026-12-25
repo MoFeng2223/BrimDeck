@@ -58,6 +58,12 @@ internal static class PanelThemeEditorTests
         motion.SetMotionStyle(motionFile, "focus", null);
         motion.SetMotionStyle(motionFile, "focus", "unknown");
         check("Theme editor: undo and the file's original style leave no motion changes", motion.IsEmpty);
+        // A copy to be written elsewhere holds every kind of change and none made after it.
+        var going = new PanelThemeDraft("dracula");
+        going.SetColor(dracula.File, "surface", C("#101010")); going.SetApp(dracula.File, "claude", C("#AA5500")); going.SetEffect(dracula.File, "shadowBlur", 30); going.SetMotionStyle(dracula.File, "focus", "ring");
+        var kept = going.Copy(); going.SetColor(dracula.File, "surface", C("#202020")); going.SetEffect(dracula.File, "shadowBlur", null);
+        check("Theme editor: a copied draft keeps all its changes while the draft goes on changing",
+            kept is { ThemeId: "dracula", Count: 4 } && kept.Colors["surface"] == "#101010" && kept.Effects["shadowBlur"] == 30 && kept.Apps["claude"] == "#AA5500" && kept.MotionEdits["focus"] == "ring");
         var firstMotion = new PanelThemeDraft(dark.Id);
         firstMotion.SetMotionStyle(dark.File, "focus", "ring");
         var savedMotion = PanelThemes.SaveDraftAsNew(Folder("theme-motion"), dark, firstMotion);

@@ -145,7 +145,8 @@ public static partial class PanelThemes
         .Where(name => name.Contains(ThemeResources, StringComparison.Ordinal) && name.EndsWith(".json", StringComparison.Ordinal))
         .Select(name => (Id: NormalizeId(name[(name.IndexOf(ThemeResources, StringComparison.Ordinal) + ThemeResources.Length)..^".json".Length]), Resource: name))
         .OrderBy(entry => Array.IndexOf(BuiltInOrder, entry.Id) is var i and >= 0 ? i : int.MaxValue).ThenBy(entry => entry.Id, StringComparer.Ordinal)];
-    private static readonly Dictionary<string, PanelThemeInfo> ParsedBuiltIns = new(StringComparer.Ordinal);
+    // Themes are read and resolved away from the UI thread too. Each built-in one is one object, whoever parsed it first.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, PanelThemeInfo> ParsedBuiltIns = new(StringComparer.Ordinal);
     public static bool IsBuiltIn(string id) => BuiltInIndex.Any(entry => entry.Id == id);
     public static PanelThemeInfo? BuiltIn(string id)
     {
@@ -155,7 +156,7 @@ public static partial class PanelThemes
             if (key != id) continue;
             // The demo theme sits with the extensions, so the custom section holds only the user's own themes.
             var kind = id is Dark or Light ? PanelThemeKind.Basic : PanelThemeKind.Extension;
-            return ParsedBuiltIns[id] = new PanelThemeInfo(id, kind, Parse(Resource(resource)), null, null);
+            return ParsedBuiltIns.GetOrAdd(id, new PanelThemeInfo(id, kind, Parse(Resource(resource)), null, null));
         }
         return null;
     }

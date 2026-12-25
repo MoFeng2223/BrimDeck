@@ -27,6 +27,7 @@ public sealed partial class SettingsWindow
     private SettingsPage _marked = SettingsPage.Features;
     private readonly DockPanel _head = new() { LastChildFill = true };
     private readonly SettingsTabs _tabs = new();
+    private readonly Border _foot = new();
     private Grid _toastLayer = null!;
     // Menus with a search field and the search results are drawn here, inside the window: WPF Popups can give the box WPF focus while
     // Windows still sends IME messages to the owner.
@@ -58,8 +59,8 @@ public sealed partial class SettingsWindow
         _navigation.Children.Clear(); _host.Children.Clear(); _head.Children.Clear();
         if (_navigation.Parent is ScrollViewer oldNavigation) oldNavigation.Content = null;
         if (_scroll is not null) { _scroll.ScrollChanged -= PageScrolled; _scroll.SizeChanged -= PageResized; if (_host.Parent is LeftColumn column) column.Child = null; _scroll.Content = null; }
-        foreach (var reused in new FrameworkElement[] { _status, _head, _tabs })
-            if (reused.Parent is Panel oldParent) oldParent.Children.Remove(reused); else if (reused.Parent is Border oldFrame) oldFrame.Child = null;
+        foreach (var reused in new FrameworkElement[] { _status, _head, _tabs, _foot })
+            if (reused.Parent is Panel oldParent) oldParent.Children.Remove(reused); else if (reused.Parent is Decorator oldFrame) oldFrame.Child = null;
 
         var outer = new Grid { Background = UI.Brush(Surface) };
         outer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(SidebarWidth) }); outer.ColumnDefinitions.Add(new ColumnDefinition());
@@ -75,6 +76,7 @@ public sealed partial class SettingsWindow
         var tabsHolder = new Border { Child = _tabs, BorderBrush = UI.Brush(Divider), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(HeadLeft - SettingsTabs.Side, 0, 17, 0) };
         DockPanel.SetDock(tabsHolder, Dock.Top); main.Children.Add(tabsHolder);
         _status.Margin = new Thickness(HeadLeft, 12, 32, 0); _status.FontSize = 12; DockPanel.SetDock(_status, Dock.Top); main.Children.Add(_status);
+        DockPanel.SetDock(_foot, Dock.Bottom); main.Children.Add(_foot);
         // The scroll area clips at its edges; the page keeps 4 DIP inside it at the left for the focus outlines that reach past a control.
         // Only the controls inside take focus; a focusable scroll area would draw the system outline around the whole page.
         _scroll = new ScrollViewer { Style = (Style)FindResource("SettingsPageScrollViewer"), Content = new LeftColumn { Limit = ContentWidth + 8, Child = _host },
@@ -376,7 +378,7 @@ public sealed partial class SettingsWindow
         RememberFocus();
         _goal = (keep, toSection, null);
         _content = new StackPanel { Margin = new Thickness(4, 14, 4, 28) };
-        _live = []; _sections.Clear(); _drawn.Clear();
+        _live = []; _later.Clear(); _sections.Clear(); _drawn.Clear();
         LegacyReset();
         _build = BuildSteps(_pages[_at.Page]);
         // What is on screen belongs to a page already left.
@@ -455,7 +457,7 @@ public sealed partial class SettingsWindow
     {
         if (_host.Shown == _content) return;
         _status.Text = ""; _status.Visibility = Visibility.Collapsed;
-        using (OwnFonts()) { int from = _live.Count; BuildHead(_pages[_at.Page]); for (int i = from; i < _live.Count; i++) _live[i](); }
+        using (OwnFonts()) { int from = _live.Count; BuildHead(_pages[_at.Page]); _foot.Child = _sub?.Footer?.Invoke() is { } footer ? new LeftColumn { Limit = HeadLeft + ContentWidth + 32, Child = footer } : null; for (int i = from; i < _live.Count; i++) _live[i](); }
         StopScroll(); _host.Show(_content); _host.IsHitTestVisible = true;
         _tabs.Set(_sub is not null ? [] : _pages[_at.Page].Sections.Where(section => section.Title.Length > 0).Select(section => (section.Id, section.Tab ?? section.Title)).ToList(), TabChosen);
         ShowTabs(); TidyReasons(); FitRows();

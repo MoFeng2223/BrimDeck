@@ -36,10 +36,16 @@ internal static class PanelTheme
     // A folder that cannot be read leaves only the built-in themes; it must never keep BrimDeck from starting.
     public static void Reload()
     {
-        try { UserThemes = PanelThemes.LoadFolder(Folder); }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { UserThemes = []; }
-        Loaded = true;
+        UserThemes = Given ?? ReadFolder(); Loaded = true;
     }
+    // Any thread may read the folder.
+    public static IReadOnlyList<PanelThemeInfo> ReadFolder()
+    {
+        try { return PanelThemes.LoadFolder(Folder); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return []; }
+    }
+    // The folder as it was just read (App.ThemesRead), which the next reload takes instead of reading it again.
+    public static IReadOnlyList<PanelThemeInfo>? Given { get; set; }
 
     // The theme an id stands for now, "system" following the Windows app theme.
     public static PanelThemeInfo Find(string id) => PanelThemes.Find(id, PanelThemes.NormalizeId(id) == PanelThemes.SystemId && SettingsPalette.IsDark(SettingsTheme.System), UserThemes);

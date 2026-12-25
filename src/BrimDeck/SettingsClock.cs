@@ -9,8 +9,6 @@ namespace BrimDeck;
 
 public sealed partial class SettingsWindow
 {
-    private readonly Dictionary<CompactStyle, RadioButton> _styleCards = [];
-
     private static string ColorName(ClockColor color) => color switch
     {
         ClockColor.Amber => Loc.T("琥珀", "Amber"), ClockColor.Cyan => Loc.T("青色", "Cyan"), ClockColor.Pink => Loc.T("粉色", "Pink"),

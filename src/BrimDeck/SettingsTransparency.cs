@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -6,133 +5,59 @@ using BrimDeck.Core;
 
 namespace BrimDeck;
 
-// The panel's transparency on the general page: two rows, the background's and the content's. Each row's slider sets every part
-// of it at once; its arrow opens a slider for each part, collapsed and expanded (DeckSettings.CompactSurfaceTransparency and the
-// others). While the parts differ, the row's number reads "自定义", and moving the row's slider sets them all alike again. Moving a
-// slider shows the panel in the form its part belongs to; the row's own shows the expanded panel.
+// How see-through the panel is: the background's and the content's slider, each setting every part of it at once. Its arrow shows a
+// slider for each part, collapsed and expanded. While the parts differ, the number reads "自定义", and moving the slider sets them all
+// alike again. Moving a slider shows the panel in the form its part belongs to; the first ones show the expanded panel.
 public sealed partial class SettingsWindow
 {
-    private readonly record struct SeeThroughPart(string Title, bool Expanded, Func<DeckSettings, int> Get, Action<DeckSettings, int> Set);
-    // The rows left open, kept while the window is open, so a page built again keeps them open.
+    private sealed record SeeThroughPart(string Id, string Title, bool Expanded, Func<DeckSettings, int> Get, Action<DeckSettings, int> Set);
+    // The sliders whose parts are shown, kept while the window is open.
     private readonly HashSet<string> _openSeeThrough = [];
-    // The form the panel was last shown in for these sliders, while their preview lasts.
-    private bool? _seeThroughShown;
-    // The arrow's column, kept empty in the parts' rows so their sliders and numbers line up with the row's.
-    private const double SeeThroughArrow = 26;
-    // The parts' rows stand in by this much; their labels are as much narrower.
-    private const double SeeThroughIndent = 20;
+    // The arrow's column at the right, empty beside the parts, so that the sliders and the numbers of the section line up.
+    private const double SeeThroughArrow = 28;
 
-    private FrameworkElement BackgroundTransparencyRow() => TransparencyRow("background", Loc.T("背景透明度", "Background transparency"),
-        DeckSettings.MaxSurfaceTransparency,
-        () => Loc.T("面板底色和边框的透明程度。点击右侧箭头，可以分别设置收起和展开时的底色与边框。",
-            "How see-through the panel's background and outline are. Click the arrow on the right to set the background and the outline apart, collapsed and expanded."),
-        [
-            new(Loc.T("收起时的底色", "Collapsed background"), false, s => s.CompactSurfaceTransparency, (s, value) => s.CompactSurfaceTransparency = value),
-            new(Loc.T("收起时的边框", "Collapsed outline"), false, s => s.CompactRimTransparency, (s, value) => s.CompactRimTransparency = value),
-            new(Loc.T("展开时的底色", "Expanded background"), true, s => s.ExpandedSurfaceTransparency, (s, value) => s.ExpandedSurfaceTransparency = value),
-            new(Loc.T("展开时的边框", "Expanded outline"), true, s => s.ExpandedRimTransparency, (s, value) => s.ExpandedRimTransparency = value),
-        ]);
+    private List<RowSpec> TransparencyRows() =>
+    [
+        .. SeeThrough("tBg", Loc.T("背景透明度", "Background transparency"), DeckSettings.MaxSurfaceTransparency, Loc.T("面板底色和边框的透明程度。", "How see-through the panel's background and outline are."),
+            new("tCompactSurface", Loc.T("收起时的底色", "Collapsed background"), false, s => s.CompactSurfaceTransparency, (s, value) => s.CompactSurfaceTransparency = value),
+            new("tCompactRim", Loc.T("收起时的边框", "Collapsed outline"), false, s => s.CompactRimTransparency, (s, value) => s.CompactRimTransparency = value),
+            new("tExpandedSurface", Loc.T("展开时的底色", "Expanded background"), true, s => s.ExpandedSurfaceTransparency, (s, value) => s.ExpandedSurfaceTransparency = value),
+            new("tExpandedRim", Loc.T("展开时的边框", "Expanded outline"), true, s => s.ExpandedRimTransparency, (s, value) => s.ExpandedRimTransparency = value)),
+        .. SeeThrough("tFg", Loc.T("文字与图标透明度", "Text and icon transparency"), DeckSettings.MaxContentTransparency, Loc.T("面板上的文字、图标和图片一起变淡。", "The text, icons and pictures on the panel fade together."),
+            new("tCompactContent", Loc.T("收起时的内容", "Collapsed content"), false, s => s.CompactContentTransparency, (s, value) => s.CompactContentTransparency = value),
+            new("tExpandedContent", Loc.T("展开时的内容", "Expanded content"), true, s => s.ExpandedContentTransparency, (s, value) => s.ExpandedContentTransparency = value))
+    ];
 
-    private FrameworkElement ContentTransparencyRow() => TransparencyRow("content", Loc.T("文字与图标透明度", "Text and icon transparency"),
-        DeckSettings.MaxContentTransparency,
-        () => Loc.T("面板上的文字、图标和图片一起变淡。点击右侧箭头，可以分别设置收起和展开时的透明度。",
-            "The text, icons and pictures on the panel fade together. Click the arrow on the right to set them apart, collapsed and expanded."),
-        [
-            new(Loc.T("收起时", "Collapsed"), false, s => s.CompactContentTransparency, (s, value) => s.CompactContentTransparency = value),
-            new(Loc.T("展开时", "Expanded"), true, s => s.ExpandedContentTransparency, (s, value) => s.ExpandedContentTransparency = value),
-        ]);
-
-    private FrameworkElement TransparencyRow(string key, string title, int max, Func<string> help, SeeThroughPart[] parts)
+    private IEnumerable<RowSpec> SeeThrough(string id, string title, int max, string help, params SeeThroughPart[] parts)
     {
         string mixed = Loc.T("自定义", "Mixed");
-        // Set while a slider is moved to match another, so it does not change the settings in turn.
-        bool syncing = false;
-        int? Shared() { var values = parts.Select(part => part.Get(S)).Distinct().ToList(); return values.Count == 1 ? values[0] : null; }
-        var partSliders = new Slider[parts.Length];
-
-        var head = new Grid { Height = 44 };
-        head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(174) });
-        head.ColumnDefinitions.Add(new ColumnDefinition());
-        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(SeeThroughArrow) });
-        head.Children.Add(SettingLabel(title, help));
-        var (slider, number) = NumericControls(title, Shared() ?? parts.Max(part => part.Get(S)), 0, max, 5, "%", value =>
+        int? Shared() { int first = parts[0].Get(S); return parts.All(part => part.Get(S) == first) ? first : null; }
+        void Open(bool open) { if (open) _openSeeThrough.Add(id); else _openSeeThrough.Remove(id); }
+        yield return new RowSpec(id, title)
         {
-            if (syncing) return;
-            int chosen = (int)value;
-            Change(s => { foreach (var part in parts) part.Set(s, chosen); });
-            syncing = true;
-            foreach (var part in partSliders) part.Value = chosen;
-            syncing = false;
-            PreviewSeeThrough(true);
-        }, null, out var input);
-        void ShowShared()
-        {
-            if (Shared() is { } shared)
+            Control = _ =>
             {
-                syncing = true; slider.Value = shared; syncing = false;
-                input.Text = shared.ToString(CultureInfo.InvariantCulture);
+                var made = ScaleControl(title, 0, max, 5, "%", () => Shared() ?? parts.Max(part => part.Get(S)),
+                    now => { SetRows(parts.Select(part => (_rows[part.Id], (object?)(int)now))); ShowPreview(true); }, words: () => Shared() is null ? mixed : null);
+                Button arrow = null!;
+                arrow = ChevronButton(Loc.T("分别设置" + title, "Set the parts of " + title), () => { Open(!_openSeeThrough.Contains(id)); RefreshRows(); });
+                AutomationProperties.SetAutomationId(arrow, "transparency-" + id);
+                var line = Beside(made, arrow);
+                return line with { Update = () => { made.Update(); PointArrow(arrow, _openSeeThrough.Contains(id)); } };
             }
-            else input.Text = mixed;
-        }
-        // A number typed in or left alone is put back as the number it was; parts set apart read as such again.
-        input.LostKeyboardFocus += (_, _) => { if (Shared() is null && input.Text == ((int)slider.Value).ToString(CultureInfo.InvariantCulture)) input.Text = mixed; };
-        if (Shared() is null) input.Text = mixed;
-        Place(head, slider, number);
-
-        var rows = new StackPanel { Margin = new Thickness(SeeThroughIndent, 0, 0, 6) };
-        for (int i = 0; i < parts.Length; i++)
-        {
-            var part = parts[i];
-            var row = new Grid { Height = 40 };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(174 - SeeThroughIndent) });
-            row.ColumnDefinitions.Add(new ColumnDefinition());
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(SeeThroughArrow) });
-            row.Children.Add(SettingLabel(part.Title));
-            var controls = NumericControls(part.Title, part.Get(S), 0, max, 5, "%", value =>
+        }.Covering([.. parts.Select(part => part.Id)]).DefaultText("0%").Now(() => Shared() is { } shared ? shared + "%" : mixed).Help(help).Words("透明", "半透明", "see-through");
+        foreach (var part in parts)
+            yield return new RowSpec(part.Id, part.Title)
             {
-                if (syncing) return;
-                Change(s => part.Set(s, (int)value));
-                ShowShared();
-                PreviewSeeThrough(part.Expanded);
-            });
-            partSliders[i] = controls.Slider;
-            Place(row, controls.Slider, controls.Number);
-            rows.Children.Add(row);
-        }
-
-        Button arrow = null!;
-        void Show(bool open)
-        {
-            if (open) _openSeeThrough.Add(key); else _openSeeThrough.Remove(key);
-            rows.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-            PointArrow(arrow, open);
-        }
-        arrow = ChevronButton(Loc.T("展开", "Show ") + title, () => Show(rows.Visibility != Visibility.Visible));
-        arrow.Margin = new Thickness(8, 0, 0, 0); arrow.VerticalAlignment = VerticalAlignment.Center;
-        AutomationProperties.SetAutomationId(arrow, "transparency-" + key);
-        Grid.SetColumn(arrow, 3); head.Children.Add(arrow);
-        Show(_openSeeThrough.Contains(key));
-
-        var body = new StackPanel();
-        body.Children.Add(head); body.Children.Add(rows);
-        return body;
-
-        static void Place(Grid row, Slider slider, Border number)
-        {
-            KeepPreview(slider); KeepPreview(number);
-            slider.Margin = new Thickness(0, 0, 18, 0); Grid.SetColumn(slider, 1); row.Children.Add(slider);
-            number.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(number, 2); row.Children.Add(number);
-        }
+                Value = Bind(part.Get, part.Set), OptionText = now => now + "%",
+                Control = row => Beside(ScaleControl(part.Title, 0, max, 5, "%", () => part.Get(S), now => { SetRow(row, (int)now); ShowPreview(part.Expanded); }), null)
+            }.Under().ShowIf(_ => _openSeeThrough.Contains(id)).RevealBy(() => { Open(true); RefreshRows(); }).Words("透明", "半透明", "see-through");
     }
-
-    // Holds the panel open, or collapsed, while a transparency is moved, so the change is seen; a press elsewhere ends it
-    // (DismissPreviewOutsideControl).
-    private void PreviewSeeThrough(bool expanded)
+    private static RowControl Beside(RowControl slider, FrameworkElement? arrow)
     {
-        if (_preview && _seeThroughShown == expanded) return;
-        _preview = true; _seeThroughShown = expanded;
-        _app.PreviewDeck.Preview(true, expanded);
+        KeepPreview(slider.Element); slider.Element.Width = double.NaN;
+        var end = new Border { Width = SeeThroughArrow, Child = arrow }; if (arrow is not null) arrow.HorizontalAlignment = HorizontalAlignment.Right; DockPanel.SetDock(end, Dock.Right);
+        var line = new DockPanel { Width = 380 }; line.Children.Add(end); line.Children.Add(slider.Element);
+        return slider with { Element = line };
     }
 }

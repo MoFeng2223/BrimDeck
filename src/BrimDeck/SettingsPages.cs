@@ -31,7 +31,6 @@ public sealed partial class SettingsWindow
     private SectionSpec Legacy(string id, string title, Action build) => new() { Id = id, Title = title, Top = () => Collect(build) };
     private void LegacyLeave()
     {
-        _openSeeThrough.Clear(); WatchThemeFolder(false);
     }
     private void LegacyReset()
     {
@@ -39,6 +38,4 @@ public sealed partial class SettingsWindow
     }
     // The displays were connected, removed or rearranged.
     internal void DisplaysChanged() { if (IsLoaded) Rebuild(); }
-    // The style shortcut changed the collapsed style.
-    internal void CompactStyleChanged() { if (IsLoaded && _at.Page == SettingsPage.Look) Rebuild(); }
 }

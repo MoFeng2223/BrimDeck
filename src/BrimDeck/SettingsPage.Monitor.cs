@@ -44,25 +44,7 @@ public sealed partial class SettingsWindow
     private void MonitorEntered() { _refreshSensors = LookAtMonitor; LookAtMonitor(); }
     private void MonitorLeft() { _refreshSensors = null; _monitorLook++; _later.Clear(); }
 
-    // Parts of the page that take a while to make, made once it stands: a few at a time between frames, so opening the page never holds
-    // the window. Each fades into the room kept for it.
-    private readonly Queue<Action> _later = new();
-    private void Later(FrameworkElement part, Action make)
-    {
-        _later.Enqueue(() =>
-        {
-            using (OwnFonts()) make();
-            if (Soft.Enabled) part.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(Soft.Quick)) { FillBehavior = FillBehavior.Stop });
-        });
-        if (_later.Count == 1) Dispatcher.BeginInvoke(DispatcherPriority.Background, MakeLater);
-    }
-    private void MakeLater()
-    {
-        var clock = Stopwatch.StartNew();
-        while (clock.ElapsedMilliseconds < 8 && _later.TryDequeue(out var make)) make();
-        if (_later.Count > 0) Dispatcher.BeginInvoke(DispatcherPriority.Background, MakeLater);
-    }
-    // A row's control made that way.
+    // A row's control made once the page stands (Later).
     private RowControl Later(Func<RowControl> make)
     {
         var room = new Grid { MinHeight = 32 }; Action? update = null;

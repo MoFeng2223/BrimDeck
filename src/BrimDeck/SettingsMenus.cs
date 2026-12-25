@@ -28,7 +28,7 @@ public sealed partial class SettingsWindow
         field.Margin = new Thickness(2, 2, 2, 5);
         var original = items.Children.Cast<UIElement>().ToList();
         // The rows of a long list after the first ones are made while the menu is open, a few at a time.
-        var rest = more?.GetEnumerator();
+        var rest = more?.GetEnumerator(); bool plain = Fonts.IsPlain;
         void MakeRows(Func<bool> enough)
         {
             while (rest is not null && !enough())
@@ -41,7 +41,7 @@ public sealed partial class SettingsWindow
         {
             if (select.CloseMenu is null) return;
             long began = System.Diagnostics.Stopwatch.GetTimestamp();
-            using (OwnFonts()) MakeRows(() => System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds >= 6);
+            using (plain ? Fonts.Plain() : OwnFonts()) MakeRows(() => System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds >= 6);
             if (rest is not null) Dispatcher.BeginInvoke(DispatcherPriority.Background, MakeRest);
         }
         MakeRows(() => original.Count > MenuRows + 1);
