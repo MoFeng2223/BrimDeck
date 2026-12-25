@@ -79,9 +79,9 @@ public sealed partial class SettingsWindow
     // The applications' names and icons, read in the background once each.
     private async Task IdentifyRules(StackPanel list, string[] paths, Action identify)
     {
-        var unknown = paths.Where(path => !AppFacts.Known(path)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var unknown = paths.Where(path => !AppKnown(path)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (unknown.Count == 0) return;
-        await Task.Run(() => { foreach (var path in unknown) AppFacts.Read(path); });
+        await Task.Run(() => { foreach (var path in unknown) LearnApp(path); });
         if (_ruleList != list) return;
         identify(); RefreshRows();
     }
@@ -90,7 +90,7 @@ public sealed partial class SettingsWindow
     // profile it switches to, pass-through, and each display's panel while it does.
     private (Border, Action, Action) RuleLine(ProfileRule made, SettingsSorting sorting)
     {
-        var id = made.Id; string name = AppFacts.Name(made.Name, made.Path); var updates = new List<Action<ProfileRule>>();
+        var id = made.Id; string name = KnownAppName(made.Name, made.Path); var updates = new List<Action<ProfileRule>>();
         void Edit(Action<ProfileRule> edit) => Change(s => { if (s.ProfileRules.FirstOrDefault(rule => rule.Id == id) is { } found) edit(found); });
 
         var head = new Grid { MinHeight = 44, Background = Brushes.Transparent };
@@ -124,7 +124,7 @@ public sealed partial class SettingsWindow
         // The description and the icon arrived: they take the places of the process name and of the room left for the icon.
         void Identify()
         {
-            string now = AppFacts.Name(made.Name, made.Path); if (now != name) { name = now; Name(); if (IsVisible) Soft.Enter(title, 0); }
+            string now = KnownAppName(made.Name, made.Path); if (now != name) { name = now; Name(); if (IsVisible) Soft.Enter(title, 0); }
             if (icon.Source is null && ProcessIcons.For(made.Path) is { } picture) { icon.Source = picture; if (IsVisible) Soft.Enter(icon, 0); }
         }
         var controls = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center }; Grid.SetColumn(controls, 2); head.Children.Add(controls);
@@ -178,30 +178,14 @@ public sealed partial class SettingsWindow
         return S.DisplayMonitors.FirstOrDefault(chosen => chosen.Id == display.Id) is not { } own ? none : Profiles.Find(S, own.Profile) is { } profile ? Profiles.Name(profile) : inUse;
     }
 
-    // Adds a rule for an app with a window open, or one chosen from its executable. The menu opens at once with the apps of the last
-    // time; those open now are read in the background and take their place.
-    private static List<RunningApps.App>? _runningApps;
-    private async void RuleMenu(Button anchor)
+    // Adds a rule for an app with a window open, or one chosen from its executable.
+    private void RuleMenu(Button anchor)
     {
         var menu = AppMenu(anchor);
-        void List(string? instead, List<RunningApps.App> apps)
-        {
-            while (menu.Items.Count > 0 && menu.Items[0] is not Separator) menu.Items.RemoveAt(0);
-            int at = 0;
-            foreach (var app in apps) menu.Items.Insert(at++, AppMenuItem(AppFacts.Name(app.Name, app.Path), FileName(app.Name, app.Path), app.Path, () => AddRule(app.Name, app.Path)));
-            if (at == 0) menu.Items.Insert(0, new MenuItem { Header = instead, IsEnabled = false });
-        }
         AddBrowseItem(menu, Loc.T("选择应用", "Choose an app"), path => AddRule(System.IO.Path.GetFileNameWithoutExtension(path), path));
-        List(Loc.T("正在读取打开的应用…", "Reading the open apps…"), _runningApps ?? []);
         menu.IsOpen = true;
-        var now = await Task.Run(() =>
-        {
-            var apps = RunningApps.WithWindows().Where(app => !string.Equals(app.Name, "BrimDeck", StringComparison.OrdinalIgnoreCase)).ToList();
-            foreach (var app in apps) AppFacts.Read(app.Path);
-            return apps.OrderBy(app => AppFacts.Name(app.Name, app.Path), StringComparer.CurrentCultureIgnoreCase).ToList();
-        });
-        bool same = _runningApps is not null && now.SequenceEqual(_runningApps); _runningApps = now;
-        if (menu.IsOpen && !same) List(Loc.T("没有可添加的应用", "No apps to add"), now);
+        ListRunningApps(menu, apps => apps.Where(entry => !string.Equals(entry.App.Name, "BrimDeck", StringComparison.OrdinalIgnoreCase))
+            .Select(entry => AppMenuItem(entry.Name, FileName(entry.App.Name, entry.App.Path), entry.App.Path, () => AddRule(entry.App.Name, entry.App.Path))));
     }
     // A new rule switches to the first profile that is not the current one, when there is one.
     private void AddRule(string name, string path) => Change(s => s.ProfileRules.Add(new ProfileRule { Name = name, Path = path, Profile = s.Profiles.FirstOrDefault(profile => profile.Id != s.CurrentProfile)?.Id }));

@@ -257,7 +257,7 @@ public sealed partial class SettingsWindow
                 {
                     string process = ClipboardExclusions.ProcessName(entry), path = ClipboardExclusions.IsPath(entry) ? entry : "";
                     list.Children.Add(new Border { Height = 1, Background = UI.Brush(_palette.RowDivider) });
-                    list.Children.Add(AppLine(KnownAppName(process, path) ?? process, FileName(process, path), path, path,
+                    list.Children.Add(AppLine(KnownAppName(process, path), FileName(process, path), path, path,
                         () => SetRow(made, S.ClipboardExcluded.Where(other => !string.Equals(ClipboardExclusions.ProcessName(other), process, StringComparison.OrdinalIgnoreCase)).ToList())));
                 }
                 return list;
@@ -267,36 +267,19 @@ public sealed partial class SettingsWindow
     private int _excludedNamed;
     private async void ReadExcludedNames()
     {
-        var unread = S.ClipboardExcluded.Where(ClipboardExclusions.IsPath).Where(path => KnownAppName("", path) is null).ToList();
+        var unread = S.ClipboardExcluded.Where(ClipboardExclusions.IsPath).Where(path => !AppKnown(path)).ToList();
         if (unread.Count == 0) return;
-        await Task.Run(() => { foreach (var path in unread) AppName("", path); });
+        await Task.Run(() => { foreach (var path in unread) LearnApp(path); });
         if (!_shelfWatching) return;
         _excludedNamed++; RefreshRows();
     }
-    private bool _excludedMenuReading;
-    private async void ExcludedAppMenu(Button anchor)
+    private void ExcludedAppMenu(Button anchor)
     {
-        if (_excludedMenuReading) return;
-        _excludedMenuReading = true;
-        // The windows, the programs' names and their icons are read off this thread; the menu opens with them.
-        List<(RunningApps.App App, string Name)> apps;
-        try
-        {
-            var excluded = S.ClipboardExcluded;
-            apps = await Task.Run(() => RunningApps.WithWindows()
-                .Where(app => !ClipboardExclusions.Excludes(excluded, app.Name))
-                .Select(app => { ProcessIcons.Prepare(app.Path); return (App: app, Name: AppName(app.Name, app.Path)); })
-                .OrderBy(entry => entry.Name, StringComparer.CurrentCultureIgnoreCase)
-                .ToList());
-        }
-        finally { _excludedMenuReading = false; }
-        if (!anchor.IsVisible) return;
         var menu = AppMenu(anchor);
-        foreach (var (app, name) in apps)
-            menu.Items.Add(AppMenuItem(name, FileName(app.Name, app.Path), app.Path, () => Add(app.Path.Length > 0 ? app.Path : app.Name)));
-        if (apps.Count == 0) menu.Items.Add(new MenuItem { Header = Loc.T("没有可添加的应用", "No apps to add"), IsEnabled = false });
         AddBrowseItem(menu, Loc.T("选择不记录的应用", "Choose an app not to record"), Add);
         menu.IsOpen = true;
+        ListRunningApps(menu, apps => apps.Where(entry => !ClipboardExclusions.Excludes(S.ClipboardExcluded, entry.App.Name))
+            .Select(entry => AppMenuItem(entry.Name, FileName(entry.App.Name, entry.App.Path), entry.App.Path, () => Add(entry.App.Path.Length > 0 ? entry.App.Path : entry.App.Name))));
         void Add(string entry) { if (!ClipboardExclusions.Excludes(S.ClipboardExcluded, ClipboardExclusions.ProcessName(entry))) SetRow(_rows["clipExcluded"], S.ClipboardExcluded.Append(entry).ToList()); }
     }
 

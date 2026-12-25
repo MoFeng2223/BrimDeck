@@ -123,7 +123,7 @@ public sealed partial class SettingsWindow
     {
         if (_app.HoldingRule is { } holding)
         {
-            string app = AppFacts.Name(holding.Name, holding.Path);
+            string app = KnownAppName(holding.Name, holding.Path);
             return new(holding.Trigger == ProfileTrigger.Foreground ? Loc.T($"自动切换规则生效中：{app} 在前台。", $"An automatic switch rule applies: {app} is in front.")
                 : Loc.T($"自动切换规则生效中：{app} 正在运行。", $"An automatic switch rule applies: {app} is running."), MessageKind.Good);
         }
@@ -224,7 +224,7 @@ public sealed partial class SettingsWindow
         var lines = new List<string> { Loc.T($"确定删除“{name}”吗？", $"Delete “{name}”?") };
         if (S.Display == DisplayPlacement.Chosen && S.DisplayMonitors.Any(display => display.Profile == id))
             lines.Add(Loc.T("使用它的显示器会自动改为当前正在使用的配置。", "Displays that use it will change to the profile in use."));
-        string Apps(IEnumerable<ProfileRule> rules) => string.Join(Loc.T("、", ", "), rules.Select(rule => AppFacts.Name(rule.Name, rule.Path)).Distinct());
+        string Apps(IEnumerable<ProfileRule> rules) => string.Join(Loc.T("、", ", "), rules.Select(rule => KnownAppName(rule.Name, rule.Path)).Distinct());
         if (S.ProfileRules.Where(rule => rule.Profile == id).ToList() is { Count: > 0 } switching)
             lines.Add(Loc.T($"删除后，{Apps(switching)}的自动切换规则不会再切换配置。", $"The automatic switch rules for {Apps(switching)} will no longer switch profiles."));
         if (S.ProfileRules.Where(rule => rule.Displays.Any(display => display.Profile == id)).ToList() is { Count: > 0 } showing)

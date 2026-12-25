@@ -169,6 +169,7 @@ try
     await PortableUpdateTests.Run(root, Check);
     SettingsMigrationTests.Run(root, Check);
     SettingsUnavailableTests.Run(root, Check);
+    SettingsDemoTests.Run(Check);
     ConfigBackupTests.Run(root, Check);
     MemoryModeTests.Run(Check);
     StartupModeTests.Run(Check);

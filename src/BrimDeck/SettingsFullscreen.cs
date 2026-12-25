@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -6,6 +5,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using BrimDeck.Core;
 using BrimDeck.Native;
 
@@ -13,9 +13,6 @@ namespace BrimDeck;
 
 public sealed partial class SettingsWindow
 {
-    // Executable descriptions read for the list and the menu, by path; the row is rebuilt on every change.
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> AppDescriptions = new(StringComparer.OrdinalIgnoreCase);
-
     // The apps with rules of their own, which come before the rules for every window. Adding from the running apps is the shortest
     // path: the app that causes the problem is usually in front of the user, and its executable name is not obvious.
     private RowSpec AppRulesRow()
@@ -37,30 +34,60 @@ public sealed partial class SettingsWindow
         }.Body(AppRulesList, follows: true).Words("例外", "应用程序规则", "豁免", "app rules", "exceptions");
     }
 
-    // The apps one under another. One that stays keeps its controls when another is added or removed.
+    // The apps one under another. One that stays keeps its controls when another is added or removed. A list of several is filled in
+    // one app at a time while nothing else is to be done, each into a place kept at its height, so a long one does not hold the page up.
     private FrameworkElement AppRulesList()
     {
-        var list = new StackPanel(); var drawn = new Dictionary<string, (FrameworkElement Element, Action<FullscreenRule> Show)>(StringComparer.OrdinalIgnoreCase);
+        var list = new StackPanel(); var places = new Dictionary<string, AppPlace>(StringComparer.OrdinalIgnoreCase); bool filling = false, left = false;
+        list.Loaded += (_, _) => { left = false; FillInTurn(); }; list.Unloaded += (_, _) => left = true;
         _live.Add(() =>
         {
             var rules = S.FullscreenRules.ToList(); var keys = rules.Select(ScreenPolicy.Key).ToList();
-            foreach (var gone in drawn.Keys.Where(key => !keys.Contains(key, StringComparer.OrdinalIgnoreCase)).ToList()) { list.Children.Remove(drawn[gone].Element); drawn.Remove(gone); }
+            foreach (var gone in places.Keys.Where(key => !keys.Contains(key, StringComparer.OrdinalIgnoreCase)).ToList()) { list.Children.Remove(places[gone]); places.Remove(gone); }
+            var added = new List<AppPlace>();
             for (int i = 0; i < rules.Count; i++)
             {
-                if (!drawn.TryGetValue(keys[i], out var app)) drawn[keys[i]] = app = AppRule(rules[i], keys[i]);
-                if (list.Children.IndexOf(app.Element) != i) { list.Children.Remove(app.Element); list.Children.Insert(i, app.Element); }
-                app.Element.Margin = new Thickness(0, i == 0 ? 0 : 10, 0, 0);
-                app.Show(rules[i]);
+                if (!places.TryGetValue(keys[i], out var place)) { places[keys[i]] = place = new AppPlace { MinHeight = AppRuleHeight }; added.Add(place); }
+                if (list.Children.IndexOf(place) != i) { list.Children.Remove(place); list.Children.Insert(i, place); }
+                place.Margin = new Thickness(0, i == 0 ? 0 : 10, 0, 0);
+                place.Rule = rules[i]; place.Show?.Invoke(rules[i]);
             }
             list.Margin = new Thickness(0, 0, 0, rules.Count > 0 ? 4 : 0);
+            if (added.Count == 1) Fill(added[0]); else FillInTurn();
         });
         return list;
+
+        void Fill(AppPlace place)
+        {
+            using (OwnFonts()) (place.Child, place.Show) = AppRule(place.Rule, ScreenPolicy.Key(place.Rule));
+            place.Show(place.Rule);
+        }
+        async void FillInTurn()
+        {
+            if (filling) return;
+            filling = true;
+            // Until all are filled in or the page is left.
+            while (list.Children.Cast<AppPlace>().FirstOrDefault(place => place.Show is null) is { } next)
+            {
+                await Dispatcher.Yield(DispatcherPriority.Background);
+                if (left) break;
+                if (next.Show is null && next.Parent is not null) { Fill(next); Arrive(next); }
+            }
+            filling = false;
+        }
     }
+    private sealed class AppPlace : Border
+    {
+        public FullscreenRule Rule = null!;
+        public Action<FullscreenRule>? Show;
+    }
+    // The line with the name, and three choices with a rule above each.
+    private const double AppRuleHeight = 40 + 3 * 45;
 
     // One app: its icon, the name its executable gives, the file name, and under them one choice for each situation.
     private (FrameworkElement Element, Action<FullscreenRule> Show) AppRule(FullscreenRule rule, string key)
     {
-        string name = AppName(rule.Name, rule.Path);
+        string name = KnownAppName(rule.Name, rule.Path); var named = new List<Action>();
         void Set(Func<FullscreenRule, FullscreenRule> edit) => Change(s => { int at = s.FullscreenRules.FindIndex(entry => string.Equals(ScreenPolicy.Key(entry), key, StringComparison.OrdinalIgnoreCase)); if (at >= 0) s.FullscreenRules[at] = edit(s.FullscreenRules[at]); });
         void Remove()
         {
@@ -69,21 +96,21 @@ public sealed partial class SettingsWindow
             Toast(Loc.T($"已移除“{name}”", $"Removed {name}"), () => Change(s => s.FullscreenRules = before));
         }
         var row = new DockPanel { MinHeight = 40, Background = Brushes.Transparent, ToolTip = rule.Path.Length > 0 ? rule.Path : null };
-        var remove = RemoveButton(name, Remove); remove.Margin = new Thickness(12, 0, -8, 0); DockPanel.SetDock(remove, Dock.Right); row.Children.Add(remove);
+        var remove = RemoveButton(name, Remove); named.Add(() => AutomationProperties.SetName(remove, RemoveName(name))); remove.Margin = new Thickness(12, 0, -8, 0); DockPanel.SetDock(remove, Dock.Right); row.Children.Add(remove);
         const double icon = 24, beside = 10;
         FrameworkElement picture = AppIcon(rule.Path);
         // Without a path there is no icon to read: its first letter stands in.
         if (rule.Path.Length == 0) picture = new Border { Child = new BrowserLabel { Text = name[..1].ToUpperInvariant(), FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }, Background = UI.Brush("#6F7683"), CornerRadius = new CornerRadius(6), VerticalAlignment = VerticalAlignment.Center };
         picture.Width = picture.Height = icon; picture.Margin = new Thickness(0, 0, beside, 0); row.Children.Add(picture);
         var file = TextLine(FileName(rule.Name, rule.Path), 12, TextSecondary); file.VerticalAlignment = VerticalAlignment.Center; file.TextTrimming = TextTrimming.CharacterEllipsis;
-        var title = TextLine(name, 14); title.VerticalAlignment = VerticalAlignment.Center; title.TextTrimming = TextTrimming.CharacterEllipsis;
+        var title = TextLine(name, 14); named.Add(() => { title.Text = name; Arrive(title); }); title.VerticalAlignment = VerticalAlignment.Center; title.TextTrimming = TextTrimming.CharacterEllipsis;
         row.Children.Add(new NameAndDetail(title, file, 8));
 
         (WindowBehavior? Value, string Name)[] choices = [(null, Loc.T("按上面的规则", "Rules above")), .. new[] { WindowBehavior.Normal, WindowBehavior.Line, WindowBehavior.Hide }.Select(choice => ((WindowBehavior?)choice, BehaviorName(choice)))];
         var panel = new StackPanel(); panel.Children.Add(row); var shows = new List<Action<FullscreenRule>>();
         void Pick(string situation, Func<FullscreenRule, WindowBehavior?> get, Func<FullscreenRule, WindowBehavior?, FullscreenRule> set)
         {
-            var (list, show) = DropDown(name + " · " + situation, () => choices, choice => Set(entry => set(entry, choice)));
+            var (list, show) = DropDown(name + " · " + situation, () => choices, choice => Set(entry => set(entry, choice))); named.Add(() => AutomationProperties.SetName(list, name + " · " + situation));
             var label = TextLine(situation, 13); label.VerticalAlignment = VerticalAlignment.Center;
             var line = new DockPanel { Margin = new Thickness(icon + beside, 0, 0, 0), MinHeight = 44 }; list.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(list, Dock.Right); line.Children.Add(list); line.Children.Add(label);
             panel.Children.Add(new Border { Height = 1, Background = UI.Brush(_palette.RowDivider), Margin = new Thickness(panel.Children.Count == 1 ? 0 : icon + beside, 0, 0, 0) });
@@ -92,9 +119,19 @@ public sealed partial class SettingsWindow
         Pick(Loc.T("窗口最大化时", "Maximized"), entry => entry.Maximized, (entry, choice) => entry with { Maximized = choice });
         Pick(Loc.T("无边框全屏时", "Borderless full screen"), entry => entry.Borderless, (entry, choice) => entry with { Borderless = choice });
         Pick(Loc.T("独占全屏时", "Exclusive full screen"), entry => entry.Exclusive, (entry, choice) => entry with { Exclusive = choice });
+        Complete();
         return (panel, now => { foreach (var show in shows) show(now); });
+
+        // The name the executable gives, where the row was drawn before it was read.
+        async void Complete()
+        {
+            await ReadApp(rule.Path);
+            if (KnownAppName(rule.Name, rule.Path) is var given && given == name) return;
+            name = given; foreach (var show in named) show();
+        }
     }
 
+    private static string RemoveName(string name) => Loc.T("移除 ", "Remove ") + name;
     // The cross at the end of an app's line that takes the app off its list.
     private Button RemoveButton(string name, Action remove)
     {
@@ -102,7 +139,7 @@ public sealed partial class SettingsWindow
         var cross = Stroke("M 0,0 L 8,8 M 8,0 L 0,8", 8, 8, TextSecondary);
         cross.SetBinding(Shape.StrokeProperty, new Binding("Foreground") { RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(Button), 1) });
         button.Content = cross;
-        AutomationProperties.SetName(button, Loc.T("移除 ", "Remove ") + name);
+        AutomationProperties.SetName(button, RemoveName(name));
         button.Click += (_, _) => remove();
         return button;
     }
@@ -124,16 +161,10 @@ public sealed partial class SettingsWindow
     private void ExceptionMenu(Button anchor)
     {
         var menu = AppMenu(anchor);
-        var apps = RunningApps.WithWindows()
-            .Where(app => !S.FullscreenRules.Any(exception => ScreenPolicy.Matches(exception, app.Name, app.Path)))
-            .Select(app => (App: app, Name: AppName(app.Name, app.Path)))
-            .OrderBy(entry => entry.Name, StringComparer.CurrentCultureIgnoreCase)
-            .ToList();
-        foreach (var (app, name) in apps)
-            menu.Items.Add(AppMenuItem(name, FileName(app.Name, app.Path), app.Path, () => AddException(new(app.Name, app.Path))));
-        if (apps.Count == 0) menu.Items.Add(new MenuItem { Header = Loc.T("没有可添加的应用", "No apps to add"), IsEnabled = false });
         AddBrowseItem(menu, Loc.T("选择应用", "Choose an app"), path => AddException(new(System.IO.Path.GetFileNameWithoutExtension(path), path)));
         menu.IsOpen = true;
+        ListRunningApps(menu, apps => apps.Where(entry => !S.FullscreenRules.Any(rule => ScreenPolicy.Matches(rule, entry.App.Name, entry.App.Path)))
+            .Select(entry => AppMenuItem(entry.Name, FileName(entry.App.Name, entry.App.Path), entry.App.Path, () => AddException(new(entry.App.Name, entry.App.Path)))));
     }
 
     // A menu of apps opened under its button. A menu opened from code is not in the window's tree and would take the
@@ -169,40 +200,6 @@ public sealed partial class SettingsWindow
     {
         if (S.FullscreenRules.Any(entry => string.Equals(ScreenPolicy.Key(entry), ScreenPolicy.Key(rule), StringComparison.OrdinalIgnoreCase))) { Toast(Loc.T("这个应用已在列表中", "This app is already listed")); return; }
         Change(s => s.FullscreenRules.Add(rule with { Maximized = WindowBehavior.Normal, Borderless = WindowBehavior.Normal, Exclusive = WindowBehavior.Normal }));
-    }
-
-    // The executable's icon at 16 DIP; an app whose path is unknown keeps the space, so the names stay in line.
-    // One not read yet is read off this thread and fades in.
-    private static FrameworkElement AppIcon(string path)
-    {
-        var image = new Image { Source = ProcessIcons.For(path), Width = 16, Height = 16, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
-        if (image.Source is null && path.Length > 0) Read();
-        return image;
-        async void Read()
-        {
-            await Task.Run(() => ProcessIcons.Prepare(path));
-            image.Source = ProcessIcons.For(path); Soft.Enter(image, 0);
-        }
-    }
-
-    // The name AppName gives, when that needs no file read; null before it was read.
-    private static string? KnownAppName(string processName, string path)
-        => path.Length == 0 ? processName : AppDescriptions.TryGetValue(path, out var known) ? known.Length > 0 ? known : processName : null;
-
-    // The executable's description, as Task Manager names apps, or the process name when it has none.
-    private static string AppName(string processName, string path)
-    {
-        if (path.Length == 0) return processName;
-        if (AppDescriptions.TryGetValue(path, out var known)) return known.Length > 0 ? known : processName;
-        string description = "";
-        try
-        {
-            var text = FileVersionInfo.GetVersionInfo(path).FileDescription?.Trim();
-            if (!string.IsNullOrEmpty(text) && text.Length <= 40) description = text;
-        }
-        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or ArgumentException) { }
-        AppDescriptions[path] = description;
-        return description.Length > 0 ? description : processName;
     }
 
     private static string FileName(string processName, string path)
