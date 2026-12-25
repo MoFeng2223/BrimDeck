@@ -1,0 +1,55 @@
+src/BrimDeck.Core/WeatherText.cs
+  h_dc4d9c798f1bc1 101-104
+src/BrimDeck.Core/WeatherCurve.cs
+  s_13275c295dfb66::t_dde9828c1afe16 1-2,4-5,13-16,18,37,42-45
+  h_dc4d9c798f1bc1 3,6-12,17,19-36,38-41
+src/BrimDeck.Core/WeatherSources.Aggregator.cs
+  s_13275c295dfb66::t_cfcb2bdf2f4ad8 341-347,350-352,355,365,368,507-508,511,515-518,522-526,530-531
+  s_13275c295dfb66::t_dde9828c1afe16 527-529
+  s_d8ca3e90a0e580::t_29e4619badb150 532-533
+docs/zh-CN/weather.md
+  h_dc4d9c798f1bc1 21
+src/BrimDeck.Core/WeatherHourHistory.cs
+  s_13275c295dfb66::t_cfcb2bdf2f4ad8 78-79,81-115,122,124,135
+tests/BrimDeck.Tests/WeatherCacheTests.cs
+  s_13275c295dfb66::t_dde9828c1afe16 69,83,86-112
+src/BrimDeck.Core/WeatherSources.Models.cs
+  s_13275c295dfb66::t_cfcb2bdf2f4ad8 123-124,216
+docs/en-US/weather.md
+  h_dc4d9c798f1bc1 21
+src/BrimDeck/WeatherView.Hours.cs
+  h_dc4d9c798f1bc1 167-168,170,519-521,530-531,657-658,874,947,956
+  s_13275c295dfb66::t_dde9828c1afe16 528-529,532,554-555,932-933,935-936,938-940
+tests/BrimDeck.Tests/WeatherPageTests.cs
+  h_dc4d9c798f1bc1 24-25,28-48
+  s_13275c295dfb66::t_dde9828c1afe16 21-23,26-27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "51e3dfec9850daf5469b57b0684d440b91492afc",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_13275c295dfb66": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "34dfecd8-e73d-47b4-b065-92636cbe42c3",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_d8ca3e90a0e580": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "34dfecd8-e73d-47b4-b065-92636cbe42c3",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

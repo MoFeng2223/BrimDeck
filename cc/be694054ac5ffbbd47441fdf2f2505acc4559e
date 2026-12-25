@@ -1,0 +1,40 @@
+tests/BrimDeck.GlyphPreview/Program.cs
+  h_dc4d9c798f1bc1 21-23
+  s_fe863160371dd9::t_dcd5ca9a51da04 20
+scripts/emoji-png/export.mjs
+  s_fe863160371dd9::t_fb4f2d24eecbe5 1-63
+src/BrimDeck/PickerSheet.cs
+  h_dc4d9c798f1bc1 260-270,277-279
+tests/BrimDeck.GlyphPreview/EmojiBench.cs
+  s_fe863160371dd9::t_23aa97b31b2022 1-12,123-199
+  h_dc4d9c798f1bc1 13-122
+src/BrimDeck/BrimDeck.csproj
+  s_fe863160371dd9::t_97347d1c6cb3f3 21-22
+src/BrimDeck/DirectText/EmojiPictures.cs
+  s_fe863160371dd9::t_45d2031a0879c9 1-47
+src/BrimDeck/DirectText/PickerGlyphs.cs
+  s_fe863160371dd9::t_93f3c0923b23f7 216,267-284,290-294
+  h_dc4d9c798f1bc1 1,56,59-74,78-82,88,91,94,99-100,106-107,110,112-114,116,118,121-127,143,145-146,151,159,197,200-201,208,212,217,285-289
+  s_fe863160371dd9::t_9062243d50545e 185-191,193,195-196,198-199,202-207,209-211,213-215
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "ccbe694054ac5ffbbd47441fdf2f2505acc4559e",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_fe863160371dd9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9eff64d0-dd3d-4443-ba75-63b9f7cc9564",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

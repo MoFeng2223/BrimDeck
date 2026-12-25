@@ -1,0 +1,25 @@
+src/BrimDeck/MainWindow.xaml.cs
+  h_dc4d9c798f1bc1 547-557,1043-1056,1063-1064,1566-1568
+  s_097a85f12118b3::t_a917b66d97332e 1057-1058
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "6e34fc6c3e84c1bfe6e365dfad11be1defd8dfae",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_097a85f12118b3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e06eebe8-324b-4876-842d-e66ce221bcc9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
