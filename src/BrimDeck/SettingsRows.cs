@@ -88,7 +88,13 @@ public sealed partial class SettingsWindow
         return (card, stack, drawn, () =>
         {
             var last = drawn.LastOrDefault(row => row.Element.Visibility == Visibility.Visible);
-            foreach (var row in drawn) row.Element.BorderThickness = new Thickness(0, 0, 0, row == last ? 0 : 1);
+            // The first and the last carry the card's corners, for the tint of a row just gone to.
+            var top = drawn.FirstOrDefault(row => row.Element.Visibility == Visibility.Visible);
+            foreach (var row in drawn)
+            {
+                row.Element.BorderThickness = new Thickness(0, 0, 0, row == last ? 0 : 1);
+                row.Element.CornerRadius = new CornerRadius(row == top ? 7 : 0, row == top ? 7 : 0, row == last ? 7 : 0, row == last ? 7 : 0);
+            }
             card.Visibility = last is null ? Visibility.Collapsed : Visibility.Visible;
         });
     }
@@ -257,8 +263,9 @@ public sealed partial class SettingsWindow
         }
         if (!_drawn.TryGetValue(id, out var drawn)) return;
         RefreshRows(); _scroll.UpdateLayout();
-        _pinned = row.Section; StopScroll();
-        _scroll.ScrollToVerticalOffset(Math.Max(0, drawn.Element.TranslatePoint(new Point(), _content).Y + _content.Margin.Top - _scroll.ViewportHeight / 3));
+        StopScroll(); _pinned = row.Section; _at = _at with { Section = row.Section }; MarkTab();
+        _pinnedAt = Math.Clamp(drawn.Element.TranslatePoint(new Point(), _content).Y + _content.Margin.Top - _scroll.ViewportHeight / 3, 0, _scroll.ScrollableHeight);
+        _scroll.ScrollToVerticalOffset(_pinnedAt);
         FlashRow(drawn.Element);
     }
     internal void FlashRow(Border element)
