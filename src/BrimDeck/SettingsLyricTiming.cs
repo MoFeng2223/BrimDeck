@@ -334,7 +334,7 @@ public sealed partial class SettingsWindow
         AddBrowseItem(menu, Loc.T("选择播放器", "Choose a player"), async path =>
         {
             var app = await MediaSessions.ForExecutableAsync(playing, path, AppName(System.IO.Path.GetFileNameWithoutExtension(path), path));
-            if (IsLoaded && _page == 6) AddLyricPlayer(app.AppId, app.Name, path);
+            if (IsLoaded && On(6)) AddLyricPlayer(app.AppId, app.Name, path);
         });
         menu.IsOpen = true;
     }

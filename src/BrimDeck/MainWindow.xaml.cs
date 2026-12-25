@@ -943,8 +943,24 @@ public partial class MainWindow : Window
     internal double CompactContentOpacity => SeeThroughOf(false).Content;
     internal double ExpandedSurfaceOpacity => Look.HighContrast ? 1 : SeeThroughOf(true).Surface;
     internal double CollapsedSurfaceOpacity => Look.HighContrast ? 1 : SeeThroughOf(false).Surface;
-    private (double Surface, double Rim, double Content) SeeThroughOf(bool expanded) => (1 - Settings.SurfaceTransparencyOf(expanded) / 100d,
-        1 - Settings.RimTransparencyOf(expanded) / 100d, 1 - Settings.ContentTransparencyOf(expanded) / 100d);
+    // While mouse pass-through applies, all three are fainter by the share chosen for it (DeckSettings.ClickThroughTransparency).
+    private (double Surface, double Rim, double Content) SeeThroughOf(bool expanded)
+    {
+        double share = ClickThrough ? 1 - Settings.ClickThroughTransparency / 100d : 1;
+        return ((1 - Settings.SurfaceTransparencyOf(expanded) / 100d) * share, (1 - Settings.RimTransparencyOf(expanded) / 100d) * share, (1 - Settings.ContentTransparencyOf(expanded) / 100d) * share);
+    }
+    // Pass-through started or ended, or its transparency changed: the panel fades to what applies now.
+    private void FadeForPassThrough()
+    {
+        var wanted = SeeThroughOf(_expanded);
+        if (_seeThrough == wanted || _seeThrough is null) return;
+        _seeThrough = wanted;
+        bool animate = Animates && IsVisible;
+        Soft.Glide(Island, IslandBorder.SurfaceOpacityProperty, wanted.Surface, animate);
+        Soft.Glide(Island, IslandBorder.RimOpacityProperty, wanted.Rim, animate);
+        Soft.Glide(ContentLayer, OpacityProperty, wanted.Content, animate);
+        if (_weatherView is { IsVisible: true }) _weatherView.Show();
+    }
     // Opening or closing: the surface takes the other form's opacity with its size, the rim with its own fade, the content as it
     // fades in or out.
     private void AnimateSeeThrough(bool expanded, int duration, Track surface, Track rim, Track content, IEasingFunction easing)

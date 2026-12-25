@@ -1,0 +1,531 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using BrimDeck.Core;
+
+namespace BrimDeck;
+
+// The rows of a page, made from their descriptions (RowSpec): a name with its explanation and demonstration, the restore button that
+// shows once the value differs from the default, the control, and under them what the row has to say. The factories (SwitchRow,
+// ChoiceRow, ListRow, ScaleRow and so on) describe the usual kinds; a control reads the settings again on every refresh, so nothing
+// has to rebuild the page to show a changed value.
+public sealed partial class SettingsWindow
+{
+    private static DeckSettings NewDefaults() { var settings = new DeckSettings(); settings.Normalize(); return settings; }
+    private readonly DeckSettings _defaults = NewDefaults();
+    // The rows on screen, by id.
+    private readonly Dictionary<string, DrawnRow> _drawn = [];
+    private sealed record DrawnRow(RowSpec Spec, Border Element, TextBlock? Reason, RowControl? Control, FrameworkElement? Label);
+
+    private void DescribePages()
+    {
+        _pages = Describe().ToDictionary(page => page.Id);
+        _rows.Clear();
+        foreach (var page in _pages.Values)
+        {
+            foreach (var section in page.Sections) foreach (var row in section.Rows) Index(page, row, section.Id, null, null);
+            foreach (var sub in page.Subs) Index(page, sub);
+        }
+    }
+    private void Index(PageSpec page, SubSpec sub) { foreach (var section in sub.Sections) foreach (var row in section.Rows) Index(page, row, sub.Section, sub.Id, section.Title); }
+    private void Index(PageSpec page, RowSpec row, string section, string? sub, string? of)
+    {
+        row.Page = page.Id; row.Section = section; row.Sub = sub;
+        if (row.Of is null && !string.IsNullOrEmpty(of)) row.Kind(of);
+        System.Diagnostics.Debug.Assert(!_rows.TryGetValue(row.Id, out var other) || other.Sub is not null, "Two settings rows are called " + row.Id);
+        _rows[row.Id] = row;
+    }
+
+    // ---- What a row's value is ----
+    private object? ValueOf(RowSpec row) => row.Value!.Get(S);
+    private object? DefaultOf(RowSpec row) => row.Value!.Default is { } own ? own(S) : row.Value.Get(_defaults);
+    private bool IsChanged(RowSpec row) => row.Value is not null ? !RowValue.Same(ValueOf(row), DefaultOf(row)) : row.Covers.Any(id => _rows.TryGetValue(id, out var other) && IsChanged(other));
+    private string WordsOf(RowSpec row, object? value) => row.Value?.Text is { } own ? own(value) : row.OptionText is { } option ? option(value)
+        : value switch { null => Loc.T("未设置", "Not set"), true => Loc.T("开", "On"), false => Loc.T("关", "Off"), string { Length: 0 } => Loc.T("未设置", "Not set"), IFormattable number => number.ToString("0.##", CultureInfo.InvariantCulture), string text => text, _ => Loc.T("初始设置", "Initial setting") };
+    private string NowWords(RowSpec row) => row.ValueNow is { } now ? now() : row.Value is null ? "" : WordsOf(row, ValueOf(row));
+    private string DefaultWords(RowSpec row) => row.DefaultWords ?? (row.Value is null ? Loc.T("初始设置", "Initial setting") : WordsOf(row, DefaultOf(row)));
+    // Writes a row's value as its control does.
+    private void SetRow(RowSpec row, object? value)
+    {
+        if (row.Value is not { } of || RowValue.Same(of.Get(S), value)) { RefreshRows(); return; }
+        Action write = () => { if (of.Outside) of.Set(S, value); else Change(s => of.Set(s, value), of.Refresh); };
+        if (of.Around is { } around) around(write); else write();
+        row.Changed?.Invoke(); RefreshRows();
+    }
+
+    // ---- Whether it can be used ----
+    // The first thing a row still needs. A row whose own condition is another row that cannot be used either is held up by the same thing.
+    private RowNeed? Blocked(RowSpec row, int depth = 0)
+    {
+        if (!row.IsFree && _pages[row.Page].Feature is { } feature && !Features.IsOn(S, feature)) return new(_ => false);
+        foreach (var need in row.Needs)
+        {
+            if (!need.Met(S)) return need;
+            if (depth < 8 && need.Row is { } id && _rows.TryGetValue(id, out var other) && Blocked(other, depth + 1) is { } above) return above;
+        }
+        return null;
+    }
+    private string ReasonOf(RowNeed need)
+    {
+        if (need.Reason is { } own) return own;
+        if (need.Row is not { } id || !_rows.TryGetValue(id, out var row)) return "";
+        string title = row.TitleNow?.Invoke() ?? row.Title;
+        if (row.IsSwitch) return ValueOf(row) is true ? Loc.T($"需要先关闭“{title}”", $"Turn off {title} first") : Loc.T($"需要先开启“{title}”", $"Turn on {title} first");
+        return Loc.T($"需要先更改“{title}”", $"Change {title} first");
+    }
+
+    // ---- Cards and rows ----
+    private const double RowSide = 16, UnderIndent = 18;
+    private Border BuildCard(IReadOnlyList<RowSpec> rows)
+    {
+        var stack = new StackPanel(); var drawn = new List<DrawnRow>();
+        foreach (var row in rows) { var made = BuildRow(row); drawn.Add(made); stack.Children.Add(made.Element); }
+        var card = CardFrame(stack);
+        // The last row shown has no line under it, and a card with nothing in it is not shown.
+        _live.Add(() =>
+        {
+            var last = drawn.LastOrDefault(row => row.Element.Visibility == Visibility.Visible);
+            foreach (var row in drawn) row.Element.BorderThickness = new Thickness(0, 0, 0, row == last ? 0 : 1);
+            card.Visibility = last is null ? Visibility.Collapsed : Visibility.Visible;
+        });
+        return card;
+    }
+    private Border CardFrame(UIElement child) => new() { Child = child, Background = UI.Brush(_palette.Card), BorderBrush = UI.Brush(_palette.CardLine), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8) };
+
+    private DrawnRow BuildRow(RowSpec row)
+    {
+        var outer = _live; var own = new List<Action>(); _live = own;
+        var stack = new StackPanel();
+        FrameworkElement? label = null; RowControl? control = null; TextBlock? name = null; Button? reset = null;
+        if (row.Title.Length > 0 || row.Control is not null)
+        {
+            name = TextLine(row.TitleNow?.Invoke() ?? row.Title, 14); name.VerticalAlignment = VerticalAlignment.Center;
+            label = RowLabel(row, name);
+            control = row.Control?.Invoke(row);
+            var line = new Grid { MinHeight = 32 };
+            line.ColumnDefinitions.Add(new ColumnDefinition()); line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            line.Children.Add(label);
+            if (row.Value is not null || row.OwnReset is not null || row.Covers.Length > 0) { reset = RestoreButton(row); Grid.SetColumn(reset, 1); line.Children.Add(reset); }
+            if (control is { } made)
+            {
+                made.Element.VerticalAlignment = VerticalAlignment.Center;
+                if (row.IsStacked) { made.Element.HorizontalAlignment = HorizontalAlignment.Left; made.Element.Margin = new Thickness(0, 4, 0, 4); stack.Children.Add(line); stack.Children.Add(made.Element); }
+                else { made.Element.HorizontalAlignment = HorizontalAlignment.Right; Grid.SetColumn(made.Element, 2); line.Children.Add(made.Element); }
+            }
+            if (!row.IsStacked) stack.Children.Add(line);
+        }
+        TextBlock Under(string text, double top = 0) { var words = TextLine(text, 12, TextSecondary); words.TextWrapping = TextWrapping.Wrap; words.LineHeight = 18; words.Margin = new Thickness(0, top, 0, 3); return words; }
+        if (row.NoteText is { } note) stack.Children.Add(Under(note, 1));
+        var message = new WrapPanel { Visibility = Visibility.Collapsed }; if (row.MessageNow is not null) stack.Children.Add(message);
+        var reason = Under(""); reason.Visibility = Visibility.Collapsed; stack.Children.Add(reason);
+        Border? body = row.BodyBuilder is null ? null : new Border(); if (body is not null) stack.Children.Add(body);
+        var frame = new Border { Child = stack, Padding = new Thickness(row.IsUnder ? RowSide + UnderIndent : RowSide, 8, RowSide, 8), BorderBrush = UI.Brush(_palette.RowDivider), Background = Brushes.Transparent, BorderThickness = new Thickness(0, 0, 0, 1) };
+        AutomationProperties.SetAutomationId(frame, "row-" + row.Id);
+        _live = outer;
+
+        List<Action> bodyLive = []; object? bodyKey = null; bool bodyBuilt = false; string messageShown = "", reasonShown = "";
+        void Update()
+        {
+            bool shown = row.Shown?.Invoke(S) != false;
+            frame.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+            if (!shown) return;
+            var blocked = Blocked(row); bool usable = blocked is null;
+            if (control is not null) { control.Element.IsEnabled = usable; control.Element.Opacity = usable ? 1 : .42; }
+            if (name is not null) { name.Opacity = usable ? 1 : .42; if (row.TitleNow is { } title) name.Text = title(); }
+            if (body is not null) { body.IsEnabled = usable; body.Opacity = usable ? 1 : .45; }
+            string why = blocked is null ? "" : ReasonOf(blocked);
+            if (why != reasonShown)
+            {
+                reasonShown = why; reason.Inlines.Clear(); reason.Text = why;
+                if (why.Length > 0 && blocked!.Row is { } id && _rows.TryGetValue(id, out var target) && (target.Page != row.Page || target.Section != row.Section || target.Sub != row.Sub))
+                {
+                    reason.Inlines.Add(new System.Windows.Documents.Run("  "));
+                    reason.Inlines.Add(InlineLink(Loc.T("前往", "Go there"), () => Go(new(target.Page, Row: id))));
+                }
+            }
+            reason.Visibility = why.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (row.MessageNow is { } say)
+            {
+                var now = usable ? say() : null; string key = now is null ? "" : now.Kind + now.Text + string.Join('|', now.Actions.Select(action => action.Label));
+                if (key != messageShown)
+                {
+                    messageShown = key; message.Children.Clear(); message.Visibility = now is null ? Visibility.Collapsed : Visibility.Visible;
+                    if (now is not null)
+                    {
+                        var words = Under(now.Text); words.Margin = new Thickness(0, 0, 10, 3); words.Foreground = UI.Brush(now.Kind switch { MessageKind.Good => _palette.Positive, MessageKind.Caution => _palette.CautionText, MessageKind.Bad => _palette.Negative, _ => TextSecondary });
+                        AutomationProperties.SetLiveSetting(words, AutomationLiveSetting.Polite); message.Children.Add(words);
+                        foreach (var (text, act) in now.Actions) { var link = TextLink(text, act, 12); link.Margin = new Thickness(0, 0, 10, 3); message.Children.Add(link); }
+                    }
+                }
+            }
+            if (reset is not null) reset.Visibility = usable && IsChanged(row) ? Visibility.Visible : Visibility.Hidden;
+            control?.Update();
+            foreach (var update in own) update();
+            if (body is null) return;
+            object? wanted = (row.Value is null ? null : System.Text.Json.JsonSerializer.Serialize(ValueOf(row)), row.BodyKey?.Invoke());
+            if (!bodyBuilt || !Equals(bodyKey?.ToString(), wanted.ToString()))
+            {
+                bodyBuilt = true; bodyKey = wanted; RememberFocus();
+                var before = _live; _live = []; var target = _target; _target = null;
+                try { body.Child = row.BodyBuilder!(); } finally { bodyLive = _live; _live = before; _target = target; }
+                RestoreFocus();
+            }
+            foreach (var update in bodyLive) update();
+        }
+        _live.Add(Update);
+        var drawn = new DrawnRow(row, frame, reason, control, label);
+        _drawn[row.Id] = drawn;
+        return drawn;
+    }
+
+    private FrameworkElement RowLabel(RowSpec row, TextBlock name)
+    {
+        FrameworkElement label = row.HelpText is { } help ? new HelpHeading(name, HelpIcon(row.Title, help, 15)) { InkCentred = true } : name;
+        label.VerticalAlignment = VerticalAlignment.Center; label.HorizontalAlignment = HorizontalAlignment.Left;
+        if (row.DemoShown is not { } demo) return label;
+        var play = Stroke("M 1,0.8 L 8,5 L 1,9.2 Z", 9, 10, TextSecondary); var words = TextLine(Loc.T("演示", "Demo"), 12, TextSecondary);
+        var show = new Button { Style = (Style)FindResource("SettingsDemoButton"), Content = new MarkedLine(play, words, 5), Margin = new Thickness(row.HelpText is null ? 8 : 4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        show.Click += (_, _) => OpenDemo(demo.Name, demo.Argument, row); AutomationProperties.SetName(show, Loc.T("演示：" + row.Title, "Demo: " + row.Title));
+        var line = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left }; line.Children.Add(label); line.Children.Add(show);
+        return line;
+    }
+
+    private Button RestoreButton(RowSpec row)
+    {
+        var button = GlyphButton("M 2,1.8 V 5.8 H 6 M 2.4,5.6 A 5.6,5.6 0 1 1 2,8.6", 15, 15, "", () => ResetRow(row));
+        button.Style = (Style)FindResource("SettingsRestoreButton"); button.Width = 26; button.Height = 26; button.Margin = new Thickness(10, 0, 8, 0); button.VerticalAlignment = VerticalAlignment.Center; button.Visibility = Visibility.Hidden;
+        button.ToolTipOpening += (_, _) => button.ToolTip = Tip(); button.ToolTip = Tip();
+        AutomationProperties.SetName(button, Loc.T("恢复默认：" + row.Title, "Restore default: " + row.Title));
+        return button;
+        string Tip() => Loc.T("恢复默认：" + DefaultWords(row), "Restore default: " + DefaultWords(row));
+    }
+
+    // Rows one under another that cannot be used for the same reason say it once.
+    private void TidyReasons()
+    {
+        foreach (var section in _sections)
+        {
+            string before = "";
+            foreach (var row in section.Spec.Rows)
+            {
+                if (!_drawn.TryGetValue(row.Id, out var drawn) || drawn.Element.Visibility != Visibility.Visible || drawn.Reason is not { } reason) continue;
+                string text = Blocked(row) is { } need ? ReasonOf(need) : "";
+                reason.Visibility = text.Length > 0 && text != before ? Visibility.Visible : Visibility.Collapsed;
+                before = text;
+            }
+        }
+    }
+
+    // Where one row of a card has no room for its segments, every row of that card with the same choices shows a list instead, so the
+    // rows of a group look alike.
+    private void FitRows()
+    {
+        if (_scroll is null) return;
+        bool wide = ActualWidth is 0 or >= 900 || RootVisual.ActualWidth >= 900;
+        foreach (var section in _sections)
+        {
+            var fits = section.Spec.Rows.Select(row => _drawn.GetValueOrDefault(row.Id)).OfType<DrawnRow>().Where(row => row.Element.Visibility == Visibility.Visible).ToList();
+            foreach (var row in fits) if (row.Control is { Wide: true } sliding) sliding.Element.Width = wide ? 380 : 320;
+            foreach (var group in fits.Where(row => row.Control?.Fit is not null && !row.Spec.IsStacked).GroupBy(row => row.Control!.Fit!.Key))
+            {
+                bool tight = false;
+                foreach (var row in group)
+                {
+                    if (row.Element.ActualWidth <= 0) continue;
+                    var fit = row.Control!.Fit!; var any = new Size(double.PositiveInfinity, double.PositiveInfinity);
+                    var was = fit.Segments.Visibility; fit.Segments.Visibility = Visibility.Visible; fit.Segments.Measure(any); row.Label!.Measure(any);
+                    if (row.Label.DesiredSize.Width + fit.Segments.DesiredSize.Width + 48 > row.Element.ActualWidth - row.Element.Padding.Left - row.Element.Padding.Right) tight = true;
+                    fit.Segments.Visibility = was;
+                }
+                foreach (var row in group) { row.Control!.Fit!.Segments.Visibility = tight ? Visibility.Collapsed : Visibility.Visible; row.Control.Fit.List.Visibility = tight ? Visibility.Visible : Visibility.Collapsed; }
+            }
+        }
+    }
+
+    // Brings a row into view and marks it for a moment. One that is not shown now leads to what has to be changed first.
+    private void RevealRow(string id)
+    {
+        if (!_rows.TryGetValue(id, out var row)) return;
+        row.Reveal?.Invoke();
+        if (row.Shown?.Invoke(S) == false)
+        {
+            if (row.ShownNeed is { Row: { } first } need && first != id && _rows.ContainsKey(first)) { Go(new(_rows[first].Page, Row: first)); Toast(Loc.T($"“{row.Title}”目前没有显示：{ReasonOf(need)}", $"{row.Title} is not shown now: {ReasonOf(need)}")); }
+            else if (row.ShownNeed is { } other) Toast(Loc.T($"“{row.Title}”目前没有显示：{ReasonOf(other)}", $"{row.Title} is not shown now: {ReasonOf(other)}"));
+            return;
+        }
+        if (!_drawn.TryGetValue(id, out var drawn)) return;
+        RefreshRows(); _scroll.UpdateLayout();
+        _pinned = row.Section; StopScroll();
+        _scroll.ScrollToVerticalOffset(Math.Max(0, drawn.Element.TranslatePoint(new Point(), _content).Y + _content.Margin.Top - _scroll.ViewportHeight / 3));
+        FlashRow(drawn.Element);
+    }
+    internal void FlashRow(Border element)
+    {
+        var tint = ((SolidColorBrush)Resources["SettingsAccentTint"]).Color; var brush = new SolidColorBrush(tint); element.Background = brush;
+        var fade = new System.Windows.Media.Animation.ColorAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(1800) };
+        fade.KeyFrames.Add(new System.Windows.Media.Animation.DiscreteColorKeyFrame(tint, System.Windows.Media.Animation.KeyTime.FromPercent(.55)));
+        fade.KeyFrames.Add(new System.Windows.Media.Animation.LinearColorKeyFrame(Color.FromArgb(0, tint.R, tint.G, tint.B), System.Windows.Media.Animation.KeyTime.FromPercent(1)));
+        fade.Completed += (_, _) => { if (ReferenceEquals(element.Background, brush)) element.Background = Brushes.Transparent; };
+        brush.BeginAnimation(SolidColorBrush.ColorProperty, fade);
+    }
+
+    // ---- Kinds of rows ----
+    private static RowValue Bind<T>(Func<DeckSettings, T> get, Action<DeckSettings, T> set) => new() { Get = s => get(s), Set = (s, value) => set(s, (T)value!) };
+    // A value kept outside the settings: read and written directly, with its default.
+    private static RowValue Outside<T>(Func<T> get, Action<T> set, T standard) => new() { Get = _ => get(), Set = (_, value) => set((T)value!), Default = _ => standard, Outside = true };
+
+    private RowSpec SwitchRow(string id, string title, Func<DeckSettings, bool> get, Action<DeckSettings, bool> set) => SwitchRow(id, title, Bind(get, set));
+    // ask: a question before the switch goes on; it stays off unless answered with true.
+    private RowSpec SwitchRow(string id, string title, RowValue value, Func<bool>? ask = null) => new(id, title)
+    {
+        Value = value, IsSwitch = true,
+        Control = row =>
+        {
+            var toggle = new CheckBox { Style = (Style)FindResource("SettingsToggle"), Padding = new Thickness(0) }; AutomationProperties.SetName(toggle, title); AutomationProperties.SetAutomationId(toggle, id);
+            bool filling = false;
+            void Changed(object sender, RoutedEventArgs e)
+            {
+                if (filling) return;
+                bool on = toggle.IsChecked == true;
+                if (on && ask is not null && !ask()) { RefreshRows(); return; }
+                SetRow(row, on);
+            }
+            toggle.Checked += Changed; toggle.Unchecked += Changed;
+            return new(toggle, () => { filling = true; toggle.IsChecked = ValueOf(row) is true; filling = false; });
+        }
+    };
+
+    // A few choices side by side; a list where the row is too narrow for them.
+    private RowSpec ChoiceRow<T>(string id, string title, (T Value, string Name)[] options, Func<DeckSettings, T> get, Action<DeckSettings, T> set) => ChoiceRow(id, title, options, Bind(get, set));
+    private RowSpec ChoiceRow<T>(string id, string title, (T Value, string Name)[] options, RowValue value) => new(id, title)
+    {
+        Value = value, OptionText = now => options.FirstOrDefault(option => Equals(option.Value, now)).Name ?? Loc.T("自定义", "Custom"), OptionWords = [.. options.Select(option => option.Name)],
+        Control = row =>
+        {
+            var (segments, showSegments) = Segments(title, options, now => SetRow(row, now)); var (list, showList) = DropDown(title, () => options, now => SetRow(row, now));
+            list.Visibility = Visibility.Collapsed; list.HorizontalAlignment = HorizontalAlignment.Right;
+            var both = new Grid(); both.Children.Add(segments); both.Children.Add(list);
+            return new(both, () => { var now = ValueOf(row); showSegments(now); showList(now); }, Fit: new(string.Join('|', options.Select(option => option.Name)), segments, list));
+        }
+    };
+    // The choices as a segmented control, and what shows the chosen one (none where nothing matches).
+    private (FrameworkElement Element, Action<object?> Show) Segments<T>(string title, (T Value, string Name)[] options, Action<T> chosen)
+    {
+        var panel = new StackPanel { Orientation = Orientation.Horizontal }; string group = "g" + Guid.NewGuid().ToString("N"); bool filling = false;
+        var buttons = new List<(T Value, RadioButton Button)>();
+        foreach (var (value, name) in options)
+        {
+            // Room for the words in bold, so the control keeps its width whichever is chosen.
+            var label = new BrowserLabel { Text = name, TextWrapping = TextWrapping.NoWrap, HorizontalAlignment = HorizontalAlignment.Center }; var bold = new BrowserLabel { Text = name, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.NoWrap, Height = 0, Opacity = 0, Silent = true };
+            var words = new StackPanel(); words.Children.Add(label); words.Children.Add(bold);
+            var button = new RadioButton { Style = (Style)FindResource("SettingsSegment"), Content = words, GroupName = group, Padding = new Thickness(12, 4, 12, 4) };
+            AutomationProperties.SetName(button, title + " · " + name);
+            button.Checked += (_, _) => { if (!filling) chosen(value); };
+            buttons.Add((value, button)); panel.Children.Add(button);
+        }
+        var border = SegmentBorder(panel); border.Margin = new Thickness(0);
+        return (border, now => { filling = true; foreach (var (value, button) in buttons) button.IsChecked = Equals(value, now); filling = false; });
+    }
+
+    // A drop-down list. options is asked again each time the list opens and on each refresh, for choices that depend on other settings;
+    // hint: a search field over a long list. An option with a reason cannot be chosen now.
+    private RowSpec ListRow<T>(string id, string title, (T Value, string Name)[] options, Func<DeckSettings, T> get, Action<DeckSettings, T> set, string? hint = null) => ListRow(id, title, () => options, Bind(get, set), hint);
+    private RowSpec ListRow<T>(string id, string title, Func<(T Value, string Name)[]> options, RowValue value, string? hint = null) => new(id, title)
+    {
+        Value = value, OptionText = now => options().FirstOrDefault(option => Equals(option.Value, now)).Name ?? now?.ToString() ?? "", OptionWords = hint is null ? [.. options().Select(option => option.Name)] : [],
+        Control = row => { var (list, show) = hint is null ? DropDown(title, options, now => SetRow(row, now)) : SearchedList(title, hint, options, now => SetRow(row, now)); return new(list, () => show(ValueOf(row))); }
+    };
+    private (FrameworkElement Element, Action<object?> Show) DropDown<T>(string title, Func<(T Value, string Name)[]> options, Action<T> chosen)
+    {
+        var combo = new ComboBox { Style = (Style)FindResource("SettingsCombo"), Height = 30, MinWidth = 150, MaxWidth = 280, FontSize = 12.5 };
+        AutomationProperties.SetName(combo, title); PopupMotion.Attach(combo);
+        bool filling = false; (T Value, string Name)[] shown = [];
+        void Show(object? now)
+        {
+            if (combo.IsDropDownOpen) return;
+            filling = true;
+            var next = options();
+            if (!shown.Select(option => option.Name).SequenceEqual(next.Select(option => option.Name)))
+            {
+                combo.ItemsSource = next.Select(option => option.Name).ToList();
+                // As wide as its longest choice, so it does not change width with the choice.
+                double widest = next.Length == 0 ? 0 : next.Max(option => { var words = TextLine(option.Name, 12.5); words.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); return words.DesiredSize.Width; });
+                combo.Width = Math.Clamp(Math.Ceiling(widest) + 44, 150, 280);
+            }
+            shown = next; combo.SelectedIndex = Array.FindIndex(shown, option => Equals(option.Value, now));
+            filling = false;
+        }
+        combo.SelectionChanged += (_, _) => { if (!filling && combo.SelectedIndex >= 0 && combo.SelectedIndex < shown.Length) chosen(shown[combo.SelectedIndex].Value); };
+        return (combo, Show);
+    }
+    private (FrameworkElement Element, Action<object?> Show) SearchedList<T>(string title, string hint, Func<(T Value, string Name)[]> options, Action<T> chosen)
+    {
+        object? now = null;
+        var label = TextLine("", 12.5); label.TextTrimming = TextTrimming.CharacterEllipsis; label.VerticalAlignment = VerticalAlignment.Center;
+        var select = PickButton(title, label);
+        select.Click += (_, _) =>
+        {
+            if (select.CloseMenu is { } close) { close(); return; }
+            using (OwnFonts())
+            {
+                var items = new StackPanel(); var all = new List<(string Name, Button Item)>(); Button? current = null;
+                foreach (var (value, name) in options())
+                {
+                    bool on = Equals(value, now); var item = MenuEntry(name, "", true, on); if (on) current = item;
+                    item.Click += (_, _) => { select.CloseMenu?.Invoke(); PopupMotion.AfterClose(() => chosen(value)); };
+                    all.Add((name, item)); items.Children.Add(item);
+                }
+                SearchMenu(select, hint, Math.Max(240, select.ActualWidth), items, current, text => all.Where(one => one.Name.Contains(text.Trim(), StringComparison.CurrentCultureIgnoreCase)).OrderBy(one => one.Name.StartsWith(text.Trim(), StringComparison.CurrentCultureIgnoreCase) ? 0 : 1).Select(one => one.Item))();
+            }
+        };
+        return (select, value => { now = value; label.Text = options().FirstOrDefault(option => Equals(option.Value, value)).Name ?? value?.ToString() ?? ""; });
+    }
+    // A button that looks and reads as a drop-down list, for menus of its own (SearchMenu).
+    private DropDownButton PickButton(string title, TextBlock label, double width = 200)
+    {
+        var select = new DropDownButton { Style = (Style)FindResource("SettingsButton"), Value = () => label.Text, Width = width, Height = 30, Padding = new Thickness(10, 0, 9, 0), HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Background = UI.Brush(_palette.Input), BorderBrush = UI.Brush(_palette.InputBorder) };
+        var arrow = Stroke("M 0.5,0.5 L 4.5,4.5 L 8.5,0.5", 9, 5, TextSecondary); arrow.Margin = new Thickness(8, 1, 1, 0); DockPanel.SetDock(arrow, Dock.Right);
+        var content = new DockPanel(); content.Children.Add(arrow); content.Children.Add(label); select.Content = content;
+        AutomationProperties.SetName(select, title);
+        return select;
+    }
+
+    // A slider and its number. limits: where the least and the greatest value depend on other settings. zero: the filled part of the
+    // track starts at 0 rather than at its left end.
+    private RowSpec ScaleRow(string id, string title, Func<DeckSettings, double> get, Action<DeckSettings, double> set, double min, double max, double step, string unit, Func<(double Min, double Max)>? limits = null)
+        => ScaleRow(id, title, Bind(get, set), min, max, step, unit, limits);
+    private RowSpec ScaleRow(string id, string title, RowValue value, double min, double max, double step, string unit, Func<(double Min, double Max)>? limits = null, bool preview = false) => new(id, title)
+    {
+        Value = value, OptionText = now => Convert.ToDouble(now, CultureInfo.InvariantCulture).ToString("0.##", CultureInfo.InvariantCulture) + (unit == "%" ? "%" : " " + unit),
+        Control = row => { var made = ScaleControl(title, min, max, step, unit, () => Convert.ToDouble(ValueOf(row), CultureInfo.InvariantCulture), now => SetRow(row, now), limits); if (preview) KeepPreview(made.Element); return made; }
+    };
+    // words: shown in the number's place when they are not empty ("自定义" where the values it sets differ).
+    private RowControl ScaleControl(string title, double min, double max, double step, string unit, Func<double> get, Action<double> put, Func<(double Min, double Max)>? limits = null, Func<string?>? words = null)
+    {
+        var slider = new Slider { Style = (Style)FindResource(min < 0 ? "SettingsCenteredSlider" : "SettingsSlider"), Minimum = min, Maximum = max, SmallChange = step, LargeChange = step * 5, TickFrequency = step, IsSnapToTickEnabled = true, IsMoveToPointEnabled = true, VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(slider, title);
+        var (number, show) = NumberControl(title, () => (slider.Minimum, slider.Maximum), step, unit, get, put, words); number.Width = 116;
+        bool filling = false;
+        slider.ValueChanged += (_, _) => { if (filling) return; double now = Math.Round(slider.Value, 2); if (Math.Abs(now - get()) > step / 100) put(now); };
+        var line = new DockPanel { Width = 380 }; DockPanel.SetDock(number, Dock.Right); slider.Margin = new Thickness(0, 0, 14, 0); line.Children.Add(number); line.Children.Add(slider);
+        return new(line, () =>
+        {
+            filling = true;
+            if (limits?.Invoke() is { } range) { slider.Minimum = range.Min; slider.Maximum = Math.Max(range.Min, range.Max); }
+            // A value between two steps, set on the panel or typed, stands where it is.
+            double now = get(); slider.IsSnapToTickEnabled = Math.Abs(Math.Round((now - slider.Minimum) / step) * step + slider.Minimum - now) < .001; slider.Value = now;
+            filling = false; show();
+        }, Wide: true);
+    }
+    // A framed number with its unit and steppers.
+    private (Border Element, Action Show) NumberControl(string title, Func<(double Min, double Max)> limits, double step, string unit, Func<double> get, Action<double> put, Func<string?>? words = null)
+    {
+        static string Write(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+        var box = new TextBox { Style = (Style)FindResource("SettingsNumber"), Width = 40, VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(box, Loc.T(title + "数值", title + " value"));
+        var units = TextLine(unit, 11, TextTertiary); units.Margin = new Thickness(4, 0, 6, 0); units.VerticalAlignment = VerticalAlignment.Center;
+        RepeatButton Stepper(string sign, string name, int way)
+        {
+            var button = new RepeatButton { Style = (Style)FindResource("SettingsStepper"), Content = sign }; AutomationProperties.SetName(button, name);
+            button.Click += (_, _) => { var (low, high) = limits(); double next = Math.Clamp(Math.Round(get() + way * step, 2), low, high); if (next != get()) put(next); Show(); };
+            return button;
+        }
+        var chip = NumberBox.Create(box, units, Stepper("−", Loc.T("减少" + title, "Decrease " + title), -1), Stepper("+", Loc.T("增加" + title, "Increase " + title), 1), UI.Brush(Divider), UI.Brush(_palette.Input), UI.Brush(_palette.InputBorder));
+        FieldFocus(chip, box, () => UI.Brush(_palette.InputBorder));
+        void Show() { if (box.IsKeyboardFocusWithin && box.IsModified()) return; var special = words?.Invoke(); box.Text = string.IsNullOrEmpty(special) ? Write(get()) : special; units.Visibility = string.IsNullOrEmpty(special) ? Visibility.Visible : Visibility.Collapsed; box.MarkClean(); }
+        void Commit()
+        {
+            if (!box.IsModified()) return;
+            box.MarkClean();
+            if (double.TryParse(box.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var typed) && double.IsFinite(typed)) { var (low, high) = limits(); double next = Math.Clamp(typed, low, high); if (next != get()) put(next); }
+            Show();
+        }
+        box.LostKeyboardFocus += (_, _) => Commit();
+        box.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter) { Commit(); e.Handled = true; }
+            else if (e.Key == Key.Escape && box.IsModified()) { box.MarkClean(); Show(); e.Handled = true; }
+            else if (e.Key is Key.Up or Key.Down) { Commit(); var (low, high) = limits(); double next = Math.Clamp(Math.Round(get() + (e.Key == Key.Up ? step : -step), 2), low, high); if (next != get()) put(next); Show(); e.Handled = true; }
+        };
+        return (chip, Show);
+    }
+
+    // Buttons at the right. enabled and name are asked on each refresh.
+    private sealed record RowButton(string Name, Action Do, bool Plain = false, Func<bool>? Enabled = null, Func<string>? NameNow = null);
+    private RowSpec ButtonRow(string id, string title, params RowButton[] buttons) => new(id, title)
+    {
+        Control = _ =>
+        {
+            var line = new StackPanel { Orientation = Orientation.Horizontal }; var updates = new List<Action>();
+            foreach (var one in buttons)
+            {
+                var button = ActionButton(one.NameNow?.Invoke() ?? one.Name, one.Do); button.Style = (Style)FindResource(one.Plain ? "SettingsButton" : "SettingsOutlineButton"); button.FontSize = 12.5; button.MinHeight = 30; button.Padding = new Thickness(13, 0, 13, 0);
+                button.Margin = new Thickness(line.Children.Count == 0 ? 0 : 8, 0, one.Plain && one == buttons[^1] ? -11 : 0, 0); line.Children.Add(button);
+                AutomationProperties.SetName(button, title + " · " + one.Name);
+                updates.Add(() => { button.IsEnabled = one.Enabled?.Invoke() ?? true; if (one.NameNow is { } now) { button.Content = now(); AutomationProperties.SetName(button, title + " · " + now()); } });
+            }
+            return new(line, () => { foreach (var update in updates) update(); });
+        }
+    };
+    // Words at the right: a fact, or the present choice of a row whose body holds the choices.
+    private RowSpec StatusRow(string id, string title, Func<string> text, RowValue? value = null) => new(id, title)
+    { Value = value, Control = _ => { var words = TextLine("", 12.5, TextSecondary); return new(words, () => words.Text = text()); } };
+    // Leads to a page below or to another row. The whole row takes the click.
+    private RowSpec OpenRow(string id, string title, Func<SettingsPlace> place, Func<string>? text = null) => new(id, title)
+    {
+        Control = _ =>
+        {
+            var words = TextLine("", 12.5, TextSecondary); words.VerticalAlignment = VerticalAlignment.Center; words.TextTrimming = TextTrimming.CharacterEllipsis; words.MaxWidth = 320;
+            var arrow = Stroke("M 1,1 L 5,5 L 1,9", 6, 10, TextSecondary); arrow.Margin = new Thickness(8, 1, 0, 0);
+            var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(words); line.Children.Add(arrow);
+            var button = ActionButton("", () => Go(place())); button.Content = line; button.Height = 30; button.Padding = new Thickness(10, 0, 5, 0); button.Margin = new Thickness(0, 0, -5, 0); AutomationProperties.SetName(button, title);
+            button.Loaded += (_, _) =>
+            {
+                if (!_drawn.TryGetValue(id, out var drawn) || drawn.Element.Tag is not null) return;
+                drawn.Element.Tag = "open"; drawn.Element.Cursor = Cursors.Hand;
+                drawn.Element.MouseLeftButtonUp += (_, e) => { if (e.Handled || !button.IsEnabled || e.OriginalSource is DependencyObject from && Within<ButtonBase>(from, drawn.Element)) return; Go(place()); };
+            };
+            return new(button, () => words.Text = text?.Invoke() ?? "");
+        }
+    };
+    private static bool Within<T>(DependencyObject from, DependencyObject until) where T : DependencyObject
+    { for (DependencyObject? at = from; at is not null && at != until; at = at is Visual ? VisualTreeHelper.GetParent(at) : LogicalTreeHelper.GetParent(at)) if (at is T) return true; return false; }
+    // A control made elsewhere; update runs on each refresh.
+    private static RowSpec CustomRow(string id, string title, Func<(FrameworkElement Element, Action? Update)> make, RowValue? value = null) => new(id, title)
+    { Value = value, Control = _ => { var (element, update) = make(); return new(element, update ?? (() => { })); } };
+    // Several values under one control: the transparency of the whole surface over that of its parts, a page's preset sizes.
+    private void SetRows(IEnumerable<(RowSpec Row, object? Value)> values)
+    {
+        var list = values.Where(one => one.Row.Value is not null).ToList();
+        foreach (var (row, value) in list.Where(one => one.Row.Value!.Outside)) row.Value!.Set(S, value);
+        var inside = list.Where(one => !one.Row.Value!.Outside).ToList();
+        Action write = () => Change(s => { foreach (var (row, value) in inside) row.Value!.Set(s, value); }, inside.All(one => one.Row.Value!.Refresh == inside[0].Row.Value!.Refresh) ? inside[0].Row.Value!.Refresh : DeckRefresh.All);
+        foreach (var around in inside.Select(one => one.Row.Value!.Around).OfType<Action<Action>>().Distinct()) { var within = write; write = () => around(within); }
+        if (inside.Count > 0) write();
+        foreach (var (row, _) in list) row.Changed?.Invoke();
+        RefreshRows();
+    }
+
+    // A colored text button inside or beside running text.
+    private Button TextLink(string text, Action act, double size = 13)
+    {
+        var link = ActionButton(text, act); link.Style = (Style)FindResource("SettingsInlineLink"); link.FontSize = size; link.VerticalAlignment = VerticalAlignment.Center; AutomationProperties.SetName(link, text); return link;
+    }
+    private System.Windows.Documents.Hyperlink InlineLink(string text, Action act)
+    {
+        var link = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(text)) { Foreground = UI.Brush(_palette.Link), TextDecorations = null, Cursor = Cursors.Hand };
+        link.Click += (_, _) => act(); link.MouseEnter += (_, _) => link.TextDecorations = TextDecorations.Underline; link.MouseLeave += (_, _) => link.TextDecorations = null; return link;
+    }
+}
+
+// Whether the words in a number box were typed since they were last shown, so a refresh does not take them away.
+internal static class TypedText
+{
+    private static readonly DependencyProperty CleanProperty = DependencyProperty.RegisterAttached("Clean", typeof(string), typeof(TypedText), new PropertyMetadata(""));
+    public static void MarkClean(this TextBox box) => box.SetValue(CleanProperty, box.Text);
+    public static bool IsModified(this TextBox box) => (string)box.GetValue(CleanProperty) != box.Text;
+}

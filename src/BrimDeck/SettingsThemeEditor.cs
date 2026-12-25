@@ -242,7 +242,7 @@ public sealed partial class SettingsWindow
         Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
         {
             _themeRebuildQueued = false;
-            if (IsLoaded && _page == ThemePage) RebuildThemePage();
+            if (IsLoaded && On(ThemePage)) RebuildThemePage();
         });
     }
     // The page again, without reading the themes folder: the change is in memory only.

@@ -58,6 +58,7 @@ public partial class MainWindow
     internal void ClickThroughChanged()
     {
         ApplyClickThrough();
+        FadeForPassThrough();
         PlaceHoverStrip(_expanded, !_expanded && CollapsedNow().Style == CompactStyle.Line);
     }
 

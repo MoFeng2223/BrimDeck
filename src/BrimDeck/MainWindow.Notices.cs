@@ -2491,7 +2491,7 @@ public partial class MainWindow
         var buttons = new StackPanel { Orientation = Orientation.Horizontal };
         if (center.WindowsState != NoticeSourceState.Off)
             buttons.Children.Add(PillButton(Loc.T("同步 Windows 通知", "Sync Windows notifications"), Loc.T("同步 Windows 通知", "Sync Windows notifications"), () => _ = SyncWindowsNotices()));
-        buttons.Children.Add(PillButton(Loc.T("通知设置", "Notice settings"), Loc.T("通知设置", "Notice settings"), () => _app.OpenSettingsPage(SettingsWindow.NoticesSettingsPage)));
+        buttons.Children.Add(PillButton(Loc.T("通知设置", "Notice settings"), Loc.T("通知设置", "Notice settings"), () => _app.OpenSettingsPage(new(SettingsPage.Notices))));
         // Without the space a button keeps on its right, so the row is centred.
         ((FrameworkElement)buttons.Children[^1]).Margin = new Thickness(0);
         // A wide font chosen in the settings: a row wider than the page is drawn smaller instead of being cut.

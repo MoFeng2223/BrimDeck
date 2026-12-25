@@ -303,7 +303,7 @@ public sealed partial class SettingsWindow
         made.Id = Guid.NewGuid().ToString("N"); made.Name = Loc.T($"样式 {n}", $"Style {n}");
         Change(s => s.AgentStyles.Add(made.Copy()));
         _agentStyleShown = made.Id;
-        ShowPage(_page);
+        Rebuild();
     }
 
     // Removes a style of the user's after asking, as the window asks before it deletes a profile or a theme; the tools that used
@@ -322,7 +322,7 @@ public sealed partial class SettingsWindow
             foreach (var tool in s.AgentStyleOf.Where(pair => pair.Value == id).Select(pair => pair.Key).ToList()) s.AgentStyleOf.Remove(tool);
         });
         _agentStyleShown = AgentStyle.DefaultId;
-        ShowPage(_page);
+        Rebuild();
     }
 
     // ----- The tools that use the selected style -----

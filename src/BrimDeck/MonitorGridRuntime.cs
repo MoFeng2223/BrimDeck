@@ -137,7 +137,7 @@ public partial class MainWindow
         string note = Loc.T("在设置的系统监控页将项目添加到网格。", "Add readings to the grid on the System monitor settings page.");
         panel.Children.Add(Label(title, layout.Body + 1, Look.Secondary, HorizontalAlignment.Center));
         panel.Children.Add(Label(note, layout.Caption + .5, Look.Tertiary, HorizontalAlignment.Center, top: 4));
-        var open = PillButton(Loc.T("打开设置", "Open settings"), primary: false, () => _app.OpenSettingsPage(SettingsWindow.MonitorSettingsPage));
+        var open = PillButton(Loc.T("打开设置", "Open settings"), primary: false, () => _app.OpenSettingsPage(new(SettingsPage.Monitor)));
         open.Margin = new Thickness(0, 10, 0, 0); open.HorizontalAlignment = HorizontalAlignment.Center; panel.Children.Add(open);
         AutomationProperties.SetName(panel, title + ". " + note);
         return panel;

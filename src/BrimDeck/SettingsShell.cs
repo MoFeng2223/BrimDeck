@@ -1,0 +1,569 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Shapes;
+using System.Windows.Shell;
+using System.Windows.Threading;
+using BrimDeck.Core;
+
+namespace BrimDeck;
+
+// The window around the settings: the list of pages at the left, the page's title, the tabs of its sections and the page itself.
+// A page shows all of its sections one under another; a tab scrolls to its section, and scrolling moves the mark to the tab of the
+// section in view. What needs a page of its own (an application, a player) opens below its page, with the way back in the title.
+public sealed partial class SettingsWindow
+{
+    private const double SidebarWidth = 184, ContentWidth = 840, HeadLeft = 28;
+    private Dictionary<SettingsPage, PageSpec> _pages = [];
+    private readonly Dictionary<string, RowSpec> _rows = [];
+    private readonly Dictionary<SettingsPage, (Button Button, Shape? Icon, TextBlock Label, Border? Note)> _navigationItems = [];
+    // Where the window is. Section follows the scrolling.
+    private SettingsPlace _at = new(SettingsPage.Features);
+    private SettingsPage _marked = SettingsPage.Features;
+    private readonly DockPanel _head = new() { LastChildFill = true };
+    private readonly SettingsTabs _tabs = new();
+    private Grid _toastLayer = null!;
+    // Menus with a search field and the search results are drawn here, inside the window: WPF Popups can give the box WPF focus while
+    // Windows still sends IME messages to the owner.
+    private Canvas _sourceLayer = null!;
+    private Button _back = null!, _forward = null!;
+    // What brings the page's parts up to date with the settings (RefreshRows), and the sections as built.
+    private List<Action> _live = [];
+    private readonly List<(SectionSpec Spec, FrameworkElement Element, TextBlock? Title)> _sections = [];
+    private bool _changing, _building;
+    // The section a tab or a link chose stays marked until the reader scrolls.
+    private string? _pinned;
+    private int _navigationVersion;
+
+    public SettingsPlace Place => _at;
+
+    internal void RebuildTheme() { using (OwnFonts()) { Fonts.Publish(Resources); RebuildThemeCore(); } }
+    private void RebuildThemeCore()
+    {
+        RememberFocus(rebuildingNavigation: true);
+        EndAppDrag(false, false);
+        double kept = _scroll?.VerticalOffset ?? 0;
+        // A language change rebuilds the window the same way.
+        Title = Loc.T("BrimDeck 设置", "BrimDeck Settings");
+        _palette = new(SettingsPalette.IsDark(S.Theme)); _palette.Apply(Resources);
+        Background = UI.Brush(Surface); Foreground = UI.Brush(TextPrimary); FontFamily = SettingsFont(UiFontRole.Panel);
+        DescribePages();
+        // Detach reused panels before rebuilding the window's theme-specific surfaces.
+        _navigation.Children.Clear(); _content.Children.Clear(); _head.Children.Clear();
+        if (_navigation.Parent is ScrollViewer oldNavigation) oldNavigation.Content = null;
+        if (_scroll is not null) { _scroll.ScrollChanged -= PageScrolled; _scroll.SizeChanged -= PageResized; _scroll.Content = null; }
+        foreach (var reused in new FrameworkElement[] { _status, _head, _tabs })
+            if (reused.Parent is Panel oldParent) oldParent.Children.Remove(reused); else if (reused.Parent is Border oldFrame) oldFrame.Child = null;
+
+        var outer = new Grid { Background = UI.Brush(Surface) };
+        outer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(SidebarWidth) }); outer.ColumnDefinitions.Add(new ColumnDefinition());
+        outer.Children.Add(BuildSidebar());
+        outer.Children.Add(new Border { Width = 1, Background = UI.Brush(Divider), HorizontalAlignment = HorizontalAlignment.Right });
+
+        var main = new DockPanel(); Grid.SetColumn(main, 1); outer.Children.Add(main);
+        // The title and the tabs stay; only the page under them scrolls.
+        _head.Height = 34; _head.MaxWidth = ContentWidth; _head.Margin = new Thickness(HeadLeft, 42, 32, 12); _head.HorizontalAlignment = HorizontalAlignment.Stretch;
+        var headHolder = new Grid { HorizontalAlignment = HorizontalAlignment.Stretch }; headHolder.Children.Add(new LeftColumn { Limit = HeadLeft + ContentWidth + 32, Child = _head });
+        DockPanel.SetDock(headHolder, Dock.Top); main.Children.Add(headHolder);
+        _tabs.Colors(UI.Brush(TextPrimary), UI.Brush(TextSecondary), (Brush)Resources["SettingsAccent"], (Style)FindResource("SettingsTab"));
+        var tabsHolder = new Border { Child = _tabs, BorderBrush = UI.Brush(Divider), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(HeadLeft - SettingsTabs.Side, 0, 17, 0) };
+        DockPanel.SetDock(tabsHolder, Dock.Top); main.Children.Add(tabsHolder);
+        _status.Margin = new Thickness(HeadLeft, 12, 32, 0); _status.FontSize = 12; DockPanel.SetDock(_status, Dock.Top); main.Children.Add(_status);
+        // The scroll area clips at its edges; the page keeps 4 DIP inside it at the left for the focus outlines that reach past a control.
+        _content.Margin = new Thickness(4, 14, 4, 28);
+        // Only the controls inside take focus; a focusable scroll area would draw the system outline around the whole page.
+        _scroll = new ScrollViewer { Style = (Style)FindResource("SettingsPageScrollViewer"), Content = new LeftColumn { Limit = ContentWidth + 8, Child = _content },
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Margin = new Thickness(HeadLeft - 4, 0, 0, 0), Padding = new Thickness(0, 0, 12, 0), Focusable = false };
+        _scroll.ScrollChanged += PageScrolled; _scroll.SizeChanged += PageResized;
+        main.Children.Add(_scroll);
+
+        var caption = new DockPanel { Height = 40, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(21, 0, 6, 0), LastChildFill = false }; Grid.SetColumn(caption, 1); outer.Children.Add(caption);
+        _back = TravelButton("M 13,8 H 3 M 7,4 L 3,8 L 7,12", -1); _forward = TravelButton("M 3,8 H 13 M 9,4 L 13,8 L 9,12", 1);
+        foreach (var button in new[] { _back, _forward }) { DockPanel.SetDock(button, Dock.Left); caption.Children.Add(button); }
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal }; DockPanel.SetDock(buttons, Dock.Right); caption.Children.Add(buttons);
+        buttons.Children.Add(WindowButton("minimize", Loc.T("最小化", "Minimize"), () => SystemCommands.MinimizeWindow(this)));
+        _maximize = WindowButton("maximize", Loc.T("最大化", "Maximize"), () => { if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this); else SystemCommands.MaximizeWindow(this); }); buttons.Children.Add(_maximize);
+        buttons.Children.Add(WindowButton("close", Loc.T("关闭设置", "Close settings"), Close, true));
+
+        _toastLayer = new Grid(); Grid.SetColumnSpan(_toastLayer, 2); outer.Children.Add(_toastLayer);
+        _sourceLayer = new Canvas(); Grid.SetColumnSpan(_sourceLayer, 2); outer.Children.Add(_sourceLayer);
+        // Focusable only to hold focus after a click on empty space; Tab never stops on it and it draws no outline.
+        var frame = new Border { Child = outer, BorderBrush = UI.Brush(_palette.Border), BorderThickness = new Thickness(1), Focusable = true, FocusVisualStyle = null };
+        KeyboardNavigation.SetIsTabStop(frame, false);
+        RadioGroups.Use(); RadioGroups.SetEnabled(frame, true);
+        Content = frame; RootVisual = frame; UpdateCaption(); Native.SettingsChrome.SetTheme(this, _palette.Dark);
+        DrawTravel(); BuildPage(kept);
+        _status.SetResourceReference(TextBlock.ForegroundProperty, "SettingsError"); PaletteChanged?.Invoke();
+    }
+
+    // ---- The list of pages ----
+    private Grid BuildSidebar()
+    {
+        var sidebar = new Grid { Background = UI.Brush(Sidebar) };
+        foreach (var height in new[] { new GridLength(76), new GridLength(42), GridLength.Auto, new GridLength(1, GridUnitType.Star) }) sidebar.RowDefinitions.Add(new RowDefinition { Height = height });
+        sidebar.Children.Add(Brand(24, new Thickness(20, 0, 20, 0)));
+        var search = BuildSearch(); search.Margin = new Thickness(12, 0, 12, 10); Grid.SetRow(search, 1); sidebar.Children.Add(search);
+        _navigationItems.Clear();
+        var features = FeaturesEntry(); Grid.SetRow(features, 2); sidebar.Children.Add(features);
+        string group = "";
+        foreach (var page in _pages.Values.Where(page => page.Id != SettingsPage.Features))
+        {
+            if (page.Group != group)
+            {
+                var heading = TextLine(page.Group, 12, TextTertiary); heading.Margin = new Thickness(12, group.Length == 0 ? 4 : 18, 0, 6); _navigation.Children.Add(heading);
+                group = page.Group;
+            }
+            var icon = Stroke(page.Icon, 16, 16, TextSecondary);
+            var label = TextLine(page.Title, 13, TextSecondary); label.TextTrimming = TextTrimming.CharacterEllipsis;
+            var note = NavigationNote(page.Id);
+            var row = new DockPanel(); DockPanel.SetDock(note, Dock.Right); row.Children.Add(note); row.Children.Add(new MarkedLine(icon, label, 10));
+            var button = new Button { Style = (Style)FindResource("SettingsNav"), Content = row, Margin = new Thickness(0, 0, 0, 2) };
+            button.Click += (_, _) => Navigate(page.Id);
+            AutomationProperties.SetName(button, page.Title);
+            _navigation.Children.Add(button);
+            _navigationItems[page.Id] = (button, icon, label, note);
+        }
+        // The list always keeps the scroll bar's column, here in place of its right margin, so the buttons keep their width when the bar
+        // appears; the 4 DIP inside it hold the keyboard's outline.
+        _navigation.Margin = new Thickness(4, 2, 0, 14);
+        var scroll = new ScrollViewer { Style = (Style)FindResource("SettingsPageScrollViewer"), Content = _navigation, Focusable = false,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Margin = new Thickness(8, 0, 0, 0) };
+        Grid.SetRow(scroll, 3); sidebar.Children.Add(scroll);
+        MarkNavigation(_marked, true); RefreshNavigation();
+        return sidebar;
+    }
+
+    // The feature switches stand apart above the list: a larger name, what it is for, and a line below.
+    private FrameworkElement FeaturesEntry()
+    {
+        var page = _pages[SettingsPage.Features];
+        // One switch on and one off, in the list's stroke; the on one's knob is the brand's dot.
+        var icon = new Canvas { Width = 16, Height = 16 };
+        void Pill(double top, double knob, string fill)
+        {
+            var track = new Rectangle { Width = 15.4, Height = 7, RadiusX = 3.5, RadiusY = 3.5, Stroke = UI.Brush(TextPrimary), StrokeThickness = 1.4 };
+            Canvas.SetLeft(track, .3); Canvas.SetTop(track, top); icon.Children.Add(track);
+            var dot = new Ellipse { Width = 2.8, Height = 2.8, Fill = UI.Brush(fill) }; Canvas.SetLeft(dot, knob - 1.4); Canvas.SetTop(dot, top + 2.1); icon.Children.Add(dot);
+        }
+        Pill(.9, 11.9, "#E5A385"); Pill(8.1, 4.1, TextPrimary);
+        var name = TextLine(page.Title, 15, TextPrimary, FontWeights.SemiBold);
+        var arrow = Stroke("M 1,1 L 5.5,5.5 L 1,10", 7, 11, TextTertiary); DockPanel.SetDock(arrow, Dock.Right);
+        var line = new DockPanel(); line.Children.Add(arrow); line.Children.Add(new MarkedLine(icon, name, 10));
+        var use = TextLine(Loc.T("选择收起和展开时的功能", "What shows on the island"), 12, TextSecondary); use.Margin = new Thickness(0, 3, 0, 0);
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; words.Children.Add(line); words.Children.Add(use);
+        var button = new Button { Style = (Style)FindResource("SettingsNav"), Content = words, Height = 60, Tag = null, ToolTip = null };
+        NavMark.SetTop(button, 12);
+        button.Click += (_, _) => Navigate(SettingsPage.Features);
+        AutomationProperties.SetName(button, page.Title);
+        _navigationItems[SettingsPage.Features] = (button, null, name, null);
+        var holder = new StackPanel { Margin = new Thickness(12, 0, 12, 6) };
+        holder.Children.Add(button); holder.Children.Add(new Border { Height = 1, Background = UI.Brush(Divider), Margin = new Thickness(0, 10, 0, 0) });
+        return holder;
+    }
+
+    // At the right of a page's name: that its feature is off, or that there is a new version.
+    private Border NavigationNote(SettingsPage page)
+    {
+        var text = TextLine(page == SettingsPage.About ? Loc.T("新版本", "New") : Loc.T("已关闭", "Off"), 11, page == SettingsPage.About ? _palette.Link : TextTertiary);
+        text.VerticalAlignment = VerticalAlignment.Center;
+        return new Border { Child = text, Margin = new Thickness(6, 0, 0, 0), Visibility = Visibility.Collapsed };
+    }
+    private void RefreshNavigation()
+    {
+        foreach (var (id, item) in _navigationItems)
+            if (item.Note is { } note)
+                note.Visibility = (id == SettingsPage.About ? _app.Updates?.HasUpdate == true : _pages[id].Feature is { } feature && !Features.IsOn(S, feature)) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void MarkNavigation(SettingsPage page, bool selected)
+    {
+        if (!_navigationItems.TryGetValue(page, out var item)) return;
+        item.Button.Tag = selected ? "Selected" : null;
+        if (page != SettingsPage.Features)
+        {
+            if (item.Icon is { } icon) icon.Stroke = UI.Brush(selected ? TextPrimary : TextSecondary);
+            item.Label.SetResourceReference(TextBlock.ForegroundProperty, selected ? "SettingsTextPrimary" : "SettingsTextSecondary");
+            item.Label.FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal;
+        }
+        // A page opened from the tray or a link may be outside the visible part of the list.
+        if (selected) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => { if (item.Button.IsLoaded && _marked == page) item.Button.BringIntoView(new Rect(0, -14, 1, item.Button.ActualHeight + 28)); });
+    }
+    private void Mark(SettingsPage page)
+    {
+        if (_marked == page) return;
+        MarkNavigation(_marked, false); _marked = page; MarkNavigation(page, true);
+    }
+
+    // Let the selection paint and process queued input before building the next page. Links and programmatic refreshes use Go
+    // directly (some callers immediately reveal a row).
+    private async void Navigate(SettingsPage page)
+    {
+        if (!IsLoaded) { Go(new(page)); return; }
+        int version = ++_navigationVersion;
+        Mark(page);
+        if (page == _at.Page && _at.Sub is null) { ToSection(_pages[page].Sections.FirstOrDefault()?.Id, smooth: true); return; }
+        await Dispatcher.Yield(DispatcherPriority.Background);
+        if (IsLoaded && version == _navigationVersion) Go(new(page));
+    }
+
+    // ---- Going to a place, and back ----
+    private readonly List<(SettingsPlace Place, double Top)> _travelled = [];
+    private int _travel = -1;
+    // Where a page was left, for the way back from a page below it.
+    private readonly Dictionary<(SettingsPage, string?), double> _leftAt = [];
+
+    // Opens a place. A row given is brought into view and marked for a moment.
+    public void Go(SettingsPlace place)
+    {
+        if (!_pages.TryGetValue(place.Page, out var page)) return;
+        if (place.Row is { } named && _rows.TryGetValue(named, out var target)) place = place with { Section = target.Section, Sub = target.Sub };
+        ++_navigationVersion;
+        bool elsewhere = place.Page != _at.Page || place.Sub != _at.Sub;
+        if (_travel < 0 || elsewhere || place.Row is not null && place.Section != _at.Section)
+        {
+            KeepTravel();
+            if (_travel + 1 < _travelled.Count) _travelled.RemoveRange(_travel + 1, _travelled.Count - _travel - 1);
+            _travelled.Add((place with { Row = null, Section = place.Section ?? page.Sections.FirstOrDefault()?.Id }, 0));
+            if (_travelled.Count > 50) _travelled.RemoveAt(0);
+            _travel = _travelled.Count - 1;
+        }
+        bool up = elsewhere && place.Page == _at.Page && _at.Sub is not null && place.Row is null;
+        double? top = up && _leftAt.TryGetValue((place.Page, place.Sub), out var left) ? left : null;
+        Open(place, top);
+        DrawTravel();
+        if (place.Row is { } row) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => RevealRow(row));
+    }
+
+    private void KeepTravel()
+    {
+        if (_travel >= 0 && _travel < _travelled.Count) _travelled[_travel] = (_travelled[_travel].Place with { Section = _at.Section }, _scroll.VerticalOffset);
+        _leftAt[(_at.Page, _at.Sub)] = _scroll.VerticalOffset;
+    }
+
+    // Forward (1) or back (-1) through the places opened, each as it was left.
+    private void Travel(int step)
+    {
+        int to = _travel + step;
+        if (to < 0 || to >= _travelled.Count) return;
+        KeepTravel(); _travel = to; ++_navigationVersion;
+        var (place, top) = _travelled[to];
+        // A page of something removed since then has nothing to go back to.
+        if (place.Sub is { } sub && FindSub(_pages[place.Page], sub) is null) { _travelled.RemoveAt(to); if (step < 0 || to >= _travelled.Count) _travel = Math.Max(0, Math.Min(to, _travelled.Count - 1)); place = place with { Sub = null }; }
+        Open(place, top); DrawTravel();
+    }
+    private Button TravelButton(string data, int step)
+    {
+        var icon = Stroke(data, 16, 16, TextPrimary); icon.SetBinding(Shape.StrokeProperty, new System.Windows.Data.Binding("Foreground") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(Button), 1) });
+        var button = ActionButton("", () => Travel(step)); button.Content = icon; button.Width = 32; button.Height = 28; button.Padding = new Thickness(0); button.Margin = new Thickness(0, 4, 2, 0);
+        button.SetResourceReference(ForegroundProperty, "SettingsTextPrimary");
+        ToolTipService.SetShowOnDisabled(button, true); WindowChrome.SetIsHitTestVisibleInChrome(button, true);
+        AutomationProperties.SetName(button, step < 0 ? Loc.T("后退", "Back") : Loc.T("前进", "Forward"));
+        return button;
+    }
+    private void DrawTravel()
+    {
+        foreach (var (button, step) in new[] { (_back, -1), (_forward, 1) })
+        {
+            int to = _travel + step; bool can = to >= 0 && to < _travelled.Count;
+            button.IsEnabled = can;
+            string name = can ? PlaceName(_travelled[to].Place) : "", keys = step < 0 ? "Alt + ←" : "Alt + →";
+            button.ToolTip = step < 0 ? Loc.T(can ? $"后退到“{name}”（{keys}）" : $"后退（{keys}）", can ? $"Back to {name} ({keys})" : $"Back ({keys})")
+                : Loc.T(can ? $"前进到“{name}”（{keys}）" : $"前进（{keys}）", can ? $"Forward to {name} ({keys})" : $"Forward ({keys})");
+        }
+    }
+    private string PlaceName(SettingsPlace place) => place.Sub is { } sub && FindSub(_pages[place.Page], sub) is { } below ? below.Title : _pages[place.Page].Title;
+
+    private void AttachShellInput()
+    {
+        PreviewMouseUp += (_, e) =>
+        {
+            if (e.ChangedButton is not (MouseButton.XButton1 or MouseButton.XButton2)) return;
+            Travel(e.ChangedButton == MouseButton.XButton1 ? -1 : 1); e.Handled = true;
+        };
+        PreviewKeyDown += (_, e) =>
+        {
+            if (Keyboard.Modifiers == ModifierKeys.Alt && e.Key == Key.System && e.SystemKey is Key.Left or Key.Right && Keyboard.Modifiers == ModifierKeys.Alt)
+            { Travel(e.SystemKey == Key.Left ? -1 : 1); e.Handled = true; }
+            else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.F) { FocusSearch(); e.Handled = true; }
+        };
+        // Esc goes one page up; what is open or being edited takes it first.
+        KeyDown += (_, e) =>
+        {
+            if (e.Handled || e.Key != Key.Escape || _at.Sub is null || _shownPopups.Count > 0) return;
+            GoUp(); e.Handled = true;
+        };
+    }
+    private void GoUp()
+    {
+        if (_at.Sub is { } sub && FindSub(_pages[_at.Page], sub) is { } below) Go(new(_at.Page, below.Section, below.Parent));
+    }
+
+    // ---- The page ----
+    private static SubSpec? FindSub(PageSpec page, string id) => page.Subs.FirstOrDefault(sub => sub.Id == id) ?? page.MakeSub?.Invoke(id);
+    // The page below that is open, as described when it was built.
+    private SubSpec? _sub;
+
+    private void Open(SettingsPlace place, double? top)
+    {
+        var page = _pages[place.Page];
+        if (place.Sub is { } id && FindSub(page, id) is null) place = place with { Sub = null };
+        bool elsewhere = place.Page != _at.Page || place.Sub != _at.Sub || _content.Children.Count == 0;
+        Mark(place.Page);
+        if (elsewhere)
+        {
+            LeavePage();
+            _at = place with { Row = null, Section = place.Section ?? page.Sections.FirstOrDefault()?.Id };
+            BuildPage(0);
+        }
+        else _at = _at with { Section = place.Section ?? _at.Section };
+        if (top is { } offset) { _scroll.UpdateLayout(); StopScroll(); _scroll.ScrollToVerticalOffset(offset); _scroll.UpdateLayout(); _pinned = _at.Section; MarkTab(); }
+        else if (_at.Sub is null) ToSection(place.Section, smooth: !elsewhere);
+    }
+
+    // What the page being left holds on to: an app drag, a preview on the panel, a test of a source under way.
+    private void LeavePage()
+    {
+        if (_pages.TryGetValue(_at.Page, out var page) && _content.Children.Count > 0) page.Left?.Invoke();
+        LegacyLeave();
+        _sourceTestCancellation?.Cancel();
+        EndAppDrag(false, false);
+        if (_preview) { _preview = false; _app.PreviewDeck.Preview(false); }
+    }
+
+    // Builds the open page again in place, keeping the reader where they were.
+    internal void Rebuild() { using (OwnFonts()) { DescribePages(); BuildPage(_scroll.VerticalOffset); } RefreshNavigation(); }
+
+    private void BuildPage(double keep)
+    {
+        var page = _pages[_at.Page];
+        RememberFocus();
+        _building = true;
+        try
+        {
+            _sub = _at.Sub is { } id ? FindSub(page, id) : null;
+            if (_at.Sub is not null && _sub is null) _at = _at with { Sub = null };
+            if (_sub is not null) Index(page, _sub);
+            _live = []; _sections.Clear(); _drawn.Clear(); _status.Text = ""; _status.Visibility = Visibility.Collapsed;
+            LegacyReset();
+            using (OwnFonts())
+            {
+                BuildHead(page);
+                _content.Children.Clear(); StopScroll();
+                AddBanner(page);
+                bool first = true;
+                foreach (var section in _sub?.Sections ?? page.Sections)
+                {
+                    var element = BuildSection(section, first, out var title);
+                    _content.Children.Add(element); _sections.Add((section, element, title)); first = false;
+                }
+            }
+            _tabs.Set(_sub is not null ? [] : page.Sections.Where(section => section.Title.Length > 0).Select(section => (section.Id, section.Tab ?? section.Title)).ToList(), id => TabChosen(id));
+            page.Entered?.Invoke();
+        }
+        finally { _building = false; }
+        RefreshRows();
+        // Apply the offset before the frame is drawn, so the rebuilt page never shows its top for a frame.
+        _scroll.ScrollToTop();
+        if (keep > 0) { _scroll.UpdateLayout(); _scroll.ScrollToVerticalOffset(keep); _scroll.UpdateLayout(); }
+        MarkTab();
+        RestoreFocus();
+    }
+
+    private void BuildHead(PageSpec page)
+    {
+        _head.Children.Clear();
+        var reset = ActionButton(_sub is null ? Loc.T("恢复本页默认", "Restore page defaults") : Loc.T("恢复此页默认", "Restore page defaults"), () => ResetPage());
+        reset.FontSize = 12.5; reset.VerticalAlignment = VerticalAlignment.Center; reset.Margin = new Thickness(12, 0, -11, 0); ToolTipService.SetShowOnDisabled(reset, true);
+        WindowChrome.SetIsHitTestVisibleInChrome(reset, true); DockPanel.SetDock(reset, Dock.Right); _head.Children.Add(reset);
+        _live.Add(() =>
+        {
+            var changed = ChangedRows(); int count = changed.Count(row => row.KeepReason is null);
+            reset.IsEnabled = count > 0;
+            reset.ToolTip = count > 0 ? Loc.T($"{count} 项与默认值不同", count == 1 ? "1 setting differs from its default" : $"{count} settings differ from their defaults")
+                : changed.Count > 0 ? changed[0].KeepReason : Loc.T("本页均为默认值", "Everything on this page is at its default");
+        });
+        TextBlock Heading(string text) { var heading = TextLine(text, 26, TextPrimary, FontWeights.SemiBold); heading.VerticalAlignment = VerticalAlignment.Center; heading.ToolTip = null; return heading; }
+        if (_sub is null) { var title = Heading(page.Title); AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level1); _head.Children.Add(title); return; }
+        // The way back: the page, and the page between, if any.
+        void Step(string text, Action go)
+        {
+            var link = new Button { Style = (Style)FindResource("SettingsCrumb"), Content = TextLine(text, 26, TextSecondary) }; ((TextBlock)link.Content).SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding("Foreground") { Source = link });
+            link.Click += (_, _) => go(); AutomationProperties.SetName(link, Loc.T("返回“" + text + "”", "Back to " + text)); WindowChrome.SetIsHitTestVisibleInChrome(link, true);
+            DockPanel.SetDock(link, Dock.Left); _head.Children.Add(link);
+            var arrow = Stroke("M 1,1 L 6.5,7 L 1,13", 8, 14, TextTertiary); arrow.StrokeThickness = 1.5; arrow.Margin = new Thickness(10, 2, 10, 0); DockPanel.SetDock(arrow, Dock.Left); _head.Children.Add(arrow);
+        }
+        Step(page.Title, () => Go(new(page.Id, _sub.Section)));
+        if (_sub.Parent is { } parent && FindSub(page, parent) is { } above) Step(above.Title, GoUp);
+        var name = Heading(_sub.Title); name.ToolTip = _sub.Title; _head.Children.Add(name);
+    }
+
+    // One line above a page whose feature is off, and what the page itself has to say first.
+    private void AddBanner(PageSpec page)
+    {
+        if (page.Feature is { } feature)
+        {
+            var words = TextLine(feature == page.Id ? Loc.T($"{page.Title}已关闭，下面的设置暂不生效。", $"{page.Title} is off, so the settings below have no effect for now.")
+                : Loc.T($"“{_pages[feature].Title}”已关闭，本页设置暂不生效。", $"{_pages[feature].Title} is off, so the settings on this page have no effect for now."), 13, TextPrimary);
+            var line = new WrapPanel(); words.Margin = new Thickness(0, 0, 12, 0); words.VerticalAlignment = VerticalAlignment.Center; line.Children.Add(words);
+            line.Children.Add(TextLink(Loc.T("前往“功能开关”", "Go to Features"), () => Go(new(SettingsPage.Features))));
+            var gate = Notice(line); _content.Children.Add(gate);
+            _live.Add(() => gate.Visibility = Features.IsOn(S, feature) ? Visibility.Collapsed : Visibility.Visible);
+        }
+        if (page.Banner is not { } banner) return;
+        var host = new Border(); _content.Children.Add(host); bool built = false; object? key = null;
+        _live.Add(() =>
+        {
+            var now = page.BannerKey?.Invoke();
+            if (built && RowValue.Same(key, now)) return;
+            built = true; key = now; host.Child = banner() is { } shown ? Notice(shown) : null;
+        });
+    }
+    private Border Notice(FrameworkElement child) => new() { Child = child, Background = UI.Brush(Inset), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 9, 14, 9), Margin = new Thickness(0, 0, 0, 14) };
+
+    private StackPanel BuildSection(SectionSpec section, bool first, out TextBlock? title)
+    {
+        var panel = new StackPanel { Margin = new Thickness(0, first ? 6 : 40, 0, 0) }; title = null;
+        using (new Collecting(this, panel))
+        {
+            if (section.Title.Length > 0) title = SectionHeading(section.Title, section.Action?.Invoke(), section.Help);
+            if (section.Top is { } top) panel.Children.Add(top());
+            if (section.Rows.Count > 0) panel.Children.Add(BuildCard(section.Rows));
+        }
+        if (section.Shown is { } shown) _live.Add(() => { panel.Visibility = shown(S) ? Visibility.Visible : Visibility.Collapsed; _tabs.Show(section.Id, shown(S)); });
+        return panel;
+    }
+
+    // Brings what is on screen up to date with the settings.
+    internal void RefreshRows()
+    {
+        if (_building || _scroll is null || Dispatcher.HasShutdownStarted) return;
+        using (OwnFonts()) foreach (var update in _live.ToArray()) update();
+        TidyReasons(); FitRows(); RefreshNavigation();
+    }
+    private bool _refreshAsked;
+    // Settings changed somewhere else: on the panel, by a shortcut, by a profile's rule.
+    internal void SettingsChanged()
+    {
+        if (_changing || _refreshAsked || !IsLoaded) return;
+        _refreshAsked = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { _refreshAsked = false; if (IsLoaded) RefreshRows(); });
+    }
+
+    // ---- Tabs and scrolling ----
+    private void TabChosen(string section)
+    {
+        ToSection(section, smooth: true);
+        // The section's title turns blue for a moment each time, whether or not the page scrolled, to show where it is.
+        if (_sections.FirstOrDefault(s => s.Spec.Id == section).Title is not { } title) return;
+        var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(_palette.Link)); title.Foreground = brush;
+        var to = (Color)ColorConverter.ConvertFromString(TextPrimary);
+        var fade = new ColorAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(1100) };
+        fade.KeyFrames.Add(new DiscreteColorKeyFrame(brush.Color, KeyTime.FromPercent(0))); fade.KeyFrames.Add(new DiscreteColorKeyFrame(brush.Color, KeyTime.FromPercent(.6)));
+        fade.KeyFrames.Add(Soft.Enabled ? new LinearColorKeyFrame(to, KeyTime.FromPercent(1)) : new DiscreteColorKeyFrame(to, KeyTime.FromPercent(1)));
+        fade.Completed += (_, _) => { if (ReferenceEquals(title.Foreground, brush)) title.SetResourceReference(TextBlock.ForegroundProperty, "SettingsTextPrimary"); };
+        brush.BeginAnimation(SolidColorBrush.ColorProperty, fade);
+    }
+    private void MarkTab() => _tabs.Mark(_sub is null ? _at.Section : null);
+
+    private void ToSection(string? id, bool smooth)
+    {
+        if (_sections.Count == 0) return;
+        var target = _sections.FirstOrDefault(section => section.Spec.Id == id);
+        if (target.Element is null) target = _sections[0];
+        _scroll.UpdateLayout();
+        double to = ReferenceEquals(target.Element, _sections[0].Element) ? 0 : target.Element.TranslatePoint(new Point(), _content).Y + _content.Margin.Top + 14;
+        _at = _at with { Section = target.Spec.Id }; _pinned = target.Spec.Id; MarkTab();
+        ScrollPage(Math.Min(to, _scroll.ScrollableHeight), smooth);
+    }
+
+    private static readonly DependencyProperty OffsetProperty = DependencyProperty.Register("ScrollOffset", typeof(double), typeof(SettingsWindow),
+        new PropertyMetadata(0d, (d, e) => { var window = (SettingsWindow)d; if (window._gliding) window._scroll.ScrollToVerticalOffset((double)e.NewValue); }));
+    private bool _gliding;
+    private void StopScroll() { _gliding = false; BeginAnimation(OffsetProperty, null); }
+    private void ScrollPage(double to, bool smooth)
+    {
+        StopScroll();
+        double from = _scroll.VerticalOffset;
+        if (!smooth || !Soft.Enabled || Math.Abs(to - from) < 2) { _scroll.ScrollToVerticalOffset(to); return; }
+        var glide = new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(Math.Min(420, 220 + Math.Abs(to - from) * .08))) { EasingFunction = new QuarticEase { EasingMode = EasingMode.EaseOut } };
+        glide.Completed += (_, _) => { if (_gliding) { _gliding = false; _scroll.ScrollToVerticalOffset(to); BeginAnimation(OffsetProperty, null); } };
+        _gliding = true; BeginAnimation(OffsetProperty, glide);
+    }
+    // The reader scrolls: the tab follows what is in view again.
+    private void ReaderScrolls() { _pinned = null; StopScroll(); }
+    private void PageScrolled(object sender, ScrollChangedEventArgs e)
+    {
+        if (e.OriginalSource != _scroll || e.VerticalChange == 0 || _pinned is not null || _gliding || _sub is not null || _building) return;
+        var shown = _sections.Where(section => section.Element.Visibility == Visibility.Visible && section.Spec.Title.Length > 0).ToList();
+        if (shown.Count == 0) return;
+        // The line that decides moves down the view near the page's end, so the last short sections get their turn.
+        double end = _scroll.ScrollableHeight, reach = Math.Min(300, end), y = _scroll.VerticalOffset;
+        double line = y + 40 + (end > 0 ? Math.Max(0, (y - (end - reach)) / reach) * (_scroll.ViewportHeight - 80) : 0);
+        var current = shown[0];
+        foreach (var section in shown) if (section.Element.TranslatePoint(new Point(), _content).Y + _content.Margin.Top <= line) current = section;
+        if (current.Spec.Id == _at.Section) return;
+        _at = _at with { Section = current.Spec.Id }; MarkTab();
+    }
+    private void PageResized(object sender, SizeChangedEventArgs e) { if (e.WidthChanged) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, FitRows); }
+
+    // ---- A word at the bottom of the window about what was just done, with a way to take it back ----
+    private Border? _toast;
+    private DispatcherTimer? _toastTimer;
+    internal void Toast(string text, Action? undo = null)
+    {
+        _toastLayer.Children.Clear(); _toastTimer?.Stop();
+        var words = TextLine(text, 12.5, "#FFFFFF"); words.VerticalAlignment = VerticalAlignment.Center; words.TextWrapping = TextWrapping.Wrap; words.MaxWidth = 460;
+        AutomationProperties.SetLiveSetting(words, AutomationLiveSetting.Polite);
+        var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(words);
+        var toast = new Border { Child = line, Background = UI.Brush("#2B2D33"), BorderBrush = UI.Brush("#42424B"), BorderThickness = new Thickness(_palette.Dark ? 1 : 0), CornerRadius = new CornerRadius(8), Padding = new Thickness(16, 9, 16, 9),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 20) };
+        void Away() { if (_toast != toast) return; _toast = null; _toastTimer?.Stop(); if (Soft.Enabled) Soft.Leave(toast, () => _toastLayer.Children.Remove(toast)); else _toastLayer.Children.Remove(toast); }
+        if (undo is not null)
+        {
+            var back = ActionButton(Loc.T("撤销", "Undo"), () => { Away(); undo(); }); back.Style = (Style)FindResource("SettingsToastButton"); back.Margin = new Thickness(14, -4, -8, -4); line.Children.Add(back);
+        }
+        _toast = toast; _toastLayer.Children.Add(toast); Soft.Enter(toast, -6);
+        _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(undo is null ? 2.6 : 6) }; _toastTimer.Tick += (_, _) => Away(); _toastTimer.Start();
+    }
+
+    // Everything built while one is open goes into panel, as Collect does it for a method.
+    private readonly struct Collecting : IDisposable
+    {
+        private readonly SettingsWindow _window; private readonly Panel? _before;
+        public Collecting(SettingsWindow window, Panel panel) { _window = window; _before = window._target; window._target = panel; }
+        public void Dispose() => _window._target = _before;
+    }
+}
+
+// Lays its child out at the left, at most Limit wide.
+internal sealed class LeftColumn : Decorator
+{
+    public double Limit { get; init; }
+    protected override Size MeasureOverride(Size available)
+    {
+        Child?.Measure(new Size(Math.Min(available.Width, Limit), available.Height));
+        return Child?.DesiredSize ?? default;
+    }
+    protected override Size ArrangeOverride(Size final) { Child?.Arrange(new Rect(0, 0, Math.Min(final.Width, Limit), final.Height)); return final; }
+}
+
+// Where the accent mark of a button in the list of pages stands: centred, or at a given top (an entry of two lines, whose mark
+// belongs to the first).
+internal static class NavMark
+{
+    public static readonly DependencyProperty TopProperty = DependencyProperty.RegisterAttached("Top", typeof(double), typeof(NavMark), new PropertyMetadata(double.NaN, (d, e) =>
+    {
+        if (d is not Button button) return;
+        button.Loaded += (_, _) =>
+        {
+            button.ApplyTemplate();
+            if (button.Template?.FindName("Mark", button) is Border mark) { mark.VerticalAlignment = VerticalAlignment.Top; mark.Margin = new Thickness(mark.Margin.Left, (double)e.NewValue, 0, 0); }
+        };
+    }));
+    public static void SetTop(DependencyObject element, double value) => element.SetValue(TopProperty, value);
+}

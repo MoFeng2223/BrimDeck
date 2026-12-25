@@ -54,7 +54,7 @@ public sealed partial class SettingsWindow
 
     private void RefreshAgentRows(IEnumerable<string> keys)
     {
-        if (_page != AgentsSettingsPage) return;
+        if (!On(AgentsSettingsPage)) return;
         using (OwnFonts())
         {
             foreach (string key in keys)
@@ -120,7 +120,7 @@ public sealed partial class SettingsWindow
         intro.TextWrapping = TextWrapping.Wrap; intro.Margin = new Thickness(0, 0, 0, 24);
         intro.Inlines.Add(new Run(" "));
         intro.Inlines.Add(InlineLink(Loc.T("使用说明 ↗", "How it works ↗"), Updates.GitHubUpdates.RepositoryUrl + Loc.T("/blob/main/docs/zh-CN/agents.md", "/blob/main/docs/en-US/agents.md")));
-        _content.Children.Add(intro);
+        Target.Children.Add(intro);
 
         bool brim = AgentBrimPresent();
         var winTargets = S.AgentHarnessesFound.Select(AgentHarnesses.Find).OfType<AgentHarness>().Select(h => new AgentTarget(h, null)).ToList();
@@ -246,7 +246,7 @@ public sealed partial class SettingsWindow
         var checkWslState = AgentWslHookState;
         var checkWslBrim = AgentWslBrimPresent;
         var startVersions = new Dictionary<string, int>(_agentWslVersions, StringComparer.Ordinal);
-        if (_page == AgentsSettingsPage && _shownPopups.Count == 0) ShowPage(AgentsSettingsPage);
+        if (On(AgentsSettingsPage) && _shownPopups.Count == 0) ShowPage(AgentsSettingsPage);
 
         Task.Run(() =>
         {
@@ -272,7 +272,7 @@ public sealed partial class SettingsWindow
             _agentsLookingDistro = null;
             if (!task.IsCompletedSuccessfully)
             {
-                if (_page == AgentsSettingsPage && _shownPopups.Count == 0) ShowPage(AgentsSettingsPage);
+                if (On(AgentsSettingsPage) && _shownPopups.Count == 0) ShowPage(AgentsSettingsPage);
                 return;
             }
             var (winFound, wslFound, wslStates, wslBrims) = task.Result;
@@ -298,7 +298,7 @@ public sealed partial class SettingsWindow
             foreach (var winId in winFound) _agentProblems.Remove(winId);
             _agentFlyout = null;
             Change(s => { s.AgentHarnessesFound = winFound; s.AgentWslFound = wslFound; });
-            if (_page == AgentsSettingsPage && _shownPopups.Count == 0) ShowPage(AgentsSettingsPage);
+            if (On(AgentsSettingsPage) && _shownPopups.Count == 0) ShowPage(AgentsSettingsPage);
         }), TaskScheduler.Default);
     }
 
@@ -404,7 +404,7 @@ public sealed partial class SettingsWindow
         void Check()
         {
             retry.Stop();
-            if (!watcher.IsLoaded || _page != AgentsSettingsPage) return;
+            if (!watcher.IsLoaded || !On(AgentsSettingsPage)) return;
             if (_shownPopups.Count > 0) { retry.Start(); return; }
             var seen = Seen();
             seen.SymmetricExceptWith(_agentSeenRows);

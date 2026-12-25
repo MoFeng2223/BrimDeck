@@ -35,7 +35,7 @@ public sealed partial class SettingsWindow
         // Sits directly under the page title, closer to it than the usual gap below a title.
         var description=TextLine(Loc.T("面板和模型明细中的费用按这里的单价估算。价格每天从 OpenRouter 更新，手动添加的价格优先。DeepSeek 使用官方单价，列表中为高峰价，低峰时段减半。",
             "Costs in the panel and model details are estimated with these unit prices. Prices are updated daily from OpenRouter; prices added by hand take precedence. DeepSeek uses its own list prices: the list shows the peak price, and off-peak hours cost half."),12,TextSecondary);
-        description.TextWrapping=TextWrapping.Wrap;description.Margin=new Thickness(0,-8,0,14);_content.Children.Add(description);
+        description.TextWrapping=TextWrapping.Wrap;description.Margin=new Thickness(0,-8,0,14);Target.Children.Add(description);
         var toolbar=new DockPanel {Margin=new Thickness(0,0,0,20)};
         var refresh=ActionButton(Loc.T("更新价格", "Update prices"),()=>{});refresh.BorderBrush=UI.Brush(_palette.Border);refresh.Background=UI.Brush(_palette.Input);
         AutomationProperties.SetName(refresh,Loc.T("更新价格", "Update prices"));DockPanel.SetDock(refresh,Dock.Right);toolbar.Children.Add(refresh);
@@ -46,10 +46,10 @@ public sealed partial class SettingsWindow
             catch(OperationCanceledException) { }
             finally {refresh.IsEnabled=true;refresh.Content=Loc.T("更新价格", "Update prices");}
         };
-        _priceUpdated=TextLine("",11,TextTertiary);_priceUpdated.VerticalAlignment=VerticalAlignment.Center;toolbar.Children.Add(_priceUpdated);_content.Children.Add(toolbar);
+        _priceUpdated=TextLine("",11,TextTertiary);_priceUpdated.VerticalAlignment=VerticalAlignment.Center;toolbar.Children.Add(_priceUpdated);Target.Children.Add(toolbar);
         _priceSearch=new TextBox {Style=(Style)FindResource("SettingsField"),MaxLength=200,Margin=new Thickness(0,0,0,16)};
         AutomationProperties.SetName(_priceSearch,Loc.T("搜索模型", "Search models"));_priceSearch.ToolTip=Loc.T("按模型 ID 搜索", "Search by model ID");
-        var search=new DockPanel();var searchLabel=TextLine(Loc.T("搜索模型", "Search models"),12,TextSecondary);searchLabel.Margin=new Thickness(0,8,16,0);DockPanel.SetDock(searchLabel,Dock.Left);search.Children.Add(searchLabel);search.Children.Add(_priceSearch);_content.Children.Add(search);
+        var search=new DockPanel();var searchLabel=TextLine(Loc.T("搜索模型", "Search models"),12,TextSecondary);searchLabel.Margin=new Thickness(0,8,16,0);DockPanel.SetDock(searchLabel,Dock.Left);search.Children.Add(searchLabel);search.Children.Add(_priceSearch);Target.Children.Add(search);
         _priceTable=new DataGrid {Style=(Style)FindResource("SettingsPriceTable"),Height=Math.Max(220,ActualHeight-PriceTableReserve),FontSize=12,FontFamily=SettingsFont(UiFontRole.Panel)};
         _priceTable.Resources[typeof(ScrollViewer)]=new Style(typeof(ScrollViewer));
         AutomationProperties.SetName(_priceTable,Loc.T("模型单价", "Model unit prices"));
@@ -81,12 +81,12 @@ public sealed partial class SettingsWindow
             for(int i=0;i<weights.Length;i++)_priceTable.Columns[i].Width=new DataGridLength(available*weights[i]/weightSum);
         };
         _priceTable.MouseDoubleClick+=(_,e)=>{if(_priceTable.SelectedItem is PriceRow item&&e.OriginalSource is FrameworkElement element&&FindVisualParent<DataGridRow>(element) is not null)CreatePriceEditor(item.Model).ShowModal();};
-        _content.Children.Add(_priceTable);
+        Target.Children.Add(_priceTable);
         var tail=new DockPanel {Margin=new Thickness(0,16,0,0),HorizontalAlignment=HorizontalAlignment.Left};
         var add=ActionButton(Loc.T("+  添加模型", "+  Add model"),()=>CreatePriceEditor(null).ShowModal());add.BorderBrush=UI.Brush(_palette.Border);add.Background=UI.Brush(_palette.Input);AutomationProperties.SetName(add,Loc.T("添加模型", "Add model"));DockPanel.SetDock(add,Dock.Left);tail.Children.Add(add);
         var details=new StackPanel {Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,0,2)};
         var units=TextLine(Loc.T("单价单位：美元 / 百万 Token", "Unit prices in US dollars per million tokens"),11,TextTertiary);units.Margin=new Thickness(16,0,16,0);details.Children.Add(units);
-        _priceCount=TextLine("",11,TextTertiary);details.Children.Add(_priceCount);tail.Children.Add(details);_content.Children.Add(tail);
+        _priceCount=TextLine("",11,TextTertiary);details.Children.Add(_priceCount);tail.Children.Add(details);Target.Children.Add(tail);
         var table=_priceTable;
         table.Loaded+=(_,_)=>
         {
@@ -123,7 +123,7 @@ public sealed partial class SettingsWindow
     {for(var item=element;item is not null;item=VisualTreeHelper.GetParent(item))if(item is T match)return match;return null;}
     internal void RefreshPriceRows()
     {
-        if(_page!=4||_priceTable is null)return;
+        if(!On(4)||_priceTable is null)return;
         _priceRows = _app.Prices.Models.Select(m => new PriceRow(m)).ToArray();
         FilterPriceRows(_priceTable);
         if(_priceUpdated is not null)_priceUpdated.Text=_app.Prices.LastError??(_app.Prices.UpdatedAt is {} at?Loc.T($"上次更新 {at.Wall():MM-dd HH:mm}", $"Last updated {at.Wall():MM-dd HH:mm}"):Loc.T("尚未更新价格", "Prices not updated yet"));

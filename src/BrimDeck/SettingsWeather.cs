@@ -20,7 +20,7 @@ public sealed partial class SettingsWindow
     // left to open later.
     internal void OpenWeatherAddCity()
     {
-        if (FrontDialog() || _page != WeatherSettingsPage) return;
+        if (FrontDialog() || !On(WeatherSettingsPage)) return;
         Dispatcher.BeginInvoke(() => ShowAddCity(true), System.Windows.Threading.DispatcherPriority.Loaded);
     }
 

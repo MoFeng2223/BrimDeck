@@ -34,7 +34,7 @@ public sealed partial class SettingsWindow
     internal void QuotasChanged()
     {
         // While a list is open nothing is rebuilt: the list would stay on screen for a row that is gone. Its closing calls this again.
-        if (!IsLoaded || _page != 3 || _appRows is null || _shownPopups.Count > 0) return;
+        if (!IsLoaded || !On(3) || _appRows is null || _shownPopups.Count > 0) return;
         foreach (var entry in S.Apps.ToList())
         {
             if (!_ringChoices.TryGetValue(entry.InstanceId, out var built) || RingChoices(entry) == built) continue;

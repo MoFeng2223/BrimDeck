@@ -211,7 +211,7 @@ public sealed partial class SettingsWindow
             "Once you select Install automatically, BrimDeck opens Doubao, goes to “插件 · 技能 › 添加 › 上传插件” (Plugins & skills › Add › Upload plugin) and chooses the plugin file. This takes about 10 seconds; leave the Doubao window alone meanwhile.\n\nThe plugin works in Work mode only: it hands each turn’s prompt and last reply to BrimDeck on this PC. If Doubao and Doubao Work use the same account, one install covers both.");
         bool yes = Confirm(Loc.T("开启豆包", "Turn on Doubao"), message, Loc.T("自动安装", "Install automatically"), danger: false,
             cancelText: all ? Loc.T("暂不开启", "Not now") : null);
-        if (!yes) { if (_page == AgentsSettingsPage) RefreshAgentRows([DesktopAgents.Doubao]); return; }
+        if (!yes) { if (On(AgentsSettingsPage)) RefreshAgentRows([DesktopAgents.Doubao]); return; }
         if (DesktopAgents.Find(DesktopAgents.Doubao) is { } doubao) TurnDesktopOn([doubao]);
         InstallDoubao();
     }
@@ -266,7 +266,7 @@ public sealed partial class SettingsWindow
         if (s_doubaoInstall is DoubaoInstall.Installing or DoubaoInstall.Updating) return;
         s_doubaoInstall = update ? DoubaoInstall.Updating : DoubaoInstall.Installing;
         _agentFlyout = null;
-        if (_page == AgentsSettingsPage) RefreshAgentRows([DesktopAgents.Doubao]);
+        if (On(AgentsSettingsPage)) RefreshAgentRows([DesktopAgents.Doubao]);
         string zip = DoubaoZip;
         DoubaoInstaller.Result result;
         try
@@ -287,7 +287,7 @@ public sealed partial class SettingsWindow
         };
         // What is left opens at once: the one step in Doubao, or how to upload by hand.
         _agentFlyout = DesktopAgents.Doubao;
-        if (_page == AgentsSettingsPage && _shownPopups.Count == 0) RefreshAgentRows([DesktopAgents.Doubao]);
+        if (On(AgentsSettingsPage) && _shownPopups.Count == 0) RefreshAgentRows([DesktopAgents.Doubao]);
     }
 
     private void ShowDoubaoZip()

@@ -293,6 +293,7 @@ internal sealed partial class Renderer(App app, string output, string language, 
             if (scenes.Contains("notice-general-check")) await NoticeGeneralCheckScene();
             // The general page's "时区" with its list, and the planner through a change of time zone; for checking.
             if (scenes.Contains("time-zone")) await TimeZoneScene();
+            if (scenes.Contains("settings-window")) await SettingsWindowScene();
             // About › 数据存储 with the data moved, parts kept apart (one unreachable) and files left behind, and the windows of a
             // move: its progress and the question at start when the data folder cannot be reached; for checking.
             if (scenes.Contains("data-storage")) await DataStorageScene();

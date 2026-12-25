@@ -253,7 +253,7 @@ internal static class CompactReadingTests
         var moved = Read("""{"AppVersion":"1.2.3","NotchOrder":[4,0,3,1,2]}""");
         check("Compact order: drops unknown/duplicate parts, appends equalizer before clock for older files, and preserves explicit order",
             odd.NotchOrder.SequenceEqual([CompactPart.Monitor, CompactPart.Rings, CompactPart.Music, CompactPart.Equalizer, CompactPart.Clock, CompactPart.Transfer, CompactPart.Devices, CompactPart.Notices, CompactPart.Agenda, CompactPart.Weather])
-            && odd.CapsuleOrder.SequenceEqual(standard)
+            && odd.CapsuleOrder.SequenceEqual(odd.NotchOrder)
             && older.NotchOrder.SequenceEqual([CompactPart.Music, CompactPart.Monitor, CompactPart.Rings, CompactPart.Equalizer, CompactPart.Clock, CompactPart.Transfer, CompactPart.Devices, CompactPart.Notices, CompactPart.Agenda, CompactPart.Weather])
             && moved.NotchOrder.SequenceEqual([CompactPart.Clock, CompactPart.Rings, CompactPart.Equalizer, CompactPart.Music, CompactPart.Monitor, CompactPart.Transfer, CompactPart.Devices, CompactPart.Notices, CompactPart.Agenda, CompactPart.Weather]));
 
@@ -261,7 +261,7 @@ internal static class CompactReadingTests
         var split = Upgraded("""{"AppVersion":"0.0.9","CompactMusic":false}""");
         var chosen = Upgraded("""{"AppVersion":"1.2.2","NotchMusic":false,"NotchEqualizer":true}""");
         check("Compact equalizer: migrates switch from NotchMusic/CompactMusic while preserving explicit choices",
-            !musicOff.NotchEqualizer && musicOff.CapsuleEqualizer && !musicOff.EqualizerAlways && Upgraded("""{"AppVersion":"1.2.2"}""").NotchEqualizer
+            !musicOff.NotchEqualizer && !musicOff.CapsuleEqualizer && !musicOff.EqualizerAlways && Upgraded("""{"AppVersion":"1.2.2"}""").NotchEqualizer
             && !split.NotchEqualizer && !split.CapsuleEqualizer && chosen.NotchEqualizer);
         check("Compact equalizer: migrates color from MusicCoverColor and keeps MediaWanted rules",
             Upgraded("""{"AppVersion":"1.2.2","MusicCoverColor":false}""").EqualizerColor == ClockColor.White
@@ -272,7 +272,7 @@ internal static class CompactReadingTests
             && !new DeckSettings { MusicPage = false, NotchMusic = false, NotchEqualizer = false, MusicIndicatorProgress = false }.MediaWanted
             && !new DeckSettings().ShowsEqualizer(CompactStyle.Line));
 
-        var settings = new DeckSettings();
+        var settings = new DeckSettings { Style = CompactStyle.Capsule };
         settings.SetCompactOrder(CompactStyle.Capsule, [CompactPart.Music, CompactPart.Monitor, CompactPart.Rings]);
         var copy = settings.Copy(); copy.SetCompactOrder(CompactStyle.Capsule, standard);
         var read = SettingsMigrations.Read(JsonSerializer.Serialize(settings));

@@ -358,14 +358,14 @@ public partial class App : Application
         Resources["UnpinSourceName"] = Loc.T("取消固定", "Unpin");
     }
     public void OpenSettings() => ShowSettings(false);
-    // The clipboard page's menus open the settings at its own pages (SettingsWindow.ClipboardSettingsPage, TransferSettingsPage).
+    // The clipboard page's menus open the settings at its own pages.
     // A window open over the settings (adding a city) is brought forward with them, and the page under it is left as it is.
-    internal void OpenSettingsPage(int page) { ShowSettings(false); if (_settingsWindow?.FrontDialog() != true) _settingsWindow?.ShowPage(page); }
+    internal void OpenSettingsPage(SettingsPlace place) { ShowSettings(false); if (_settingsWindow?.FrontDialog() != true) _settingsWindow?.Go(place); }
     // The weather settings with the window for adding a city open (the weather page's "选择城市").
     // The settings of a notice's source, on its row (NoticeSourceRules.PageOf).
-    internal void OpenNoticeSource(string key, int page) { OpenSettingsPage(page); _settingsWindow?.RevealNoticeSource(key); }
+    internal void OpenNoticeSource(string key, SettingsPlace place) { OpenSettingsPage(place); _settingsWindow?.RevealNoticeSource(key); }
     internal void NoticeSourcesChanged() => _settingsWindow?.NoticeSourcesChanged();
-    internal void OpenWeatherAddCity() { OpenSettingsPage(SettingsWindow.WeatherSettingsPage); _settingsWindow?.OpenWeatherAddCity(); }
+    internal void OpenWeatherAddCity() { OpenSettingsPage(new(SettingsPage.Weather)); _settingsWindow?.OpenWeatherAddCity(); }
     // Starting BrimDeck while it runs shows the hidden panels as well as the settings, so the panels come back even without
     // the tray icon.
     private void ShowFromRelaunch()
@@ -532,6 +532,7 @@ public partial class App : Application
         var dataKey = DataKey(); bool dataChanged = dataKey != _dataKey; _dataKey = dataKey;
         QueueSave();
         CollapsedChanged();
+        _settingsWindow?.SettingsChanged();
         ApplyProfileRules();
         if (profileChanged) _settingsWindow?.ProfilesChanged();
         if (dataChanged || syncEnabled || languageChanged || zoneChanged) _ = Deck.RefreshAutomaticallyAsync(queueIfBusy: true);
@@ -927,7 +928,7 @@ public partial class App : Application
             }
         }
     }
-    public void QueueSave() { _settingsWindow?.DiscardPages(); _save.Stop(); _save.Start(); }
+    public void QueueSave() { _save.Stop(); _save.Start(); }
     // The settings are turned into text here, where they live, and written on the thread pool: writing the file (and the virus
     // scan that follows a write) took 60 ms and more, which showed as a stall after every page switch. Writes run one after
     // another in the order they were asked for, so the newest settings always land last.

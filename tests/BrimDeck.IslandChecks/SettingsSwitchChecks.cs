@@ -297,7 +297,7 @@ internal static class SettingsSwitchChecks
             Pump(150);
             Check(!blocked && Current() == 2 && buttons.Single(b => b.Tag is "Selected") == buttons[2],
                 "Agent reads blocked navigation or selected a page after leaving.");
-            window.DiscardPages();
+            window.Rebuild();
             Click(buttons[0]);
             Until(() => Current() == 0);
             Check(content.Children[0] != initial, "The old page survived settings invalidation.");

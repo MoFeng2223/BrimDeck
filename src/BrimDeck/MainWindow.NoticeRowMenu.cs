@@ -208,7 +208,7 @@ public partial class MainWindow
             NoticeSourceRules.List(settings, key, name);
             _app.UpdateSettings(settings);
         }
-        _app.OpenNoticeSource(key, mail ? SettingsWindow.MailSettingsPage : SettingsWindow.NoticeAppsSettingsPage);
+        _app.OpenNoticeSource(key, new(SettingsPage.Notices, mail ? "mail" : "apps"));
     }
 
     // The menu's icons, drawn as its others are: 14 DIP lines on a 16 grid (MenuIcons). After Lucide's mail-dot, calendar-plus,

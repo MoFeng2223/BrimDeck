@@ -386,7 +386,7 @@ public partial class MainWindow
         if (!Searching && favorites)
         {
             panel.Children.Add(Label(Loc.T("右键任意一条，选择“加入常用”", "Right-click an entry and choose Add to favorites"), layout.Aux, Look.Tertiary, HorizontalAlignment.Center, top: 4));
-            var add = PillButton(Loc.T("在设置中添加常用语", "Add phrases in settings"), primary: false, () => _app.OpenSettingsPage(SettingsWindow.ClipboardSettingsPage));
+            var add = PillButton(Loc.T("在设置中添加常用语", "Add phrases in settings"), primary: false, () => _app.OpenSettingsPage(new(SettingsPage.Shelf, "clip")));
             // The compact page has only one row left under the Favorites switch.
             if (layout.Tier == ShelfTier.Compact)
             {

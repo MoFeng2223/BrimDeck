@@ -658,7 +658,7 @@ public sealed partial class SettingsWindow
         var left = await Task.Run(() => DataMove.DeleteAgain(leftover));
         try { DataHome.Save(DataHome.Places with { Leftover = left.Count > 0 ? leftover with { Files = left } : null }); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        if (_page == 7) ShowPage(7);
+        if (On(7)) ShowPage(7);
         done?.Invoke();
         return left.Count;
     }

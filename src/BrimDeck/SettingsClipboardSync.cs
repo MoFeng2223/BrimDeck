@@ -274,13 +274,13 @@ public sealed partial class SettingsWindow
         finally
         {
             _syncConnecting = false;
-            if (IsVisible && _page == ClipboardSyncSettingsPage) ShowPage(_page);
+            if (IsVisible && On(ClipboardSyncSettingsPage)) Rebuild();
         }
     }
 
     private async Task ReadSyncNamesAsync()
     {
-        if (_page != ClipboardSyncSettingsPage || _syncNamesReading || !_app.ClipboardSync.Connected(false)) return;
+        if (!On(ClipboardSyncSettingsPage) || _syncNamesReading || !_app.ClipboardSync.Connected(false)) return;
         _syncNamesReading = true;
         try { await _app.ClipboardSync.RefreshWeTypeNamesAsync(); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { }
@@ -293,7 +293,7 @@ public sealed partial class SettingsWindow
 
     private void RefreshSyncStatus()
     {
-        if (_page != ClipboardSyncSettingsPage || _syncCards.Count == 0) return;
+        if (!On(ClipboardSyncSettingsPage) || _syncCards.Count == 0) return;
         if (!_syncConnecting && SyncShape() != _syncShape) { ShowPage(ClipboardSyncSettingsPage); return; }
         var service = _app.ClipboardSync;
         foreach (var (kind, card) in _syncCards)

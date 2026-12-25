@@ -19,7 +19,7 @@ public sealed partial class SettingsWindow
     private void ChangeShared(Action<DeckSettings> edit, bool rebuild = false)
     {
         var settings = _app.Settings.Copy(); edit(settings); _app.UpdateSettings(settings);
-        if (rebuild && IsLoaded && _page == ProfilesPage) ShowPage(ProfilesPage);
+        if (rebuild && IsLoaded && On(ProfilesPage)) ShowPage(ProfilesPage);
     }
 
     // A rule switched profiles, the user chose another one, or the list changed: the page and the choice of profile to edit follow.
@@ -27,7 +27,7 @@ public sealed partial class SettingsWindow
     {
         if (!IsLoaded) return;
         if (_preview) EndPreview();
-        ShowPage(_page);
+        Rebuild();
     }
 
     private void ProfilesSettings()
@@ -77,7 +77,7 @@ public sealed partial class SettingsWindow
         var frame = new Border { Child = words, CornerRadius = new CornerRadius(10), BorderBrush = UI.Brush(Divider), BorderThickness = new Thickness(1),
             Padding = new Thickness(14, 4, 14, 4), Margin = new Thickness(0, 0, 0, 20) };
         frame.SetResourceReference(Border.BackgroundProperty, "SettingsInset");
-        _content.Children.Add(frame);
+        Target.Children.Add(frame);
     }
 
     // The profile made last, whose name is edited as soon as its row shows (the new-profile button).

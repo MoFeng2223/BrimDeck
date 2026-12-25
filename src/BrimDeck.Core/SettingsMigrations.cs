@@ -44,6 +44,7 @@ public static class SettingsMigrations
         DriveFigures(root);
         SurfaceTransparencyApart(root);
         PlannerWeeksKept(root);
+        IslandPartsShared(root);
         var settings = root.Deserialize<DeckSettings>() ?? new();
         settings.Normalize();
         return settings;
@@ -318,6 +319,29 @@ public static class SettingsMigrations
         if (root.ContainsKey(nameof(DeckSettings.AgendaMainCalendar))) return;
         root[nameof(DeckSettings.AgendaMainCalendar)] = (int)AgendaMainCalendar.Gregorian;
         if (!root.ContainsKey(nameof(DeckSettings.AgendaWeekStart))) root[nameof(DeckSettings.AgendaWeekStart)] = (int)AgendaWeekStart.Monday;
+    }
+
+    // The notch and the capsule each had switches for their parts and an order of their own; they share them now, and the settings
+    // write both. Where the two differ, those of the form in use count (for the indicator, of the form it stands for). Not a step:
+    // it changed while the builds count as 1.4.4, and it changes nothing in a file whose pairs agree.
+    private static readonly string[] SharedParts = ["Summary", "Music", "Equalizer", "Clock", "Transfer", "Agenda", "Weather", "Devices", "Notices", "Monitor", "Order"];
+    private static void IslandPartsShared(JsonObject root)
+    {
+        var standard = JsonSerializer.SerializeToNode(new DeckSettings())!.AsObject();
+        var profiles = (root[nameof(DeckSettings.Profiles)] as JsonArray ?? []).OfType<JsonObject>().Select(profile => profile[nameof(DeckProfile.Values)]).OfType<JsonObject>();
+        foreach (var values in profiles.Prepend(root))
+        {
+            CompactStyle Form(string name) => values[name] is NodeValue saved && saved.TryGetValue(out int number) ? (CompactStyle)number : CompactStyle.Notch;
+            var form = Form(nameof(DeckSettings.Style));
+            if (form == CompactStyle.Line) form = Form(nameof(DeckSettings.ShapeStyle));
+            var (used, other) = form == CompactStyle.Capsule ? ("Capsule", "Notch") : ("Notch", "Capsule");
+            foreach (var part in SharedParts)
+            {
+                if (!values.ContainsKey(used + part) && !values.ContainsKey(other + part)) continue;
+                var kept = values[used + part] ?? standard[used + part];
+                if (!JsonNode.DeepEquals(values[other + part], kept)) values[other + part] = kept?.DeepClone();
+            }
+        }
     }
 
     private static bool Flag(JsonObject root, string name) => root[name] is not NodeValue value || !value.TryGetValue(out bool flag) || flag;

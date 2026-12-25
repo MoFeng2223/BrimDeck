@@ -31,10 +31,15 @@ internal static class SettingsMigrationTests
         check("a double click on a handle toggles the auto width by default, and a file that saved moving keeps it",
             new DeckSettings().GripDoubleClick == GripDoubleClick.AutoWidth && moving.GripDoubleClick == GripDoubleClick.Move);
         var clock = SettingsMigrations.Read("""{"AppVersion":"0.1.0","NotchClock":true,"CapsuleClock":false,"ClockStyle":42,"ClockColor":-1,"Clock24Hour":false}""", v010, out _);
-        bool capsuleOff = !clock.ShowsClock(CompactStyle.Capsule);
+        bool capsuleOff = clock.ShowsClock(CompactStyle.Capsule); clock.CapsuleClock = false; capsuleOff &= !clock.ShowsClock(CompactStyle.Capsule);
         clock.CapsuleClock = true;
         check("the clock is switched per style and never shown on the indicator", clock.ShowsClock(CompactStyle.Notch) && capsuleOff
             && clock.ShowsClock(CompactStyle.Capsule) && !clock.ShowsClock(CompactStyle.Line) && !clock.Clock24Hour);
+        // The notch and the capsule share the switches and the order of their parts: those of the form in use are kept, a member that
+        // is missing counts as its default, and each profile is read by its own form.
+        var shared = SettingsMigrations.Read("""{"Style":2,"ShapeStyle":1,"NotchMusic":true,"CapsuleMusic":false,"NotchWeather":false,"NotchOrder":[4,0],"CapsuleOrder":[1,0],"Profiles":[{"Values":{"Style":0,"NotchDevices":true,"CapsuleDevices":false}}]}""", v010, out _);
+        check("the notch and the capsule take the parts and the order of the form in use", !shared.NotchMusic && !shared.CapsuleMusic && shared.NotchWeather && shared.CapsuleWeather
+            && shared.NotchOrder.SequenceEqual(shared.CapsuleOrder) && shared.NotchOrder[0] == CompactPart.Music && (bool)shared.Profiles[0].Values!["CapsuleDevices"]!);
         check("unknown clock styles and colors fall back to the defaults", clock.ClockStyle == ClockStyle.Minimal && clock.ClockColor == ClockColor.White
             && clock.ClockCustomColor == ClockColors.DefaultCustom && clock.ClockGradient.SequenceEqual(ClockColors.Sunset));
         var colors = SettingsMigrations.Read("""{"AppVersion":"0.1.0","ClockColor":7,"ClockCustomColor":"12ab3c","ClockGradient":["#000000","#ffffff"]}""", v010, out _);

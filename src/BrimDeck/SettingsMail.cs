@@ -47,7 +47,7 @@ public sealed partial class SettingsWindow
         intro.TextWrapping = TextWrapping.Wrap; intro.Margin = new Thickness(0, 0, 0, 24);
         intro.Inlines.Add(new Run(" "));
         intro.Inlines.Add(InlineLink(Loc.T("使用说明 ↗", "How it works ↗"), Updates.GitHubUpdates.RepositoryUrl + Loc.T("/blob/main/docs/zh-CN/mail.md", "/blob/main/docs/en-US/mail.md")));
-        _content.Children.Add(intro);
+        Target.Children.Add(intro);
         NoticesOffRow();
 
         string title = Loc.T("已连接的邮箱", "Connected mailboxes");

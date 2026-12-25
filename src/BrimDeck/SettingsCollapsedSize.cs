@@ -185,7 +185,7 @@ public sealed partial class SettingsWindow
     // A notch or line moved to another edge or anchor on the panel refreshes the options, for their choices and the names of its rows.
     internal void CollapsedChanged()
     {
-        if (!IsLoaded || _page != 1) return;
+        if (!IsLoaded || !On(1)) return;
         if (_builtDock is { } built && (built.Edge != S.CompactEdge(built.Style) || built.Anchor != (built.Style == CompactStyle.Line ? S.LineAnchor : S.NotchAnchor)))
         {
             using (OwnFonts()) ShowStyleOptions(built.Style, null);

@@ -75,7 +75,7 @@ public sealed partial class SettingsWindow
     }
 
     // A notice's menu changed a source's switches: the page that shows them is built again with them.
-    internal void NoticeSourcesChanged() { if (IsLoaded && _page is NoticeAppsSettingsPage or MailSettingsPage) ShowPage(_page); }
+    internal void NoticeSourcesChanged() { if (IsLoaded && On(NoticeAppsSettingsPage, MailSettingsPage)) Rebuild(); }
 
     // Whether an application is installed, by its Start menu entry. The rendering of this page for checking puts its own in its place.
     internal Func<string, bool> AppInstalled = appId => AppIdentity.RegisteredName(appId) is not null;
@@ -238,7 +238,7 @@ public sealed partial class SettingsWindow
         }
         if (common is null)
         {
-            var cross = RemoveButton(name, () => { Change(s => s.NoticeApps.RemoveAll(r => r.Key == key)); _noticeAppsOpen.Remove(key); ShowPage(_page); });
+            var cross = RemoveButton(name, () => { Change(s => s.NoticeApps.RemoveAll(r => r.Key == key)); _noticeAppsOpen.Remove(key); Rebuild(); });
             Grid.SetColumn(cross, 5); row.Children.Add(cross);
         }
         ShowDetails();
@@ -467,7 +467,7 @@ public sealed partial class SettingsWindow
         {
             close();
             Change(s => { if (s.NoticeRule(key) is null) s.NoticeApps.Add(new NoticeAppRule { Key = key, Name = name }); });
-            ShowPage(_page);
+            Rebuild();
         }
         async void Browse()
         {
@@ -476,7 +476,7 @@ public sealed partial class SettingsWindow
             if (await NoticeSenderIds.ForExecutableAsync(path) is { } chosen) { Add(NoticeKeys.Windows(chosen.AppId), chosen.Name); return; }
             _noticeAddNote = Loc.T("无法确定这个程序发送通知时使用的应用标识。请在它发送过通知后，从“最近发送过通知”中添加。",
                 "The app id this program sends notices under could not be found. Add it from \"Sent notices lately\" once it has sent a notice.");
-            ShowPage(_page);
+            Rebuild();
         }
         bool Added(string key) => S.NoticeRule(key) is not null || IsCommonApp(key);
         void Header(string text)
@@ -576,7 +576,7 @@ public sealed partial class SettingsWindow
                 if (s.NoticeApps.RemoveAll(rule => rule.Key == app.Key) == 0) s.NoticeApps.Add(new NoticeAppRule { Key = app.Key, Name = app.Name });
             });
             _noticeAppsOpen.Remove(app.Key);
-            ShowPage(_page);
+            Rebuild();
         }
         void Note(string text)
         {

@@ -1,0 +1,83 @@
+using System.Windows;
+using System.Windows.Controls;
+using BrimDeck.Core;
+
+namespace BrimDeck;
+
+// Restoring defaults: one row at once, a page or everything after a list of what will change. Each can be taken back. Rows that say
+// so (RowSpec.Keeps: where data is kept, a paused sync) are left alone by a page's and by the whole restore.
+public sealed partial class SettingsWindow
+{
+    private void ResetRow(RowSpec row)
+    {
+        if (row.OwnReset is { } own) { own(); return; }
+        Restore([row], Loc.T($"已恢复“{row.TitleNow?.Invoke() ?? row.Title}”", $"{row.TitleNow?.Invoke() ?? row.Title} restored"));
+    }
+
+    // The rows on the open page that differ from their defaults, those of the pages below it included; on a page below, its own.
+    private List<RowSpec> ChangedRows() => [.. Everything().Where(row => row.Page == _at.Page && (_sub is null || row.Sub == _sub.Id) && IsChanged(row))];
+    // Every row with a value of its own. Pages of things the user added are described afresh, as they are not kept.
+    private IEnumerable<RowSpec> Everything()
+    {
+        foreach (var page in _pages.Values)
+        {
+            if (page.MakeSub is { } make && page.MadeSubs is { } made)
+                foreach (var (id, _) in made())
+                    if ((_sub?.Id != id || _at.Page != page.Id) && make(id) is { } sub) Index(page, sub);
+        }
+        return _rows.Values.Where(row => row.Value is not null && (row.Sub is null || FindSub(_pages[row.Page], row.Sub) is not null)).ToList();
+    }
+
+    private void ResetPage()
+    {
+        string title = _sub?.Title ?? _pages[_at.Page].Title;
+        AskReset(Loc.T($"恢复“{title}”的默认设置", $"Restore the defaults of {title}"), ChangedRows(), _pages[_at.Page].Keeps, Loc.T("恢复默认", "Restore defaults"), everything: false);
+    }
+    internal void ResetEverything(string keeps) =>
+        AskReset(Loc.T("全部恢复默认", "Restore all defaults"), [.. Everything().Where(IsChanged)], keeps, Loc.T("全部恢复", "Restore all"), everything: true);
+
+    private void AskReset(string title, List<RowSpec> changed, string? keeps, string action, bool everything)
+    {
+        var rows = changed.Where(row => row.KeepReason is null).ToList();
+        string[] notes = [.. changed.Select(row => row.KeepReason).Append(keeps).OfType<string>().Distinct()];
+        if (rows.Count == 0) { Toast(notes.FirstOrDefault() ?? Loc.T("全部设置均为默认值", "Every setting is at its default")); return; }
+        if (!Confirm(title, string.Join("\n", notes), action, danger: everything, subject: ResetList(rows, everything))) return;
+        Restore(rows, Loc.T($"已恢复 {rows.Count} 项", rows.Count == 1 ? "1 setting restored" : $"{rows.Count} settings restored"));
+    }
+
+    private void Restore(IReadOnlyList<RowSpec> rows, string said)
+    {
+        // A row that covers others (a size's presets) restores those.
+        var all = rows.SelectMany(row => row.Value is not null ? [row] : row.Covers.Select(id => _rows.GetValueOrDefault(id)).OfType<RowSpec>()).Distinct().ToList();
+        var before = all.Select(row => (row, ValueOf(row))).ToList();
+        SetRows(all.Select(row => (row, DefaultOf(row))));
+        Toast(said, () => SetRows(before));
+    }
+
+    // What a restore changes, each with its present value and its default.
+    internal FrameworkElement ResetList(IReadOnlyList<RowSpec> rows, bool byPage)
+    {
+        var panel = new StackPanel();
+        var lead = TextLine(Loc.T($"以下 {rows.Count} 项会恢复为默认值：", rows.Count == 1 ? "This setting goes back to its default:" : $"These {rows.Count} settings go back to their defaults:"), 12.5, TextSecondary); lead.TextWrapping = TextWrapping.Wrap; lead.Margin = new Thickness(0, 0, 0, 8); panel.Children.Add(lead);
+        var list = new StackPanel { Margin = new Thickness(0, 0, 8, 0) }; SettingsPage? page = null;
+        foreach (var row in byPage ? rows.OrderBy(row => row.Page) : rows.AsEnumerable())
+        {
+            if (byPage && page != row.Page) { page = row.Page; var heading = TextLine(_pages[row.Page].Title, 12, TextTertiary); heading.Margin = new Thickness(0, list.Children.Count == 0 ? 0 : 12, 0, 2); list.Children.Add(heading); }
+            var line = new Grid { MinHeight = 34 }; line.ColumnDefinitions.Add(new ColumnDefinition()); line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MaxWidth = 190 });
+            string kind = KindOf(row, inside: _sub is not null && !byPage), title = row.TitleNow?.Invoke() ?? row.Title;
+            var name = TextLine(kind.Length > 0 ? kind + " › " + title : title, 12.5); name.TextWrapping = TextWrapping.Wrap; name.VerticalAlignment = VerticalAlignment.Center; name.Margin = new Thickness(0, 6, 12, 6); line.Children.Add(name);
+            var change = TextLine(NowWords(row) + " → " + DefaultWords(row), 12, TextSecondary); change.TextWrapping = TextWrapping.Wrap; change.TextAlignment = TextAlignment.Right; change.VerticalAlignment = VerticalAlignment.Center; change.Margin = new Thickness(0, 6, 0, 6); Grid.SetColumn(change, 1); line.Children.Add(change);
+            if (list.Children.Count > 0 && list.Children[^1] is Grid) list.Children.Add(new Border { Height = 1, Background = UI.Brush(_palette.RowDivider) });
+            list.Children.Add(line);
+        }
+        panel.Children.Add(new ScrollViewer { Style = (Style)FindResource("SettingsScrollViewer"), Content = list, MaxHeight = 260, Focusable = true, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
+        return panel;
+    }
+
+    // What tells rows of the same name apart: the page below they are on, and the group within it.
+    private string KindOf(RowSpec row, bool inside = false)
+    {
+        string? below = inside || row.Sub is null ? null : FindSub(_pages[row.Page], row.Sub)?.Title;
+        return string.Join(" › ", new[] { below, row.Of }.Where(part => !string.IsNullOrEmpty(part)));
+    }
+}

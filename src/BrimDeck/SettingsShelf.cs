@@ -177,7 +177,7 @@ public partial class SettingsWindow
     private void RefreshCategories()
     {
         if (_categories is null) return;
-        using (OwnFonts()) _categories.Child = Collect(() => CategoryList(_page == ClipboardSettingsPage ? ShelfSide.Clipboard : ShelfSide.Files));
+        using (OwnFonts()) _categories.Child = Collect(() => CategoryList(On(ClipboardSettingsPage) ? ShelfSide.Clipboard : ShelfSide.Files));
     }
 
     // ---- Categories and phrases ----
@@ -202,7 +202,7 @@ public partial class SettingsWindow
     private void ShelfDataChanged()
     {
         if (_app.Shelf.Trouble == ShelfTrouble.None && _status.Text == ShelfTroubleText.StillUnread) SaveStatus("");
-        if (_page is not (ClipboardSettingsPage or TransferSettingsPage) || _shelfOwnEdit) return;
+        if (!On(ClipboardSettingsPage, TransferSettingsPage) || _shelfOwnEdit) return;
         if (_phraseEdit is not null || _appDrag is not null || Keyboard.FocusedElement is TextBox)
         {
             // The notice takes no typing, so it is never left behind; the lists follow once the user is done with them (CatchUp).

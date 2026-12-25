@@ -46,7 +46,7 @@ public sealed partial class SettingsWindow
         ThemeSection(Loc.T("更多主题", "More themes"));
         ThemeCards([.. PanelThemes.BuiltIns.Where(t => t.Kind == PanelThemeKind.Extension).Select(Card)], chosen);
         CustomSection(users, chosen);
-        _themeDetails = Collect(() => ThemeDetails(chosen, users)); _content.Children.Add(_themeDetails);
+        _themeDetails = Collect(() => ThemeDetails(chosen, users)); Target.Children.Add(_themeDetails);
         // Miniatures of cards no longer on the page (a theme file renamed or removed) are let go.
         var cards = new[] { PanelThemes.SystemId }.Concat(PanelThemes.BuiltIns.Select(t => t.Id)).Concat(users.Where(t => t.Usable).Select(t => t.Id)).ToHashSet();
         foreach (var key in _themePreviews.Keys.Where(key => !cards.Contains(key.Card) || key.Language != Loc.Language).ToList()) _themePreviews.Remove(key);
@@ -63,7 +63,7 @@ public sealed partial class SettingsWindow
     private void Note(string text, double size, string color, Thickness margin)
     {
         var note = TextLine(text, size, color);
-        note.TextWrapping = TextWrapping.Wrap; note.Margin = margin; _content.Children.Add(note);
+        note.TextWrapping = TextWrapping.Wrap; note.Margin = margin; Target.Children.Add(note);
     }
 
     // Three cards to a row, each the collapsed capsule and a corner of the open panel in that theme. A user's own theme can be renamed by clicking its name and
@@ -96,7 +96,7 @@ public sealed partial class SettingsWindow
             grid.Children.Add(own ? OwnThemeCard(card, theme) : card);
         }
         if (tile is not null) grid.Children.Add(tile);
-        _content.Children.Add(grid);
+        Target.Children.Add(grid);
     }
 
     // A theme and what goes with it: what the user changed under the theme being left is kept for it, and the theme chosen brings
@@ -348,7 +348,7 @@ public sealed partial class SettingsWindow
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SaveStatus(Loc.T("无法重命名主题：", "Could not rename the theme: ") + ex.Message, true); return; }
             name.Content = text;
             // The page is read again once the click that ended the edit (on another card, say) has been handled, not under it.
-            Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { if (IsLoaded && _page == ThemePage) { _themesFresh = false; ShowPage(ThemePage); } });
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { if (IsLoaded && On(ThemePage)) { _themesFresh = false; ShowPage(ThemePage); } });
         }
         name.Click += (_, _) =>
         {
@@ -416,8 +416,8 @@ public sealed partial class SettingsWindow
     // The collapsed view (style cards, clock tiles) and the quotas page (default color swatches) show theme colors too.
     internal void PanelThemeChanged(bool onlyThemePage = false)
     {
-        if (!IsLoaded || (onlyThemePage ? _page != ThemePage : _page is not (1 or 3 or ThemePage or MonitorSettingsPage or WeatherSettingsPage))) return;
-        _themesFresh = _page == ThemePage; ShowPage(_page);
+        if (!IsLoaded || (onlyThemePage ? !On(ThemePage) : !On(1, 3, ThemePage, MonitorSettingsPage, WeatherSettingsPage))) return;
+        _themesFresh = On(ThemePage); Rebuild();
     }
 
     // Names, sizes and times of the files LoadFolder reads: a file's content cannot change without one of them changing.
@@ -448,7 +448,7 @@ public sealed partial class SettingsWindow
                 _themeReload.Tick += (_, _) =>
                 {
                     _themeReload.Stop();
-                    if (IsLoaded && _page == ThemePage && ThemeFolderStamp() != _themeStamp) ShowPage(ThemePage);
+                    if (IsLoaded && On(ThemePage) && ThemeFolderStamp() != _themeStamp) ShowPage(ThemePage);
                 };
             }
             void Restart() { _themeReload.Stop(); _themeReload.Start(); }

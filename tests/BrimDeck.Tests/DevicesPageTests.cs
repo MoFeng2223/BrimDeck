@@ -70,13 +70,13 @@ static class DevicesPageTests
             && older.PanelScale == 150);
 
         var hidden = SettingsMigrations.Read("""
-            {"AppVersion":"1.2.4","HiddenDevices":[{"Key":"bt:AA","Name":"Mouse"}],"DeviceLowPercent":20,"NotchMonitor":false,"CapsuleMonitor":true,
+            {"AppVersion":"1.2.4","Style":1,"HiddenDevices":[{"Key":"bt:AA","Name":"Mouse"}],"DeviceLowPercent":20,"NotchMonitor":false,"CapsuleMonitor":true,
              "CompactReadings":[{"Item":2,"Visible":true},{"Item":256,"Visible":true}],"CapsuleOrder":[2,0,1]}
             """, new Version(1, 3, 0), out _);
         var unshown = SettingsMigrations.Read("""{"AppVersion":"1.2.4","CapsuleMonitor":true,"CompactReadings":[{"Item":256,"Visible":false}]}""", new Version(1, 3, 0), out _);
         check("Devices migration: 1.2.4 -> 1.3.0 preserves hidden devices, promotes visible Battery reading to Devices part, and leaves hidden Battery off",
             hidden.DeviceChoices.Single() is { Key: "bt:AA", Name: "Mouse", Collapsed: false, Expanded: false, Label: null }
-            && hidden.CapsuleDevices && !hidden.NotchDevices && hidden.CompactReadings.All(r => r.Item != CompactMonitorItems.Battery)
+            && hidden.CapsuleDevices && hidden.NotchDevices && hidden.CompactReadings.All(r => r.Item != CompactMonitorItems.Battery)
             && hidden.CapsuleOrder.TakeLast(4).SequenceEqual([CompactPart.Devices, CompactPart.Notices, CompactPart.Agenda, CompactPart.Weather])
             && hidden.DeviceWarningPercent == 30 && !unshown.CapsuleDevices && !unshown.NotchDevices);
 

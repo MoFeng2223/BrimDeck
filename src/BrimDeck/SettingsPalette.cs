@@ -8,14 +8,17 @@ namespace BrimDeck;
 // Settings own their palette; the floating usage panel deliberately keeps its existing visual design.
 internal sealed record SettingsPalette(bool Dark)
 {
-    public string Surface => Dark ? "#141416" : "#FCFCFD";
+    public string Surface => Dark ? "#131315" : "#F8F8FA";
+    // The settings stand on cards on the surface, each card framed by a line.
+    public string Card => Dark ? "#1C1C20" : "#FFFFFF";
+    public string CardLine => Dark ? "#2B2B31" : "#E4E5EB";
     public string Sidebar => Dark ? "#0D0D0F" : "#F3F3F5";
     public string Primary => Dark ? "#F1F1F4" : "#202027";
     public string Secondary => Dark ? "#A5A5AF" : "#62626F";
     // At least 4.5:1 on the surface and on inset fields, where units and hints in this color sit.
     public string Tertiary => Dark ? "#8E8E9A" : "#6B6B78";
     public string Divider => Dark ? "#2D2D33" : "#E0E0E6";
-    public string RowDivider => Dark ? "#242429" : "#EDEDF1";
+    public string RowDivider => Dark ? "#29292F" : "#EDEDF1";
     public string Inset => Dark ? "#25252B" : "#EFF0F4";
     // A segmented control's track on an inset card (the clock's options): a step deeper than the card, as the inset is below the surface.
     public string InsetTrack => Dark ? "#18181C" : "#E3E4EA";
@@ -31,6 +34,8 @@ internal sealed record SettingsPalette(bool Dark)
     // Text and its dot for something to look at that still works, less well (WeChat closed to the tray, noticed by its flash
     // only; a sensor's stop; a theme about to be overwritten).
     public string Caution => Dark ? "#E8B04B" : "#B7791F";
+    // The same as words: at least 4.5:1 against the card.
+    public string CautionText => Dark ? "#E8B04B" : "#96610F";
     // A status dot for something set up and working: at least 3:1 against the surface (WCAG 1.4.11).
     public string Positive => Dark ? "#5DC98C" : "#2F9E5E";
     // A link inside running text: at least 4.5:1 against the surface, so it reads as text and stands apart from it.
@@ -62,7 +67,8 @@ internal sealed record SettingsPalette(bool Dark)
         // WPF Track uses half this metric for its minimum thumb length. Setting
         // Thumb.MinHeight alone makes the thumb draw outside Track's allotted slot.
         resources[SystemParameters.VerticalScrollBarButtonHeightKey] = 56d;
-        Brush("SettingsInset", Inset); Brush("SettingsSurface", Surface);
+        Brush("SettingsInset", Inset); Brush("SettingsSurface", Surface); Brush("SettingsCard", Card); Brush("SettingsCardLine", CardLine); Brush("SettingsLinkText", Link);
+        Brush("SettingsTextTertiary", Tertiary);
         Brush("SettingsSwitchOff", InputBorder); Brush("SettingsInputBorder", InputBorder);
         Brush("SettingsError", Dark ? "#F0A6AA" : "#B12E3A");
         Brush("SettingsCaution", Caution);

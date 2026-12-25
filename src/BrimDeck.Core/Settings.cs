@@ -710,6 +710,9 @@ public sealed class DeckSettings
     public bool ClickThroughByRule { get; set; }
     public bool ClickThroughPanel { get; set; }
     public bool ClickThroughKeyboard { get; set; }
+    // How much more see-through the whole panel is while pass-through applies, in percent, so the window beneath can be seen; 0: no change.
+    public int ClickThroughTransparency { get; set; }
+    public const int MaxClickThroughTransparency = 80;
     public bool MusicPage { get; set; } = true;
     public double MusicWidth { get; set; } = 440;
     public double MusicHeight { get; set; } = 200;
@@ -882,7 +885,7 @@ public sealed class DeckSettings
     public int ContentTransparencyOf(bool expanded) => expanded ? ExpandedContentTransparency : CompactContentTransparency;
     // Whether text is drawn over or through anything see-through in either form, which changes how it is smoothed (PanelTheme.Use).
     [JsonIgnore] public bool SeeThrough => CompactSurfaceTransparency > 0 || ExpandedSurfaceTransparency > 0
-        || CompactContentTransparency > 0 || ExpandedContentTransparency > 0;
+        || CompactContentTransparency > 0 || ExpandedContentTransparency > 0 || ClickThroughTransparency > 0;
     public int OpenDelay { get; set; } = 0;
     // The collapsed panel opens on a click instead of on hover; OpenDelay then does not apply.
     public bool ClickToExpand { get; set; }
@@ -1549,6 +1552,7 @@ public sealed class DeckSettings
         PanelScale = PanelScales.Fit(PanelScale);
         CompactSurfaceTransparency = Math.Clamp(CompactSurfaceTransparency, 0, MaxSurfaceTransparency);
         ExpandedSurfaceTransparency = Math.Clamp(ExpandedSurfaceTransparency, 0, MaxSurfaceTransparency);
+        ClickThroughTransparency = Math.Clamp(ClickThroughTransparency, 0, MaxClickThroughTransparency);
         CompactRimTransparency = Math.Clamp(CompactRimTransparency, 0, 100);
         ExpandedRimTransparency = Math.Clamp(ExpandedRimTransparency, 0, 100);
         CompactContentTransparency = Math.Clamp(CompactContentTransparency, 0, MaxContentTransparency);

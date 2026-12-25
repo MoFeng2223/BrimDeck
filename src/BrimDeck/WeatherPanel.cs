@@ -226,7 +226,7 @@ public partial class MainWindow
     // What the page asks of the panel.
     internal void OpenWeatherSettings(bool addCity = false)
     {
-        if (addCity) _app.OpenWeatherAddCity(); else _app.OpenSettingsPage(SettingsWindow.WeatherSettingsPage);
+        if (addCity) _app.OpenWeatherAddCity(); else _app.OpenSettingsPage(new(SettingsPage.Weather));
     }
 
     // Pre-checks whether the weather page is enabled and the clicked warning is still active in saved/loaded weather data,

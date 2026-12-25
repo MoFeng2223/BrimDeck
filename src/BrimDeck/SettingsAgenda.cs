@@ -28,7 +28,7 @@ public sealed partial class SettingsWindow
         var intro = TextLine(Loc.T("计划页中的月历、日程、待办和每天的便签，以及收起时显示其中的哪一种。计划页的开关和面板大小在“展开外观”中设置。",
             "The planner page's month, events, to-dos and daily notes, and which of them shows on the collapsed island. Whether the planner page shows and its size are set under Expanded view."), 12.5, TextSecondary);
         intro.TextWrapping = TextWrapping.Wrap; intro.Margin = new Thickness(0, 0, 0, 24);
-        _content.Children.Add(intro);
+        Target.Children.Add(intro);
 
         AgendaStripSection();
 
@@ -74,7 +74,7 @@ public sealed partial class SettingsWindow
     {
         SectionTitle(Loc.T("收起时显示", "On the island"), ActionButton(Loc.T("收起外观", "Collapsed view"), () => ShowPage(1)),
             () => Loc.T("在“收起外观”的显示内容中打开“计划”并排序。", "Turn on and place \"Planner\" in Collapsed view's content."));
-        _content.Children.Add(AgendaPreview());
+        Target.Children.Add(AgendaPreview());
         Group(MusicChoice(Loc.T("显示方式", "Shows"), S.AgendaStripMode,
                 [(AgendaStripMode.Auto, Loc.T("自动", "Auto")), (AgendaStripMode.All, Loc.T("全部", "All"))],
                 value => { Change(s => s.AgendaStripMode = value); FillAgendaPreview(); }, width: 216,

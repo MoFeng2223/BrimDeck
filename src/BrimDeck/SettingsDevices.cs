@@ -148,7 +148,7 @@ public partial class SettingsWindow
     private bool _devicesClosing;
     private void RefreshDeviceRows()
     {
-        if (_page != DevicesSettingsPage) return;
+        if (!On(DevicesSettingsPage)) return;
         if (_deviceRows is not null) FillDeviceRows(_deviceRows);
         FillDevicePreview();
     }

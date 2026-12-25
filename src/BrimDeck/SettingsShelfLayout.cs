@@ -133,7 +133,7 @@ public partial class SettingsWindow
     // The divider was dragged on the panel: the slider follows it.
     internal void ShelfShareChanged()
     {
-        if (!IsLoaded || _page != ShelfLayoutSettingsPage || _shareSlider is not { IsLoaded: true } slider) return;
+        if (!IsLoaded || !On(ShelfLayoutSettingsPage) || _shareSlider is not { IsLoaded: true } slider) return;
         _shareFollowing = true;
         try { slider.Value = Math.Clamp(100 - ShelfLayout.ClampShare(S.ShelfFileShare, S.ShelfFileView), slider.Minimum, slider.Maximum); }
         finally { _shareFollowing = false; }

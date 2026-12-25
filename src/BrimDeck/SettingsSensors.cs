@@ -32,7 +32,7 @@ public sealed partial class SettingsWindow
         intro.TextWrapping = TextWrapping.Wrap; intro.Margin = new Thickness(0, 0, 0, 24);
         intro.Inlines.Add(new Run(" "));
         intro.Inlines.Add(InlineLink(Loc.T("了解详情 ↗", "Learn more ↗"), Updates.GitHubUpdates.RepositoryUrl + Loc.T("/blob/main/docs/zh-CN/enhanced-sensors.md", "/blob/main/docs/en-US/enhanced-sensors.md")));
-        _content.Children.Add(intro);
+        Target.Children.Add(intro);
 
         // Each step: its name at the left, with a second line only for the version or a hint; at the right, its state as a dot and
         // a word, then the button that changes it.
@@ -47,7 +47,7 @@ public sealed partial class SettingsWindow
         var fallback = TextLine(Loc.T("未启用时，也会读取正在运行的 HWiNFO（需打开共享内存）或 LibreHardwareMonitor（需打开远程网页服务）。",
             "Until then, a running HWiNFO (with shared memory on) or LibreHardwareMonitor (with its remote web server on) is read too."), 12, TextTertiary);
         fallback.TextWrapping = TextWrapping.Wrap;
-        _content.Children.Add(fallback);
+        Target.Children.Add(fallback);
 
         void Fill()
         {

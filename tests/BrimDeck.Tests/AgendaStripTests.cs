@@ -167,7 +167,7 @@ static class AgendaStripTests
         odd.Normalize();
         var saved = new DeckSettings
         {
-            CapsuleAgenda = true, AgendaStripMode = AgendaStripMode.All, AgendaStripNote = false, AgendaStripEventForm = AgendaStripEventForm.Time, AgendaStripTodoForm = AgendaStripTodoForm.Text,
+            Style = CompactStyle.Capsule, CapsuleAgenda = true, AgendaStripMode = AgendaStripMode.All, AgendaStripNote = false, AgendaStripEventForm = AgendaStripEventForm.Time, AgendaStripTodoForm = AgendaStripTodoForm.Text,
             AgendaWeekStart = AgendaWeekStart.Sunday, AgendaEventMinutes = 30, AgendaRemindTimed = null, AgendaRemindAllDay = 900, AgendaSnoozeMinutes = 15,
             AgendaLeftTodos = AgendaLeftTodos.Move, AgendaDoneTodos = AgendaDoneTodos.Hidden, AgendaFromNotices = false
         };
