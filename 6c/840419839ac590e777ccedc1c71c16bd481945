@@ -1,0 +1,75 @@
+src/BrimDeck/MainWindow.ShelfViews.cs
+  s_d1a95797296615::t_377e44bd0b3e41 102,106,109,126,128-129,139,151-153,159,175-177,380
+src/BrimDeck/ShelfRowList.cs
+  s_d1a95797296615::t_377e44bd0b3e41 1,17-20,59,62-98,104
+src/BrimDeck/MainWindow.ShelfUpdate.cs
+  s_d1a95797296615::t_377e44bd0b3e41 1-103
+scripts/readme-media/ShelfUpdateCheck.cs
+  s_b32f0e497932a4::t_bd02a1421a0bb6 21-25
+  s_d4b9cc4b51b866::t_d0da21fa6dbc48 26
+  s_d4b9cc4b51b866::t_ba4a5f0e3ddbdd 1-20,27-65,73-80,82-83,86,88,90-134
+  s_ee0021856386b2::t_0a14a8de08cf5c 81,85
+  s_d1a95797296615::t_91eb6232bfe20d 84,87,89
+  s_b32f0e497932a4::t_e47dbdafee87a5 66-72
+scripts/readme-media/Program.cs
+  s_bf3b7c1487b2b1::t_ba4a5f0e3ddbdd 188
+src/BrimDeck/MainWindow.ShelfSelect.cs
+  s_d1a95797296615::t_377e44bd0b3e41 60,63,147
+src/BrimDeck/MainWindow.Shelf.cs
+  s_d1a95797296615::t_377e44bd0b3e41 113,189-191,211,233-235,249,310,340,1329,1332
+src/BrimDeck/MainWindow.ShelfPicker.cs
+  s_d1a95797296615::t_377e44bd0b3e41 152-154
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "6c840419839ac590e777ccedc1c71c16bd481945",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_b32f0e497932a4": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "23524c79-8e8a-4b03-98f9-08cfab653f58",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_bf3b7c1487b2b1": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "7db4cb8d-9d6c-4df2-a8ce-389a2feaa74d",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_d1a95797296615": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "b30345fd-e1d9-443b-adb1-040eb83e16b4",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_d4b9cc4b51b866": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7db4cb8d-9d6c-4df2-a8ce-389a2feaa74d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_ee0021856386b2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "23524c79-8e8a-4b03-98f9-08cfab653f58",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
