@@ -1,0 +1,146 @@
+src/BrimDeck.Core/PanelThemes.cs
+  s_c1bba41d2ee4d6::t_3a58fe7673d493 108,112
+docs/en-US/ai-tools.md
+  s_b32f0e497932a4::t_c7fc5924576cd9 35,227-231,233
+  s_a9061e4921efc4::t_603f6abbd508f7 232
+  s_62e9112fab4be2::t_3a7116bf4e7110 234
+src/BrimDeck.Core/MuseUsage.cs
+  h_dc4d9c798f1bc1 209
+  s_c1bba41d2ee4d6::t_9f795096cb4353 105-108
+  s_a9061e4921efc4::t_8951ed51b9a75f 1-34,36-104,109-118,134,137-138,140-143,146,149,151,161-165,167-208,210-225
+  s_a9061e4921efc4::t_603f6abbd508f7 35,119-133,135-136,139,144-145,147-148,150,152-160,166
+src/BrimDeck.Core/Themes/cyberpunk-edgerunners.json
+  s_c1bba41d2ee4d6::t_3a58fe7673d493 64
+src/BrimDeck.Core/Themes/github-light.json
+  s_c1bba41d2ee4d6::t_3a58fe7673d493 58
+src/BrimDeck.Core/Themes/one-dark-pro.json
+  s_c1bba41d2ee4d6::t_3a58fe7673d493 58
+src/BrimDeck.Core/Themes/dracula.json
+  s_c1bba41d2ee4d6::t_3a58fe7673d493 58
+docs/en-US/themes.md
+  s_c1bba41d2ee4d6::t_69b055b66c077a 80
+docs/zh-CN/ai-tools.md
+  s_a9061e4921efc4::t_603f6abbd508f7 232
+  s_c1bba41d2ee4d6::t_69b055b66c077a 35,227-231,233
+  s_62e9112fab4be2::t_b1949ef8a4640e 234
+src/BrimDeck.Core/Themes/dark.json
+  s_c1bba41d2ee4d6::t_3a58fe7673d493 59
+src/BrimDeck.Core/ProviderCatalog.cs
+  s_b32f0e497932a4::t_c7fc5924576cd9 79
+  s_c1bba41d2ee4d6::t_3a58fe7673d493 12,78,122
+docs/en-US/privacy.md
+  s_b32f0e497932a4::t_c7fc5924576cd9 38,66
+src/BrimDeck/Native/DesktopSources.cs
+  s_c1bba41d2ee4d6::t_3a58fe7673d493 13,19-20
+src/BrimDeck/SourceSearch.cs
+  s_c1bba41d2ee4d6::t_3a58fe7673d493 23
+src/BrimDeck/UsagePanel.cs
+  h_dc4d9c798f1bc1 732
+src/BrimDeck.Core/Themes/pixel-blocks.json
+  s_c1bba41d2ee4d6::t_3a58fe7673d493 63
+tests/BrimDeck.Tests/MuseUsageTests.cs
+  s_c1bba41d2ee4d6::t_c033e1d63c3578 1-160
+src/BrimDeck/SettingsThemeEditor.cs
+  s_c1bba41d2ee4d6::t_3a58fe7673d493 39
+docs/zh-CN/privacy.md
+  s_c1bba41d2ee4d6::t_69b055b66c077a 38,66
+src/BrimDeck.Core/Themes/night-owl.json
+  s_c1bba41d2ee4d6::t_3a58fe7673d493 58
+src/BrimDeck.Core/UsageService.LastReadings.cs
+  s_c1bba41d2ee4d6::t_3a58fe7673d493 14
+src/BrimDeck.Core/Loc.cs
+  s_b32f0e497932a4::t_c7fc5924576cd9 41
+src/BrimDeck/App.Backup.cs
+  s_c1bba41d2ee4d6::t_3a58fe7673d493 181
+src/BrimDeck.Core/UsageService.cs
+  h_dc4d9c798f1bc1 2105,2115,2118-2119
+  s_c1bba41d2ee4d6::t_3a58fe7673d493 39-42,70-71,242-243,277,555-557,2102-2104,2106-2114,2116-2117,2120-2172,2842
+src/BrimDeck.Core/UsageMetric.cs
+  h_dc4d9c798f1bc1 26-28
+docs/zh-CN/themes.md
+  s_c1bba41d2ee4d6::t_69b055b66c077a 80
+src/BrimDeck.Core/Templates/theme-template.json
+  s_c1bba41d2ee4d6::t_3a58fe7673d493 79
+src/BrimDeck.Core/Themes/island-holiday-2.json
+  s_c1bba41d2ee4d6::t_3a58fe7673d493 67,145
+src/BrimDeck.Core/Themes/github-dark.json
+  s_c1bba41d2ee4d6::t_3a58fe7673d493 58
+src/BrimDeck.Core/Themes/light.json
+  s_c1bba41d2ee4d6::t_3a58fe7673d493 58
+tests/BrimDeck.IslandChecks/SettingsLineChecks.cs
+  s_c1bba41d2ee4d6::t_69b055b66c077a 87-95
+tests/BrimDeck.Tests/Program.cs
+  h_dc4d9c798f1bc1 29
+src/BrimDeck.Core/Settings.cs
+  s_c1bba41d2ee4d6::t_3a58fe7673d493 73,76
+  s_3c9dbf28826d51::t_9156a5f545b04f 482
+src/BrimDeck.Core/Themes/island-holiday.json
+  s_c1bba41d2ee4d6::t_3a58fe7673d493 64,134
+src/BrimDeck/Native/DoubaoQuotaAccount.cs
+  s_c1bba41d2ee4d6::t_3a58fe7673d493 96,121,266
+src/BrimDeck/App.xaml.cs
+  s_c1bba41d2ee4d6::t_3a58fe7673d493 45,199,206,432-433
+  s_62e9112fab4be2::t_0b1ba03f09eba9 434
+src/BrimDeck/SettingsProviders.cs
+  s_a9061e4921efc4::t_603f6abbd508f7 370-371,376-382,394,403
+  s_c1bba41d2ee4d6::t_3a58fe7673d493 332-333,337,341,359,368,400,433
+src/BrimDeck/Native/MuseAccount.cs
+  s_62e9112fab4be2::t_603f6abbd508f7 11-15,42-44,57,60-64,92-133,136,138-141,147,153
+  h_dc4d9c798f1bc1 155-156
+  s_c1bba41d2ee4d6::t_1c78a15e38c290 1-10,16-41,45-56,58-59,65-91,134-135,137,142-146,148-152,154,157-167
+src/BrimDeck/SettingsBrowserSignIn.cs
+  s_62e9112fab4be2::t_aba01dc11f05df 16-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "c53e4cc17f8079533dc6a307373d0260fe68153b",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_3c9dbf28826d51": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2df3e8f7-affc-4a9d-9f2e-5819a31b47dd",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_62e9112fab4be2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5a89e458-55cf-49f7-a542-d7f9b6383fdd",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_a9061e4921efc4": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "5a89e458-55cf-49f7-a542-d7f9b6383fdd",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_b32f0e497932a4": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "23524c79-8e8a-4b03-98f9-08cfab653f58",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_c1bba41d2ee4d6": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "2df3e8f7-affc-4a9d-9f2e-5819a31b47dd",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
