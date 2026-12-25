@@ -13,32 +13,21 @@ using BrimDeck.Native;
 
 namespace BrimDeck;
 
-// "其他工具" at the foot of the "Agent" page, and the window it opens: how to connect a tool BrimDeck does not list, step by
-// step. A tool whose hooks read and answer as Claude Code's do gets the hooks to add to its settings file; any other reports its
-// sessions with brim agent report from a script, and may ask on the island with brim notify send. The texts follow the name the
-// user types (AgentConnect), and the last step says when a session of that name has arrived.
+// The window that "连接没有列出的工具" on the "Agent" page opens: how to connect a tool BrimDeck does not list, step by step. A tool
+// whose hooks read and answer as Claude Code's do gets the hooks to add to its settings file; any other reports its sessions with
+// brim agent report from a script, and may ask on the island with brim notify send. The texts follow the name the user types
+// (AgentConnect), and the last step says when a session of that name has arrived.
 public sealed partial class SettingsWindow
 {
     private const double ConnectCodeSize = 11.5;
     private static readonly FontFamily ConnectMono = new("Cascadia Mono, Consolas, Microsoft YaHei UI");
-
-    private void OtherToolsSection()
-    {
-        SectionTitle(Loc.T("其他工具", "Other tools"));
-        var open = ActionButton(Loc.T("查看连接方法", "How to connect"), () => ConnectToolDialog().ShowModal());
-        open.Style = (Style)FindResource("SettingsOutlineButton");
-        var about = TextLine(Loc.T("使用 brim 命令行将其 Hooks 接入 BrimDeck，或在脚本中报告会话状态。",
-            "Point its hooks at BrimDeck with the brim command line, or report its sessions from a script."), 11.5, TextSecondary);
-        about.TextWrapping = TextWrapping.Wrap; about.Margin = new Thickness(0, 1, 0, 0);
-        Group(Row(Loc.T("未列出的工具", "A tool that is not listed"), open, about));
-    }
 
     // The window, made and not yet shown. script: opens on the second way. typed: the name it starts with.
     internal Window ConnectToolDialog(bool script = false, string? typed = null)
     {
         var shell = SyncDialog(Loc.T("连接其他工具", "Connect another tool"), 580);
         string placeholder = Loc.T("工具名称", "Tool name");
-        string brim = File.Exists(BrimFile) ? BrimFile : "brim.exe";
+        string brim = s_agentPlaces?.Program ?? BrimFile;
         string program = AgentConnect.HookProgram(brim);
         typed ??= "My Agent";
         string state = BrimDeck.Protocol.AgentSessionStates.Working;

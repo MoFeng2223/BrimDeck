@@ -11,9 +11,9 @@ using BrimDeck.Protocol;
 
 namespace ReadmeMedia;
 
-// "其他工具" at the foot of the "AI 编程工具" settings page, and the window it opens (SettingsWindow.ConnectToolDialog): the first
-// way, the second with another moment chosen, a long name and a Chinese one, and a session of the name arrived; in the light and
-// the dark theme. The window is the real one, shown off screen, and taken whole. The session is a report handed to the app's
+// The window that "连接没有列出的工具" on the "Agent" settings page opens (SettingsWindow.ConnectToolDialog):
+// the first way, the second with another moment chosen, a long name and a Chinese one, and a session of the name arrived; in the
+// light and the dark theme. The window is the real one, shown off screen, and taken whole. The session is a report handed to the app's
 // AgentCenter as a hook's would be. For checking, not for the README.
 internal sealed partial class Renderer
 {
@@ -27,8 +27,6 @@ internal sealed partial class Renderer
         string lang = _english ? "en" : "zh";
         foreach (var (theme, name) in new[] { (SettingsTheme.Light, "light"), (SettingsTheme.Dark, "dark") })
         {
-            await SettingsPage($"agent-connect-section-{lang}-{name}", 21, height: 820, theme: theme);
-
             _settings.Theme = theme;
             var settings = new SettingsWindow(app) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, ShowActivated = false, ShowInTaskbar = false };
             settings.Show();

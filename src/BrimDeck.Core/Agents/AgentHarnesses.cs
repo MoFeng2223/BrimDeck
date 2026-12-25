@@ -389,7 +389,7 @@ public static class AgentHarnesses
             p => Path.Combine(p.Under("COPILOT_HOME", ".copilot"), "hooks", "brimdeck.json"),
             p => [Path.Combine(p.Under("COPILOT_HOME", ".copilot"), "hooks"), p.Under("COPILOT_HOME", ".copilot"), Path.Combine(p.EditorData("Code"), "User", "globalStorage", "github.copilot-chat"), Path.Combine(p.EditorData("Code - Insiders"), "User", "globalStorage", "github.copilot-chat"), .. p.OnPath("copilot.exe"), .. p.OnPath("copilot.cmd")],
             HookFileShape.Flat, HookCommandStyle.PowerShell, CopilotHooks, Approvals: true, Questions: false, Versioned: true, CopilotFormat: true,
-            AfterInstall: [() => Loc.T("请新建 Copilot 会话。VS Code 的 Copilot 模式会自动读取钩子，本地模式可在 chat.hookFilesLocations 中加入 ~/.copilot/hooks。", "Start a new Copilot session. VS Code Copilot sessions load user hooks automatically. For Local sessions, add ~/.copilot/hooks to chat.hookFilesLocations.")]),
+            AfterInstall: [() => Loc.T("请新建 Copilot 会话。VS Code 的 Copilot 模式会自动读取 Hooks，本地模式可在 chat.hookFilesLocations 中加入 ~/.copilot/hooks。", "Start a new Copilot session. VS Code Copilot sessions load user hooks automatically. For Local sessions, add ~/.copilot/hooks to chat.hookFilesLocations.")]),
         new("windsurf", "Windsurf", AgentHookFormats.Windsurf, () => Loc.T("编辑器（Cascade）", "Editor (Cascade)"),
             p => Path.Combine(p.Home, ".codeium", "windsurf", "hooks.json"),
             p => [Path.Combine(p.Home, ".codeium", "windsurf"), Path.Combine(p.EditorData("Windsurf"), "User", "globalStorage", "state.vscdb"), Path.Combine(p.Local, "Programs", "Windsurf", "Windsurf.exe")],

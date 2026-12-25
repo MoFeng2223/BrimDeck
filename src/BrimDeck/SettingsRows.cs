@@ -124,7 +124,7 @@ public sealed partial class SettingsWindow
         {
             name = TextLine(row.TitleNow?.Invoke() ?? row.Title, 14); name.VerticalAlignment = VerticalAlignment.Center;
             label = RowLabel(row, name);
-            control = row.Control?.Invoke(row);
+            control = row.IsLate ? LateControl(row) : row.Control?.Invoke(row);
             var line = new Grid { MinHeight = 32 };
             line.ColumnDefinitions.Add(new ColumnDefinition()); line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             line.Children.Add(label);
@@ -199,6 +199,17 @@ public sealed partial class SettingsWindow
         var drawn = new DrawnRow(row, frame, reason, control, label);
         _drawn[row.Id] = drawn;
         return drawn;
+    }
+
+    // The control of a row that seldom shows, made when it first does.
+    private static RowControl LateControl(RowSpec row)
+    {
+        var place = new Border(); RowControl? made = null;
+        return new(place, () =>
+        {
+            if (made is null) { made = row.Control!(row); if (row.IsLateWide) made.Element.Width = double.NaN; place.Child = made.Element; }
+            made.Update();
+        }, Wide: row.IsLateWide);
     }
 
     private FrameworkElement RowLabel(RowSpec row, TextBlock name)

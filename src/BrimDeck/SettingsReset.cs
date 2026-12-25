@@ -15,7 +15,8 @@ public sealed partial class SettingsWindow
     }
 
     // The rows on the open page that differ from their defaults, those of the pages below it included; on a page below, its own.
-    private List<RowSpec> ChangedRows() => [.. Everything().Where(row => row.Page == _at.Page && (_sub is null || row.Sub == _sub.Id) && IsChanged(row))];
+    private List<RowSpec> ChangedRows() => [.. Everything().Where(row => row.Page == _at.Page && (_sub is null || row.Sub == _sub.Id) && IsRestored(row))];
+    private bool IsRestored(RowSpec row) => IsChanged(row) && !(row.PartOf is { } whole && _rows.TryGetValue(whole, out var other) && IsChanged(other));
     // Every row with a value of its own. Pages of things the user added are described afresh, as they are not kept.
     private IEnumerable<RowSpec> Everything()
     {
@@ -41,7 +42,7 @@ public sealed partial class SettingsWindow
         AskReset(Loc.T($"恢复“{title}”的默认设置", $"Restore the defaults of {title}"), ChangedRows(), _pages[_at.Page].Keeps, Loc.T("恢复默认", "Restore defaults"), everything: false);
     }
     internal void ResetEverything(string keeps) =>
-        AskReset(Loc.T("全部恢复默认", "Restore all defaults"), [.. Everything().Where(IsChanged)], keeps, Loc.T("全部恢复", "Restore all"), everything: true);
+        AskReset(Loc.T("全部恢复默认", "Restore all defaults"), [.. Everything().Where(IsRestored)], keeps, Loc.T("全部恢复", "Restore all"), everything: true);
 
     private void AskReset(string title, List<RowSpec> changed, string? keeps, string action, bool everything)
     {

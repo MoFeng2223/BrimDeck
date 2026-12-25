@@ -31,7 +31,7 @@ public sealed partial class SettingsWindow
     private SectionSpec Legacy(string id, string title, Action build) => new() { Id = id, Title = title, Top = () => Collect(build) };
     private void LegacyLeave()
     {
-        ClearAgentRows(); _openSeeThrough.Clear(); WatchThemeFolder(false);
+        _openSeeThrough.Clear(); WatchThemeFolder(false);
     }
     private void LegacyReset()
     {

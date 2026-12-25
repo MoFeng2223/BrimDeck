@@ -21,88 +21,73 @@ public sealed partial class SettingsWindow
     // What the page reads of Doubao's plugin and of PATH. The rendering of this page for checking puts its own in their place, so
     // that no file or registry value is read.
     internal Func<HookState> DoubaoPluginState = () => DoubaoPlugin.AccountState(DesktopDataDirectories.Paths());
-    private HookState _doubaoState;
     internal Func<bool> BrimFindable = BrimCommand.Findable;
 
     // Doubao runs brim from its plugin, so it needs brim.exe as the hooks do; and not while its plugin is being installed.
     private static bool DesktopSwitchable(DesktopAgent tool, bool brim)
-        => tool.Kind != DesktopAgentKind.AccountPlugin || brim && s_doubaoInstall is not (DoubaoInstall.Installing or DoubaoInstall.Updating);
+        => tool.Kind != DesktopAgentKind.AccountPlugin || brim && !DoubaoBusy;
 
     private FrameworkElement DesktopToolRow(DesktopAgent tool, bool brim)
     {
-        bool on = S.AgentDesktopOn.Contains(tool.Id);
-        var row = AgentGrid(44);
-        var icon = NoticeAppIcon(tool.Name, _app.Agents?.ToolIcon(tool.Id) ?? AgentIcons.Ref(tool.Id), 26, _app.Notices);
-        icon.HorizontalAlignment = HorizontalAlignment.Left; icon.VerticalAlignment = VerticalAlignment.Center;
-        row.Children.Add(icon);
-        var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
-        var name = TextLine(tool.Name, 13, TextPrimary, on ? FontWeights.SemiBold : FontWeights.Normal); name.TextTrimming = TextTrimming.CharacterEllipsis;
-        var covers = TextLine(tool.Components, 11.5, TextTertiary); covers.TextWrapping = TextWrapping.Wrap;
-        labels.Children.Add(name); labels.Children.Add(covers);
-        row.Children.Add(At(labels, 1));
+        var row = AgentNameRow(tool.Id, tool.Name, tool.Components);
         var lines = new StackPanel();
         lines.Children.Add(row);
-        return AgentRow(tool.Id, tool.Id, tool.Name, row, lines, false, name,
+        return AgentRow(tool.Id, tool.Id, tool.Name, tool.Name, row, lines,
             [AgentAnswers(row, tool.Id, tool.Name, tool.Approvals, tool.Questions, null)],
             () => S.AgentDesktopOn.Contains(tool.Id), () => DesktopSwitchable(tool, brim),
             () => DesktopStatus(tool, S.AgentDesktopOn.Contains(tool.Id)), value => TurnDesktop([tool], value, one: true));
     }
 
-    private (FrameworkElement? Status, FrameworkElement? Card) DesktopStatus(DesktopAgent tool, bool on)
+    private AgentState DesktopStatus(DesktopAgent tool, bool on)
     {
         bool seen = S.AgentHarnessesSeen.Contains(tool.Id);
-        FrameworkElement Connected() => StatusLabel(Loc.T("已连接", "Connected"), AnswerDot(true, _palette.Positive), TextSecondary, null);
+        string connected = Loc.T("已连接", "Connected"), off = Loc.T("未开启", "Off"), update = Loc.T("更新插件", "Update plugin");
         if (tool.Kind == DesktopAgentKind.LocalRecords)
-        {
-            if (!on) return (null, null);
-            return (seen ? Connected() : StatusLabel(Loc.T("尚未收到会话", "No session yet"), AnswerDot(false, _palette.Caution), TextSecondary, null), null);
-        }
+            return !on ? new(off) : seen ? new(connected, AgentDot.Good) : new(Loc.T("尚未收到会话", "No session yet"), AgentDot.None,
+                [Muted(Loc.T($"请在{(tool.Name[0] < 128 ? " " : "")}{tool.Name}{(tool.Name[^1] < 128 ? " " : "")}中开始一轮对话。收到会话后，此处显示“已连接”。", $"To connect it, start a turn in {tool.Name}. Once a session arrives, this shows “Connected”."))]);
         if (!on)
         {
-            if (!IsOn(_doubaoState)) return (null, null);
-            return StatusWithCard(tool.Name, Loc.T("插件仍在豆包中", "Plugin still in Doubao"), false, Loc.T("已停止显示豆包的会话", "Doubao sessions are no longer shown"),
+            if (!IsOn(s_doubaoState)) return new(off);
+            return new(Loc.T("插件仍在豆包中", "Plugin still in Doubao"), AgentDot.None,
             [
-                Paragraph(Loc.T("插件仍保留在你的豆包账号中，再次开启时无需重新安装。如需卸载，请在豆包中操作：",
-                    "The plugin stays in your Doubao account, so turning Doubao on again needs no new install. To uninstall it, in Doubao:"), TextSecondary),
+                Paragraph(Loc.T("已停止显示豆包的会话。插件仍保留在你的豆包账号中，再次开启时无需重新安装。如需卸载，请在豆包中操作：",
+                    "Doubao sessions are no longer shown. The plugin stays in your Doubao account, so turning Doubao on again needs no new install. To uninstall it, in Doubao:")),
                 NumberedStep(1, Loc.T($"打开“{Plugins}”，单击“{Whole("管理")}”。", $"Open “{Plugins}” (Plugins & skills) and select “{Whole("管理")}” (Manage).")),
                 // Doubao's list has no delete: the plugin's own page does, under "…" (checked 2026-12-15).
                 NumberedStep(2, Loc.T($"单击“{Whole("BrimDeck 会话状态")}”，再单击右下角的“…”，选择“{Whole("卸载")}”。",
                     $"Select “{Whole("BrimDeck 会话状态")}” (BrimDeck session status), then “…” at the lower right, and choose “{Whole("卸载")}” (Uninstall).")),
-                CardButtons(CardButton(Loc.T("打开插件管理", "Open plugin manager"), OpenDoubaoPlugins)),
-                CardFoot(Loc.T("插件随账号同步。卸载后，其他电脑上的 BrimDeck 也不会再收到豆包的会话。",
-                    "The plugin syncs with the account: once uninstalled, BrimDeck on your other PCs stops receiving Doubao sessions too."))
-            ], quiet: true);
+                Muted(Loc.T("插件随账号同步。卸载后，其他电脑上的 BrimDeck 也不会再收到豆包的会话。",
+                    "The plugin syncs with the account: once uninstalled, BrimDeck on your other PCs stops receiving Doubao sessions too.")),
+                CardButtons(CardButton(Loc.T("打开插件管理", "Open plugin manager"), OpenDoubaoPlugins))
+            ]);
         }
-        if (s_doubaoInstall == DoubaoInstall.Installing)
-            return (StatusLabel(Loc.T("正在安装…", "Installing…"), AnswerDot(false, _palette.InputBorder), TextSecondary, null), null);
-        if (s_doubaoInstall == DoubaoInstall.Updating)
-            return (StatusLabel(Loc.T("正在更新…", "Updating…"), AnswerDot(false, _palette.InputBorder), TextSecondary, null), null);
-        if (_doubaoState == HookState.Unreadable)
-            return StatusWithCard(tool.Name, Loc.T("无法读取插件", "Plugin unreadable"), true, Loc.T("无法检查豆包插件", "Cannot check the Doubao plugin"),
-                [Paragraph(Loc.T("请在豆包中检查插件，随后单击“重新查找”。", "Check the plugin in Doubao, then select Look again."))]);
-        if (_doubaoState == HookState.Outdated)
+        if (s_doubaoInstall == DoubaoInstall.Installing) return new(Loc.T("正在安装…", "Installing…"), AgentDot.Caution);
+        if (s_doubaoInstall == DoubaoInstall.Updating) return new(Loc.T("正在更新…", "Updating…"), AgentDot.Caution);
+        if (s_doubaoState is null) return AgentUnread;
+        if (s_doubaoState == HookState.Unreadable)
+            return new(Loc.T("无法读取插件", "Plugin unreadable"), AgentDot.Bad,
+                [Paragraph(Loc.T("无法检查豆包插件。请在豆包中检查插件，随后单击“重新查找”。", "The Doubao plugin cannot be checked. Check it in Doubao, then select Look again."))]);
+        if (s_doubaoState == HookState.Outdated)
         {
             bool retry = s_doubaoInstall is DoubaoInstall.Failed or DoubaoInstall.Unconfirmed;
-            return StatusWithCard(tool.Name, Loc.T("需要更新", "Needs update"), true,
-                retry ? Loc.T("未能确认插件已更新", "Could not verify the update") : Loc.T("豆包插件需要更新", "Doubao plugin update available"),
+            return new(Loc.T("需要更新", "Needs update"), AgentDot.Caution,
             [
-                Paragraph(retry ? Loc.T("请检查豆包中的“BrimDeck 会话状态”。也可以在“插件 · 技能”中单击“添加 › 上传插件”，选择新版文件，确认同名插件为 brimdeck-status 后单击“上传并替换”。",
-                    "Check BrimDeck session status in Doubao. To update manually, choose Plugins & skills › Add › Upload plugin. Select the file and choose Upload and replace only for brimdeck-status.")
+                Paragraph(retry ? Loc.T("未能确认插件已更新。请检查豆包中的“BrimDeck 会话状态”。也可以在“插件 · 技能”中单击“添加 › 上传插件”，选择新版文件，确认同名插件为 brimdeck-status 后单击“上传并替换”。",
+                    "Could not verify the update. Check BrimDeck session status in Doubao. To update manually, choose Plugins & skills › Add › Upload plugin. Select the file and choose Upload and replace only for brimdeck-status.")
                     : Loc.T("更新“BrimDeck 会话状态”插件后，同一账号下的豆包和豆包工作会同步更新。",
                     "The updated BrimDeck session status plugin syncs to Doubao and Doubao Work on the same account.")),
-                CardButtons(CardButton(Loc.T("更新插件", "Update plugin"), AskUpdateDoubao, primary: true),
-                    CardButton(Loc.T("显示插件文件", "Show plugin file"), ShowDoubaoZip))
+                CardButtons(CardButton(update, AskUpdateDoubao, primary: true), CardButton(Loc.T("显示插件文件", "Show plugin file"), ShowDoubaoZip))
             ]);
         }
-        if (!BrimFindable())
-            return StatusWithCard(tool.Name, Loc.T("找不到 brim", "brim not found"), true, Loc.T("豆包无法运行 brim 命令", "Doubao cannot run the brim command"),
+        if (s_agentPlaces?.Findable == false)
+            return new(Loc.T("找不到 brim", "brim not found"), AgentDot.Bad,
             [
-                Paragraph(Loc.T("豆包的插件通过 brim 命令把会话交给 BrimDeck，需要 BrimDeck 的文件夹在 PATH 中。",
-                    "Doubao’s plugin hands its sessions to BrimDeck through the brim command, which needs BrimDeck’s folder in PATH.")),
-                CardButtons(CardButton(Loc.T("加入 PATH", "Add to PATH"), AddBrimToPath, primary: true)),
-                CardFoot(Loc.T("加入后，请重新启动豆包。", "Then restart Doubao."))
+                Paragraph(Loc.T("豆包无法运行 brim 命令。豆包的插件通过 brim 命令把会话交给 BrimDeck，需要 BrimDeck 的文件夹在 PATH 中。",
+                    "Doubao cannot run the brim command. Its plugin hands the sessions to BrimDeck through it, which needs BrimDeck’s folder in PATH.")),
+                Muted(Loc.T("加入后，请重新启动豆包。", "Restart Doubao afterwards.")),
+                CardButtons(CardButton(Loc.T("加入 PATH", "Add to PATH"), AddBrimToPath, primary: true))
             ]);
-        if (_doubaoState == HookState.Missing)
+        if (s_doubaoState == HookState.Missing)
         {
             string reason = s_doubaoInstall switch
             {
@@ -114,27 +99,25 @@ public sealed partial class SettingsWindow
                     "Your Doubao account has no BrimDeck plugin yet. Install it automatically, or upload it yourself:")
             };
             bool tried = s_doubaoInstall is DoubaoInstall.Failed or DoubaoInstall.Unconfirmed;
-            return StatusWithCard(tool.Name, Loc.T("需要手动上传", "Upload needed"), false,
-                tried ? Loc.T("自动安装未完成", "The automatic install did not finish") : Loc.T("插件尚未安装", "The plugin is not installed"),
+            return new(Loc.T("需要手动上传", "Upload needed"), AgentDot.Caution,
             [
-                Paragraph(reason, TextSecondary),
+                Paragraph(reason),
                 NumberedStep(1, Loc.T($"在豆包中按 {Whole("Ctrl+Shift+S")}，打开“{Plugins}”。", $"In Doubao, press {Whole("Ctrl+Shift+S")} to open “{Plugins}” (Plugins & skills).")),
                 NumberedStep(2, Loc.T($"单击“{Whole("添加")}”，选择“{Whole("上传插件")}”，再单击“{Whole("选择文件")}”。", $"Select “{Whole("添加")}” (Add), then “{Whole("上传插件")}” (Upload plugin), then “{Whole("选择文件")}” (Choose file).")),
-                NumberedStep(3, Loc.T($"选择 {DoubaoPlugin.FileName}。单击“显示插件文件”可在资源管理器中找到它。", $"Choose {DoubaoPlugin.FileName}. Show plugin file finds it in File Explorer.")),
+                NumberedStep(3, Loc.T($"选择 {DoubaoPlugin.FileName}。单击“显示插件文件”，可以在资源管理器中找到它。", $"Choose {DoubaoPlugin.FileName}. Show plugin file finds it in File Explorer.")),
+                Muted(Loc.T("上传后，在工作模式中发送一条消息。收到会话后，此处显示“已连接”。", "Then send a message in Work mode. Once a session arrives, this shows “Connected”.")),
                 CardButtons(CardButton(tried ? Loc.T("重试自动安装", "Try again") : Loc.T("自动安装", "Install automatically"), InstallDoubao, primary: true),
-                    CardButton(Loc.T("显示插件文件", "Show plugin file"), ShowDoubaoZip)),
-                CardFoot(Loc.T("上传后，在工作模式中发送一条消息。收到会话后，此处显示“已连接”。", "Then send a message in Work mode. Once a session arrives, this shows “Connected”."))
+                    CardButton(Loc.T("显示插件文件", "Show plugin file"), ShowDoubaoZip))
             ]);
         }
-        if (seen) return (Connected(), null);
-        return StatusWithCard(tool.Name, Loc.T("还需完成一步", "One more step"), false, Loc.T("插件已安装，还需完成一步", "The plugin is in; one more step"),
+        var again = CardButtons(CardButton(Loc.T("重新安装", "Install again"), () => AskInstallDoubao(false)));
+        if (seen) return new(connected, AgentDot.Good, [Paragraph(Loc.T("已收到豆包的会话。", "A session from Doubao has arrived.")), again]);
+        return new(Loc.T("还需完成一步", "One more step"), AgentDot.Caution,
         [
-            Paragraph(Loc.T("在豆包或豆包工作中切换到“工作模式”，发送一条消息。", "In Doubao or Doubao Work, switch to Work mode and send a message.")),
-            Paragraph(Loc.T($"如果豆包的“{Plugins}”中没有“{Whole("BrimDeck 会话状态")}”，请重新安装。",
-                $"If “{Whole("BrimDeck 会话状态")}” (BrimDeck session status) is missing from Doubao’s “{Plugins}” (Plugins & skills), install it again."), TextSecondary),
-            CardButtons(CardButton(Loc.T("重新安装", "Install again"), () => AskInstallDoubao(false))),
-            CardFoot(Loc.T("收到会话后，此处显示“已连接”。若豆包在安装 BrimDeck 之前已经打开，请先重新启动豆包。",
-                "Once a session arrives, this shows “Connected”. If Doubao was open before BrimDeck was installed, restart Doubao first."))
+            Paragraph(Loc.T("插件已安装。在豆包或豆包工作中切换到“工作模式”，发送一条消息。", "The plugin is in. In Doubao or Doubao Work, switch to Work mode and send a message.")),
+            Muted(Loc.T($"收到会话后，此处显示“已连接”。若豆包在安装 BrimDeck 之前已经打开，请先重新启动豆包。如果豆包的“{Plugins}”中没有“{Whole("BrimDeck 会话状态")}”，请重新安装。",
+                $"Once a session arrives, this shows “Connected”. If Doubao was open before BrimDeck was installed, restart Doubao first. If “{Whole("BrimDeck 会话状态")}” (BrimDeck session status) is missing from Doubao’s “{Plugins}” (Plugins & skills), install it again.")),
+            again
         ]);
     }
 
@@ -142,60 +125,38 @@ public sealed partial class SettingsWindow
     private static string Plugins => Whole("插件 · 技能");
     private static string Whole(string words) => string.Join('\u2060', words.Replace(' ', '\u00A0').Select(c => c.ToString()));
 
-    private TextBlock Paragraph(string words, string color)
-    {
-        var text = Paragraph(words);
-        text.Foreground = UI.Brush(color);
-        return text;
-    }
-
-    // The note at a card's foot, under a line: what follows once the steps are done.
-    private Border CardFoot(string words)
-    {
-        var text = TextLine(words, 11.5, TextSecondary);
-        text.TextWrapping = TextWrapping.Wrap; text.LineHeight = 18; text.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
-        return new Border { Child = text, BorderBrush = UI.Brush(_palette.RowDivider), BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 9, 0, 0), Margin = new Thickness(0, 2, 0, 0) };
-    }
-
-    private Button CardButton(string words, Action action, bool primary = false)
-    {
-        var button = ActionButton(words, action, primary: primary);
-        if (!primary) button.Style = (Style)FindResource("SettingsOutlineButton");
-        button.Padding = new Thickness(14, 6, 14, 6);
-        return button;
-    }
-
-    private static StackPanel CardButtons(params Button[] buttons)
-    {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 0, 0) };
-        for (int i = 0; i < buttons.Length; i++) { if (i > 0) buttons[i].Margin = new Thickness(8, 0, 0, 0); row.Children.Add(buttons[i]); }
-        return row;
-    }
-
     // Turns desktop clients on or off. one: the tool's own switch, whose card opens once it changed. all: "Turn all on", whose
     // question about Doubao says that the others are on already.
     private void TurnDesktop(IReadOnlyList<DesktopAgent> tools, bool on, bool one = false, bool all = false)
     {
         if (tools.Count == 0) return;
         _agentOperation++;
-        CloseAgentFlyout(false);
-        var doubao = tools.FirstOrDefault(tool => tool.Kind == DesktopAgentKind.AccountPlugin);
-        if (doubao is not null) _doubaoState = DoubaoPluginState();
+        foreach (var tool in tools) _agentOpen.Remove(tool.Id);
         if (!on)
         {
             Change(s => s.AgentDesktopOn.RemoveAll(id => tools.Any(tool => tool.Id == id)), DeckRefresh.Notices);
             // Its plugin stays in the account: the card says so, and how to remove it there.
-            if (one && doubao is not null && IsOn(_doubaoState)) _agentFlyout = doubao.Id;
+            if (one && tools.Any(tool => tool.Id == DesktopAgents.Doubao) && IsOn(s_doubaoState)) _agentOpen.Add(DesktopAgents.Doubao);
             RefreshAgentRows(tools.Select(tool => tool.Id));
             return;
         }
-        var now = tools.Where(tool => tool != doubao || _doubaoState != HookState.Missing).ToList();
+        var now = tools.Where(tool => tool.Kind != DesktopAgentKind.AccountPlugin).ToList();
         if (now.Count > 0) TurnDesktopOn(now);
-        if (one && doubao is not null && now.Contains(doubao)) _agentFlyout = doubao.Id;
-        RefreshAgentRows(tools.Select(tool => tool.Id));
-        if (doubao is null || now.Contains(doubao)) return;
-        // Asked once the page shows the other tools on, not inside the switch's own event.
-        Dispatcher.BeginInvoke(() => AskInstallDoubao(all));
+        RefreshAgentRows(now.Select(tool => tool.Id));
+        if (tools.FirstOrDefault(tool => tool.Kind == DesktopAgentKind.AccountPlugin) is { } doubao) TurnDoubaoOn(doubao, one, all);
+    }
+
+    // The account's plugins are read again first: with BrimDeck's among them there is nothing to install.
+    private async void TurnDoubaoOn(DesktopAgent doubao, bool one, bool all)
+    {
+        if (!_agentBusy.TryAdd(doubao.Id, true)) return;
+        _agentVersions[doubao.Id] = _agentVersions.GetValueOrDefault(doubao.Id) + 1; RefreshAgentRows([doubao.Id]);
+        var state = await Task.Run(DoubaoPluginState);
+        s_doubaoState = state; _agentBusy.Remove(doubao.Id); _agentVersions[doubao.Id]++;
+        if (state != HookState.Missing) { TurnDesktopOn([doubao]); if (one) _agentOpen.Add(doubao.Id); }
+        RefreshAgentRows([doubao.Id]);
+        // Nothing is asked of a user who has gone elsewhere meanwhile.
+        if (state == HookState.Missing && IsVisible && _at.Page == SettingsPage.Agents) AskInstallDoubao(all);
     }
 
     // Asks before BrimDeck works in Doubao's window, then turns Doubao on and installs its plugin. all: asked by "Turn all on".
@@ -211,7 +172,7 @@ public sealed partial class SettingsWindow
             "Once you select Install automatically, BrimDeck opens Doubao, goes to “插件 · 技能 › 添加 › 上传插件” (Plugins & skills › Add › Upload plugin) and chooses the plugin file. This takes about 10 seconds; leave the Doubao window alone meanwhile.\n\nThe plugin works in Work mode only: it hands each turn’s prompt and last reply to BrimDeck on this PC. If Doubao and Doubao Work use the same account, one install covers both.");
         bool yes = Confirm(Loc.T("开启豆包", "Turn on Doubao"), message, Loc.T("自动安装", "Install automatically"), danger: false,
             cancelText: all ? Loc.T("暂不开启", "Not now") : null);
-        if (!yes) { if (On(AgentsSettingsPage)) RefreshAgentRows([DesktopAgents.Doubao]); return; }
+        if (!yes) { RefreshAgentRows([DesktopAgents.Doubao]); return; }
         if (DesktopAgents.Find(DesktopAgents.Doubao) is { } doubao) TurnDesktopOn([doubao]);
         InstallDoubao();
     }
@@ -252,7 +213,7 @@ public sealed partial class SettingsWindow
 
     private void AskUpdateDoubao()
     {
-        if (!S.AgentDesktopOn.Contains(DesktopAgents.Doubao) || _doubaoState != HookState.Outdated) return;
+        if (!S.AgentDesktopOn.Contains(DesktopAgents.Doubao) || s_doubaoState != HookState.Outdated) return;
         if (Confirm(Loc.T("更新豆包插件", "Update Doubao plugin"),
             Loc.T("BrimDeck 将打开豆包，上传并替换“BrimDeck 会话状态”插件。替换无法撤销，并会同步到同一账号的其他设备。请确认已登录正确的账号，上传期间请勿操作豆包窗口。",
                 "BrimDeck will open Doubao and replace the BrimDeck session status plugin. This cannot be undone and syncs to other devices on this account. Check the account and leave the Doubao window alone during upload."),
@@ -263,10 +224,10 @@ public sealed partial class SettingsWindow
 
     private async void InstallDoubao(bool update)
     {
-        if (s_doubaoInstall is DoubaoInstall.Installing or DoubaoInstall.Updating) return;
+        if (DoubaoBusy) return;
         s_doubaoInstall = update ? DoubaoInstall.Updating : DoubaoInstall.Installing;
-        _agentFlyout = null;
-        if (On(AgentsSettingsPage)) RefreshAgentRows([DesktopAgents.Doubao]);
+        _agentOpen.Remove(DesktopAgents.Doubao);
+        RefreshAgentRows([DesktopAgents.Doubao]);
         string zip = DoubaoZip;
         DoubaoInstaller.Result result;
         try
@@ -278,7 +239,7 @@ public sealed partial class SettingsWindow
             });
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { result = DoubaoInstaller.Result.Manual; }
-        _doubaoState = DoubaoPluginState();
+        s_doubaoState = await Task.Run(DoubaoPluginState);
         s_doubaoInstall = result switch
         {
             DoubaoInstaller.Result.Installed => DoubaoInstall.None,
@@ -286,14 +247,15 @@ public sealed partial class SettingsWindow
             _ => DoubaoInstall.Failed
         };
         // What is left opens at once: the one step in Doubao, or how to upload by hand.
-        _agentFlyout = DesktopAgents.Doubao;
-        if (On(AgentsSettingsPage) && _shownPopups.Count == 0) RefreshAgentRows([DesktopAgents.Doubao]);
+        _agentOpen.Add(DesktopAgents.Doubao);
+        RefreshAgentRows([DesktopAgents.Doubao]);
     }
 
-    private void ShowDoubaoZip()
+    private async void ShowDoubaoZip()
     {
-        try { WriteDoubaoZip(DoubaoZip); OpenFolder(Path.GetDirectoryName(DoubaoZip)!, DoubaoZip); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        string zip = DoubaoZip;
+        try { await Task.Run(() => WriteDoubaoZip(zip)); OpenFolder(Path.GetDirectoryName(zip)!, zip); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Toast(Loc.T("无法写入插件文件", "The plugin file could not be written")); }
     }
 
     // Opens Doubao on its plugins, at "管理" (Manage), where the user removes the plugin; nothing is removed here.
@@ -303,10 +265,12 @@ public sealed partial class SettingsWindow
         _ = Task.Run(() => { if (DoubaoClient() is { } client) DoubaoInstaller.Run(client, zip, manage: true); });
     }
 
-    private void AddBrimToPath()
+    private async void AddBrimToPath()
     {
-        BrimCommand.AddForUser();
-        _agentFlyout = DesktopAgents.Doubao;
+        var (problem, findable) = await Task.Run(() => (BrimCommand.AddForUser(), BrimFindable()));
+        if (s_agentPlaces is { } places) s_agentPlaces = places with { Findable = findable };
+        _agentOpen.Add(DesktopAgents.Doubao);
         RefreshAgentRows([DesktopAgents.Doubao]);
+        if (problem is not null && _at.Page == SettingsPage.Agents) Toast(Loc.T("无法修改 PATH：", "PATH could not be changed: ") + problem);
     }
 }

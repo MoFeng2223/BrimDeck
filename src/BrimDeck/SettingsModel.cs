@@ -122,9 +122,14 @@ internal sealed class RowSpec(string id, string title)
     public bool IsStacked { get; private set; }
     public (string Name, string? Argument)? DemoShown { get; private set; }
     public Func<RowSpec, RowControl>? Control { get; set; }
+    // The control is made when the row first shows, for rows that seldom do. Wide: it takes the sliders' column (RowControl.Wide).
+    public bool IsLate { get; private set; }
+    public bool IsLateWide { get; private set; }
     public Func<FrameworkElement?>? BodyBuilder { get; private set; }
     public Func<object?>? BodyKey { get; private set; }
     public bool BodyFollows { get; private set; }
+    // A row of the same page whose restore includes this one: while both differ from their defaults, only that one is listed.
+    public string? PartOf { get; private set; }
     public List<RowNeed> Needs { get; } = [];
     public Func<DeckSettings, bool>? Shown { get; private set; }
     // Why the row is not on the page while Shown says no, for a search that finds it.
@@ -165,10 +170,12 @@ internal sealed class RowSpec(string id, string title)
     public RowSpec Under() { IsUnder = true; return this; }
     public RowSpec Free() { IsFree = true; return this; }
     public RowSpec Bare() { IsBare = true; return this; }
+    public RowSpec Late(bool wide = false) { IsLate = true; IsLateWide = wide; return this; }
     public RowSpec Stacked() { IsStacked = true; return this; }
     public RowSpec Demo(string name, string? argument = null) { DemoShown = (name, argument); return this; }
     // key: the body is built again when it changes. The row's own value counts too, unless the body follows it by itself (follows).
     public RowSpec Body(Func<FrameworkElement?> build, Func<object?>? key = null, bool follows = false) { BodyBuilder = build; BodyKey = key; BodyFollows = follows; return this; }
+    public RowSpec Within(string row) { PartOf = row; return this; }
     public RowSpec Need(Func<DeckSettings, bool> met, string? row = null, string? reason = null) { Needs.Add(new(met, row, reason)); return this; }
     public RowSpec ShowIf(Func<DeckSettings, bool> shown, string? row = null, string? reason = null)
     { Shown = shown; if (row is not null || reason is not null) ShownNeed = new(shown, row, reason); return this; }

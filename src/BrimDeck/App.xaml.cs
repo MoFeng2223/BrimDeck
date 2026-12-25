@@ -774,7 +774,21 @@ public partial class App : Application
     private bool _deviceSettings;
     private DeviceNotices? _deviceNotices;
     private ClipboardNotices? _clipboardNotices;
-    internal void WatchDevicesForSettings(bool open) { _deviceSettings = open; UpdateDeviceDemand(); }
+    // The sources start once the page is on screen; the kept readings are read away from the UI thread first.
+    internal async void WatchDevicesForSettings(bool open)
+    {
+        _deviceSettings = open;
+        if (open)
+        {
+            if (!_devicePaceLoaded)
+            {
+                string? kept = await Task.Run(DeviceBatteryPaceStore.Read);
+                if (!_devicePaceLoaded) { _devicePaceLoaded = true; DevicePace.Load(kept, DateTimeOffset.UtcNow); }
+            }
+            else await Dispatcher.Yield(DispatcherPriority.Background);
+        }
+        UpdateDeviceDemand();
+    }
     private void DeviceBatteriesChanged()
     {
         if (Devices is { } devices && Settings.DeviceChoices.Count > 0 && DeviceLists.Adopt(devices.All, Settings.DeviceChoices) is { } adopted)
@@ -816,7 +830,7 @@ public partial class App : Application
     {
         _devicePaceLoaded = true;
         DevicePace.Clear();
-        DeviceBatteryPaceStore.Erase();
+        ThreadPool.QueueUserWorkItem(_ => DeviceBatteryPaceStore.Erase());
     }
     // Temperatures and drives are read for an open page with them on; also for a collapsed row showing them: the processor's and
     // the graphics adapter's temperatures for a ring showing its own, the drives for the drive reading, and their temperatures when

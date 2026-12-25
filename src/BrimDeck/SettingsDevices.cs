@@ -8,214 +8,98 @@ using BrimDeck.Native;
 
 namespace BrimDeck;
 
-// The devices page's settings: what the collapsed row shows of the devices (a preview of it, whether it shows them, how and in
-// what order), the level at which a battery shows as low, and the list of devices, read while this page is open: each with a
-// handle to reorder it, its name (click to rename it) and where it shows, in the collapsed row and on the page. A device the
-// user changed anything for is remembered (DeviceLists.Remember) and stays listed, dimmed, while it is not connected, with a
-// button to forget it. Whether the page shows, and its size, are set with the other pages under 展开外观.
+// The list of devices on the devices page, read while the page is open: each with a handle to reorder it, its name (click to
+// rename it), its four colors, where it shows and whether it is read. A device the user changed anything for is remembered
+// (DeviceLists.Remember) and stays listed while it is not connected, with a button to forget it.
 public partial class SettingsWindow
 {
-    private const int DevicesSettingsPage = 12;
-    private const double DeviceRowHeight = 56;
-
-    private void DevicesSettings()
-    {
-        // The devices are read while this page is open, so the list is current even with the panel collapsed.
-        var holder = new Border();
-        holder.Loaded += (_, _) => _app.WatchDevicesForSettings(true);
-        holder.Unloaded += (_, _) => _app.WatchDevicesForSettings(false);
-        // The window listens once, and lets go when it closes, unloaded or not; the rows refresh only while this page shows.
-        if (!_devicesClosing)
-        {
-            _devicesClosing = true;
-            _app.DevicesChanged += RefreshDeviceRows;
-            Closed += (_, _) => { _app.DevicesChanged -= RefreshDeviceRows; _app.WatchDevicesForSettings(false); };
-        }
-        Target.Children.Add(holder);
-
-        // Whether the notch and the capsule show the devices is set with their other parts (收起外观 › 显示内容).
-        SectionTitle(Loc.T("收起时", "When collapsed"));
-        _devicePreview = new Border { Height = 96, CornerRadius = new CornerRadius(8), Background = UI.Brush(Inset), BorderBrush = UI.Brush(Divider), BorderThickness = new Thickness(1),
-            Margin = new Thickness(0, 0, 0, 12) };
-        Target.Children.Add(_devicePreview);
-        FillDevicePreview();
-        Group(Toggle(Loc.T("显示数字", "Show figures"), S.DeviceFigures, value => { Change(s => s.DeviceFigures = value); FillDevicePreview(); }));
-
-        // The thresholds color the page and the collapsed row alike. Getting low stays above low: its choices start above it.
-        SectionTitle(Loc.T("电量阈值", "Battery thresholds"));
-        var warning = new ComboBox { Width = 110, Style = (Style)FindResource("SettingsCombo") };
-        var low = new ComboBox { Width = 110, Style = (Style)FindResource("SettingsCombo"), ItemsSource = Devices.LowChoices.Select(percent => $"{percent}%").ToList(),
-            SelectedIndex = Math.Max(0, Devices.LowChoices.ToList().IndexOf(S.DeviceLowPercent)) };
-        bool filling = false;
-        void FillWarning()
-        {
-            filling = true;
-            var choices = Devices.WarningChoices.Where(percent => percent > S.DeviceLowPercent).ToList();
-            warning.ItemsSource = choices.Select(percent => $"{percent}%").ToList();
-            warning.SelectedIndex = Math.Max(0, choices.IndexOf(S.DeviceWarningPercent));
-            filling = false;
-        }
-        FillWarning();
-        AutomationProperties.SetName(warning, Loc.T("预警阈值", "Warning threshold")); PopupMotion.Attach(warning);
-        AutomationProperties.SetName(low, Loc.T("告警阈值", "Critical threshold")); PopupMotion.Attach(low);
-        warning.SelectionChanged += (_, _) =>
-        {
-            if (filling || warning.SelectedIndex < 0) return;
-            int percent = Devices.WarningChoices.Where(choice => choice > S.DeviceLowPercent).ElementAt(warning.SelectedIndex);
-            Change(s => s.DeviceWarningPercent = percent);
-            FillDevicePreview();
-        };
-        low.SelectionChanged += (_, _) =>
-        {
-            if (low.SelectedIndex < 0) return;
-            Change(s => { s.DeviceLowPercent = Devices.LowChoices[low.SelectedIndex]; s.Normalize(); });
-            FillWarning(); FillDevicePreview();
-        };
-        Group(Row(Loc.T("预警阈值", "Warning threshold"), warning, help: () => Loc.T("电量不高于此值时显示为偏低，使用预警颜色。", "At or under this level a battery shows as getting low, in its warning color.")),
-            Row(Loc.T("告警阈值", "Critical threshold"), low, help: () => Loc.T("电量不高于此值时显示为低电量，使用告警颜色。", "At or under this level a battery shows as low, in its critical color.")));
-        Group(EstimatesRow());
-
-        // Plain notices of the devices (DeviceNotices), always across the whole island.
-        SectionTitle(Loc.T("提示", "Notices"));
-        int charged = DeviceArrivals.ChargedPercent;
-        Group([
-            Toggle(Loc.T("设备接入时提示", "Notify when a device connects"), S.DeviceConnectNotice, v => Change(s => s.DeviceConnectNotice = v, DeckRefresh.None),
-                help: Loc.T("设备接入后，名称和电量在岛上显示几秒。BrimDeck 只在收起时显示设备或打开了设备页时读取设备，其他时候不会提示。",
-                    "When a device connects, its name and battery show on the island for a few seconds. BrimDeck reads the devices only while the collapsed island shows them or the devices page is open; at other times nothing shows.")),
-            Toggle(Loc.T("电量提示", "Battery notices"), S.DeviceBatteryNotice, v => Change(s => s.DeviceBatteryNotice = v, DeckRefresh.None),
-                help: Loc.T($"充电中的设备电量达到 {charged}%，或未充电的设备电量降到预警阈值、告警阈值时，在岛上显示几秒。",
-                    $"When a charging device reaches {charged}%, or a device not charging falls to the warning or the critical threshold, it shows on the island for a few seconds."))]);
-
-        SectionTitle(Loc.T("设备", "Devices"));
-        var headings = DeviceColumns(); headings.Height = 34;
-        AddHeadings(headings, new[]
-        {
-            (Loc.T("名称", "Name"), 2, ""), (Loc.T("主题", "Theme"), 4, Loc.T("电量正常时圆环的颜色。", "The ring's color while the battery is normal.")),
-            (Loc.T("充电", "Charging"), 5, Loc.T("充电时圆环的颜色。", "The ring's color while charging.")),
-            (Loc.T("预警", "Warning"), 6, Loc.T("电量不高于预警阈值时的颜色。", "The color at or under the warning threshold.")),
-            (Loc.T("告警", "Critical"), 7, Loc.T("电量不高于告警阈值时的颜色。", "The color at or under the critical threshold.")),
-            (Loc.T("收起时", "Collapsed"), 8, ""), (Loc.T("展开页", "Page"), 9, ""),
-            (Loc.T("读取", "Read"), 10, Loc.T("关闭后不再向该设备发送任何请求。读取时设备出现异常会自动关闭。耳机读取左右耳电量时会连接它的控制通道，可能与手机上的耳机应用冲突。",
-                "Turned off, nothing is sent to the device. It turns off by itself if the device misbehaves while read. Earbuds are read over their control channel, which may conflict with their app on a phone."))
-        });
-        var nameHeading = headings.Children.OfType<FrameworkElement>().First(heading => Grid.GetColumn(heading) == 2);
-        nameHeading.HorizontalAlignment = HorizontalAlignment.Left; nameHeading.Margin = new Thickness(4, 0, 6, 0);
-        _deviceRows = new StackPanel();
-        var table = new StackPanel();
-        table.Children.Add(headings);
-        table.Children.Add(new Border { Child = _deviceRows, BorderBrush = UI.Brush(_palette.RowDivider), BorderThickness = new Thickness(0, 1, 0, 0) });
-        Target.Children.Add(new Border { Child = table, BorderBrush = UI.Brush(Divider), BorderThickness = new Thickness(0, 1, 0, 0), Margin = new Thickness(0, 0, 0, 28) });
-        _deviceRowsKey = "";
-        FillDeviceRows(_deviceRows);
-    }
-
-    // Battery time estimates: the switch, with Clear readings to its left. Turning the switch off keeps the readings; only Clear
-    // erases them, for every profile (they are one file for all).
-    private Grid EstimatesRow()
-    {
-        string title = Loc.T("电量时间估计", "Battery time estimates");
-        var estimates = new CheckBox { Style = (Style)FindResource("SettingsToggle"), IsChecked = S.DeviceBatteryEstimates, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
-        AutomationProperties.SetName(estimates, title);
-        estimates.Checked += (_, _) =>
-        {
-            Change(s => s.DeviceBatteryEstimates = true);
-            _app.SyncDevicePaceTick();
-            if (_app.Devices is not { } devices) return;
-            _app.DevicePace.Observe(devices.Showing, DateTimeOffset.UtcNow);
-            DeviceBatteryPaceStore.Save(_app.DevicePace);
-        };
-        estimates.Unchecked += (_, _) =>
-        {
-            Change(s => s.DeviceBatteryEstimates = false);
-            _app.SyncDevicePaceTick();
-        };
-        var clear = ActionButton(Loc.T("清除历史读数", "Clear readings"), () =>
-        {
-            if (Confirm(Loc.T("清除历史读数", "Clear readings"),
-                Loc.T("将删除已保存的电量读数，之后需要重新收集一段时间才会显示估计。", "This deletes the saved battery readings. Estimates show again after a new period of collecting."),
-                Loc.T("清除", "Clear")))
-                _app.ClearDevicePace();
-        });
-        clear.FontSize = 11; clear.VerticalAlignment = VerticalAlignment.Center; clear.Margin = new Thickness(0, 0, 12, 0);
-        var controls = new StackPanel { Orientation = Orientation.Horizontal };
-        controls.Children.Add(clear); controls.Children.Add(estimates);
-        return Row(title, controls, help: () => Loc.T(
-            "估计设备还能用多久、充满还需多久，显示在展开的设备页上。开启后需要先收集一段时间的电量读数才会显示估计。读数保存在本机 %LocalAppData%\\BrimDeck。",
-            "Estimates how long a device will last or take to charge, on the expanded devices page. Once it is on, battery readings are collected for a while before an estimate shows. The readings are kept on this PC in %LocalAppData%\\BrimDeck."));
-    }
-    private StackPanel? _deviceRows;
-    private Border? _devicePreview;
-    private bool _devicesClosing;
-    private void RefreshDeviceRows()
-    {
-        if (!On(DevicesSettingsPage)) return;
-        if (_deviceRows is not null) FillDeviceRows(_deviceRows);
-        FillDevicePreview();
-    }
-    // Keep the controls in place while a switch slides. Several rows can share a hardware read switch.
+    private const double DeviceRowHeight = 52;
+    // A device's words in the list as they were last built: the list is built again when they change, while a switch, the order
+    // or a reading is brought up to date in place, so a control keeps its focus and a switch its slide.
     private string _deviceRowsKey = "";
-    private readonly Dictionary<string, (TextBlock Detail, DeviceRing Ring)> _deviceDetails = [];
-    private readonly Dictionary<string, Action<DeviceChoice>> _deviceSwitches = [];
+    private readonly Dictionary<string, Action<DeviceChoice, DeviceBattery?>> _deviceSync = [];
+    private readonly List<Grid> _deviceGrids = [];
+    private Grid? _deviceHeads;
+    private bool _devicesNarrow, _devicesEditing;
 
-    private static GridLength SwatchColumn => new(Loc.IsEnglish ? 60 : 50);
-
-    private static Grid DeviceColumns()
+    private Grid DeviceColumns()
     {
+        // The handle, the name and the line under it, the four colors, the three switches, and the button that forgets.
         var grid = new Grid { Background = Brushes.Transparent };
-        // The handle, the ring, the name and the line under it, the forget button, the four colors, the three switches.
-        var swatch = SwatchColumn;
-        foreach (var width in new[] { new GridLength(28), new GridLength(44), new GridLength(1, GridUnitType.Star), GridLength.Auto, swatch, swatch, swatch, swatch, new GridLength(68), new GridLength(64), new GridLength(52) })
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+        for (int i = 0; i < 10; i++) grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions[0].Width = new GridLength(24); _deviceGrids.Add(grid);
         return grid;
     }
-
-    // The collapsed row's devices as they would show, in a capsule of the panel's own colors.
-    private void FillDevicePreview()
+    private void FitDeviceColumns(double width, bool forget)
     {
-        if (_devicePreview is null) return;
-        var all = _app.Devices?.All ?? [];
-        var devices = DeviceLists.Collapsed(all, S.DeviceChoices, DeviceReadStore.Book.Stopped);
-        if (devices.Count == 0)
+        _devicesNarrow = width < 600; bool english = Loc.IsEnglish;
+        double[] wide = english ? [54, 58, 46, 54, 92, 72, 66] : [42, 42, 42, 52, 78, 64, 62], narrow = english ? [46, 48, 34, 48, 84, 64, 52] : [36, 36, 36, 46, 70, 52, 58];
+        var widths = _devicesNarrow ? narrow : wide;
+        foreach (var grid in _deviceGrids)
         {
-            var words = TextLine(_app.Devices?.Settled == true ? Loc.T("没有要显示的设备", "No devices to show") : Loc.T("正在查找设备…", "Looking for devices…"), 12, TextSecondary);
-            words.HorizontalAlignment = HorizontalAlignment.Center; words.VerticalAlignment = VerticalAlignment.Center;
-            _devicePreview.Child = words;
-            return;
+            for (int i = 0; i < widths.Length; i++) grid.ColumnDefinitions[i + 2].Width = new GridLength(widths[i]);
+            grid.ColumnDefinitions[9].Width = new GridLength(forget ? 26 : 0);
         }
-        var inks = new DeviceInks(MonitorThemeColors.For(S), S.DeviceChoices, S.DeviceWarningPercent, S.DeviceLowPercent);
-        var strip = new DeviceStrip(new([.. devices.Select(device => StripDevice.Of(device, inks))], S.DeviceFigures), 1);
-        strip.Width = strip.PreferredWidth;
-        var capsule = new Border { Height = 32, CornerRadius = new CornerRadius(16), Background = UI.Brush(PanelTheme.Hex("surface")), Padding = new Thickness(14, 4, 14, 4),
-            Child = strip, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, LayoutTransform = new ScaleTransform(1.5, 1.5) };
-        AutomationProperties.SetName(capsule, Loc.T("收起时的预览", "Collapsed preview"));
-        _devicePreview.Child = capsule;
     }
+
+    private FrameworkElement DeviceTable()
+    {
+        _deviceGrids.Clear(); _deviceRowsKey = "";
+        var heads = _deviceHeads = DeviceColumns(); heads.Height = 30;
+        void Head(string title, int column, Func<string>? help = null)
+        {
+            var words = TextLine(title, 12, TextSecondary); words.VerticalAlignment = VerticalAlignment.Center;
+            FrameworkElement head = help is null ? words : new HelpHeading(words, HelpIcon(title, help, 14)) { VerticalAlignment = VerticalAlignment.Center };
+            head.HorizontalAlignment = column == 0 ? HorizontalAlignment.Left : HorizontalAlignment.Center; heads.Children.Add(At(head, column));
+        }
+        Head(Loc.T("名称", "Name"), 0); Grid.SetColumnSpan(heads.Children[0], 2);
+        Head(Loc.T("正常", "Normal"), 2); Head(Loc.T("充电", "Charge"), 3); Head(Loc.T("偏低", "Low"), 4); Head(Loc.T("低电量", "Critical"), 5);
+        Head(Loc.T("收起时", "Collapsed"), 6, () => BarShowsDevices(S) ? Loc.T("在刘海或胶囊中显示这个设备。", "Shows this device in the notch or capsule.")
+            : Loc.T("现在收起时没有显示设备电量，请先在“功能开关”中开启。", "Device batteries do not show while collapsed; turn that on under Feature switches first."));
+        Head(Loc.T("展开时", "Expanded"), 7);
+        Head(Loc.T("读取", "Read"), 8, () => Loc.T("关闭后不再向该设备发送任何请求。读取时设备出现异常会自动关闭。耳机读取左右耳电量时会连接它的控制通道，可能与手机上的耳机应用冲突。",
+            "Turned off, nothing is sent to the device. It turns off by itself if the device misbehaves while read. Earbuds are read over their control channel, which may conflict with their app on a phone."));
+        var line = new Border { Child = heads, BorderBrush = UI.Brush(_palette.RowDivider), BorderThickness = new Thickness(0, 0, 0, 1) };
+        var rows = new StackPanel(); var table = new StackPanel(); table.Children.Add(line); table.Children.Add(rows);
+        table.SizeChanged += (_, e) => { if (e.WidthChanged && !_devicesEditing) FillDeviceRows(rows); };
+        _live.Add(() => { FillDeviceRows(rows); line.Visibility = _deviceSync.Count > 0 ? Visibility.Visible : Visibility.Collapsed; });
+        return table;
+    }
+
+    private static bool BarShowsDevices(DeckSettings settings) => settings.NotchDevices || settings.CapsuleDevices;
 
     // A row per device read now, and one per device remembered that is not connected.
     private void FillDeviceRows(StackPanel rows)
     {
-        var all = _app.Devices?.All ?? [];
-        var listed = DeviceLists.Remember(all, S.DeviceChoices);
-        string key = string.Join("|", listed.Select(choice => $"{choice.Key}={choice.Name}={choice.Label}={choice.Color}={choice.ChargeColor}={choice.WarningColor}={choice.CriticalColor}={ReadSwitchable(all.FirstOrDefault(device => device.Key == choice.Key), choice)}={all.Any(device => device.Key == choice.Key)}"))
+        if (_devicesEditing) return;
+        var all = _app.Devices?.All ?? []; var listed = DeviceLists.Remember(all, S.DeviceChoices);
+        DeviceBattery? Now(DeviceChoice choice) => all.FirstOrDefault(device => device.Key == choice.Key);
+        string key = string.Join("|", listed.Select(choice => $"{choice.Key}={choice.Name}={choice.Label}={choice.Color}={choice.ChargeColor}={choice.WarningColor}={choice.CriticalColor}={ReadSwitchable(Now(choice), choice)}={Now(choice) is not null}").Order(StringComparer.Ordinal))
             + "#" + (_app.Devices?.Settled == true);
-        if (key == _deviceRowsKey && rows.Children.Count > 0)
+        if (key != _deviceRowsKey || rows.Children.Count == 0)
         {
-            foreach (var choice in listed)
-                if (_deviceSwitches.TryGetValue(choice.Key, out var sync)) sync(choice);
-            foreach (var device in all)
-                if (_deviceDetails.TryGetValue(device.Key, out var parts)) { parts.Detail.Text = DeviceDetail(device); parts.Ring.Show(device); }
-            return;
+            _deviceRowsKey = key; RememberFocus();
+            rows.Children.Clear(); _deviceSync.Clear(); _deviceGrids.RemoveAll(grid => grid != _deviceHeads);
+            using (OwnFonts())
+            {
+                if (listed.Count == 0)
+                {
+                    var empty = TextLine(_app.Devices?.Settled == true ? Loc.T("没有已连接的无线设备。连接后会自动出现在这里。", "No wireless devices connected. They show here once connected.")
+                        : Loc.T("正在查找设备…", "Looking for devices…"), 12.5, TextSecondary);
+                    empty.TextWrapping = TextWrapping.Wrap; empty.Margin = new Thickness(0, 8, 0, 8); rows.Children.Add(empty);
+                }
+                foreach (var choice in listed) rows.Children.Add(DeviceRow(choice, Now(choice), rows));
+            }
+            RestoreFocus();
         }
-        _deviceRowsKey = key;
-        rows.Children.Clear(); _deviceDetails.Clear(); _deviceSwitches.Clear();
-        if (listed.Count == 0)
+        if (listed.Count == 0) return;
+        FitDeviceColumns(rows.ActualWidth, listed.Any(choice => Now(choice) is null));
+        for (int i = 0; i < listed.Count; i++)
         {
-            var empty = TextLine(_app.Devices?.Settled == true ? Loc.T("没有已连接的无线设备。连接后会自动出现在这里。", "No wireless devices connected. They show here once connected.")
-                : Loc.T("正在查找设备…", "Looking for devices…"), 12.5, TextSecondary);
-            empty.Margin = new Thickness(0, 14, 0, 14); rows.Children.Add(empty);
-            return;
+            var row = rows.Children.OfType<Border>().First(row => (string)row.Tag == listed[i].Key);
+            if (rows.Children.IndexOf(row) != i) { rows.Children.Remove(row); rows.Children.Insert(i, row); }
+            _deviceSync[listed[i].Key](listed[i], Now(listed[i]));
         }
-        foreach (var choice in listed) rows.Children.Add(DeviceRow(choice, all.FirstOrDefault(device => device.Key == choice.Key), rows));
         UpdateDividers(rows);
     }
 
@@ -224,41 +108,42 @@ public partial class SettingsWindow
         string name = choice.Label ?? choice.Name;
         if (name.Length == 0) name = choice.Key;
         var row = DeviceColumns();
-        var handle = new GripHandle { Width = 22, Background = Brushes.Transparent, Cursor = Cursors.SizeAll, HorizontalAlignment = HorizontalAlignment.Left, Child = Grip(TextTertiary) };
+        var handle = new GripHandle { Width = 22, Background = Brushes.Transparent, Cursor = Cursors.SizeAll, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-6, 0, 0, 0), Child = Grip(TextTertiary) };
         row.Children.Add(handle);
-        var ring = new DeviceRing(TextPrimary, TextTertiary, Divider) { Width = 32, Height = 32, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
-        if (device is not null) ring.Show(device); else ring.Show(choice.Kind);
-        Grid.SetColumn(ring, 1); row.Children.Add(ring);
 
         // The name, which a click turns into a box: Enter or leaving it keeps the new name, Esc the old; an empty name goes back to
         // the device's own.
         var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
-        var title = new Button { Content = name, Style = (Style)FindResource("SettingsCardName"), HorizontalAlignment = HorizontalAlignment.Left, FontSize = 13,
-            Foreground = UI.Brush(TextPrimary), Margin = new Thickness(-4, 0, 0, 0), ToolTip = Loc.T("单击重命名", "Click to rename") };
+        var title = new Button { Content = name, Style = (Style)FindResource("SettingsCardName"), HorizontalAlignment = HorizontalAlignment.Left, FontSize = 14,
+            Foreground = UI.Brush(TextPrimary), Margin = new Thickness(-4, 0, 0, 0), ToolTip = name + "\n" + Loc.T("单击重命名", "Click to rename") };
         AutomationProperties.SetName(title, Loc.T("重命名 ", "Rename ") + name);
-        var box = new TextBox { Style = (Style)FindResource("SettingsField"), Height = 26, FontSize = 12.5, Padding = new Thickness(6, 0, 6, 0), Width = 260,
-            HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Collapsed, MaxLength = DeviceLists.MaximumLabel };
+        var box = new TextBox { Style = (Style)FindResource("SettingsField"), Height = 26, FontSize = 12.5, Padding = new Thickness(6, 0, 6, 0), MaxWidth = 260, Margin = new Thickness(-4, 0, 0, 0),
+            Visibility = Visibility.Collapsed, MaxLength = DeviceLists.MaximumLabel };
         AutomationProperties.SetName(box, Loc.T("设备名称", "Device name"));
-        var detail = TextLine(device is null ? Loc.T("未连接", "Not connected") : DeviceDetail(device), 11.5, TextSecondary);
-        detail.TextTrimming = TextTrimming.CharacterEllipsis;
-        bool editing = false;
+        var detail = TextLine("", 12, TextSecondary); detail.TextTrimming = TextTrimming.CharacterEllipsis;
+        bool editing = false; var shown = device;
+        // The way it is read is left out where there is little room; the whole line is in its tooltip.
+        void Detail()
+        {
+            if (editing) return;
+            string whole = shown is null ? Loc.T("未连接", "Not connected") : DeviceDetail(shown, true); detail.Text = shown is null || !_devicesNarrow ? whole : DeviceDetail(shown, false); detail.ToolTip = shown is null ? null : whole;
+        }
         void Finish(bool keep)
         {
             if (!editing) return;
             editing = false;
             string text = box.Text.Trim();
-            box.Visibility = Visibility.Collapsed; title.Visibility = Visibility.Visible;
-            detail.Text = device is null ? Loc.T("未连接", "Not connected") : DeviceDetail(device);
+            box.Visibility = Visibility.Collapsed; title.Visibility = Visibility.Visible; Detail();
             if (!keep || text == name) return;
             string? label = text.Length == 0 || text == choice.Name ? null : text;
-            EditDevices(choices => DeviceLists.Find(choices, choice.Key)!.Label = label);
+            EditDevices(rows, choices => DeviceLists.Find(choices, choice.Key)!.Label = label);
         }
         title.Click += (_, _) =>
         {
             editing = true; box.Text = name;
             title.Visibility = Visibility.Collapsed; box.Visibility = Visibility.Visible;
             // The device's own name stays in sight while renaming it.
-            if (choice.Name.Length > 0 && choice.Name != name) detail.Text = Loc.T("原名 ", "Was ") + choice.Name;
+            if (choice.Name.Length > 0) detail.Text = Loc.T("原名：", "Was: ") + choice.Name;
             box.Focus(); box.SelectAll();
         };
         box.KeyDown += (_, e) =>
@@ -268,94 +153,90 @@ public partial class SettingsWindow
         };
         box.LostKeyboardFocus += (_, _) => Finish(true);
         labels.Children.Add(title); labels.Children.Add(box); labels.Children.Add(detail);
-        Grid.SetColumn(labels, 2); row.Children.Add(labels);
+        row.Children.Add(At(labels, 1));
 
-        // A device not connected can be forgotten: it leaves the list, and shows everywhere again if it comes back.
-        if (device is null)
-        {
-            var forget = ActionButton(Loc.T("忘记", "Forget"), () => EditDevices(choices => choices.RemoveAll(other => other.Key == choice.Key)));
-            forget.FontSize = 11; forget.VerticalAlignment = VerticalAlignment.Center; forget.Margin = new Thickness(0, 0, 8, 0);
-            AutomationProperties.SetName(forget, Loc.T("忘记 ", "Forget ") + name);
-            Grid.SetColumn(forget, 3); row.Children.Add(forget);
-            ring.Opacity = .55; labels.Opacity = .55;
-        }
-
-        bool syncing = false;
-        CheckBox Switch(bool on, string label, Action<DeviceChoice, bool> set, int column)
-        {
-            var toggle = new CheckBox { Style = (Style)FindResource("SettingsToggle"), Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center, IsChecked = on };
-            AutomationProperties.SetName(toggle, label + " " + name);
-            void Changed(object sender, RoutedEventArgs e)
-            {
-                if (!syncing) EditDevices(choices => set(DeviceLists.Find(choices, choice.Key)!, toggle.IsChecked == true));
-            }
-            toggle.Checked += Changed;
-            toggle.Unchecked += Changed;
-            Grid.SetColumn(toggle, column); row.Children.Add(toggle);
-            return toggle;
-        }
         // The device's four colors; "默认" returns one to the default (DeviceInks).
         var colors = MonitorThemeColors.For(S);
         void Swatch(string label, string? own, string standard, Action<DeviceChoice, string?> set, int column)
         {
-            var button = ColorSwatch(name, label, own ?? standard, own is null, value => EditDevices(choices => set(DeviceLists.Find(choices, choice.Key)!, value.Length > 0 ? value : null)),
-                applied: () => { });
+            var button = ColorSwatch(name, label, own ?? standard, own is null, value => EditDevices(rows, choices => set(DeviceLists.Find(choices, choice.Key)!, value.Length > 0 ? value : null)), applied: () => { });
             button.HorizontalAlignment = HorizontalAlignment.Center; button.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetColumn(button, column); row.Children.Add(button);
+            row.Children.Add(At(button, column));
         }
-        Swatch(Loc.T("主题", "theme"), choice.Color, UI.Primary, (c, value) => c.Color = value, 4);
-        Swatch(Loc.T("充电", "charging"), choice.ChargeColor, DevicesView.Charging, (c, value) => c.ChargeColor = value, 5);
-        Swatch(Loc.T("预警", "warning"), choice.WarningColor, colors.Warning, (c, value) => c.WarningColor = value, 6);
-        Swatch(Loc.T("告警", "critical"), choice.CriticalColor, colors.Critical, (c, value) => c.CriticalColor = value, 7);
-        // Dimmed, its choice kept, while neither the notch nor the capsule shows the devices.
-        var collapsed = Switch(choice.Collapsed, Loc.T("收起时显示", "Show when collapsed"), (c, on) => c.Collapsed = on, 8);
-        collapsed.Opacity = S.NotchDevices || S.CapsuleDevices ? 1 : .4;
-        var expanded = Switch(choice.Expanded, Loc.T("在展开页显示", "Show on the page"), (c, on) => c.Expanded = on, 9);
+        Swatch(Loc.T("正常", "normal"), choice.Color, UI.Primary, (c, value) => c.Color = value, 2);
+        Swatch(Loc.T("充电", "charging"), choice.ChargeColor, DevicesView.Charging, (c, value) => c.ChargeColor = value, 3);
+        Swatch(Loc.T("偏低", "low"), choice.WarningColor, colors.Warning, (c, value) => c.WarningColor = value, 4);
+        Swatch(Loc.T("低电量", "critical"), choice.CriticalColor, colors.Critical, (c, value) => c.CriticalColor = value, 5);
+
+        bool syncing = false;
+        CheckBox Switch(string label, Action<bool> set, int column)
+        {
+            var toggle = new CheckBox { Style = (Style)FindResource("SettingsToggle"), Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetName(toggle, label + " " + name);
+            void Changed(object sender, RoutedEventArgs e) { if (!syncing) set(toggle.IsChecked == true); }
+            toggle.Checked += Changed; toggle.Unchecked += Changed;
+            row.Children.Add(At(toggle, column));
+            return toggle;
+        }
+        var collapsed = Switch(Loc.T("收起时显示", "Show when collapsed"), on => EditDevices(rows, choices => DeviceLists.Find(choices, choice.Key)!.Collapsed = on), 6);
+        var expanded = Switch(Loc.T("展开时显示", "Show when expanded"), on => EditDevices(rows, choices => DeviceLists.Find(choices, choice.Key)!.Expanded = on), 7);
         CheckBox? reading = null;
         // Only the readers that send requests or listen (DeviceReadSwitches). The switch is the hardware's: every remembered key
         // of it takes it. A device stopped for misbehaving shows off, and turned on is tried afresh (DeviceReadBook.Resume).
         if (ReadSwitchable(device, choice) is { } hardware)
-        {
-            reading = new CheckBox { Style = (Style)FindResource("SettingsToggle"), Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center, IsChecked = ReadState(device, choice) == true };
-            AutomationProperties.SetName(reading, Loc.T("读取电量", "Read battery") + " " + name);
-            void SetReading(bool on) => EditDevices(choices =>
+            reading = Switch(Loc.T("读取电量", "Read battery"), on => EditDevices(rows, choices =>
             {
                 DeviceLists.Find(choices, choice.Key)!.Hardware ??= hardware;
                 DeviceLists.SetRead(choices, hardware, on);
                 if (on) DeviceReadStore.Book.Resume(hardware);
-            });
-            reading.Checked += (_, _) => { if (!syncing) SetReading(true); };
-            reading.Unchecked += (_, _) => { if (!syncing) SetReading(false); };
-            Grid.SetColumn(reading, 10); row.Children.Add(reading);
+            }), 8);
+        else
+        {
+            var none = TextLine("—", 12.5, TextSecondary); none.HorizontalAlignment = HorizontalAlignment.Center; none.VerticalAlignment = VerticalAlignment.Center;
+            AutomationProperties.SetName(none, Loc.T("无需读取", "Nothing to read")); row.Children.Add(At(none, 8));
         }
 
-        _deviceSwitches[choice.Key] = current =>
+        // A device not connected can be forgotten: it leaves the list, and shows everywhere again if it comes back.
+        if (device is null)
         {
+            var forget = GlyphButton("M 1,1 L 9,9 M 9,1 L 1,9", 10, 10, Loc.T("忘记 ", "Forget ") + name, () =>
+            {
+                List<DeviceChoice> before = [.. S.DeviceChoices.Select(other => other.Copy())];
+                EditDevices(rows, choices => choices.RemoveAll(other => other.Key == choice.Key));
+                Toast(Loc.T($"已忘记“{name}”", $"Forgot “{name}”"), () => Change(s => s.DeviceChoices = before));
+            });
+            forget.Width = 24; forget.Height = 24; forget.HorizontalAlignment = HorizontalAlignment.Right; forget.VerticalAlignment = VerticalAlignment.Center; forget.Margin = new Thickness(0, 0, -6, 0);
+            row.Children.Add(At(forget, 9));
+        }
+
+        _deviceSync[choice.Key] = (current, now) =>
+        {
+            shown = now; Detail();
             syncing = true;
-            collapsed.IsChecked = current.Collapsed;
-            expanded.IsChecked = current.Expanded;
-            if (reading is not null) reading.IsChecked = ReadState(device, current) == true;
+            collapsed.IsChecked = current.Collapsed; expanded.IsChecked = current.Expanded;
+            if (reading is not null) reading.IsChecked = ReadState(now, current) == true;
             syncing = false;
+            // Its choice kept, while neither the notch nor the capsule shows the devices.
+            collapsed.IsEnabled = BarShowsDevices(S); collapsed.Opacity = collapsed.IsEnabled ? 1 : .4;
         };
-        if (device is not null) _deviceDetails[choice.Key] = (detail, ring);
         AttachDrag(handle, name, () => rows, DeviceRowHeight, list =>
         {
             var order = list.Children.OfType<Border>().Where(b => b.Tag is string).Select(b => (string)b.Tag).ToList();
-            EditDevices(_ => { }, order);
+            EditDevices(rows, _ => { }, order);
         });
         return new Border { Child = row, Height = DeviceRowHeight, BorderBrush = UI.Brush(_palette.RowDivider), BorderThickness = new Thickness(0), Tag = choice.Key, RenderTransform = new TranslateTransform() };
     }
 
     // Saves a change to the list: every device read now and every one remembered, in the list's order (or the one given), changed
     // as asked; then shows it.
-    private void EditDevices(Action<List<DeviceChoice>> edit, IEnumerable<string>? order = null)
+    private void EditDevices(StackPanel rows, Action<List<DeviceChoice>> edit, IEnumerable<string>? order = null)
     {
         var all = _app.Devices?.All ?? [];
-        Change(s => { var choices = DeviceLists.Remember(all, s.DeviceChoices, order); edit(choices); s.DeviceChoices = choices; });
+        _devicesEditing = true;
+        try { Change(s => { var choices = DeviceLists.Remember(all, s.DeviceChoices, order); edit(choices); s.DeviceChoices = choices; }); }
+        finally { _devicesEditing = false; }
         // Out of the drag or the click that made it, so the row it came from is not replaced under the pointer.
-        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, RefreshDeviceRows);
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => { if (rows.IsLoaded) RefreshRows(); });
     }
 
     // The hardware whose reading the user can turn off: a device read through its USB collections (a choice keeps hardware
@@ -369,43 +250,36 @@ public partial class SettingsWindow
         => ReadSwitchable(device, choice) is { } hardware
             ? !DeviceLists.ReadOff(S.DeviceChoices).Contains(hardware, StringComparer.OrdinalIgnoreCase) && !DeviceReadStore.Book.Stopped(hardware) : null;
 
-    private static string DeviceDetail(DeviceBattery device) => string.Join(" · ", new[] { Devices.KindName(device.Kind), Devices.SourceName(device.Source),
+    // source: with the way it is read.
+    private static string DeviceDetail(DeviceBattery device, bool source) => string.Join(" · ", new[] { Devices.KindName(device.Kind), source ? Devices.SourceName(device.Source) : "",
         device.Parts.Count > 0 ? string.Join("  ", device.Parts.Select(part => Devices.PartName(part.Part) + " " + Devices.Figure(part.Percent)))
             : device.Lowest is not null ? Devices.Figure(device.Lowest)
             : device.Hardware is { } hardware && DeviceReadStore.Book.Stopped(hardware) ? Loc.T("读取时设备异常，已停止读取", "Stopped: the device misbehaved while read")
             : device.Hardware is { } off && DeviceReadSwitches.IsOff(off) ? Loc.T("已关闭读取", "Reading off")
-            : Loc.T("未报告电量", "No battery reported") }
-        .Concat(device.Charging ? [Loc.T("充电中", "Charging")] : []));
+            : Loc.T("未报告电量", "No battery reported"), device.Charging ? Loc.T("充电中", "Charging") : "" }.Where(part => part.Length > 0));
 
-    private void DeviceSizeControls()
+    // The collapsed row's devices as they would show, in a capsule of the panel's own colors.
+    private FrameworkElement DevicePreview()
     {
-        var dimensions = new Grid { Margin = new Thickness(0, 8, 0, 0) }; dimensions.ColumnDefinitions.Add(new()); dimensions.ColumnDefinitions.Add(new());
-        var width = Dimension(Loc.T("宽度", "Width"), S.DevicesWidth, 440, 1200, value => Resize(s => s.DevicesWidth = value, DeckPage.Devices)); width.Margin = new Thickness(0, 0, 20, 0); dimensions.Children.Add(width);
-        var height = Dimension(Loc.T("高度", "Height"), S.DevicesHeight, 140, 400, value => Resize(s => s.DevicesHeight = value, DeckPage.Devices)); height.Margin = new Thickness(20, 0, 0, 0); Grid.SetColumn(height, 1); dimensions.Children.Add(height);
-        Target.Children.Add(dimensions);
-    }
+        var holder = new Border(); _live.Add(() => { using (OwnFonts()) holder.Child = Fill(); });
+        return PreviewFrame(holder);
 
-    private void AgendaSizeControls()
-    {
-        var dimensions = new Grid { Margin = new Thickness(0, 8, 0, 0) }; dimensions.ColumnDefinitions.Add(new()); dimensions.ColumnDefinitions.Add(new());
-        var width = Dimension(Loc.T("宽度", "Width"), S.AgendaWidth, 440, 1200, value => Resize(s => s.AgendaWidth = value, DeckPage.Agenda)); width.Margin = new Thickness(0, 0, 20, 0); dimensions.Children.Add(width);
-        var height = Dimension(Loc.T("高度", "Height"), S.AgendaHeight, 140, 400, value => Resize(s => s.AgendaHeight = value, DeckPage.Agenda)); height.Margin = new Thickness(20, 0, 0, 0); Grid.SetColumn(height, 1); dimensions.Children.Add(height);
-        Target.Children.Add(dimensions);
-    }
-
-    // A device's ring in the settings' colors: the charge as an arc on a track, the device's icon inside.
-    internal sealed class DeviceRing(string ink, string faint, string track) : FrameworkElement
-    {
-        private DeviceKind _kind = DeviceKind.Other;
-        private int? _percent;
-        public void Show(DeviceBattery device) { _kind = device.Kind; _percent = device.Lowest; InvalidateVisual(); }
-        public void Show(DeviceKind kind) { _kind = kind; _percent = null; InvalidateVisual(); }
-        protected override void OnRender(DrawingContext drawing)
+        FrameworkElement Fill()
         {
-            double size = Math.Min(ActualWidth, ActualHeight), stroke = 3, icon = 14;
-            var center = new Point(ActualWidth / 2, ActualHeight / 2);
-            DevicesView.Ring(drawing, center, size, stroke, _percent is { } p ? Devices.Clamp(p) / 100.0 : null, ink, track);
-            DeviceGlyphs.Draw(drawing, _kind, new Rect(center.X - icon / 2, center.Y - icon / 2, icon, icon), _percent is null ? faint : ink);
+            var devices = DeviceLists.Collapsed(_app.Devices?.All ?? [], S.DeviceChoices, DeviceReadStore.Book.Stopped);
+            if (devices.Count == 0)
+            {
+                var words = TextLine(_app.Devices?.Settled == true ? Loc.T("没有要显示的设备", "No devices to show") : Loc.T("正在查找设备…", "Looking for devices…"), 12.5, TextSecondary);
+                words.HorizontalAlignment = HorizontalAlignment.Center; words.VerticalAlignment = VerticalAlignment.Center;
+                return words;
+            }
+            var inks = new DeviceInks(MonitorThemeColors.For(S), S.DeviceChoices, S.DeviceWarningPercent, S.DeviceLowPercent);
+            var strip = new DeviceStrip(new([.. devices.Select(device => StripDevice.Of(device, inks))], S.DeviceFigures), 1) { VerticalAlignment = VerticalAlignment.Center };
+            strip.Width = strip.PreferredWidth;
+            var capsule = new Border { Height = 30, CornerRadius = new CornerRadius(15), Background = UI.Brush(PanelTheme.Hex("surface")), Padding = new Thickness(13, 0, 13, 0), Child = strip };
+            AutomationProperties.SetName(capsule, Loc.T("收起时的预览", "Collapsed preview"));
+            // Many devices are drawn smaller rather than cut off.
+            return new Viewbox { Child = capsule, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 16, 0) };
         }
     }
 }

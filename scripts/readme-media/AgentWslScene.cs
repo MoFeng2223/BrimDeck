@@ -25,7 +25,7 @@ internal sealed partial class Renderer
             _settings.AgentHarnessesSeen = [];
             _settings.NoticeWslDistros = [.. enabled];
             _settings.AgentWslFound = [.. found];
-            await SettingsPage(name, 21, height: height, theme: theme, prepare: window =>
+            await SettingsWindowShot(new(BrimDeck.SettingsPage.Agents), theme, 960, height, false, null, name, window =>
             {
                 Program.SetField(window, "AgentHookState", (Func<AgentHarness, HookState>)(_ => HookState.Installed));
                 Program.SetField(window, "AgentBrimPresent", (Func<bool>)(() => true));
@@ -35,7 +35,7 @@ internal sealed partial class Renderer
                 Program.SetField(window, "_agentsLookingDistro", lookingIn);
                 var states = (Dictionary<string, HookState>)typeof(SettingsWindow).GetField("s_agentWslStates", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
                 var brims = (Dictionary<string, bool>)typeof(SettingsWindow).GetField("s_agentWslHasBrim", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
-                states.Clear(); brims.Clear();
+                typeof(SettingsWindow).GetMethod("ForgetAgents", Program.Any)!.Invoke(null, null);
                 var checkedKeys = (HashSet<string>)Program.Field(window, "_agentWslChecked")!;
                 var stoppedKeys = (HashSet<string>)Program.Field(window, "_agentWslStopped")!;
                 foreach (var entry in found)

@@ -3,9 +3,9 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using BrimDeck.Core;
 using BrimDeck.Core.Agents;
 
@@ -13,135 +13,154 @@ namespace BrimDeck;
 
 // The tools' table of the "Agent" page: one row for each tool found, with its icon, its name and the apps it covers, where
 // its approvals and its questions are answered ("审批", "提问"), its status and its switch. A tool whose apps answer differently
-// leaves the two columns to a thin row for each app under it. A tool that is off is drawn lighter, as it would be once on. What
-// a tool still needs, or what went wrong, is its status; one with more to say opens a card under it (AgentFlyout).
+// leaves the two columns to a thin row for each app under it. What a tool still needs, or what went wrong, is its status; one
+// with more to say opens a card under the row. The table is built when the list of tools changes; a tool turned on or off, or a
+// choice made in a cell, brings only its own row up to date.
 public sealed partial class SettingsWindow
 {
-    // The tool whose card is open, kept while the page is built again; the open card and the status it hangs from.
-    private string? _agentFlyout;
-    private FrameworkElement? _agentFlyoutCard, _agentFlyoutAnchor;
-    private bool _agentFlyoutHooked;
+    // The tools whose card is open, kept while the table is built again.
+    private readonly HashSet<string> _agentOpen = new(StringComparer.Ordinal);
+    // Each tool's element in the table, for a search that leads to it.
+    private readonly Dictionary<string, Border> _agentHosts = new(StringComparer.Ordinal);
 
-    // The table's columns: icon, name, approvals, questions, status and switch. The two answers' columns are 134 DIP wide while
-    // the name keeps 150; in a narrower window they give up to 22 DIP each first. Every row's grid takes the widths the table's
+    // The table's columns: icon, name, approvals, questions, status and switch. Every row's grid takes the widths the table's
     // width gives (FitAgentColumns), so the columns stay the same from row to row.
-    private const double AgentAnswerWidth = 134, AgentNameWidth = 150;
-    private static double AgentStatusWidth => Loc.IsEnglish ? 184 : 158;
+    private const double AgentIconWidth = 36, AgentSwitchWidth = 38;
     private readonly List<Grid> _agentGrids = [];
     private Grid AgentGrid(double minHeight)
     {
-        var grid = new Grid { MinHeight = minHeight };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(38) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition());
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(AgentAnswerWidth) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(AgentAnswerWidth) });
-        // The status beside the switch: the longest English one ("Settings unreadable", its arrow) needs more room than Chinese.
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(AgentStatusWidth) });
+        var grid = new Grid { MinHeight = minHeight, Background = Brushes.Transparent };
+        foreach (var width in new[] { new GridLength(AgentIconWidth), new GridLength(1, GridUnitType.Star), new GridLength(110), new GridLength(110), new GridLength(140), new GridLength(AgentSwitchWidth) })
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
         _agentGrids.Add(grid);
         return grid;
     }
-
     private void FitAgentColumns(double width)
     {
-        double answers = Math.Clamp((width - 38 - AgentStatusWidth - AgentNameWidth) / 2, AgentAnswerWidth - 22, AgentAnswerWidth);
+        double answers = Math.Clamp(width * .18, 108, 140), status = Loc.IsEnglish ? Math.Clamp(width * .25, 142, 190) : Math.Clamp(width * .25, 124, 190);
         foreach (var grid in _agentGrids)
-            for (int i = 2; i <= 3; i++)
-                if (Math.Abs(grid.ColumnDefinitions[i].Width.Value - answers) > .01) grid.ColumnDefinitions[i].Width = new GridLength(answers);
+            for (int i = 2; i <= 4; i++)
+                if (Math.Abs(grid.ColumnDefinitions[i].Width.Value - (i == 4 ? status : answers)) > .01) grid.ColumnDefinitions[i].Width = new GridLength(i == 4 ? status : answers);
+    }
+
+    // The rows not made yet, each with its place in the table, which already has about its height: they are made a few at a time, so
+    // that a long list does not hold the window up.
+    private readonly Queue<(Border Place, Func<FrameworkElement> Make)> _agentsToMake = new();
+    private int _agentMaking;
+    private void MakeAgentRows(double width, int milliseconds = 8)
+    {
+        var spent = System.Diagnostics.Stopwatch.StartNew();
+        using (OwnFonts())
+            while (_agentsToMake.Count > 0 && spent.ElapsedMilliseconds < milliseconds) { var (place, make) = _agentsToMake.Dequeue(); place.Child = make(); place.MinHeight = 0; }
+        if (width > 0) FitAgentColumns(width);
+    }
+    private async void MakeOtherAgentRows(Panel table)
+    {
+        int making = ++_agentMaking;
+        while (_agentsToMake.Count > 0)
+        {
+            await Dispatcher.Yield(DispatcherPriority.Background);
+            if (making != _agentMaking) return;
+            MakeAgentRows(table.ActualWidth);
+        }
     }
 
     private static T At<T>(T element, int column) where T : UIElement { Grid.SetColumn(element, column); return element; }
 
-    private void AgentToolsGroup(List<AgentTarget> found, Dictionary<string, HookState> states, bool brim, IReadOnlyList<DesktopAgent> desktop)
+    private FrameworkElement AgentTable()
     {
-        HookFlyouts();
-        _agentGrids.Clear();
-        var top = new StackPanel();
+        var targets = AgentTargets(); var desktop = DesktopTools();
+        _agentRows.Clear(); _agentHosts.Clear(); _agentPlaces.Clear(); _agentGrids.Clear(); _agentSeenRows.Clear(); _agentsToMake.Clear();
+        if (!_agentFactsFresh) ReadAgents(targets, desktop);
+        bool brim = s_agentPlaces?.Brim != false;
+        foreach (var target in targets) if (StateOf(target) == HookState.Unreadable || _agentProblems.ContainsKey(target.Key)) _agentOpen.Add(target.Key);
+        var table = new StackPanel();
+        void Add(FrameworkElement element, bool line = true)
+        {
+            if (line && table.Children.Count > 0) table.Children.Add(new Border { Height = 1, Background = UI.Brush(_palette.RowDivider) });
+            table.Children.Add(element);
+        }
+        void AddTool(int apps, Func<FrameworkElement> make) { var place = new Border { MinHeight = 52 + (apps > 1 ? apps * 32 + 4 : 0) }; Add(place); _agentsToMake.Enqueue((place, make)); }
+        void AddTools(IEnumerable<AgentTarget> tools, bool showUser) { foreach (var target in tools) AddTool(target.Harness.Rows.Count, () => AgentToolRow(target, brim, showUser)); }
         if (!brim)
         {
-            var missing = TextLine(Loc.T("BrimDeck 目录中没有 brim.exe，无法开启。请重新安装 BrimDeck。", "brim.exe is missing from BrimDeck’s folder, so hooks cannot be installed. Reinstall BrimDeck."), 12, _palette.Negative);
-            missing.TextWrapping = TextWrapping.Wrap;
-            top.Children.Add(new Border { Child = missing, Padding = new Thickness(0, 13, 0, 13) });
+            var missing = TextLine(Loc.T("BrimDeck 目录中没有 brim.exe，无法开启。请重新安装 BrimDeck。", "brim.exe is missing from BrimDeck’s folder, so no tool can be turned on. Reinstall BrimDeck."), 12.5, _palette.Negative);
+            missing.TextWrapping = TextWrapping.Wrap; missing.Margin = new Thickness(0, 4, 0, 8);
+            Add(missing);
         }
-        if (found.Count == 0 && desktop.Count == 0 && !_agentsLooked)
+        bool any = targets.Count > 0 || desktop.Count > 0;
+        if (!any) Add(AgentsEmpty());
+        if (any || _agentsLooked)
         {
-            top.Children.Add(AgentsEmpty());
-            Group(top);
-            return;
-        }
-        top.Children.Add(AgentHead(found, states, brim, desktop));
-        var rows = new List<FrameworkElement> { top };
-        bool showWslUser = found.Where(t => t.Wsl is not null).GroupBy(t => (t.Wsl!.Distro, t.Harness.Id)).Any(g => g.Count() > 1);
-        // The tools by where they are: Windows, then each WSL distribution, so that what is done for a distribution shows by it.
-        rows.Add(AgentPlace("Windows"));
-        var windows = found.Where(t => !t.IsWsl).ToList();
-        foreach (var target in windows) rows.Add(AgentToolRow(target, brim, showWslUser));
-        // The desktop clients after the tools with hooks, each with its own switch as they have (SettingsAgents.Desktop.cs).
-        foreach (var tool in desktop) rows.Add(DesktopToolRow(tool, brim));
-        if (windows.Count == 0 && desktop.Count == 0) rows.Add(AgentPlaceLine(Loc.T("未找到支持的工具。其他工具可按下方“其他工具”中的方法连接。", "No supported tool was found. Any other tool can be connected as “Other tools” below describes.")));
-        var distros = AgentWslDistros().Concat(found.Where(t => t.IsWsl).Select(t => t.Wsl!.Distro)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        if (distros.Count == 0)
-        {
-            rows.Add(AgentPlace("WSL"));
-            rows.Add(AgentPlaceLine(Loc.T("未检测到 WSL 发行版", "No WSL distribution was found")));
-        }
-        foreach (var distro in distros)
-        {
-            var tools = found.Where(t => t.Wsl is { } wsl && string.Equals(wsl.Distro, distro, StringComparison.OrdinalIgnoreCase)).ToList();
-            bool noticesOn = S.NoticeWslDistros.Contains(distro, StringComparer.OrdinalIgnoreCase);
-            bool looking = _agentsLooking && (_agentsLookingDistro is null ? noticesOn : string.Equals(_agentsLookingDistro, distro, StringComparison.OrdinalIgnoreCase));
-            bool stopped = tools.Any(t => _agentWslStopped.Contains(t.Key));
-            var place = new Border { Child = AgentDistroPlace(distro, noticesOn, looking, stopped) };
-            rows.Add(place);
-            _agentPlaces[distro] = () =>
+            bool showWslUser = targets.Where(t => t.Wsl is not null).GroupBy(t => (t.Wsl!.Distro, t.Harness.Id)).Any(g => g.Count() > 1);
+            var distros = (s_agentPlaces?.Distros ?? []).Concat(targets.Where(t => t.IsWsl).Select(t => t.Wsl!.Distro)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (any) Add(AgentHead(targets, brim, desktop), !brim);
+            // The tools by where they are: Windows, then each WSL distribution, so that what is done for a distribution shows by it.
+            var windows = targets.Where(t => !t.IsWsl).ToList();
+            if (any && distros.Count > 0) Add(AgentPlace("Windows"));
+            AddTools(windows, showWslUser);
+            // The desktop clients after the tools with hooks, each with its own switch as they have (SettingsAgents.Desktop.cs).
+            foreach (var tool in desktop) AddTool(1, () => DesktopToolRow(tool, brim));
+            if (any && windows.Count == 0 && desktop.Count == 0) Add(AgentPlaceLine(Loc.T("未找到支持的工具", "No supported tool was found")));
+            foreach (var distro in distros)
             {
-                bool current = tools.Any(t => _agentWslStopped.Contains(t.Key));
-                if (stopped == current) return;
-                stopped = current;
-                place.Child = AgentDistroPlace(distro, noticesOn, looking, stopped);
-            };
-            foreach (var target in tools) rows.Add(AgentToolRow(target, brim, showWslUser));
-            if (tools.Count > 0 || looking) continue;
-            rows.Add(AgentPlaceLine(noticesOn ? Loc.T("未找到支持的工具", "No supported tool was found")
-                : Loc.T("开启后，BrimDeck 在该发行版中部署 brim，并查找其中的工具。", "Once on, BrimDeck sets brim up in the distribution and looks for the tools in it.")));
+                var tools = targets.Where(t => t.Wsl is { } wsl && string.Equals(wsl.Distro, distro, StringComparison.OrdinalIgnoreCase)).ToList();
+                var place = new Border(); (bool, bool, bool, bool)? shown = null;
+                void Show()
+                {
+                    bool noticesOn = S.NoticeWslDistros.Contains(distro, StringComparer.OrdinalIgnoreCase);
+                    bool looking = _agentsLooking && (_agentsLookingDistro is null ? noticesOn : string.Equals(_agentsLookingDistro, distro, StringComparison.OrdinalIgnoreCase));
+                    var now = (noticesOn, looking, tools.Any(t => _agentWslStopped.Contains(t.Key)), _agentsLooking);
+                    if (shown == now) return;
+                    shown = now; place.Child = AgentDistroPlace(distro, noticesOn, looking, now.Item3, tools.Count > 0);
+                }
+                Show(); Add(place); _agentPlaces[distro] = Show;
+                AddTools(tools, showWslUser);
+            }
         }
-        Group([.. rows]);
-        // An open card hangs over the sections below the table.
-        if (Target.Children[^1] is Border group)
-        {
-            Panel.SetZIndex(group, 1);
-            group.SizeChanged += (_, e) => FitAgentColumns(e.NewSize.Width);
-        }
+        // Those on screen as the page opens, at once.
+        MakeAgentRows(0, 15); MakeOtherAgentRows(table);
+        table.SizeChanged += (_, e) => { if (e.WidthChanged) FitAgentColumns(e.NewSize.Width); };
+        WatchAgents(table, targets, [.. desktop.Select(tool => tool.Id)]);
+        // What another part of the window or the panel changed: a choice restored, a client turned off.
+        _live.Add(() => { foreach (var row in _agentRows.Values) row(false); foreach (var place in _agentPlaces.Values) place(); _refreshAgentHead?.Invoke(); });
+        return table;
     }
 
-    // Nothing looked for yet: what is supported, and the button that looks.
+    // No tool to list: what is supported, and the button that looks.
     private FrameworkElement AgentsEmpty()
     {
-        var panel = new StackPanel { Margin = new Thickness(16, 34, 16, 38), HorizontalAlignment = HorizontalAlignment.Center };
-        var title = TextLine(Loc.T("查找本机安装的 Agent", "Find the agents on this PC"), 13, TextPrimary, FontWeights.SemiBold);
-        title.HorizontalAlignment = HorizontalAlignment.Center;
+        var panel = new StackPanel { Margin = new Thickness(0, 4, 0, 10) };
+        panel.Children.Add(TextLine(_agentsLooked ? Loc.T("没有找到支持的工具", "No supported tool was found") : Loc.T("查找本机安装的 Agent", "Find the agents on this PC"), 14));
         var text = TextLine(Loc.T("目前支持：", "Supported now: ") + SupportedAgents()
-            + Loc.T("。\n其他工具可按下方“其他工具”中的方法连接。", ".\nAny other tool can be connected as “Other tools” below describes."), 12, TextSecondary);
-        text.TextWrapping = TextWrapping.Wrap; text.TextAlignment = TextAlignment.Center; text.MaxWidth = 330; text.Margin = new Thickness(0, 6, 0, 0);
-        text.LineHeight = 17.5; text.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
-        panel.Children.Add(title); panel.Children.Add(text);
-        var find = ActionButton(_agentsLooking ? Loc.T("正在查找…", "Looking…") : Loc.T("查找已安装的工具", "Find installed tools"), () => FindAgents(), primary: true);
-        find.Padding = new Thickness(14, 6, 14, 6); find.Margin = new Thickness(0, 18, 0, 0); find.HorizontalAlignment = HorizontalAlignment.Center;
-        find.IsEnabled = !_agentsLooking;
-        panel.Children.Add(find);
+            + Loc.T("。其他工具可以按下方“连接没有列出的工具”中的方法连接。", ". Any other tool can be connected as “Connect a tool that is not listed” below describes."), 12.5, TextSecondary);
+        text.TextWrapping = TextWrapping.Wrap; text.LineHeight = 19; text.Margin = new Thickness(0, 6, 0, 12);
+        panel.Children.Add(text);
+        var find = FindButton(primary: !_agentsLooked, out var show); find.HorizontalAlignment = HorizontalAlignment.Left;
+        _live.Add(show); panel.Children.Add(find);
         return panel;
     }
+    private Button FindButton(bool primary, out Action show)
+    {
+        var find = ActionButton("", () => FindAgents(), primary); if (!primary) find.Style = (Style)FindResource("SettingsOutlineButton");
+        find.FontSize = 12.5; find.MinHeight = 30; find.Padding = new Thickness(13, 0, 13, 0);
+        show = () =>
+        {
+            find.IsEnabled = !_agentsLooking && Features.IsOn(S, SettingsPage.Notices);
+            find.Content = _agentsLooking ? Loc.T("正在查找…", "Looking…") : _agentsLooked || HasAgents ? Loc.T("重新查找", "Look again") : Loc.T("查找已安装的工具", "Find installed tools");
+        };
+        show();
+        return find;
+    }
 
-    // The title of a place the tools are in, 14 DIP after the tools above it; what the place needs, and its button, beside it.
+    // The title of a place the tools are in; what the place needs, and its button, beside it.
     private Grid AgentPlace(string title, FrameworkElement? state = null, FrameworkElement? action = null)
     {
-        var row = new Grid { MinHeight = 38, Margin = new Thickness(0, 14, 0, 0) };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.ColumnDefinitions.Add(new ColumnDefinition());
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var name = TextLine(title, 12, TextPrimary, FontWeights.SemiBold); name.VerticalAlignment = VerticalAlignment.Center; name.TextTrimming = TextTrimming.CharacterEllipsis;
+        var row = new Grid { MinHeight = 32, Margin = new Thickness(0, 8, 0, 2) };
+        foreach (var width in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) row.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
+        var name = TextLine(title, 12.5, TextPrimary, FontWeights.SemiBold); name.VerticalAlignment = VerticalAlignment.Center; name.TextTrimming = TextTrimming.CharacterEllipsis;
         row.Children.Add(name);
-        if (state is not null) { state.Margin = new Thickness(12, 0, 12, 0); row.Children.Add(At(state, 1)); }
+        if (state is not null) { state.VerticalAlignment = VerticalAlignment.Center; state.Margin = new Thickness(10, 0, 12, 0); row.Children.Add(At(state, 1)); }
         if (action is not null) { action.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(At(action, 3)); }
         // A long name gives way to what is beside it, which keeps its whole width.
         static double Whole(FrameworkElement? element)
@@ -150,138 +169,134 @@ public sealed partial class SettingsWindow
             element.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             return element.DesiredSize.Width;
         }
+        name.ToolTip = title.Length > 40 ? title : null;
         row.SizeChanged += (_, e) => name.MaxWidth = Math.Max(40, e.NewSize.Width - Whole(state) - Whole(action) - 12);
         return row;
     }
 
-    private Border AgentPlaceLine(string words)
+    private TextBlock AgentPlaceLine(string words)
     {
-        var text = TextLine(words, 12, TextSecondary); text.TextWrapping = TextWrapping.Wrap;
-        return new Border { Child = text, MinHeight = 44, Padding = new Thickness(0, 13, 0, 13) };
+        var text = TextLine(words, 12, TextSecondary); text.TextWrapping = TextWrapping.Wrap; text.LineHeight = 18; text.Margin = new Thickness(0, 4, 0, 10);
+        return text;
     }
 
     // A WSL distribution's title. Its notices off: the tools are not looked for in it (reading it starts it, and without its notices
     // no session reaches BrimDeck), and the button turns them on and looks in it. Stopped: its tools were not read, so as not to
-    // start it.
-    private Grid AgentDistroPlace(string distro, bool noticesOn, bool looking, bool stopped)
+    // start it. listed: some of its tools stand under it.
+    private StackPanel AgentDistroPlace(string distro, bool noticesOn, bool looking, bool stopped, bool listed)
     {
-        FrameworkElement State(string words) => StatusLabel(words, AnswerDot(false, _palette.InputBorder), TextTertiary, null);
-        if (looking) return AgentPlace("WSL · " + distro, State(Loc.T("正在查找…", "Looking…")));
-        if (!noticesOn)
+        var place = new StackPanel(); string title = "WSL · " + distro;
+        Button Look(string words, string name, Action act)
         {
-            var look = ActionButton(Loc.T("开启通知并查找", "Turn on and look"), () => { EnableWslDistro(distro); FindAgents(distro); });
-            look.Style = (Style)FindResource("SettingsOutlineButton");
-            look.IsEnabled = !_agentsLooking;
-            AutomationProperties.SetName(look, Loc.T($"开启 {distro} 的通知并查找", $"Turn on {distro} notices and look"));
-            return AgentPlace("WSL · " + distro, State(Loc.T("未开启 WSL 通知", "WSL notices are off")), look);
+            var look = ActionButton(words, act); look.Style = (Style)FindResource("SettingsOutlineButton"); look.FontSize = 12.5; look.MinHeight = 30; look.Padding = new Thickness(13, 0, 13, 0);
+            look.IsEnabled = !_agentsLooking; AutomationProperties.SetName(look, name);
+            return look;
         }
-        if (!stopped) return AgentPlace("WSL · " + distro);
-        var state = State(Loc.T("未运行", "Not running"));
-        state.ToolTip = Loc.T("为免启动该发行版，打开本页时不读取它的设置。单击“重新查找”或开启其中的工具时读取。",
-            "This page does not read its settings, so that the distribution is not started. Select Look again or turn a tool on to read them.");
-        return AgentPlace("WSL · " + distro, state);
+        TextBlock State(string words) => TextLine(words, 12, TextSecondary);
+        if (looking) place.Children.Add(AgentPlace(title, State(Loc.T("正在查找…", "Looking…"))));
+        else if (!noticesOn)
+        {
+            place.Children.Add(AgentPlace(title, State(Loc.T("未开启 WSL 通知", "WSL notices are off")),
+                Look(Loc.T("开启通知并查找", "Turn on and look"), Loc.T($"开启 {distro} 的通知并查找", $"Turn on {distro} notices and look"), () => { EnableWslDistro(distro); FindAgents(distro); })));
+            if (!listed) place.Children.Add(AgentPlaceLine(Loc.T("开启后，BrimDeck 在该发行版中部署 brim，并查找其中的工具。", "Once on, BrimDeck sets brim up in the distribution and looks for the tools in it.")));
+        }
+        else if (stopped)
+        {
+            place.Children.Add(AgentPlace(title, State(Loc.T("未运行", "Not running")), Look(Loc.T("启动并查找", "Start and look"), Loc.T($"启动 {distro} 并查找", $"Start {distro} and look"), () => FindAgents(distro))));
+            place.Children.Add(AgentPlaceLine(Loc.T("为免启动该发行版，打开本页时不读取它的设置。", "This page does not read its settings, so that the distribution is not started.")));
+        }
+        else
+        {
+            place.Children.Add(AgentPlace(title));
+            if (!listed) place.Children.Add(AgentPlaceLine(Loc.T("未找到支持的工具", "No supported tool was found")));
+        }
+        return place;
     }
 
-    // The head: how many tools, the buttons for all of them, and the columns' titles.
-    private FrameworkElement AgentHead(List<AgentTarget> found, Dictionary<string, HookState> states, bool brim, IReadOnlyList<DesktopAgent> desktop)
+    // The head: how many tools, the columns' titles, and what can be done for all of them.
+    private FrameworkElement AgentHead(List<AgentTarget> found, bool brim, IReadOnlyList<DesktopAgent> desktop)
     {
-        var head = AgentGrid(34);
-        // The buttons' text is centred by its letters as drawn (InkCentredLabel); the titles are too, so the row's words line up.
-        static InkCentredText Title(TextBlock text, HorizontalAlignment across) => new(text) { HorizontalAlignment = across, VerticalAlignment = VerticalAlignment.Stretch };
-        var all = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
-        int count = found.Count + desktop.Count;
-        all.Children.Add(Title(TextLine(Loc.T($"{count} 个工具", Loc.Count(count, "tool", "tools")), 11, TextTertiary), HorizontalAlignment.Left));
-        bool Available(AgentTarget t) => (t.IsWsl || brim) && !_agentBusy.ContainsKey(t.Key);
-        IEnumerable<AgentTarget> Hooks(bool on) => found.Where(t => IsOn(states[t.Key]) != on && Available(t));
+        var head = AgentGrid(36);
+        TextBlock Title(string words) { var title = TextLine(words, 12, TextSecondary); title.HorizontalAlignment = HorizontalAlignment.Left; title.VerticalAlignment = VerticalAlignment.Center; return title; }
+        bool Available(AgentTarget t) => (t.IsWsl || brim) && StateOf(t) is not null && !_agentBusy.ContainsKey(t.Key);
+        IEnumerable<AgentTarget> Hooks(bool on) => found.Where(t => IsOn(StateOf(t)) != on && Available(t));
         List<DesktopAgent> Clients(bool on) => [.. desktop.Where(tool => S.AgentDesktopOn.Contains(tool.Id) != on && DesktopSwitchable(tool, brim))];
-        IEnumerable<AgentTarget> Outdated() => found.Where(t => states[t.Key] == HookState.Outdated && Available(t) && !_agentProblems.ContainsKey(t.Key));
+        IEnumerable<AgentTarget> Outdated() => found.Where(t => StateOf(t) == HookState.Outdated && Available(t) && !_agentProblems.ContainsKey(t.Key));
         void TurnAll(bool on)
         {
             TurnAgents(Hooks(on), on);
             TurnDesktop(Clients(on), on, all: on);
         }
-        var enable = TextAction(Loc.T("全部开启", "Turn all on"), () => TurnAll(true), true);
-        var disable = TextAction(Loc.T("全部关闭", "Turn all off"), () => TurnAll(false), true);
-        bool UpdateDoubao() => brim && S.AgentDesktopOn.Contains(DesktopAgents.Doubao) && _doubaoState == HookState.Outdated &&
+        bool UpdateDoubao() => brim && S.AgentDesktopOn.Contains(DesktopAgents.Doubao) && s_doubaoState == HookState.Outdated &&
             s_doubaoInstall is not (DoubaoInstall.Installing or DoubaoInstall.Updating);
-        var update = TextAction(Loc.T("全部更新", "Update all"), () =>
+        Button HeadAction(string words, Action act, double left, double right)
+        {
+            var button = ActionButton(words, act); button.FontSize = 12; button.Padding = new Thickness(7, 4, 7, 4); button.Margin = new Thickness(left - 8, 0, right - 8, 0); button.VerticalAlignment = VerticalAlignment.Center;
+            return button;
+        }
+        int count = found.Count + desktop.Count;
+        var names = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
+        names.Children.Add(Title(Loc.T($"{count} 个工具", Loc.Count(count, "tool", "tools"))));
+        Grid.SetColumnSpan(names, 2); head.Children.Add(names);
+        head.Children.Add(At(Title(Loc.T("审批", "Approvals")), 2));
+        string questions = Loc.T("提问", "Questions");
+        head.Children.Add(At(new HelpHeading(TextLine(questions, 12, TextSecondary), HelpIcon(questions, AnswersHelp, 14))
+            { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center }, 3));
+        var status = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left };
+        status.Children.Add(Title(Loc.T("状态", "Status"))); Grid.SetColumnSpan(status, 2); head.Children.Add(At(status, 4));
+        var update = HeadAction(Loc.T("全部更新", "Update all"), () =>
         {
             TurnAgents(Outdated(), on: true);
             if (UpdateDoubao()) AskUpdateDoubao();
-        }, true);
-        all.Children.Add(enable);
-        all.Children.Add(disable);
-        all.Children.Add(update);
-        var actions = new Border { Child = all, Height = 34 };
-        Grid.SetColumnSpan(actions, 3); head.Children.Add(actions);
-        var approvals = Title(TextLine(Loc.T("审批", "Approvals"), 11, TextTertiary), HorizontalAlignment.Center);
-        head.Children.Add(At(approvals, 2));
-        string questions = Loc.T("提问", "Questions");
-        head.Children.Add(At(new HelpHeading(TextLine(questions, 11, TextTertiary), HelpIcon(questions, AnswersHelp, 13))
-            { InkCentred = true, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Stretch }, 3));
-        head.Children.Add(At(Title(TextLine(Loc.T("开启", "On"), 11, TextTertiary), HorizontalAlignment.Right), 4));
-        // Keep the actions together above the column titles if they would run into “Approvals”.
-        head.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        head.RowDefinitions.Add(new RowDefinition { Height = new GridLength(34) });
-        foreach (UIElement child in head.Children) Grid.SetRow(child, 1);
-        void FitActions()
+        }, 10, 0);
+        update.SetResourceReference(ForegroundProperty, "SettingsAccentText");
+        status.Children.Add(update);
+        var disable = HeadAction(Loc.T("全部关闭", "Turn all off"), () => TurnAll(false), 0, 0);
+        var enable = HeadAction(Loc.T("全部开启", "Turn all on"), () => TurnAll(true), 12, 0);
+        var all = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        all.Children.Add(disable); all.Children.Add(enable);
+        Grid.SetColumnSpan(all, 2); head.Children.Add(At(all, 4));
+        // "Update all" moves beside the count where the status column has no room for it and the two others.
+        void Fit()
         {
-            double available = actions.ActualWidth - (head.ColumnDefinitions[2].ActualWidth + approvals.ActualWidth) / 2;
-            Grid.SetRow(actions, all.ActualWidth + 12 > available ? 0 : 1);
+            var any = new Size(double.PositiveInfinity, double.PositiveInfinity); status.Measure(any); update.Measure(any); all.Measure(any);
+            bool own = update.Parent == status; double alone = status.DesiredSize.Width - (own ? update.DesiredSize.Width : 0), room = head.ColumnDefinitions[4].ActualWidth + AgentSwitchWidth;
+            bool fits = room <= AgentSwitchWidth || alone + update.DesiredSize.Width + all.DesiredSize.Width + 8 <= room;
+            if (fits == own) return;
+            (own ? status : names).Children.Remove(update); (own ? names : status).Children.Add(update);
         }
-        actions.SizeChanged += (_, _) => FitActions();
-        all.SizeChanged += (_, _) => FitActions();
+        head.SizeChanged += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, Fit);
         _refreshAgentHead = () =>
         {
+            bool known = found.All(t => StateOf(t) is not null), someOn = found.Any(t => IsOn(StateOf(t))) || desktop.Any(tool => S.AgentDesktopOn.Contains(tool.Id));
+            bool someOff = found.Any(t => !IsOn(StateOf(t))) || desktop.Any(tool => !S.AgentDesktopOn.Contains(tool.Id));
+            enable.Visibility = known && someOff ? Visibility.Visible : Visibility.Collapsed; disable.Visibility = known && someOn ? Visibility.Visible : Visibility.Collapsed;
             enable.IsEnabled = Hooks(true).Any() || Clients(true).Count > 0;
             disable.IsEnabled = Hooks(false).Any() || Clients(false).Count > 0;
             update.Visibility = Outdated().Any() || UpdateDoubao() ? Visibility.Visible : Visibility.Collapsed;
+            Fit();
         };
         _refreshAgentHead();
         return head;
     }
 
-    private static bool IsOn(HookState state) => state is HookState.Installed or HookState.Outdated;
+    private static bool IsOn(HookState? state) => state is HookState.Installed or HookState.Outdated;
 
     private static string AnswersHelp() => Loc.T(
-        "可在岛上审批、可在岛上回答：岛上与工具内都可以处理，以先作出的决定为准。\n仅在岛上审批、仅在岛上回答：只在岛上处理，工具内不显示确认框。提示离开岛后，可在通知页继续处理；30 分钟内未处理时，改为在工具内显示。\n仅提醒：岛上只显示提醒，需回到工具内处理。\n不提醒：该工具不报告这一事件，岛上没有提示。\n带箭头的项目可以选择：单击后在“仅提醒”与“仅在岛上”两种方式之间选择。",
-        "On the island: Answer on the island or in the tool; the first answer counts.\nIsland only: Answered on the island only; the tool shows no prompt of its own. After the notice leaves the island, answer it on the notices page; if it is not answered within 30 minutes, the tool shows its prompt.\nNotice only: The island only tells you; answer in the tool.\nNo notice: The tool does not report it, so the island shows nothing.\nAn item with a list lets you choose between “Notice only” and “Island only”.");
-
-    // An action inside the page: plain text in the text color, a faint fill under the pointer. Its box reaches past the text on
-    // both sides, which the margins take back, so the text stands 18 DIP after what is before it.
-    private Button TextAction(string text, Action action, bool enabled)
-    {
-        var button = ActionButton(text, action);
-        button.FontSize = 11; button.Padding = new Thickness(7, 4, 7, 4); button.Margin = new Thickness(11, 0, -7, 0);
-        button.VerticalAlignment = VerticalAlignment.Center; button.IsEnabled = enabled;
-        return button;
-    }
+        "可在岛上审批、可在岛上回答：岛上与工具内都可以处理，以先作出的决定为准。\n仅在岛上审批、仅在岛上回答：只在岛上处理，工具内不显示确认框。提示离开岛后，可以在通知页继续处理；30 分钟内未处理时，改为在工具内显示。\n仅提醒：岛上只显示提醒，需要回到工具内处理。\n不提醒：该工具不报告这一事件，岛上没有提示。\n带箭头的项目可以选择“仅提醒”或“仅在岛上”。",
+        "On the island: Answer on the island or in the tool; the first answer counts.\nIsland only: Answered on the island only; the tool shows no prompt of its own. After the notice leaves the island, answer it on the notices page; if it is not answered within 30 minutes, the tool shows its prompt.\nNotice only: The island only tells you; answer in the tool.\nNo notice: The tool does not report it, so the island shows nothing.\nAn item with an arrow lets you choose between “Notice only” and “Island only”.");
 
     // One tool: its row, the rows of its apps where they answer differently, and its card while open.
     private FrameworkElement AgentToolRow(AgentTarget target, bool brim, bool showWslUser)
     {
         var harness = target.Harness;
-        bool on = IsOn(_agentStates[target.Key]);
         var forms = harness.Rows;
-        bool apart = forms[0].Name is not null;
-        var row = AgentGrid(44);
-        var icon = NoticeAppIcon(harness.Name, _app.Agents?.ToolIcon(harness.Id) ?? AgentIcons.Ref(harness.Id), 26, _app.Notices);
-        icon.HorizontalAlignment = HorizontalAlignment.Left; icon.VerticalAlignment = VerticalAlignment.Center;
-        row.Children.Add(icon);
-        var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
-        var name = TextLine(harness.Name, 13, TextPrimary, on ? FontWeights.SemiBold : FontWeights.Normal); name.TextTrimming = TextTrimming.CharacterEllipsis;
         // A WSL tool's distribution is its place's title; its Linux user is said where it is root or the tool is there twice.
-        string? subtitleText = harness.Components();
+        string? covers = harness.Components();
         if (target.Wsl is { } wsl)
-            subtitleText = wsl.Home == "/root" ? Loc.T("用户 root", "User root")
+            covers = wsl.Home == "/root" ? Loc.T("用户 root", "User root")
                 : showWslUser ? Loc.T("用户 ", "User ") + System.IO.Path.GetFileName(wsl.Home) : null;
-        labels.Children.Add(name);
-        if (subtitleText is not null)
-        {
-            var covers = TextLine(subtitleText, 11.5, TextTertiary); covers.TextWrapping = TextWrapping.Wrap;
-            labels.Children.Add(covers);
-        }
-        row.Children.Add(At(labels, 1));
+        var row = AgentNameRow(harness.Id, harness.Name, covers);
         var lines = new StackPanel();
         lines.Children.Add(row);
         var answers = new List<Action<bool>>();
@@ -289,78 +304,115 @@ public sealed partial class SettingsWindow
         {
             var line = row;
             string label = harness.Name;
-            if (apart)
+            if (form.Name is { } app)
             {
-                string app = form.Name!();
                 line = AgentGrid(32);
-                var title = TextLine(app, 12, TextSecondary); title.VerticalAlignment = VerticalAlignment.Center;
+                var title = TextLine(app(), 12.5, TextSecondary); title.VerticalAlignment = VerticalAlignment.Center; title.TextTrimming = TextTrimming.CharacterEllipsis; title.Margin = new Thickness(0, 0, 10, 0);
                 line.Children.Add(At(title, 1));
                 lines.Children.Add(line);
-                label += " " + app;
+                label += " " + app();
             }
             answers.Add(AgentAnswers(line, harness.Id, label, form.Approvals, form.Questions, form.QuestionsNote));
         }
         string toggleLabel = target.Wsl is { } wslLabel ? $"{harness.Name} (WSL · {wslLabel.Distro})" : harness.Name;
-        return AgentRow(target.Key, target.SeenKey, toggleLabel, row, lines, apart, name, answers,
-            () => IsOn(_agentStates[target.Key]), () => target.IsWsl || brim,
-            () => AgentStatus(target, _agentStates[target.Key]), value => TurnAgents([target], value, one: true));
+        return AgentRow(target.Key, target.SeenKey, harness.Name, toggleLabel, row, lines, answers,
+            () => StateOf(target) is { } state ? IsOn(state) : null, () => target.IsWsl || brim,
+            () => StateOf(target) is { } state ? AgentStatus(target, state) : AgentUnread, value => TurnAgents([target], value, one: true));
     }
 
+    // A tool's icon, its name and what it covers.
+    private Grid AgentNameRow(string id, string title, string? covers)
+    {
+        var row = AgentGrid(52);
+        var icon = NoticeAppIcon(title, _app.Agents?.ToolIcon(id) ?? AgentIcons.Ref(id), 26, _app.Notices);
+        icon.HorizontalAlignment = HorizontalAlignment.Left; icon.VerticalAlignment = VerticalAlignment.Center;
+        row.Children.Add(icon);
+        var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 6, 10, 6) };
+        var name = TextLine(title, 14); name.TextTrimming = TextTrimming.CharacterEllipsis;
+        labels.Children.Add(name);
+        if (covers is not null)
+        {
+            var under = TextLine(covers, 12, TextSecondary); under.TextWrapping = TextWrapping.Wrap; under.Margin = new Thickness(0, 1, 0, 0);
+            labels.Children.Add(under);
+        }
+        row.Children.Add(At(labels, 1));
+        return row;
+    }
+
+    // Fills a line's two answers; called again, it changes only what differs.
     private Action<bool> AgentAnswers(Grid row, string id, string label, AgentAnswer approvals, AgentAnswer questions, Func<string>? note)
     {
-        var approval = new Border();
-        var question = new Border();
+        var approval = new Border(); var question = new Border(); (bool, bool, bool)? shown = null;
         row.Children.Add(At(approval, 2));
         row.Children.Add(At(question, 3));
         return on =>
         {
-            approval.Child = AnswerCell(id, approvals, false, on, label + " " + Loc.T("审批", "Approvals"), null);
-            question.Child = AnswerCell(id, questions, true, on, label + " " + Loc.T("提问", "Questions"), note);
+            var now = (on, S.AgentApprovalsHeld.Contains(id), S.AgentQuestionsHeld.Contains(id));
+            if (shown == now) return;
+            bool focused = row.IsKeyboardFocusWithin;
+            if (shown is not { } was || was.Item1 != on || was.Item2 != now.Item2) approval.Child = AnswerCell(id, approvals, false, on, label + " " + Loc.T("审批", "Approvals"), null);
+            if (shown is not { } then || then.Item1 != on || then.Item3 != now.Item3) question.Child = AnswerCell(id, questions, true, on, label + " " + Loc.T("提问", "Questions"), note);
+            shown = now;
+            if (focused && !row.IsKeyboardFocusWithin) Descendants(row).OfType<Button>().FirstOrDefault()?.Focus();
         };
     }
 
-    // Keep the switch loaded, including when the write finishes before the first frame of its slide.
-    private FrameworkElement AgentRow(string key, string seenKey, string label, Grid row, StackPanel lines, bool apart, TextBlock name,
-        List<Action<bool>> answers, Func<bool> isOn, Func<bool> enabled,
-        Func<(FrameworkElement? Status, FrameworkElement? Card)> details, Action<bool> change)
-    {
-        var host = new Grid();
-        host.Children.Add(new Border { Child = lines, Padding = new Thickness(0, 5, 0, apart ? 9 : 5) });
-        var end = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-        var toggle = new CheckBox { Style = (Style)FindResource("SettingsToggle"), Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
-        AutomationProperties.SetName(toggle, Loc.T("开启 ", "Turn on ") + label);
-        end.Children.Add(toggle);
-        row.Children.Add(At(end, 4));
+    // A tool's status, and its card's content (null when it has nothing more to say). No words: nothing is shown.
+    private enum AgentDot { None, Good, Caution, Bad }
+    private sealed record AgentState(string Words, AgentDot Dot = AgentDot.None, IReadOnlyList<FrameworkElement>? Card = null);
 
-        bool updating = false;
-        bool? shown = null;
-        void Refresh()
+    private static AgentState AgentUnread => new(Loc.T("正在读取…", "Reading…"));
+
+    // The row's switch, status and card. isOn: null until it is read. The switch stays loaded, including when the write finishes before the first frame of its slide.
+    private FrameworkElement AgentRow(string key, string seenKey, string tool, string label, Grid row, StackPanel lines,
+        List<Action<bool>> answers, Func<bool?> isOn, Func<bool> enabled, Func<AgentState> details, Action<bool> change)
+    {
+        var host = new Border { Child = lines, Background = Brushes.Transparent, Padding = new Thickness(0, 0, 0, lines.Children.Count > 1 ? 4 : 0) };
+        var toggle = new CheckBox { Style = (Style)FindResource("SettingsToggle"), Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(toggle, Loc.T("开启 ", "Turn on ") + label);
+        row.Children.Add(At(toggle, 5));
+        var status = new Border(); row.Children.Add(At(status, 4));
+        var card = new Border { Background = UI.Brush(Inset), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 10, 14, 12), Margin = new Thickness(AgentIconWidth, 2, 0, 10), Visibility = Visibility.Collapsed };
+        lines.Children.Add(card);
+
+        bool updating = false, shownOnce = false; bool? shown = null;
+        void Refresh(bool again)
         {
-            bool on = isOn();
-            updating = true;
+            bool? known = isOn(); bool on = known == true, busy = _agentBusy.ContainsKey(key);
+            // A refresh of the whole page: only what the settings changed meanwhile.
+            if (!again && shown == on) { foreach (var fill in answers) fill(on); return; }
+            updating = true; bool arrived = toggle.Visibility != Visibility.Visible && known is not null;
+            toggle.Visibility = known is null && !busy ? Visibility.Hidden : Visibility.Visible;
             toggle.IsChecked = _agentBusy.GetValueOrDefault(key, on);
             toggle.IsEnabled = enabled();
-            toggle.IsHitTestVisible = !_agentBusy.ContainsKey(key);
+            toggle.IsHitTestVisible = !busy;
             updating = false;
-            if (shown is not null && _agentBusy.ContainsKey(key)) return;
+            if (shown is not null && busy) { card.Visibility = Visibility.Collapsed; return; }
             if (S.AgentHarnessesSeen.Contains(seenKey)) _agentSeenRows.Add(key);
             else _agentSeenRows.Remove(key);
-            if (shown != on)
+            foreach (var fill in answers) fill(on);
+            shown = on;
+            bool focused = status.IsKeyboardFocusWithin || card.IsKeyboardFocusWithin;
+            var state = details(); bool open = state.Card is not null && _agentOpen.Contains(key);
+            if (state.Card is null) _agentOpen.Remove(key);
+            Button? opens = null;
+            if (state.Words.Length == 0) status.Child = null;
+            else if (state.Card is null) status.Child = StateCell(state.Words, state.Dot, false, out _);
+            else
             {
-                name.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
-                foreach (var fill in answers) fill(on);
-                shown = on;
+                status.Child = StateCell(state.Words, state.Dot, true, out opens, open);
+                AutomationProperties.SetName(opens!, tool + " " + state.Words); AutomationProperties.SetItemStatus(opens!, open ? Loc.T("已展开", "Expanded") : Loc.T("已收起", "Collapsed"));
+                opens!.Click += (_, _) => { if (!_agentOpen.Remove(key)) _agentOpen.Add(key); using (OwnFonts()) Refresh(true); if (_agentOpen.Contains(key)) Soft.Enter(card); };
             }
-            if (end.Children.Count > 1) end.Children.RemoveAt(0);
-            if (host.Children.Count > 1) host.Children.RemoveAt(1);
-            Panel.SetZIndex(host, 0);
-            var (status, card) = details();
-            if (status is not null) { status.Margin = new Thickness(0, 0, 10, 0); end.Children.Insert(0, status); }
-            if (card is not null) AttachAgentCard(host, key, status, card);
-            else if (_agentFlyout == key) { _agentFlyout = null; _agentFlyoutCard = _agentFlyoutAnchor = null; }
+            var parts = new StackPanel();
+            if (open) foreach (var part in state.Card!) { if (parts.Children.Count > 0) part.Margin = new Thickness(part.Margin.Left, part.Margin.Top + 6, part.Margin.Right, part.Margin.Bottom); parts.Children.Add(part); }
+            card.Child = parts; card.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            if (arrived && shownOnce) { Soft.Enter(toggle, 0); Soft.Enter(status, 0); }
+            shownOnce = true;
+            if (focused) { if (opens is not null) opens.Focus(); else toggle.Focus(); }
         }
-        _agentRows[key] = Refresh;
-        Refresh();
+        _agentRows[key] = Refresh; _agentHosts[key] = host;
+        Refresh(true);
         void Changed(object sender, RoutedEventArgs e)
         {
             if (updating) return;
@@ -372,119 +424,73 @@ public sealed partial class SettingsWindow
         return host;
     }
 
-    // A tool's lines, and the card that hangs under its status while open. key: the tool's, as _agentFlyout names the open card.
-    private void AttachAgentCard(Grid host, string key, FrameworkElement? status, FrameworkElement card)
-    {
-        // The card hangs under the status, at the row's right edge, over the rows below; it takes no room of its own.
-        var layer = new Canvas { Height = 0, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 46, 0, 0) };
-        Canvas.SetRight(card, 0); Canvas.SetTop(card, 0);
-        layer.Children.Add(card);
-        host.Children.Add(layer);
-        var statusButton = status?.Tag as Button;
-        void Show(bool open)
-        {
-            card.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-            Panel.SetZIndex(host, open ? 1 : 0);
-            if (statusButton is not null) AutomationProperties.SetItemStatus(statusButton, open ? Loc.T("已展开", "Expanded") : Loc.T("已收起", "Collapsed"));
-            if (open) { _agentFlyout = key; _agentFlyoutCard = card; _agentFlyoutAnchor = statusButton; }
-            else if (_agentFlyoutCard == card) { _agentFlyout = null; _agentFlyoutCard = null; _agentFlyoutAnchor = null; }
-        }
-        card.Tag = (Action<bool>)Show;
-        if (statusButton is not null) statusButton.Click += (_, _) =>
-        {
-            bool open = card.Visibility != Visibility.Visible;
-            CloseAgentFlyout(false);
-            Show(open);
-            if (open) FocusAgentFlyout(card);
-        };
-        Show(_agentFlyout == key);
-        // A card opened by turning the tool on moves the focus into it once it shows.
-        if (_agentFlyout == key) card.Loaded += (_, _) => { if (card.IsKeyboardFocusWithin || _agentFlyoutCard != card) return; FocusAgentFlyout(card); };
-    }
-
-    // Where one of a row's approvals or questions is answered: a dot and the words, as the design's columns say. A choice reads
-    // the same, with a small arrow after the words that hangs outside them, so that the words stand where they would without it;
-    // while the tool is on, the whole is a button that opens the two ways to choose from.
+    // Where one of a row's approvals or questions is answered: a dot and the words. A choice reads the same, with a small arrow
+    // after the words; while the tool is on, the whole is a button that opens the two ways to choose from.
     private FrameworkElement AnswerCell(string tool, AgentAnswer answer, bool question, bool on, string label, Func<string>? note)
     {
         bool held = answer == AgentAnswer.Choice && (question ? S.AgentQuestionsHeld : S.AgentApprovalsHeld).Contains(tool);
-        string both = question ? Loc.T("可在岛上回答", "On the island") : Loc.T("可在岛上审批", "On the island");
-        string island = question ? Loc.T("仅在岛上回答", "Island only") : Loc.T("仅在岛上审批", "Island only");
-        string tell = Loc.T("仅提醒", "Notice only"), none = Loc.T("不提醒", "No notice");
-        // The words, whether the dot is filled (null: no dot), and their color; a tool that is off draws them all lighter.
-        (string words, bool? dot, string color) = answer switch
+        string island = question ? Loc.T("仅在岛上回答", "Island only") : Loc.T("仅在岛上审批", "Island only"), tell = Loc.T("仅提醒", "Notice only");
+        var (words, dot) = answer switch
         {
-            AgentAnswer.Both => (both, true, TextPrimary),
-            AgentAnswer.Notice => (tell, false, TextSecondary),
-            AgentAnswer.Choice when held => (island, true, TextPrimary),
-            AgentAnswer.Choice => (tell, false, TextSecondary),
-            _ => (none, (bool?)null, TextTertiary)
+            AgentAnswer.Both => (question ? Loc.T("可在岛上回答", "On the island") : Loc.T("可在岛上审批", "On the island"), AgentDot.Good),
+            AgentAnswer.Choice when held => (island, AgentDot.Good),
+            AgentAnswer.Notice or AgentAnswer.Choice => (tell, AgentDot.None),
+            _ => (Loc.T("不提醒", "No notice"), AgentDot.None)
         };
-        if (!on) color = TextTertiary;
-        var text = TextLine(words, 12, color); text.LineHeight = 18; text.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
-        FrameworkElement content;
-        if (dot is { } filled)
-        {
-            var mark = AnswerDot(filled, filled ? _palette.Positive : _palette.InputBorder);
-            if (!on) mark.Opacity = .55;
-            var arrow = answer == AgentAnswer.Choice ? SmallChevron(color) : null;
-            content = new AgentMark(new StepLine(mark, text, 7), mark, arrow, 5, hang: true);
-        }
-        else content = text;
-        content.HorizontalAlignment = HorizontalAlignment.Center; content.VerticalAlignment = VerticalAlignment.Center;
-        if (note is not null) content.ToolTip = note();
-        if (answer != AgentAnswer.Choice || !on) return content;
-        return AnswerChoice(tool, question, held, content, label, tell, island);
-    }
-
-    // The two ways of a choice, in the settings' usual pop-up list.
-    private FrameworkElement AnswerChoice(string tool, bool question, bool held, FrameworkElement content, string label, string tell, string island)
-    {
-        // The fill under the pointer reaches 8 DIP before the dot and 22 after the words, over the arrow; the margins take that back,
-        // so that the choice is laid out as wide as the dot and the words, which stay centered in the column however narrow it is.
-        var button = new Button { Style = (Style)FindResource("SettingsButton"), ToolTip = content.ToolTip };
-        content.ToolTip = null;
-        var holder = new InkFill(button, (AgentMark)content, new Thickness(8, 3, 22, 3));
-        holder.Margin = new Thickness(-8, 0, -22, 0); holder.HorizontalAlignment = HorizontalAlignment.Center; holder.VerticalAlignment = VerticalAlignment.Center;
+        var cell = StateCell(words, dot, answer == AgentAnswer.Choice, out var button);
+        if (note is not null) (button ?? cell).ToolTip = note();
+        if (!on) { cell.Opacity = .5; if (button is not null) { button.IsEnabled = false; button.Focusable = false; } }
+        if (button is null) return cell;
         AutomationProperties.SetName(button, label);
         AutomationProperties.SetItemStatus(button, held ? island : tell);
         var menu = new Popup { PlacementTarget = button, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, VerticalOffset = 4 };
-        var items = new StackPanel { MinWidth = 150 };
-        foreach (var (choice, words) in new[] { (false, tell), (true, island) })
+        UIElement Choices()
         {
-            var item = MenuEntry(words, "", true, choice == held);
-            AutomationProperties.SetName(item, words);
-            item.Click += (_, _) =>
+            var items = new StackPanel { MinWidth = 150 };
+            foreach (var (choice, name) in new[] { (false, tell), (true, island) })
             {
-                menu.IsOpen = false;
-                PopupMotion.AfterClose(() =>
+                var item = MenuEntry(name, "", true, choice == held);
+                AutomationProperties.SetName(item, name);
+                item.Click += (_, _) =>
                 {
-                    if (choice != held) Change(s =>
+                    menu.IsOpen = false;
+                    PopupMotion.AfterClose(() =>
                     {
-                        var list = question ? s.AgentQuestionsHeld : s.AgentApprovalsHeld;
-                        list.Remove(tool);
-                        if (choice) list.Add(tool);
+                        if (choice != held) Change(s =>
+                        {
+                            var list = question ? s.AgentQuestionsHeld : s.AgentApprovalsHeld;
+                            list.Remove(tool);
+                            if (choice) list.Add(tool);
+                        });
                     });
-                    ShowPage(AgentsSettingsPage);
-                });
-            };
-            items.Children.Add(item);
+                };
+                items.Children.Add(item);
+            }
+            return new Border { Child = items, Background = UI.Brush(_palette.Popup), BorderBrush = UI.Brush(_palette.Border), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(5) };
         }
-        menu.Child = new Border { Child = items, Background = UI.Brush(_palette.Popup), BorderBrush = UI.Brush(_palette.Border), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(5) };
-        TogglePopup(button, menu);
-        return holder;
+        TogglePopup(button, menu, Choices);
+        return cell;
     }
 
-    // A dot, its words and an arrow over a button that holds no content of its own: laid out apart from the button's template,
-    // the dot and the arrow stay on the middle of the words' ink, as they are where no button is (StepLine). inset: the room the
-    // button's fill takes around them. The button is the holder's Tag.
-    private static Grid OverButton(Button button, FrameworkElement mark, Thickness inset)
+    // A dot and its words in a cell of the table. opens: with a small arrow after the words, over a button that takes the click; up
+    // turns the arrow. The dot is on the middle of the letters as drawn (StepLine).
+    private FrameworkElement StateCell(string words, AgentDot dot, bool opens, out Button? button, bool up = false)
     {
-        button.Padding = new Thickness(0);
-        mark.IsHitTestVisible = false; mark.Margin = inset; mark.HorizontalAlignment = HorizontalAlignment.Left; mark.VerticalAlignment = VerticalAlignment.Center;
-        var holder = new Grid { Tag = button };
-        holder.Children.Add(button); holder.Children.Add(mark);
-        return holder;
+        var text = TextLine(words, 12, TextSecondary); text.LineHeight = 18; text.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+        var mark = AnswerDot(dot != AgentDot.None, dot switch { AgentDot.Good => _palette.Positive, AgentDot.Caution => _palette.Caution, AgentDot.Bad => _palette.Negative, _ => _palette.InputBorder });
+        FrameworkElement? arrow = null;
+        if (opens)
+        {
+            var path = Stroke(up ? "M 1.5,6 L 4.5,3 L 7.5,6" : "M 1.5,3 L 4.5,6 L 7.5,3", 9, 9, TextSecondary); path.StrokeThickness = 1.3;
+            // Placed on the dot's middle (AgentMark), not moved to whole pixels again.
+            arrow = new Border { Width = 9, Height = 9, Child = path, UseLayoutRounding = false };
+        }
+        var content = new AgentMark(new StepLine(mark, text, 6), mark, arrow, 5) { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+        button = null;
+        if (!opens) { AutomationProperties.SetName(content, words); return content; }
+        // The fill under the pointer reaches 7 DIP before the dot and past the arrow; the margins take that back, so the dots stay in one line down the column.
+        button = new Button { Style = (Style)FindResource("SettingsButton") };
+        return new InkFill(button, content, new Thickness(7, 3, 18, 3)) { Margin = new Thickness(-7, 0, -18, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
     }
 
     // A status dot of 7 DIP: filled, or a ring of the given color.
@@ -492,17 +498,8 @@ public sealed partial class SettingsWindow
         ? new Ellipse { Width = 7, Height = 7, Fill = UI.Brush(color) }
         : new Ellipse { Width = 7, Height = 7, Stroke = UI.Brush(color), StrokeThickness = 1.5, Fill = Brushes.Transparent };
 
-    // The small downward arrow after a choice's or a status's words, drawn in a fixed 9 DIP box by its center (StatusLabel keeps
-    // a box of this size empty where a status has no arrow).
-    private static FrameworkElement SmallChevron(string color)
-    {
-        var path = Stroke("M 1.5,3 L 4.5,6 L 7.5,3", 9, 9, color); path.StrokeThickness = 1.3;
-        // Placed on the dot's middle (AgentMark), not moved to whole pixels again.
-        return new Border { Width = 9, Height = 9, Child = path, UseLayoutRounding = false };
-    }
-
-    // A tool's status beside its switch, and the card it opens (null when it has nothing more to say).
-    private (FrameworkElement? Status, FrameworkElement? Card) AgentStatus(AgentTarget target, HookState state)
+    // A tool's status beside its switch, and the card it opens.
+    private AgentState AgentStatus(AgentTarget target, HookState state)
     {
         var harness = target.Harness;
         string FileName()
@@ -510,55 +507,48 @@ public sealed partial class SettingsWindow
             string PathOf(AgentHarness tool) => target.Wsl is { } wsl ? WslAgentHarnesses.DisplayFile(wsl, tool) : AgentFilePath(tool);
             return harness.Cli is { } cli ? PathOf(harness) + "\n" + PathOf(cli) : PathOf(harness);
         }
+        string turn = Loc.T(harness.Name[^1] < 128 ? $"在 {harness.Name} 中开始一轮对话。收到会话后，此处显示“已连接”。" : $"在{harness.Name}中开始一轮对话。收到会话后，此处显示“已连接”。",
+            $"start a turn in {harness.Name}. Once a session arrives, this shows “Connected”.");
         if (_agentProblems.TryGetValue(target.Key, out var problem))
-        {
-            string title = problem.On ? Loc.T("开启失败", "Could not turn on") : Loc.T("关闭失败", "Could not turn off");
-            return StatusWithCard(harness.Name, title, true, title, [Paragraph(problem.Reason), PathLine(FileName())]);
-        }
+            return new(problem.On ? Loc.T("开启失败", "Could not turn on") : Loc.T("关闭失败", "Could not turn off"), AgentDot.Bad,
+                [Paragraph(problem.Reason), Muted(FileName()), CardButtons(CardButton(Loc.T("重试", "Try again"), () => TurnAgents([target], problem.On, one: true)))]);
         switch (state)
         {
             case HookState.Unreadable:
-                return StatusWithCard(harness.Name, Loc.T("无法读取设置", "Settings unreadable"), true, Loc.T("设置文件无法读取", "The settings file cannot be read"),
-                    [Paragraph(Loc.T("BrimDeck 没有修改这个文件。请检查文件内容后重新开启。", "BrimDeck left the file as it is. Check its contents, then install again.")), PathLine(FileName())]);
+                return new(Loc.T("无法读取设置", "Settings unreadable"), AgentDot.Bad,
+                    [Paragraph(Loc.T("设置文件无法读取。BrimDeck 没有修改这个文件，请检查文件内容后重新开启。", "The settings file cannot be read. BrimDeck left it as it is; check its contents, then turn the tool on again.")), Muted(FileName())]);
             case HookState.Outdated:
                 bool plugin = harness.Plugin is not null && harness.Id != "kiro";
-                var update = ActionButton(plugin ? Loc.T("更新插件", "Update plugin") : Loc.T("更新 Hooks", "Update the hooks"),
-                    () => TurnAgents([target], on: true, one: true), primary: true);
-                update.Padding = new Thickness(14, 6, 14, 6); update.HorizontalAlignment = HorizontalAlignment.Left; update.Margin = new Thickness(0, 2, 0, 0);
-                return StatusWithCard(harness.Name, Loc.T("需要更新", "Needs update"), true,
-                    plugin ? Loc.T("插件需要更新", "Plugin update available") : Loc.T("Hooks 需要更新", "The hooks need an update"),
+                return new(Loc.T("需要更新", "Needs update"), AgentDot.Caution,
                     [Paragraph(plugin ? Loc.T($"BrimDeck 的插件或安装位置已变化。更新后，{harness.Name} 将使用新版插件。",
                         $"The plugin or BrimDeck’s location changed. Update the plugin for {harness.Name}.")
-                        : Loc.T("BrimDeck 的位置或 Hooks 的内容已变化。", "BrimDeck moved or the hooks changed.")), update]);
+                        : Loc.T("BrimDeck 的位置或 Hooks 的内容已变化。", "BrimDeck moved or the hooks changed.")),
+                    CardButtons(CardButton(plugin ? Loc.T("更新插件", "Update plugin") : Loc.T("更新 Hooks", "Update the hooks"), () => TurnAgents([target], on: true, one: true), primary: true))]);
             // A distribution whose notices are off says so on its title; its tools have nothing more to say.
             case HookState.Installed when target.NeedsWslNotices(S):
-                return (null, null);
+                return new("");
             case HookState.Installed when target.Wsl is { } wslTarget
                 && WslAgentHarnesses.InstalledStatus(
                     s_agentWslHasBrim.TryGetValue(target.Key, out var present) ? present : null,
                     S.AgentHarnessesSeen.Contains(target.SeenKey)) is var wslStatus
                 && wslStatus != WslInstalledState.Ready:
                 if (wslStatus == WslInstalledState.MissingRuntime)
-                    return StatusWithCard(harness.Name, Loc.T("缺少 brim", "brim missing"), true, Loc.T("未找到此用户的 brim 运行时", "brim runtime not found for this WSL user"),
-                        [Paragraph(Loc.T($"Hooks 指向 {wslTarget.BrimPath}，但该用户目录下缺少完整的 brim / brimdeck-agent 运行时（仅复制包装脚本无法运行）。WSL 通知仅自动部署到发行版的默认用户目录；请改在默认用户下使用该工具，或将该发行版默认用户切换为当前用户后重新开启 WSL 通知。",
-                            $"Hooks invoke {wslTarget.BrimPath}, but this user’s home is missing the brim / brimdeck-agent runtime (copying the wrapper script alone will not run). WSL notices deploy only to the distribution’s default user; use this tool under the default user, or switch the distribution’s default user to this user and re-enable WSL notices.")), PathLine(wslTarget.BrimPath), PathLine(wslTarget.AgentPath)]);
-                return (StatusLabel(Loc.T("已连接", "Connected"), AnswerDot(true, _palette.Positive), TextSecondary, null), null);
+                    return new(Loc.T("缺少 brim", "brim missing"), AgentDot.Bad,
+                        [Paragraph(Loc.T($"未找到此用户的 brim 运行时。Hooks 指向 {wslTarget.BrimPath}，但该用户目录下缺少完整的 brim / brimdeck-agent 运行时（仅复制包装脚本无法运行）。WSL 通知仅自动部署到发行版的默认用户目录；请改在默认用户下使用该工具，或将该发行版默认用户切换为当前用户后重新开启 WSL 通知。",
+                            $"The brim runtime was not found for this WSL user. Hooks invoke {wslTarget.BrimPath}, but this user’s home is missing the brim / brimdeck-agent runtime (copying the wrapper script alone will not run). WSL notices deploy only to the distribution’s default user; use this tool under the default user, or switch the distribution’s default user to this user and re-enable WSL notices.")), Muted(wslTarget.BrimPath + "\n" + wslTarget.AgentPath)]);
+                return new(Loc.T("已连接", "Connected"), AgentDot.Good);
             case HookState.Installed when !target.IsWsl && S.AgentHarnessesSeen.Contains(target.SeenKey):
-                return (StatusLabel(Loc.T("已连接", "Connected"), AnswerDot(true, _palette.Positive), TextSecondary, null), null);
+                return new(Loc.T("已连接", "Connected"), AgentDot.Good);
             case HookState.Installed when target.Steps.Count > 0:
-                string steps = target.Steps.Count == 1 ? Loc.T("还需完成一步", "One more step") : Loc.T("还需完成两步", "Two more steps");
                 var body = new List<FrameworkElement>();
                 if (target.Steps.Count == 1) body.Add(Paragraph(target.Steps[0]()));
                 else for (int i = 0; i < target.Steps.Count; i++) body.Add(NumberedStep(i + 1, target.Steps[i]()));
-                var after = TextLine(Loc.T($"完成后，在 {harness.Name} 中开始一轮对话。收到会话后，此处显示“已连接”。", $"Then start a turn in {harness.Name}. Once a session arrives, this shows “Connected”."), 11.5, TextSecondary);
-                after.TextWrapping = TextWrapping.Wrap; after.LineHeight = 18; after.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
-                var line = new Border { Child = after, BorderBrush = UI.Brush(_palette.RowDivider), BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 9, 0, 0) };
-                body.Add(line);
-                return StatusWithCard(harness.Name, steps, false, Loc.T("开启后", "After turning it on, ") + (Loc.IsEnglish ? steps.ToLower(CultureInfo.InvariantCulture) : steps), body);
+                body.Add(Muted(Loc.T("完成后，" + turn, "Then " + turn)));
+                return new(target.Steps.Count == 1 ? Loc.T("还需完成一步", "One more step") : Loc.T("还需完成两步", "Two more steps"), AgentDot.Caution, body);
             case HookState.Installed:
-                return (StatusLabel(Loc.T("尚未收到会话", "No session yet"), AnswerDot(false, _palette.Caution), TextSecondary, null), null);
+                return new(Loc.T("尚未收到会话", "No session yet"), AgentDot.None, [Muted(Loc.T("请" + turn, "To connect it, " + turn))]);
             default:
-                return (null, null);
+                return new(Loc.T("未开启", "Off"));
         }
     }
 
@@ -569,42 +559,17 @@ public sealed partial class SettingsWindow
         return home.Length > 0 && file.StartsWith(home + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ? "%USERPROFILE%" + file[home.Length..] : file;
     }
 
-    // A status that opens a card: problem draws it in the error color; otherwise it waits for something to be done (an amber ring).
-    // quiet: nothing is left to do, only something to know (a grey ring).
-    private (FrameworkElement Status, FrameworkElement Card) StatusWithCard(string tool, string status, bool problem, string title, IReadOnlyList<FrameworkElement> body, bool quiet = false)
-    {
-        string color = problem ? _palette.Negative : TextSecondary;
-        var label = StatusLabel(status, AnswerDot(problem, problem ? _palette.Negative : quiet ? _palette.InputBorder : _palette.Caution), color, SmallChevron(color));
-        var button = new Button { Style = (Style)FindResource("SettingsGlyphButton") };
-        AutomationProperties.SetName(button, tool + " " + status);
-        var holder = OverButton(button, label, new Thickness(0));
-        holder.VerticalAlignment = VerticalAlignment.Center;
-        var card = AgentFlyout(title, body);
-        return (holder, card);
-    }
-
-    // A status without a card keeps the arrow's room empty, so that every status's words end at the same place, the arrows
-    // standing in a column of their own after them.
-    private FrameworkElement StatusLabel(string words, Ellipse dot, string color, FrameworkElement? arrow)
-    {
-        var text = TextLine(words, 11.5, color);
-        var mark = new AgentMark(new StepLine(dot, text, 6), dot, arrow ?? new Border { Width = 9, Height = 9 }, 5, hang: false) { VerticalAlignment = VerticalAlignment.Center };
-        if (arrow is null) AutomationProperties.SetName(mark, words);
-        return mark;
-    }
-
+    // ---- What a card holds ----
     private TextBlock Paragraph(string words)
     {
-        var text = TextLine(words, 12, TextPrimary);
-        text.TextWrapping = TextWrapping.Wrap; text.LineHeight = 18.5; text.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+        var text = TextLine(words, 12.5);
+        text.TextWrapping = TextWrapping.Wrap; text.LineHeight = 19; text.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
         return text;
     }
-
-    private TextBlock PathLine(string file)
+    private TextBlock Muted(string words)
     {
-        var path = TextLine(file, 11, TextSecondary);
-        path.FontFamily = new FontFamily("Cascadia Mono, Consolas"); path.TextWrapping = TextWrapping.Wrap;
-        return path;
+        var text = Paragraph(words); text.SetResourceReference(TextBlock.ForegroundProperty, "SettingsTextSecondary");
+        return text;
     }
 
     // A step with its number in a small circle, the circle on the middle of the step's first line.
@@ -616,71 +581,22 @@ public sealed partial class SettingsWindow
         return new StepLine(circle, Paragraph(words), 9, digit);
     }
 
-    // The card: a title with the close button at its top right, then the content, 9 DIP apart, 348 DIP wide, radius 8. It has no
-    // shadow, as the settings' pop-up lists have none: at the page's right edge the scrolled page would cut it off.
-    private FrameworkElement AgentFlyout(string title, IReadOnlyList<FrameworkElement> body)
+    private Button CardButton(string words, Action action, bool primary = false)
     {
-        var content = new StackPanel();
-        var head = new DockPanel { Margin = new Thickness(0, -4, -6, -2) };
-        var close = GlyphButton("M 1,1 L 10,10 M 10,1 L 1,10", 11, 11, Loc.T("关闭", "Close"), () => CloseAgentFlyout(true));
-        close.Width = 26; close.Height = 26; close.ToolTip = null;
-        DockPanel.SetDock(close, Dock.Right); head.Children.Add(close);
-        var heading = TextLine(title, 13, TextPrimary, FontWeights.SemiBold); heading.VerticalAlignment = VerticalAlignment.Center; heading.TextWrapping = TextWrapping.Wrap;
-        head.Children.Add(heading);
-        content.Children.Add(head);
-        foreach (var part in body) { part.Margin = new Thickness(part.Margin.Left, part.Margin.Top + 9, part.Margin.Right, part.Margin.Bottom); content.Children.Add(part); }
-        var card = new Border { Child = content, Width = 348, Background = UI.Brush(_palette.Popup), BorderBrush = UI.Brush(_palette.Border), BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 12, 14, 14) };
-        var stack = new Grid { Width = 348 };
-        stack.Children.Add(card);
-        AutomationProperties.SetName(stack, title);
-        return stack;
+        var button = ActionButton(words, action, primary: primary);
+        if (!primary) button.Style = (Style)FindResource("SettingsOutlineButton");
+        button.FontSize = 12.5; button.MinHeight = 30; button.Padding = new Thickness(13, 0, 13, 0);
+        return button;
     }
-
-    // Closes the open card; focus: back to its status, as after Escape or the close button.
-    private void CloseAgentFlyout(bool focus)
+    private static WrapPanel CardButtons(params Button[] buttons)
     {
-        if (_agentFlyoutCard is not { Tag: Action<bool> show } card) return;
-        var anchor = _agentFlyoutAnchor;
-        show(false);
-        if (focus && anchor is { Focusable: true }) anchor.Focus();
-        _ = card;
-    }
-
-    private static void FocusAgentFlyout(FrameworkElement card)
-        => card.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle, () =>
-        {
-            card.UpdateLayout();
-            if (!card.IsVisible) return;
-            if (Descendants(card).OfType<Button>().FirstOrDefault() is { } first) first.Focus();
-            // The card takes no room of its own, so under a row near the bottom it would run past the page's visible part. Its
-            // whole size, after the focus has scrolled to the close button.
-            card.BringIntoView(new Rect(card.RenderSize));
-        });
-
-    // A press outside the open card and its status, or Escape, closes the card.
-    private void HookFlyouts()
-    {
-        if (_agentFlyoutHooked) return;
-        _agentFlyoutHooked = true;
-        PreviewMouseDown += (_, e) =>
-        {
-            if (_agentFlyoutCard is not { IsVisible: true } card) return;
-            var source = e.OriginalSource as DependencyObject;
-            while (source is not null and not Visual) source = LogicalTreeHelper.GetParent(source);
-            if (source is not null && (card.IsAncestorOf(source) || _agentFlyoutAnchor?.IsAncestorOf(source) == true)) return;
-            CloseAgentFlyout(false);
-        };
-        PreviewKeyDown += (_, e) =>
-        {
-            if (e.Key != Key.Escape || _agentFlyoutCard is not { IsVisible: true }) return;
-            CloseAgentFlyout(true);
-            e.Handled = true;
-        };
+        var row = new WrapPanel { Margin = new Thickness(0, 2, 0, 0) };
+        foreach (var button in buttons) { button.Margin = new Thickness(0, 0, 8, 0); row.Children.Add(button); }
+        return row;
     }
 }
 
-// A dot and its words (StepLine) with a small arrow after the words, the arrow's middle on the dot's. hang: the arrow hangs
+// A dot and its words (StepLine) with a small arrow after the words, the arrow's middle on the dot's. The arrow hangs
 // outside the panel's width, so that a centered panel centers the dot and the words alone.
 internal sealed class AgentMark : Panel
 {
@@ -688,11 +604,10 @@ internal sealed class AgentMark : Panel
     private readonly FrameworkElement _dot;
     private readonly FrameworkElement? _arrow;
     private readonly double _gap;
-    private readonly bool _hang;
 
-    public AgentMark(StepLine line, FrameworkElement dot, FrameworkElement? arrow, double gap, bool hang)
+    public AgentMark(StepLine line, FrameworkElement dot, FrameworkElement? arrow, double gap)
     {
-        _line = line; _dot = dot; _arrow = arrow; _gap = gap; _hang = hang;
+        _line = line; _dot = dot; _arrow = arrow; _gap = gap;
         Children.Add(line);
         if (arrow is not null) Children.Add(arrow);
     }
@@ -701,8 +616,7 @@ internal sealed class AgentMark : Panel
     {
         _line.Measure(new Size(double.PositiveInfinity, available.Height));
         _arrow?.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        double width = _line.DesiredSize.Width + (_arrow is null || _hang ? 0 : _gap + _arrow.DesiredSize.Width);
-        return new Size(width, _line.DesiredSize.Height);
+        return _line.DesiredSize;
     }
 
     protected override Size ArrangeOverride(Size final)

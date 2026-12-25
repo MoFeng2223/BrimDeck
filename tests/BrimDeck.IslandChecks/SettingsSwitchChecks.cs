@@ -11,6 +11,7 @@ using System.Windows.Threading;
 using BrimDeck;
 using BrimDeck.Core;
 using BrimDeck.Core.Agents;
+using BrimDeck.Core.Notices;
 using BrimDeck.Native;
 
 // A real settings window with in-memory tools. A slow or failed write must leave the
@@ -57,10 +58,16 @@ internal static class SettingsSwitchChecks
             states[h.Id] = on ? HookState.Installed : HookState.Missing;
             return null;
         };
+        // Leaves the page and opens it again, which reads the tools again.
+        void Reopen() { window.Go(new(SettingsPage.General)); window.Go(new(SettingsPage.Agents)); Made(); Pump(150); }
+        // The table makes its rows a few at a time.
+        string turnOn = Loc.T("开启 ", "Turn on ");
+        void Made() => Until(() => Tree(window).OfType<CheckBox>().Count(b => b.IsVisible && AutomationProperties.GetName(b).StartsWith(turnOn, StringComparison.Ordinal)) == settings.AgentHarnessesFound.Count + settings.AgentWslFound.Count);
         try
         {
-            window.ShowPage(SettingsWindow.AgentsSettingsPage);
+            window.Go(new(SettingsPage.Agents));
             window.Show();
+            Made();
             Pump(250);
             var original = Tree(window).OfType<CheckBox>().ToArray();
             var toggle = original.Single(b => AutomationProperties.GetName(b).EndsWith(AgentHarnesses.Find("claude")!.Name, StringComparison.Ordinal));
@@ -94,8 +101,7 @@ internal static class SettingsSwitchChecks
             void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             string updateAll = Loc.T("全部更新", "Update all");
             states["dsh"] = HookState.Outdated;
-            window.ShowPage(SettingsWindow.AgentsSettingsPage);
-            Pump(100);
+            Reopen();
             Click(Tree(window).OfType<Button>().Single(b => AutomationProperties.GetName(b) ==
                 "DeepSeek Harness " + Loc.T("需要更新", "Needs update")));
             Pump(50);
@@ -106,8 +112,7 @@ internal static class SettingsSwitchChecks
             settings.AgentHarnessesFound.Add(DesktopAgents.Doubao);
             window.DoubaoPluginState = () => HookState.Outdated;
             window.BrimFindable = () => true;
-            window.ShowPage(SettingsWindow.AgentsSettingsPage);
-            Pump(100);
+            Reopen();
             Click(Action(updateAll));
             Until(() => Tree(window).OfType<CheckBox>().All(b => b.IsHitTestVisible));
             Check(writes == 8 && Action(updateAll).Visibility == Visibility.Collapsed, $"Update all left {writes} writes, {Action(updateAll).Visibility}, {string.Join(", ",states.Where(s=>s.Value == HookState.Outdated).Select(s=>s.Key))}");
@@ -115,14 +120,12 @@ internal static class SettingsSwitchChecks
                 "Update all must refresh each outdated plugin once and leave disabled Doubao alone.");
             settings.AgentDesktopOn.Add(DesktopAgents.Doubao);
             settings.AgentHarnessesSeen.Add(DesktopAgents.Doubao);
-            window.ShowPage(SettingsWindow.AgentsSettingsPage);
-            Pump(100);
+            Reopen();
             Check(Action(updateAll).Visibility == Visibility.Visible && Tree(window).OfType<Button>().Any(b =>
                 AutomationProperties.GetName(b) == DesktopAgents.Find(DesktopAgents.Doubao)!.Name + " " + Loc.T("需要更新", "Needs update")),
                 "A previously connected but outdated Doubao plugin must offer both update actions.");
             window.DoubaoPluginState = () => HookState.Installed;
-            window.ShowPage(SettingsWindow.AgentsSettingsPage);
-            Pump(100);
+            Reopen();
             Check(Action(updateAll).Visibility == Visibility.Collapsed, "An up-to-date plugin still asks for an update.");
 
             settings.AgentWslFound = [new WslAgentEntry("claude", "TestDistro", "/home/test")];
@@ -132,8 +135,7 @@ internal static class SettingsSwitchChecks
             window.AgentWslBrimPresent = _ => true;
             window.AgentWslHookState = (_, _) => installed ? HookState.Installed : HookState.Missing;
             window.AgentWslHookChange = (_, _, on) => { installed = on; return null; };
-            window.ShowPage(SettingsWindow.AgentsSettingsPage);
-            Pump(100);
+            Reopen();
             var wsl = Tree(window).OfType<CheckBox>().Single(b => AutomationProperties.GetName(b).Contains("TestDistro"));
             int afterOpen = reads;
             wsl.IsChecked = true;
@@ -147,11 +149,11 @@ internal static class SettingsSwitchChecks
             var pending = Tree(window).OfType<CheckBox>().First(b => AutomationProperties.GetName(b).EndsWith(AgentHarnesses.Find("claude")!.Name, StringComparison.Ordinal));
             release.Reset();
             pending.IsChecked = true;
-            window.ShowPage(0);
+            window.Go(new(SettingsPage.General));
             release.Set();
             Until(() => reads > afterOpen);
             Pump(100);
-            Check(!pending.IsLoaded && (int)typeof(SettingsWindow).GetField("_page", Fields)!.GetValue(window)! == 0, "A late result reopened Agent settings.");
+            Check(!pending.IsLoaded && window.Place.Page == SettingsPage.General, "A late result reopened Agent settings.");
 
             var rows = new StackPanel();
             var fill = typeof(SettingsWindow).GetMethod("FillDeviceRows", Fields)!;
@@ -163,6 +165,7 @@ internal static class SettingsSwitchChecks
             Check(switches.Length >= 2 && switches[0].IsChecked == false && switches.SequenceEqual(Tree(rows).OfType<CheckBox>()),
                 "Updating a device switch replaced its row or missed the new value.");
             CheckNavigation(window);
+            CheckMoments(window, settings);
             CheckPriceSearch(window, prices);
             CheckCloudyError(app, window);
             Console.WriteLine("PASS settings switches");
@@ -255,16 +258,15 @@ internal static class SettingsSwitchChecks
         Check(table.Items.Count == prices.ModelCount, "Clearing the search did not restore all prices.");
     }
 
+    // The list of pages: a page is opened once, only while it is still wanted, and what it reads never holds up the window.
     private static void CheckNavigation(SettingsWindow window)
     {
         var nav = (Panel)typeof(SettingsWindow).GetField("_navigation", Fields)!.GetValue(window)!;
         var content = (Panel)typeof(SettingsWindow).GetField("_content", Fields)!.GetValue(window)!;
-        var page = typeof(SettingsWindow).GetField("_page", Fields)!;
-        int Current() => (int)page.GetValue(window)!;
-        var buttons = nav.Children.OfType<Button>().ToArray();
-        var agents = buttons.Single(b => AutomationProperties.GetName(b) == Loc.T("Agent", "Agents"));
+        var buttons = Tree(nav).OfType<Button>().ToArray();
+        Button Named(string name) => buttons.Single(b => AutomationProperties.GetName(b) == name);
+        Button agents = Named(Loc.T("Agent", "Agents")), rules = Named(Loc.T("窗口行为", "Window behavior")), general = Named(Loc.T("常规", "General"));
         void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        var initial = content.Children[0];
         int reads = 0;
         bool blocked = false;
         using var release = new ManualResetEventSlim();
@@ -278,35 +280,72 @@ internal static class SettingsSwitchChecks
         try
         {
             Click(agents);
-            Click(buttons[2]);
-            Until(() => Current() == 2);
+            Click(rules);
+            Until(() => window.Place.Page == SettingsPage.Window);
             Check(reads == 0, "A superseded click built the Agent page.");
-            var rows = (List<(Border Row, StackPanel Sizes, Button Arrow)>)typeof(SettingsWindow)
-                .GetField("_pageRows", Fields)!.GetValue(window)!;
-            Check(rows.Count > 0 && rows.All(r => r.Sizes.Children.Count == 0), "Closed rows built size editors.");
-            foreach (var row in rows)
-            {
-                Click(row.Arrow);
-                Check(row.Sizes.Children.Count > 0 && row.Sizes.IsVisible, "Opening a row did not create its sizes.");
-                Click(row.Arrow);
-            }
-            Click(buttons[0]);
-            Until(() => Current() == 0);
-            Check(content.Children[0] == initial, "An unchanged General page was rebuilt.");
+            Click(general);
+            Until(() => window.Place.Page == SettingsPage.General);
+            var initial = content.Children[0];
+            Click(general);
+            Pump(50);
+            Check(content.Children[0] == initial, "The open page was rebuilt.");
+            // The page opens while its reads are still under way.
+            SettingsWindow.ForgetAgents();
             Click(agents);
-            Until(() => Volatile.Read(ref reads) > 0);
-            Click(buttons[2]);
-            Until(() => Current() == 2);
+            Until(() => window.Place.Page == SettingsPage.Agents && Volatile.Read(ref reads) > 0);
+            string reading = Loc.T("正在读取…", "Reading…");
+            Check(Tree(content).OfType<TextBlock>().Any(t => t.IsVisible && t.Text == reading), "A tool not read yet does not say so.");
+            Click(rules);
+            Until(() => window.Place.Page == SettingsPage.Window);
             release.Set();
             Pump(150);
-            Check(!blocked && Current() == 2 && buttons.Single(b => b.Tag is "Selected") == buttons[2],
+            Check(!blocked && window.Place.Page == SettingsPage.Window && buttons.Single(b => b.Tag is "Selected") == rules,
                 "Agent reads blocked navigation or selected a page after leaving.");
+            initial = content.Children[0];
             window.Rebuild();
-            Click(buttons[0]);
-            Until(() => Current() == 0);
             Check(content.Children[0] != initial, "The old page survived settings invalidation.");
         }
-        finally { release.Set(); }
+        finally { release.Set(); window.AgentHookState = _ => HookState.Missing; }
+    }
+
+    // A moment's own look: its rows show once opened, their controls made then. Its value holds the whole look, so that restoring it,
+    // and undoing that, brings back what its other rows set; a look that stays never ends up without an effect.
+    private static void CheckMoments(SettingsWindow window, DeckSettings settings)
+    {
+        FrameworkElement Row(string id) => Tree(window).OfType<Border>().Single(b => AutomationProperties.GetAutomationId(b) == "row-" + id);
+        bool Made(string id) => Tree(Row(id)).OfType<RadioButton>().Any();
+        window.Go(new(SettingsPage.Agents, "moments"));
+        Pump(100);
+        Check(!Row("mo.done.motion").IsVisible && !Made("mo.done.motion"), "Closed rows built their controls.");
+        var arrow = Tree(Row("mo.done.more")).OfType<Button>().Single(b => b.IsVisible);
+        arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Pump(50);
+        Check(Row("mo.done.motion").IsVisible && Made("mo.done.motion") && Row("mo.done.sec").IsVisible && !Row("mo.done.stay").IsVisible && !Made("mo.approval.motion"),
+            "Opening a moment did not create its controls, or created another's.");
+        arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Pump(50);
+        Check(!Row("mo.done.motion").IsVisible, "Closing a moment left its rows.");
+
+        var rows = (Dictionary<string, RowSpec>)typeof(SettingsWindow).GetField("_rows", Fields)!.GetValue(window)!;
+        var now = settings.Copy();
+        AgentMomentLook Done() => now.AgentStyles[0].Done;
+        object? Get(string id) => rows[id].Value!.Get(now);
+        void Set(string id, object? value) => rows[id].Value!.Set(now, value);
+        var standard = Get("mo.done");
+        Set("mo.done.color", "#A88DEE");
+        Set("mo.done", new SettingsWindow.MomentChoice(5, null));
+        Check(Done() is { Show: AgentShow.Stay, Own: true, Look: { Sound: null, Color: "#A88DEE" } } && Equals(Get("mo.done.sound"), NoticeSounds.DefaultLoop), "Staying did not start from its own effect and sound, or lost the color.");
+        Set("mo.done.light", false);
+        Set("mo.done.motion", NoticeShapeMotion.None);
+        Check(Done().Look.Light, "A staying look was left without an effect.");
+        Set("mo.done.light", false);
+        Check(Done().Look.EffectiveMotion == NoticeShapeMotion.Liquid, "A staying look was left without an effect.");
+        var before = Get("mo.done");
+        Check(!Equals(before, standard), "Another way of showing counts as the default.");
+        Set("mo.done", standard);
+        Check(Done() is { Show: AgentShow.Flash, Look: { Sound: "finish", Color: "#6CC892", Light: true } }, "The restore did not put the whole look back.");
+        Set("mo.done", before);
+        Check(Done() is { Show: AgentShow.Stay, Look: { Color: "#A88DEE", Light: false } }, "The restore was not undone.");
     }
 
     private static IEnumerable<DependencyObject> Tree(DependencyObject root)

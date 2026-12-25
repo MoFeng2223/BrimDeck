@@ -50,7 +50,7 @@ internal sealed partial class Renderer
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var window = new SettingsWindow(app); prepare?.Invoke(window);
         long opened = clock.ElapsedMilliseconds; clock.Restart();
-        window.Go(place); long built = clock.ElapsedMilliseconds;
+        prepare?.Invoke(window); window.Go(place); long built = clock.ElapsedMilliseconds;
         var root = window.RootVisual; var resources = window.Resources; window.Content = null; root.Resources = resources;
         // The font the window passes on to its lists and buttons.
         System.Windows.Documents.TextElement.SetFontFamily(root, window.FontFamily);
@@ -58,7 +58,10 @@ internal sealed partial class Renderer
         // Taken out of its window, the content no longer inherits the window's font.
         System.Windows.Documents.TextElement.SetFontFamily(root, window.FontFamily);
         void Lay() { root.Measure(new Size(width, height)); root.Arrange(new Rect(0, 0, width, height)); root.UpdateLayout(); }
-        Lay(); await Settle(); Program.Call(window, "RefreshRows", []); Lay();
+        Lay(); await Settle();
+        // What a page reads away from the UI thread arrives a little later.
+        if (prepare is not null) { await Task.Delay(120); await Settle(); }
+        Program.Call(window, "RefreshRows", []); Lay();
         var scroll = (ScrollViewer)Program.Field(window, "_scroll")!;
         if (tall) { height = Math.Min(9000, height + scroll.ScrollableHeight + 2); Lay(); await Settle(); Lay(); }
         if (place.Section is not null || place.Row is not null) { window.Go(place); await Settle(); Lay(); }
