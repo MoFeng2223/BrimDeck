@@ -80,19 +80,17 @@ public sealed partial class SettingsWindow
 
     // ---- Cards and rows ----
     private const double RowSide = 16, UnderIndent = 18;
-    private Border BuildCard(IReadOnlyList<RowSpec> rows)
+    // A card whose rows are added one by one; Settle, run after each and on every refresh, takes the line from under the last row shown and
+    // hides a card with nothing in it.
+    private (Border Card, StackPanel Rows, List<DrawnRow> Drawn, Action Settle) StartCard()
     {
-        var stack = new StackPanel(); var drawn = new List<DrawnRow>();
-        foreach (var row in rows) { var made = BuildRow(row); drawn.Add(made); stack.Children.Add(made.Element); }
-        var card = CardFrame(stack);
-        // The last row shown has no line under it, and a card with nothing in it is not shown.
-        _live.Add(() =>
+        var stack = new StackPanel(); var drawn = new List<DrawnRow>(); var card = CardFrame(stack);
+        return (card, stack, drawn, () =>
         {
             var last = drawn.LastOrDefault(row => row.Element.Visibility == Visibility.Visible);
             foreach (var row in drawn) row.Element.BorderThickness = new Thickness(0, 0, 0, row == last ? 0 : 1);
             card.Visibility = last is null ? Visibility.Collapsed : Visibility.Visible;
         });
-        return card;
     }
     private Border CardFrame(UIElement child) => new() { Child = child, Background = UI.Brush(_palette.Card), BorderBrush = UI.Brush(_palette.CardLine), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8) };
 

@@ -27,7 +27,7 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
     private string TextTertiary => _palette.Tertiary;
     private readonly App _app;
     private readonly StackPanel _navigation = new();
-    private readonly StackPanel _content = new();
+    private StackPanel _content = new();
     private readonly TextBlock _status = new BrowserLabel() { Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap };
     private ScrollViewer _scroll = null!;
     private bool _preview;
@@ -106,7 +106,7 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         AttachShellInput();
         // Moving focus scrolls the control just into view; a little more keeps its focus outline visible at the edges.
         bool widening = false;
-        _content.AddHandler(RequestBringIntoViewEvent, new RequestBringIntoViewEventHandler((_, e) =>
+        _host.AddHandler(RequestBringIntoViewEvent, new RequestBringIntoViewEventHandler((_, e) =>
         {
             if (widening || !e.TargetRect.IsEmpty || e.TargetObject is not FrameworkElement target || !_content.IsAncestorOf(target)) return;
             e.Handled = true; widening = true;

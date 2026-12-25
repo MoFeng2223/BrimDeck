@@ -53,11 +53,11 @@ public sealed partial class SettingsWindow
         Title = Loc.T("BrimDeck 设置", "BrimDeck Settings");
         _palette = new(SettingsPalette.IsDark(S.Theme)); _palette.Apply(Resources);
         Background = UI.Brush(Surface); Foreground = UI.Brush(TextPrimary); FontFamily = SettingsFont(UiFontRole.Panel);
-        DescribePages();
+        DescribePages(); StopBuild();
         // Detach reused panels before rebuilding the window's theme-specific surfaces.
-        _navigation.Children.Clear(); _content.Children.Clear(); _head.Children.Clear();
+        _navigation.Children.Clear(); _host.Children.Clear(); _head.Children.Clear();
         if (_navigation.Parent is ScrollViewer oldNavigation) oldNavigation.Content = null;
-        if (_scroll is not null) { _scroll.ScrollChanged -= PageScrolled; _scroll.SizeChanged -= PageResized; _scroll.Content = null; }
+        if (_scroll is not null) { _scroll.ScrollChanged -= PageScrolled; _scroll.SizeChanged -= PageResized; if (_host.Parent is LeftColumn column) column.Child = null; _scroll.Content = null; }
         foreach (var reused in new FrameworkElement[] { _status, _head, _tabs })
             if (reused.Parent is Panel oldParent) oldParent.Children.Remove(reused); else if (reused.Parent is Border oldFrame) oldFrame.Child = null;
 
@@ -76,9 +76,8 @@ public sealed partial class SettingsWindow
         DockPanel.SetDock(tabsHolder, Dock.Top); main.Children.Add(tabsHolder);
         _status.Margin = new Thickness(HeadLeft, 12, 32, 0); _status.FontSize = 12; DockPanel.SetDock(_status, Dock.Top); main.Children.Add(_status);
         // The scroll area clips at its edges; the page keeps 4 DIP inside it at the left for the focus outlines that reach past a control.
-        _content.Margin = new Thickness(4, 14, 4, 28);
         // Only the controls inside take focus; a focusable scroll area would draw the system outline around the whole page.
-        _scroll = new ScrollViewer { Style = (Style)FindResource("SettingsPageScrollViewer"), Content = new LeftColumn { Limit = ContentWidth + 8, Child = _content },
+        _scroll = new ScrollViewer { Style = (Style)FindResource("SettingsPageScrollViewer"), Content = new LeftColumn { Limit = ContentWidth + 8, Child = _host },
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Margin = new Thickness(HeadLeft - 4, 0, 0, 0), Padding = new Thickness(0, 0, 12, 0), Focusable = false };
         _scroll.ScrollChanged += PageScrolled; _scroll.SizeChanged += PageResized;
         _scroll.PreviewMouseWheel += (_, _) => ReaderScrolls(); _scroll.PreviewMouseDown += (_, _) => ReaderScrolls(); _scroll.PreviewTouchDown += (_, _) => ReaderScrolls();
@@ -99,7 +98,8 @@ public sealed partial class SettingsWindow
         KeyboardNavigation.SetIsTabStop(frame, false);
         RadioGroups.Use(); RadioGroups.SetEnabled(frame, true);
         Content = frame; RootVisual = frame; UpdateCaption(); Native.SettingsChrome.SetTheme(this, _palette.Dark);
-        DrawTravel(); BuildPage(kept);
+        // The window comes up first; its page follows as soon as it is on screen, or at once where a link asks for another.
+        DrawTravel(); if (_opened) BuildPage(kept);
         _status.SetResourceReference(TextBlock.ForegroundProperty, "SettingsError"); PaletteChanged?.Invoke();
     }
 
@@ -238,7 +238,7 @@ public sealed partial class SettingsWindow
         double? top = up && _leftAt.TryGetValue((place.Page, place.Sub), out var left) ? left : null;
         Open(place, top);
         DrawTravel();
-        if (place.Row is { } row) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => RevealRow(row));
+        if (place.Row is { } row) { if (Building) WhenShown(() => RevealRow(row), row); else Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => RevealRow(row)); }
     }
 
     private void KeepTravel()
@@ -283,7 +283,7 @@ public sealed partial class SettingsWindow
     private void AttachShellInput()
     {
         // The place the window opened on is the first one to come back to; a link that opened the window has set it already.
-        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => { if (_travelled.Count == 0) { _travelled.Add((_at, 0)); _travel = 0; } });
+        IsVisibleChanged += (_, _) => { if (IsVisible) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => { if (_travelled.Count == 0) Go(_at); }); };
         PreviewMouseUp += (_, e) =>
         {
             if (e.ChangedButton is not (MouseButton.XButton1 or MouseButton.XButton2)) return;
@@ -312,27 +312,35 @@ public sealed partial class SettingsWindow
     // The page below that is open, as described when it was built.
     private SubSpec? _sub;
 
+    private bool _opened;
     private void Open(SettingsPlace place, double? top)
     {
         var page = _pages[place.Page];
         if (place.Sub is { } id && FindSub(page, id) is null) place = place with { Sub = null };
-        bool elsewhere = place.Page != _at.Page || place.Sub != _at.Sub || _content.Children.Count == 0;
+        bool elsewhere = place.Page != _at.Page || place.Sub != _at.Sub || !_opened;
         Mark(place.Page);
         if (elsewhere)
         {
-            LeavePage();
+            if (_opened) LeavePage();
             _at = place with { Row = null, Section = place.Section ?? page.Sections.FirstOrDefault()?.Id };
-            BuildPage(0);
+            BuildPage(top ?? 0, sliced: IsVisible, toSection: top is null && place.Row is null ? place.Section : null);
         }
         else _at = _at with { Section = place.Section ?? _at.Section };
+        if (Building && _host.Shown != _content) { if (!elsewhere && place.Row is null) _goal = _goal with { Top = top ?? 0, Section = top is null ? place.Section : null }; return; }
+        Settle(top, place.Section, smooth: !elsewhere);
+    }
+    private void Settle(double? top, string? section, bool smooth)
+    {
         if (top is { } offset) { _scroll.UpdateLayout(); StopScroll(); _scroll.ScrollToVerticalOffset(offset); _scroll.UpdateLayout(); _pinnedAt = _scroll.VerticalOffset; _pinned = _at.Section; MarkTab(); }
-        else if (_at.Sub is null) ToSection(place.Section, smooth: !elsewhere);
+        else if (_at.Sub is null) ToSection(section, smooth);
     }
 
     // What the page being left holds on to: an app drag, a preview on the panel, a test of a source under way.
     private void LeavePage()
     {
-        if (_pages.TryGetValue(_at.Page, out var page) && _content.Children.Count > 0) page.Left?.Invoke();
+        StopBuild();
+        if (_entered && _pages.TryGetValue(_at.Page, out var page)) page.Left?.Invoke();
+        _entered = false;
         LegacyLeave();
         _sourceTestCancellation?.Cancel();
         EndAppDrag(false, false);
@@ -342,41 +350,136 @@ public sealed partial class SettingsWindow
     // Builds the open page again in place, keeping the reader where they were.
     internal void Rebuild() { using (OwnFonts()) { DescribePages(); BuildPage(_scroll.VerticalOffset); } RefreshNavigation(); }
 
-    private void BuildPage(double keep)
+    // ---- Building a page ----
+    // A page is built a few rows at a time, in turns of a few milliseconds between which the window takes input and draws, so opening one
+    // never holds the window up. The page before stays on screen until as much of the new one as the window shows is ready; the rest
+    // follows below it. Without a window on screen (checks, pictures) everything is built at once.
+    private readonly PageHost _host = new();
+    private IEnumerator<bool>? _build;
+    private bool Building => _build is not null;
+    private bool _entered;
+    // Where the page has to stand when it is shown: scrolled to Top, or to a section, or to the row that is revealed after.
+    private (double Top, string? Section, string? Row) _goal;
+    private readonly List<Action> _whenShown = [];
+    private const double FirstTurn = 10, LaterTurn = 6;
+
+    private void WhenShown(Action act, string? row = null) { if (!Building || _host.Shown == _content && row is null) { act(); return; } if (row is not null) _goal = _goal with { Row = row }; _whenShown.Add(act); }
+    private void StopBuild()
     {
-        var page = _pages[_at.Page];
+        if (_build is null) return;
+        _build.Dispose(); _build = null; _whenShown.Clear();
+        if (_host.Shown != _content) _host.Children.Remove(_content);
+    }
+
+    private void BuildPage(double keep, bool sliced = false, string? toSection = null)
+    {
+        StopBuild(); _opened = true;
         RememberFocus();
+        _goal = (keep, toSection, null);
+        _content = new StackPanel { Margin = new Thickness(4, 14, 4, 28) };
+        _live = []; _sections.Clear(); _drawn.Clear();
+        LegacyReset();
+        _build = BuildSteps(_pages[_at.Page]);
+        // What is on screen belongs to a page already left.
+        _host.IsHitTestVisible = false;
+        _host.Children.Add(_content);
+        if (sliced) BuildTurn(_build, FirstTurn);
+        else { using (OwnFonts()) while (NextPart()) { } FinishBuild(); }
+    }
+    private bool NextPart()
+    {
         _building = true;
-        try
-        {
-            _sub = _at.Sub is { } id ? FindSub(page, id) : null;
-            if (_at.Sub is not null && _sub is null) _at = _at with { Sub = null };
-            if (_sub is not null) Index(page, _sub);
-            _live = []; _sections.Clear(); _drawn.Clear(); _status.Text = ""; _status.Visibility = Visibility.Collapsed;
-            LegacyReset();
-            using (OwnFonts())
-            {
-                BuildHead(page);
-                _content.Children.Clear(); StopScroll();
-                AddBanner(page);
-                bool first = true;
-                foreach (var section in _sub?.Sections ?? page.Sections)
-                {
-                    var element = BuildSection(section, first, out var title);
-                    _content.Children.Add(element); _sections.Add((section, element, title)); first = false;
-                }
-            }
-            _tabs.Set(_sub is not null ? [] : page.Sections.Where(section => section.Title.Length > 0).Select(section => (section.Id, section.Tab ?? section.Title)).ToList(), id => TabChosen(id));
-            page.Entered?.Invoke();
-        }
+        try { return _build!.MoveNext(); }
+        // A part that fails leaves the page with what it has, open to use, and the error to the app's log.
+        catch { Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { if (Building) FinishBuild(); }); throw; }
         finally { _building = false; }
-        RefreshRows();
-        // Apply the offset before the frame is drawn, so the rebuilt page never shows its top for a frame.
+    }
+
+    private void BuildTurn(IEnumerator<bool> build, double time)
+    {
+        if (build != _build || Dispatcher.HasShutdownStarted) return;
+        // Laid out since the turn before.
+        if (_host.Shown != _content && EnoughBuilt()) ShowBuilt();
+        if (build != _build) return;
+        var turn = System.Diagnostics.Stopwatch.StartNew(); bool more;
+        using (OwnFonts()) do more = NextPart(); while (more && build == _build && turn.Elapsed.TotalMilliseconds < time);
+        if (build != _build) return;
+        if (more) Dispatcher.BeginInvoke(DispatcherPriority.Background, () => BuildTurn(build, LaterTurn));
+        else Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { if (build == _build) FinishBuild(); });
+    }
+    // Whether the rows made so far fill the window from the place the page is to be shown at.
+    private bool EnoughBuilt()
+    {
+        double top = _goal.Top;
+        if (_goal.Row is { } row) { if (!_drawn.TryGetValue(row, out var drawn) || !drawn.Element.IsMeasureValid) return false; top = drawn.Element.TranslatePoint(new Point(), _content).Y; }
+        else if (_goal.Section is { } id && !ReferenceEquals(_pages[_at.Page].Sections.FirstOrDefault()?.Id, id))
+        {
+            if (_sections.FirstOrDefault(section => section.Spec.Id == id).Element is not { IsMeasureValid: true } element) return false;
+            top = element.TranslatePoint(new Point(), _content).Y;
+        }
+        return _content.IsMeasureValid && _content.DesiredSize.Height >= top + _scroll.ViewportHeight + 60;
+    }
+
+    private IEnumerator<bool> BuildSteps(PageSpec page)
+    {
+        _sub = _at.Sub is { } id ? FindSub(page, id) : null;
+        if (_at.Sub is not null && _sub is null) _at = _at with { Sub = null };
+        if (_sub is not null) Index(page, _sub);
+        AddBanner(page); Update(_live, 0);
+        bool first = true;
+        foreach (var section in (_sub?.Sections ?? page.Sections).ToList())
+        {
+            var panel = new StackPanel { Margin = new Thickness(0, first ? 6 : 40, 0, 0) }; TextBlock? title = null; first = false; int from = _live.Count;
+            using (new Collecting(this, panel))
+            {
+                if (section.Title.Length > 0) title = SectionHeading(section.Title, section.Action?.Invoke(), section.Help);
+                if (section.Top is { } top) panel.Children.Add(top());
+            }
+            if (section.Shown is { } shown) _live.Add(() => panel.Visibility = shown(S) ? Visibility.Visible : Visibility.Collapsed);
+            _content.Children.Add(panel); _sections.Add((section, panel, title)); Update(_live, from);
+            yield return true;
+            if (section.Rows.Count == 0) continue;
+            var (card, stack, drawn, settle) = StartCard(); card.Visibility = Visibility.Collapsed; panel.Children.Add(card);
+            foreach (var row in section.Rows)
+            {
+                from = _live.Count; var made = BuildRow(row); drawn.Add(made); stack.Children.Add(made.Element); Update(_live, from); settle();
+                yield return true;
+            }
+            _live.Add(settle);
+        }
+        static void Update(List<Action> live, int from) { for (int i = from; i < live.Count; i++) live[i](); }
+    }
+
+    // Puts the page built in the place of the one before.
+    private void ShowBuilt()
+    {
+        if (_host.Shown == _content) return;
+        _status.Text = ""; _status.Visibility = Visibility.Collapsed;
+        using (OwnFonts()) { int from = _live.Count; BuildHead(_pages[_at.Page]); for (int i = from; i < _live.Count; i++) _live[i](); }
+        StopScroll(); _host.Show(_content); _host.IsHitTestVisible = true;
+        _tabs.Set(_sub is not null ? [] : _pages[_at.Page].Sections.Where(section => section.Title.Length > 0).Select(section => (section.Id, section.Tab ?? section.Title)).ToList(), TabChosen);
+        ShowTabs(); TidyReasons(); FitRows();
+        // Apply the offset before the frame is drawn, so the page never shows its top for a frame.
         _scroll.ScrollToTop();
-        if (keep > 0) { _scroll.UpdateLayout(); _scroll.ScrollToVerticalOffset(keep); _scroll.UpdateLayout(); }
+        if (_goal.Top > 0) { _scroll.UpdateLayout(); _scroll.ScrollToVerticalOffset(_goal.Top); _scroll.UpdateLayout(); }
+        _pinned = null; if (_goal.Section is { } section && _sub is null) ToSection(section, smooth: false); else { _pinnedAt = _scroll.VerticalOffset; _pinned = _at.Section; }
         MarkTab();
+        var waiting = _whenShown.ToArray(); _whenShown.Clear(); foreach (var act in waiting) act();
+    }
+    private void FinishBuild()
+    {
+        // The last rows are laid out by now; a page shorter than the window is shown here.
+        _build!.Dispose(); _build = null; bool shown = _host.Shown == _content;
+        ShowBuilt();
+        if (shown) { TidyReasons(); FitRows(); if (_lateSection is { } late) { ToSection(late, smooth: true); } }
+        _lateSection = null;
+        var waiting = _whenShown.ToArray(); _whenShown.Clear(); foreach (var act in waiting) act();
+        _entered = true; using (OwnFonts()) _pages[_at.Page].Entered?.Invoke();
         RestoreFocus();
     }
+    // A tab chosen before its section was made: gone to when the page is complete.
+    private string? _lateSection;
+    private void ShowTabs() { if (_sub is null) foreach (var section in _pages[_at.Page].Sections) if (section.Shown is { } shown) _tabs.Show(section.Id, shown(S)); }
 
     private void BuildHead(PageSpec page)
     {
@@ -429,25 +532,13 @@ public sealed partial class SettingsWindow
     }
     private Border Notice(FrameworkElement child) => new() { Child = child, Background = UI.Brush(Inset), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 9, 14, 9), Margin = new Thickness(0, 0, 0, 14) };
 
-    private StackPanel BuildSection(SectionSpec section, bool first, out TextBlock? title)
-    {
-        var panel = new StackPanel { Margin = new Thickness(0, first ? 6 : 40, 0, 0) }; title = null;
-        using (new Collecting(this, panel))
-        {
-            if (section.Title.Length > 0) title = SectionHeading(section.Title, section.Action?.Invoke(), section.Help);
-            if (section.Top is { } top) panel.Children.Add(top());
-            if (section.Rows.Count > 0) panel.Children.Add(BuildCard(section.Rows));
-        }
-        if (section.Shown is { } shown) _live.Add(() => { panel.Visibility = shown(S) ? Visibility.Visible : Visibility.Collapsed; _tabs.Show(section.Id, shown(S)); });
-        return panel;
-    }
-
     // Brings what is on screen up to date with the settings.
     internal void RefreshRows()
     {
         if (_building || _scroll is null || Dispatcher.HasShutdownStarted) return;
         using (OwnFonts()) foreach (var update in _live.ToArray()) update();
-        TidyReasons(); FitRows(); RefreshNavigation();
+        if (_host.Shown == _content) { ShowTabs(); TidyReasons(); FitRows(); }
+        RefreshNavigation();
     }
     private bool _refreshAsked;
     // Settings changed somewhere else: on the panel, by a shortcut, by a profile's rule.
@@ -477,6 +568,7 @@ public sealed partial class SettingsWindow
     private void ToSection(string? id, bool smooth)
     {
         if (_sections.Count == 0) return;
+        if (Building && _host.Shown == _content && id is not null && !_sections.Any(section => section.Spec.Id == id)) { _lateSection = id; _at = _at with { Section = id }; _pinned = id; _pinnedAt = _scroll.VerticalOffset; MarkTab(); return; }
         var target = _sections.FirstOrDefault(section => section.Spec.Id == id);
         if (target.Element is null) target = _sections[0];
         _scroll.UpdateLayout();
@@ -546,6 +638,33 @@ public sealed partial class SettingsWindow
         private readonly SettingsWindow _window; private readonly Panel? _before;
         public Collecting(SettingsWindow window, Panel panel) { _window = window; _before = window._target; window._target = panel; }
         public void Dispose() => _window._target = _before;
+    }
+}
+
+// Holds the page on screen and, while the next one is built, that one too: laid out, but not drawn and without a say in the height.
+internal sealed class PageHost : Panel
+{
+    public UIElement? Shown { get; private set; }
+    public void Show(UIElement page)
+    {
+        Shown = page; foreach (var other in Children.Cast<UIElement>().Where(child => child != page).ToList()) Children.Remove(other);
+        page.Opacity = 1; page.IsHitTestVisible = true; InvalidateMeasure();
+    }
+    protected override void OnVisualChildrenChanged(DependencyObject added, DependencyObject removed)
+    {
+        base.OnVisualChildrenChanged(added, removed);
+        if (added is UIElement next && next != Shown) { next.Opacity = 0; next.IsHitTestVisible = false; }
+        if (removed == Shown) Shown = null;
+    }
+    protected override Size MeasureOverride(Size available)
+    {
+        foreach (UIElement child in InternalChildren) child.Measure(new Size(available.Width, double.PositiveInfinity));
+        return Shown is { } shown ? shown.DesiredSize : default;
+    }
+    protected override Size ArrangeOverride(Size final)
+    {
+        foreach (UIElement child in InternalChildren) child.Arrange(new Rect(0, 0, final.Width, child == Shown ? Math.Max(final.Height, child.DesiredSize.Height) : child.DesiredSize.Height));
+        return final;
     }
 }
 
