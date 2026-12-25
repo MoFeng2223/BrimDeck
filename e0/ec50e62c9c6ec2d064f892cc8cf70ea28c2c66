@@ -1,0 +1,30 @@
+src/BrimDeck/MainWindow.NoticeHeadTools.cs
+  h_dc4d9c798f1bc1 155-156,195
+src/BrimDeck/MainWindow.Notices.cs
+  h_dc4d9c798f1bc1 1770-1771,2452-2453
+src/BrimDeck/MainWindow.xaml
+  h_dc4d9c798f1bc1 95,100-101,103,107,109-110,115,168,190,199,204
+src/BrimDeck/PlannerPage.Day.cs
+  h_dc4d9c798f1bc1 869
+src/BrimDeck/DevicesView.cs
+  h_dc4d9c798f1bc1 615
+src/BrimDeck/AgendaFields.cs
+  h_dc4d9c798f1bc1 133-135,325-329,344-346,349
+src/BrimDeck/MainWindow.NoticeAgenda.cs
+  h_dc4d9c798f1bc1 452-453,456
+src/BrimDeck/MainWindow.Shelf.cs
+  h_dc4d9c798f1bc1 452,685,691-692,708-709
+src/BrimDeck/MonitorProcesses.cs
+  h_dc4d9c798f1bc1 446-448
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "e0ec50e62c9c6ec2d064f892cc8cf70ea28c2c66",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
