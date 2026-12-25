@@ -10,49 +10,6 @@ namespace BrimDeck;
 // "Add app" button at the right; a click on the row or its arrow shows the apps under the title, as the app rules row does.
 public partial class SettingsWindow
 {
-    private FrameworkElement AppListRow(string title, Func<string> help, string showName, string addName, IReadOnlyList<FrameworkElement> lines,
-        Action<Button> menu, bool open, Action<bool> opened, bool enabled = true)
-    {
-        if (lines.Count == 0) { open = false; opened(false); }
-        var list = new StackPanel { Margin = new Thickness(20, 0, 0, 6) };
-        foreach (var line in lines)
-        {
-            list.Children.Add(new Border { Height = 1, Background = UI.Brush(_palette.RowDivider) });
-            list.Children.Add(line);
-        }
-        var label = TextLine(title, 13, TextPrimary, FontWeights.SemiBold); label.VerticalAlignment = VerticalAlignment.Center;
-        var info = HelpIcon(title, help, 14);
-        info.MouseLeftButtonDown += (_, e) => e.Handled = true;
-        var heading = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        heading.Children.Add(new HelpHeading(label, info));
-        Button? arrow = null;
-        void Show(bool shown)
-        {
-            list.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
-            if (arrow is not null) PointArrow(arrow, shown);
-        }
-        void Flip() { open = !open; opened(open); Show(open); }
-        if (lines.Count > 0)
-        {
-            arrow = ChevronButton(showName, Flip);
-            arrow.Margin = new Thickness(2, 0, 0, 0);
-            heading.Children.Add(arrow);
-        }
-        int n = lines.Count;
-        var count = TextLine(n == 0 ? Loc.T("未添加", "None") : Loc.T($"{n} 个应用", n == 1 ? "1 app" : $"{n} apps"), 12, TextTertiary);
-        count.VerticalAlignment = VerticalAlignment.Center; count.Margin = new Thickness(0, 0, 12, 0);
-        var add = AddAppButton(addName, menu);
-        add.IsEnabled = enabled;
-        var controls = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        controls.Children.Add(count); controls.Children.Add(add);
-        var header = new Grid { MinHeight = 44, Background = Brushes.Transparent };
-        header.ColumnDefinitions.Add(new ColumnDefinition()); header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        header.Children.Add(heading); Grid.SetColumn(controls, 1); header.Children.Add(controls);
-        header.MouseLeftButtonDown += (_, e) => { if (arrow is not null) Flip(); e.Handled = true; };
-        Show(open);
-        var row = new StackPanel(); row.Children.Add(header); row.Children.Add(list); return row;
-    }
-
     // One listed app: its icon, its name, lighter its file or id, and the cross that takes it off the list. icon: one that is read later.
     private FrameworkElement AppLine(string name, string detail, string path, string tip, Action remove, FrameworkElement? icon = null)
     {

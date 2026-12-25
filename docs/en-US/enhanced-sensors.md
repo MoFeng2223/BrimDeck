@@ -32,8 +32,8 @@ The lightning bolt in the collapsed row shows system power. When CPU power is un
 
 ## Turning it off and uninstalling
 
-- **Turn off the sensor service**: click Turn off on the Enhanced sensors page. This removes the service and `C:\Program Files\BrimDeck Sensors`, with one administrator prompt. Uninstalling BrimDeck removes them too.
-- **Uninstall PawnIO**: click Uninstall beside PawnIO on the same page, or uninstall it from Windows Settings › Apps. Software such as FanControl or LibreHardwareMonitor may use PawnIO as well, and will be affected.
+- **Turn off the sensor service**: click Turn off beside "Sensor service" under Settings › System monitor › Temperatures. This removes the service and `C:\Program Files\BrimDeck Sensors`, with one administrator prompt. Uninstalling BrimDeck removes them too.
+- **Uninstall PawnIO**: click Uninstall beside "Enhanced sensors: PawnIO driver" in the same place, or uninstall it from Windows Settings › Apps. Software such as FanControl or LibreHardwareMonitor may use PawnIO as well, and will be affected.
 
 ## Without it
 

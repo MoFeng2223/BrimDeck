@@ -32,8 +32,8 @@
 
 ## 停用与卸载
 
-- **停用传感器服务**：在增强传感器页点击“停用”，会删除服务和 `C:\Program Files\BrimDeck Sensors`，需要一次管理员确认。卸载 BrimDeck 时也会一并删除。
-- **卸载 PawnIO**：在同一页点击 PawnIO 旁的“卸载”，或在 Windows 设置的“应用”中卸载。FanControl、LibreHardwareMonitor 等软件也可能使用 PawnIO，卸载后它们也会受影响。
+- **停用传感器服务**：在“设置 › 系统监控 › 温度”中点击“传感器服务”旁的“停用”，会删除服务和 `C:\Program Files\BrimDeck Sensors`，需要一次管理员确认。卸载 BrimDeck 时也会一并删除。
+- **卸载 PawnIO**：在同一处点击“增强传感器驱动 PawnIO”旁的“卸载”，或在 Windows 设置的“应用”中卸载。FanControl、LibreHardwareMonitor 等软件也可能使用 PawnIO，卸载后它们也会受影响。
 
 ## 未启用时
 

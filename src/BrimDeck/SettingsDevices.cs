@@ -55,7 +55,7 @@ public partial class SettingsWindow
         Head(Loc.T("名称", "Name"), 0); Grid.SetColumnSpan(heads.Children[0], 2);
         Head(Loc.T("正常", "Normal"), 2); Head(Loc.T("充电", "Charge"), 3); Head(Loc.T("偏低", "Low"), 4); Head(Loc.T("低电量", "Critical"), 5);
         Head(Loc.T("收起时", "Collapsed"), 6, () => BarShowsDevices(S) ? Loc.T("在刘海或胶囊中显示这个设备。", "Shows this device in the notch or capsule.")
-            : Loc.T("现在收起时没有显示设备电量，请先在“功能开关”中开启。", "Device batteries do not show while collapsed; turn that on under Feature switches first."));
+            : Loc.T("现在收起时没有显示设备电量，请先在“功能开关”中开启。", "Device batteries do not show while collapsed; turn that on under Features first."));
         Head(Loc.T("展开时", "Expanded"), 7);
         Head(Loc.T("读取", "Read"), 8, () => Loc.T("关闭后不再向该设备发送任何请求。读取时设备出现异常会自动关闭。耳机读取左右耳电量时会连接它的控制通道，可能与手机上的耳机应用冲突。",
             "Turned off, nothing is sent to the device. It turns off by itself if the device misbehaves while read. Earbuds are read over their control channel, which may conflict with their app on a phone."));

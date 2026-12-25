@@ -296,7 +296,4 @@ public sealed partial class SettingsWindow
     }
     // A saved theme is the one in use, so the panel opens to show it, as choosing a card does.
     private void ThemeSaved(string said) { Toast(said); if (_at.Page == SettingsPage.Look) ShowPreview(true); }
-
-    // Amber, for what asks for care: a reading that was stopped, a mailbox to sign in to again.
-    private string CautionColor => _palette.Caution;
 }

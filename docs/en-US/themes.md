@@ -1,6 +1,6 @@
 # Panel theme guide
 
-The Notch, Capsule and Indicator, the quota notice, the expanded panel and its pop-ups are colored by a "panel theme". Choose it in **Settings › Panel theme**. There are three kinds:
+The Notch, Capsule and Indicator, the quota notice, the expanded panel and its pop-ups are colored by a "panel theme". Choose it in **Settings › Appearance › Theme**. There are three kinds:
 
 | Kind | Themes |
 | --- | --- |
@@ -8,21 +8,21 @@ The Notch, Capsule and Indicator, the quota notice, the expanded panel and its p
 | More themes | One Dark Pro, GitHub Dark, GitHub Light, Dracula Official, Night Owl, Island Holiday, Island Holiday 2, Pixel Blocks, Cyberpunk: Edgerunners (the demo) |
 | Custom | The theme files in the themes folder, which can be created, edited and deleted in settings |
 
-Each theme remembers the theme, warning and critical colors of the app columns and the clock's style and color you change while using it: they are saved when you switch to another theme and come back when you return. A theme chosen for the first time uses its own colors and suggested clock. Restoring defaults in "AI usage" or "Collapsed view" restores the current theme's defaults.
+Each theme remembers the theme, warning and critical colors of the app columns and the clock's style and color you change while using it: they are saved when you switch to another theme and come back when you return. A theme chosen for the first time uses its own colors and suggested clock. Restoring defaults in "AI usage" or "Clock" restores the current theme's defaults.
 
 One Dark Pro, GitHub Dark, GitHub Light, Dracula Official and Night Owl are ported from open-source VS Code themes and use their colors under each theme's MIT License: [One Dark Pro](https://github.com/Binaryify/OneDark-Pro), [GitHub Theme](https://github.com/primer/github-vscode-theme), [Dracula Official](https://github.com/dracula/visual-studio-code) and [Night Owl](https://github.com/sdras/night-owl-vscode-theme). The copyright and license notices of these projects ship with BrimDeck in `ThirdPartyNotices.txt`.
 
 ## Changing colors in settings
 
-A theme can be adjusted without writing a file. Under "Colors" in **Settings › Panel theme**:
+A theme can be adjusted without writing a file. Under **Settings › Appearance › Theme › Custom theme**:
 
-- **Background, foreground and accent**: changing one of them makes the colors that follow from it again. The background sets the surface and the pop-ups; the foreground sets the text, dividers and fills; the accent sets keyboard focus, chosen dates and the date range. When the background turns from dark to light (or the reverse) and the foreground would no longer read on it, the foreground changes too.
-- **Advanced**: lists every color, the default app colors and the effects (rim width, shadow, scan lines). A translucent color keeps its opacity when a new color is picked.
+- **Main colors** (background, foreground and accent): changing one of them makes the colors that follow from it again. The background sets the surface and the pop-ups; the foreground sets the text, dividers and fills; the accent sets keyboard focus, chosen dates and the date range. When the background turns from dark to light (or the reverse) and the foreground would no longer read on it, the foreground changes too.
+- **One by one**: lists every color, the default app colors and the effects (rim width, shadow, scan lines). A translucent color keeps its opacity when a new color is picked.
 
-A changed item is marked "Unsaved" and can be undone on its own, or all at once with "Undo all changes". **Changes take effect only once saved**: until then the panel and the theme cards stay as they are. While there are changes, cards under "Custom" turn into save cards:
+A changed item can be undone on its own, or all at once with "Undo all". **Changes take effect only once saved**: until then the panel and the theme cards stay as they are. While there are changes, the bottom of the page shows how many are not saved yet, with these buttons:
 
-- **Save current theme** (blue, in place of "New from current theme"): saves the current theme with the changes as a new custom theme and switches to it. A built-in theme cannot be changed and is saved this way only.
-- **Overwrite current theme** (amber, in place of the chosen custom theme's card): writes the changes into that theme's file. Only the changed values are rewritten; comments and layout stay as they were.
+- **Save as new theme**: saves the current theme with the changes as a new custom theme and switches to it. A built-in theme cannot be changed and is saved this way only.
+- **Overwrite this theme** (shown only while a custom theme is chosen): writes the changes into that theme's file. Only the changed values are rewritten; comments and layout stay as they were.
 
 Unsaved changes are kept while BrimDeck runs and are lost when it exits. The surface and rim gradients, the clock's preset colors and gradients, and the color picker's presets are still set in the theme file.
 
@@ -46,7 +46,7 @@ The smallest theme is a few lines:
 }
 ```
 
-The full template is [`theme-template.json`](../../src/BrimDeck.Core/Templates/theme-template.json). It lists every color, app color and effect with its use and contrast minimum. **New from current theme** on the settings page fills the template with every value of the current theme, saves it as a new custom theme and switches to it; open it afterwards from "Open themes folder" or the file link under "Current theme". While the settings page is shown, saving a theme file reloads it and the panel updates.
+The full template is [`theme-template.json`](../../src/BrimDeck.Core/Templates/theme-template.json). It lists every color, app color and effect with its use and contrast minimum. **New from current theme** on the settings page fills the template with every value of the current theme, saves it as a new custom theme and switches to it; open it afterwards from "Open themes folder" or the file link under "Panel theme". While the settings page is shown, saving a theme file reloads it and the panel updates.
 
 ### Colors
 
@@ -81,13 +81,13 @@ The default colors of the quota columns, bars and rings: `claude`, `codex`, `ant
 
 ### Clock
 
-The clock style and color that suit the theme. Choosing the theme in settings switches the collapsed clock to them; it can still be changed on the Collapsed view page. Its fields are inherited one by one like the colors: a file that names only a `style` keeps its base theme's color.
+The clock style and color that suit the theme. Choosing the theme in settings switches the collapsed clock to them; it can still be changed under Settings › Clock. Its fields are inherited one by one like the colors: a file that names only a `style` keeps its base theme's color.
 
 ```json
 "clock": { "style": "segment", "color": "default", "custom": "#B9A8FF", "gradient": ["#FF79C6", "#BD93F9", "#8BE9FD"] }
 ```
 
-`style` is one of `minimal`, `digits`, `dots`, `segment`, `neon`, `serif`, `wide`, `condensed`, `pixel` (a block dot matrix, suggested by Pixel Blocks), `rounded` (the round Fredoka face, suggested by Island Holiday 2); `stacked` (two lines) in earlier theme files reads as `minimal`, and the date is not part of a theme: turn it on in the clock settings on the Collapsed view page. `color` is `default` (the `clock` color above), `amber`, `cyan`, `pink`, `lime`, `custom`, `gradient` or `cover`. `palette` sets this theme's colors for the amber, cyan, pink and lime swatches, and `gradients` the preset gradients it offers (one to eight, each exactly three colors); both need 4.5:1 on the surface. When the theme changes, a preset gradient in use becomes the new theme's preset in the same place. `custom` is used when `color` is `custom`; `gradient`, exactly three colors, when `color` is `gradient`. On light themes the glow of the neon and seven-segment styles is softened so the digits stay sharp.
+`style` is one of `minimal`, `digits`, `dots`, `segment`, `neon`, `serif`, `wide`, `condensed`, `pixel` (a block dot matrix, suggested by Pixel Blocks), `rounded` (the round Fredoka face, suggested by Island Holiday 2); `stacked` (two lines) in earlier theme files reads as `minimal`, and the date is not part of a theme: turn it on with "Show date" under Settings › Clock. `color` is `default` (the `clock` color above), `amber`, `cyan`, `pink`, `lime`, `custom`, `gradient` or `cover`. `palette` sets this theme's colors for the amber, cyan, pink and lime swatches, and `gradients` the preset gradients it offers (one to eight, each exactly three colors); both need 4.5:1 on the surface. When the theme changes, a preset gradient in use becomes the new theme's preset in the same place. `custom` is used when `color` is `custom`; `gradient`, exactly three colors, when `color` is `gradient`. On light themes the glow of the neon and seven-segment styles is softened so the digits stay sharp.
 
 ### Picker swatches (swatches)
 
@@ -122,11 +122,11 @@ Each value is inherited separately. Settings shows a warning for invalid values,
 | `pace` | Scales how long the mark takes | 0.6–1.6 |
 | `color` `secondary` | The mark and its second tone: a color key or `#RRGGBB` | |
 
-The theme's advanced settings let you choose the day look's hover, press and keyboard focus styles. Save to apply the changes. Use the theme file to edit the strengths and the night or dusk settings.
+"Custom theme › One by one" lets you choose the day look's hover, press and keyboard focus styles. Save to apply the changes. Use the theme file to edit the strengths and the night or dusk settings.
 
 ### Day, dusk and night looks (night, dusk, daylight)
 
-A theme can carry a night look: `night` holds the `colors`, `apps`, `effects` and `clock` that change at night, laid over the day look by the local clock, or while Windows apps use dark mode (`daylight.mode`); whatever it leaves out stays as by day. An optional `dusk` look, written the same way, is laid over the day look for the last `duskMinutes` before the night begins. `daylight`'s `day` and `night` are when the day and the night begin (`HH:mm`, 06:30 and 18:30 by default; the day may run past midnight, as 20:00 to 08:00 does). The user can move them in half hours in Settings › Current theme › Daytime; choosing the theme's own hours again saves no setting. Both looks are held to the readability rules below.
+A theme can carry a night look: `night` holds the `colors`, `apps`, `effects` and `clock` that change at night, laid over the day look by the local clock, or while Windows apps use dark mode (`daylight.mode`); whatever it leaves out stays as by day. An optional `dusk` look, written the same way, is laid over the day look for the last `duskMinutes` before the night begins. `daylight`'s `day` and `night` are when the day and the night begin (`HH:mm`, 06:30 and 18:30 by default; the day may run past midnight, as 20:00 to 08:00 does). The user can move them in half hours in Settings › Appearance › Theme › Daytime; choosing the theme's own hours again saves no setting. Both looks are held to the readability rules below.
 
 ```jsonc
 "daylight": { "mode": "clock", "day": "06:30", "night": "18:30", "duskMinutes": 60 },
@@ -137,7 +137,7 @@ A theme can carry a night look: `night` holds the `colors`, `apps`, `effects` an
 "dusk": { "colors": { "surface": "#2A1A2E" } }
 ```
 
-A night look belongs to the file that writes it and is not inherited through `base`: a theme based on Island Holiday that should change at night writes its own `night`. "New from current theme", and saving an edit as a new theme, start the new file from the day look and carry the source theme's `night`, `dusk` and `daylight` along.
+A night look belongs to the file that writes it and is not inherited through `base`: a theme based on Island Holiday that should change at night writes its own `night`. "New from current theme", and saving changes with "Save as new theme", start the new file from the day look and carry the source theme's `night`, `dusk` and `daylight` along.
 
 | Key | What it does | Values |
 |---|---|---|
@@ -146,16 +146,16 @@ A night look belongs to the file that writes it and is not inherited through `ba
 | `daylight.duskMinutes` | How long the dusk look shows before the night begins (clock mode only) | 15–180, 60 by default |
 | `dusk` | An optional dusk look, written like `night` and laid over the day look; it needs a `night` look beside it | |
 
-An unknown `mode`, a `duskMinutes` outside 15–180, a dusk look without a night look, or a bad color in either look makes the file unusable. The user can choose "Follow Windows" or move the hours in Settings › Current theme; the hours cannot be changed while the theme follows Windows. At each change (day to dusk, dusk to night, night to day, or Windows switching between light and dark) the island's old look fades out over 1.6 seconds; with animations off it switches at once. Every look is held to the readability rules below.
+An unknown `mode`, a `duskMinutes` outside 15–180, a dusk look without a night look, or a bad color in either look makes the file unusable. The user can turn on "Follow Windows" or move the "Daytime" hours in Settings › Appearance › Theme; the hours cannot be changed while the theme follows Windows. At each change (day to dusk, dusk to night, night to day, or Windows switching between light and dark) the island's old look fades out over 1.6 seconds; with animations off it switches at once. Every look is held to the readability rules below.
 
 ## Readability
 
 A theme decides how the panel looks, never whether it can be read:
 
 1. Every color with a minimum is checked against the surface, each gradient stop, the lightest and darkest squares of a texture and the pop-up surface before it is used.
-2. A color below its minimum is lightened or darkened along its own hue, in whichever direction needs the smaller change, just far enough to pass. A color that passes is used as written. A translucent color that has to move comes back opaque, as it looked over the surface. When the backgrounds are both light and dark and no lightness passes them all, the lightness with the best worst case is used (never worse than the color as written), and the settings page says the minimum could not be met.
+2. A color below its minimum is lightened or darkened along its own hue, in whichever direction needs the smaller change, just far enough to pass. A color that passes is used as written. A translucent color that has to move comes back opaque, as it looked over the surface. When the backgrounds are both light and dark and no lightness passes them all, the lightness with the best worst case is used (never worse than the color as written), and the settings page marks it "Not fully reached".
 3. Colors chosen elsewhere, such as app colors, clock colors and the cover color, get the same treatment against the current surface, so a pale warning color or a lime clock stays clear on a light theme.
-4. "Current theme › Readability" on the settings page lists every adjustment. A theme file that cannot be used is listed with the reason (invalid JSON, an unknown color, a duplicate id, …) and cannot be chosen.
+4. When colors were adjusted, Settings › Appearance › Theme › Custom theme says how many, and "Show" lists each one. A theme file that cannot be used is listed under "Panel theme" with the reason (invalid JSON, an unknown color, a duplicate id, …) and cannot be chosen.
 
 Every built-in theme passes these rules as written; `PanelThemeTests` checks each one.
 
@@ -167,7 +167,7 @@ The demo theme was made in these five steps.
 2. **Assign roles**: the surface (the largest area), three text levels, the accent, the semantic colors (warning, critical, error) and the decoration (rim, shadow, gradient, texture).
 3. **Surface and text first**: the surface sets every contrast; space the text levels at 7 : 4.5 : 3.
 4. **Then accents and app colors**: app colors must be told apart and reach 3:1 on the surface (warning and critical, which are also text, 4.5:1); warning and critical should read as yellow and red.
-5. **Check**: look at the collapsed and expanded panel, the notice and the pop-ups, and make sure "Readability" is empty or acceptable; otherwise go back to step 3.
+5. **Check**: look at the collapsed and expanded panel, the notice and the pop-ups, and make sure "Custom theme" lists no adjusted colors, or that the adjustments are acceptable; otherwise go back to step 3.
 
 ## The newer themes
 
@@ -202,4 +202,4 @@ The full file is [`cyberpunk-edgerunners.json`](../../src/BrimDeck.Core/Themes/c
 
 ## Interface font
 
-The interface font is an app setting, not part of a theme: choose it under Settings › General › Appearance and language › Interface font. A theme file cannot name a font. The chosen font goes in front of the default one and Chinese still falls back to Microsoft YaHei, so a missing glyph never shows as a box. By default the settings window keeps the app's own font, so it stays readable while you try fonts. With "Apply font to settings window" on, the settings window uses the chosen font as well, but the Interface font row and that switch keep the app's own font, so a font that is hard to read can be changed back there. The clock styles that ship their own font (such as Orbitron and Fredoka) and the seven-segment, dot-matrix and pixel styles keep their own letterforms; the other clock styles follow the chosen font.
+The interface font is an app setting, not part of a theme: choose it under Settings › Appearance › Display › Interface font. A theme file cannot name a font. The chosen font goes in front of the default one and Chinese still falls back to Microsoft YaHei, so a missing glyph never shows as a box. By default the settings window keeps the app's own font, so it stays readable while you try fonts. With "Use it in this window too" on, the settings window uses the chosen font as well, but the Interface font row and that switch keep the app's own font, so a font that is hard to read can be changed back there. The clock styles that ship their own font (such as Orbitron and Fredoka) and the seven-segment, dot-matrix and pixel styles keep their own letterforms; the other clock styles follow the chosen font.

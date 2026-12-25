@@ -62,7 +62,7 @@ The squares are as large as the room allows, on whole device pixels at any displ
 
 ## GPU engines when collapsed
 
-The readings table under "When collapsed" has a "GPU engines" row, off by default. Turned on, the notch, the capsule and the side bar show the usage of the current graphics card's engines as boxes: the engine's short name inside, the outline showing the usage, without figures. They are drawn like the drive letters' boxes.
+"Readings shown" under "Collapsed" has a "GPU engines" row, off by default. Turned on, the notch, the capsule and the side bar show the usage of the current graphics card's engines as boxes: the engine's short name inside, the outline showing the usage, without figures. They are drawn like the drive letters' boxes.
 
 Choose which engines show in the row's menu; 3D, video decode and video encode are chosen by default. With "Only the highest", only the busiest of the chosen engines shows, changing with the readings.
 
@@ -77,16 +77,16 @@ Choose which engines show in the row's menu; 3D, video decode and video encode a
 
 Other engines show the first three letters of their name. The menu lists only the engines the current card has, or those in the table and those already chosen before the card has been read and while it sleeps. The short names and the data are those of the GPU engine graph on the expanded page, and come from Windows. The outline takes the GPU color, or the warning or critical color once that engine's usage reaches the level.
 
-The boxes appear once the engines have first been read. While the card sleeps they stay, empty; a PC whose engines cannot be read does not show them. The Full and Brief presets leave this row as it is.
+The boxes appear once the engines have first been read. While the card sleeps they stay, empty; a PC whose engines cannot be read does not show them. Full and Brief under "Quick choice" leave this row as it is.
 
 ## Traffic
 
-On the expanded page, the network line shows the traffic over a period after the download and upload rates, such as "Today 2.31 GB"; with less room it shows the figure alone, and with less still only in the tooltip. In the collapsed row, the readings table has "Downloaded" and "Uploaded" rows of their own, shown with a double arrow; turn either on alongside the rates or without them.
+On the expanded page, the network line shows the traffic over a period after the download and upload rates, such as "Today 2.31 GB"; with less room it shows the figure alone, and with less still only in the tooltip. For the collapsed row, "Readings shown" has "Downloaded" and "Uploaded" rows of their own, shown with a double arrow; turn either on alongside the rates or without them.
 
 Choose the period under Sources › Traffic total period:
 
 - Today: from midnight local time, starting over each midnight.
-- 1 day, 7 days, 30 days: that long back from now.
+- Last 24 hours, Last 7 days, Last 30 days: that long back from now.
 
 The traffic comes from Windows' own record, the one the Data usage page in Windows Settings shows, so it includes the time BrimDeck was not running and does not start over when it restarts. Wi-Fi, Ethernet and cellular networks are counted; a VPN or another virtual network is not counted again, as its traffic is already counted on the network it runs over. Windows updates its record a little later, so traffic that has just happened may be counted some time afterwards.
 
@@ -99,13 +99,13 @@ Free memory matches Task Manager's "Available" and includes the system file cach
 ## Drives
 
 - The expanded page has a line for each physical drive. It starts with a box for each of the drive's letters, whose outline shows the drive's activity: the share of time the drive is busy with reads and writes, the same as Task Manager's "Active time".
-- After the boxes come the data the drive reads and writes each second, and a bar and percentage of its space in use (or free, see the section above). The bar has a part for each letter, sized to the letter's capacity. With Temperatures on and room enough, the line ends with a solid-state drive's temperature.
+- After the boxes come the data the drive reads and writes each second, and a bar and percentage of its space in use (or free, see the section above). The bar has a part for each letter, sized to the letter's capacity. With "Show temperatures when expanded" on and room enough, the line ends with a solid-state drive's temperature.
 - High activity, a nearly full drive or a high temperature shows in the warning or critical color.
 - On a narrow page the line tightens its spacing, leaves out the bar, shortens the rate units ("110 MB/s" becomes "110M"), then leaves out the temperature, and last the percentage. When the page has no room for every drive, the remaining drives share one line.
 - The tooltip lists each drive's space in use (and that of each letter on a split drive), temperature, reads, writes and activity.
-- In the collapsed row, each chosen letter has a box with the letter inside, and the letters on one drive sit side by side. The outline shows usage (the share of the letter's space in use, the default) or activity, chosen under Boxes in the drives' figures menu.
-- With Value on, the boxes can be followed by the read/write rates, usage, activity and the temperature, any of them together; read/write is the default. The figures do not depend on what the boxes show: with the boxes showing activity, the figures can show usage. Layout chooses two lines or one line; in two lines, reads stand above writes and the other figures stand two by two. Usage is shown for each letter; read/write, activity and temperature belong to the physical drive, so the letters on one drive show them once. Only solid-state drives show a temperature. With Value off, only the boxes show.
-- With "Only the highest" chosen under Letters, the collapsed row shows one of the chosen letters: the one with the highest share of space in use when the boxes show usage, or the most active one when they show activity, changing with the readings. The read/write rates and the temperature are those of the drive holding that letter.
+- In the collapsed row, each chosen letter has a box with the letter inside, and the letters on one drive sit side by side. The outline shows usage (the share of the letter's space in use, the default) or active time, chosen under Boxes in the drives' figures menu.
+- With Value on, the boxes can be followed by the read/write rates, usage, active time and the temperature, any of them together; read/write is the default. The figures do not depend on what the boxes show: with the boxes showing active time, the figures can show usage. Layout chooses two lines or one line; in two lines, reads stand above writes and the other figures stand two by two. Usage is shown for each letter; read/write, active time and temperature belong to the physical drive, so the letters on one drive show them once. Only solid-state drives show a temperature. With Value off, only the boxes show.
+- With "Only the highest" chosen under Letters, the collapsed row shows one of the chosen letters: the one with the highest share of space in use when the boxes show usage, or the most active one when they show active time, changing with the readings. The read/write rates and the temperature are those of the drive holding that letter.
 - Read/write and activity come from Windows' own drive statistics and are read only while the page or the collapsed row shows them. Reading them sends nothing to the drive, does not wake a sleeping drive, and needs no administrator rights.
 - Only internal drives are listed, not USB sticks, SD cards, external, network or optical drives.
 
@@ -152,7 +152,7 @@ This is the PC's own battery. For wireless mice, keyboards, headsets and other d
 
 ## Frame rate
 
-With "Show the frame rate" on, the page shows the frame rate of the program in front under the network rates, with its name and its display's refresh rate; while that program draws nothing, it shows the last program that did.
+With "Frame rate" chosen under "Expanded › What shows", the page shows the frame rate of the program in front under the network rates, with its name and its display's refresh rate; while that program draws nothing, it shows the last program that did.
 
 Reading frame rates needs the current user in Windows' Performance Log Users group. The first time you turn it on, Windows asks an administrator to confirm once, and it works from the next sign-in. The frame rate is read only while the system monitor page is open or the notch or capsule shows it.
 

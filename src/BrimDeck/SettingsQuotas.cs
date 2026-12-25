@@ -189,23 +189,4 @@ public sealed partial class SettingsWindow
         try { await Task.Run(() => _app.Secrets.Delete(app.InstanceId)); return true; }
         catch (Exception ex) when (IsSecretFault(ex)) { SaveStatus(Loc.T("密钥文件无法更新，请检查本机设置目录后重试。", "The key file could not be updated. Check the local settings folder and try again."), true); return false; }
     }
-
-    // Column headings, each with its help mark when it has a note, as the app list has them.
-    private void AddHeadings(Grid headings, IEnumerable<(string Title, int Column, string Help)> columns)
-    {
-        foreach (var (title, column, help) in columns)
-        {
-            var label = TextLine(title, 11, TextSecondary);
-            FrameworkElement heading = label;
-            if (help.Length > 0)
-            {
-                // The mark sits close to its own label so that, in the narrow color columns, each label and mark read as one pair.
-                // The 24 DIP pointer box of SmallHelp keeps its negative margin, so the mark sits 2.5 DIP after the label.
-                var info = SmallHelp(title, () => help); info.Margin = new Thickness(2.5 - 6, -6, -6, -6);
-                heading = new HelpHeading(label, info);
-            }
-            heading.VerticalAlignment = VerticalAlignment.Center; heading.HorizontalAlignment = HorizontalAlignment.Center;
-            Grid.SetColumn(heading, column); headings.Children.Add(heading);
-        }
-    }
 }

@@ -2,7 +2,7 @@
 
 The planner page keeps your events, to-dos and a note for each day in one place: the month calendar is on the left, and the selected day's events, to-dos or note are on the right, switched with "Events / To-dos / Note" at the top right. Everything is stored only on this PC; no calendar service is connected.
 
-The planner page is on by default. Turn it off or resize it under Settings › Expanded view; its other settings are under Settings › Planner › Events and to-dos.
+The planner page is on by default. Turn it off under Settings › Features; resize it under Settings › Planner › Panel size. Its other settings are under Settings › Planner too.
 
 ## Month calendar
 
@@ -13,20 +13,20 @@ The planner page is on by default. Turn it off or resize it under Settings › E
 - Click the arrows beside the title, or turn the mouse wheel over the calendar, to go month by month: down for the next month, up for the one before; on a touchpad each swipe moves one month. Over the calendar the wheel does not switch pages or change the volume.
 - Click a day to view it. Once you leave today, "Today" appears beside the title; click it to come back.
 - When the panel is narrow, the calendar folds into one week under the date title, with arrows for the week before and after.
-- The week can start on Monday, Sunday or Saturday (Settings › Planner › Events and to-dos › Month). For new users it follows their country or region.
+- The week can start on Monday, Sunday or Saturday (Settings › Planner › Month › Week starts on). For new users it follows their country or region.
 
 ### Holidays
 
 A holiday's name stands under its date, cut with "…" where it does not fit; the whole name is in the day's title on the right. When a day has several holidays, the first is under the date and all of them are in the title.
 
-- The holidays are those of the country or region of the chosen time zone. Under Settings › Planner › Events and to-dos › Holidays you can add other countries or regions, or turn holidays off.
+- The holidays are those of the country or region of the chosen time zone. Under Settings › Planner › Month you can add other countries or regions, or turn "Show holidays" off.
 - China's days off are marked 休 and its make-up workdays 班, and the day's tooltip says which day of the break it is. Next year's are added by an update after the government announces them.
 - The holidays come with BrimDeck and need no network. They cover 2020 to 2050. China's are worked out by BrimDeck and are not limited to those years, while 休 and 班 cover only the years announced (2020 to 2027). Some religious holidays of India, Nepal, Bhutan, Mauritius, Fiji, Guyana and Suriname end in 2035, and Sri Lanka's holidays end in 2027, and those of Guinea-Bissau begin in 2023. Under the dates, the Chinese lunar calendar covers 1901 to early 2101, the Korean one goes up to early 2051 and the Islamic one up to 2077; past those years nothing is shown. They include the holidays of a whole country and those at least half of its states or provinces keep, which the tooltip says are only in parts of the country (naming it when several countries are added); holidays of fewer states or provinces are left out. Islamic holidays are estimated and may differ by a day.
 - When the panel is low there is no room under the dates, and holidays show in the title only.
 
 ### Calendars
 
-Under Settings › Planner › Events and to-dos › Month:
+Under Settings › Planner › Month:
 
 - **Calendar**: Gregorian, Persian or Buddhist. The month, the date pickers and the date beside the collapsed clock use it. Events already added are not changed, and repeating events follow the Gregorian calendar unless another is chosen (see Repeat under Events).
 - **Under the dates**: another calendar's dates in small letters: Gregorian, Chinese lunar (with the solar terms), Korean lunar, Islamic, Hebrew or Persian, or none. The date pickers of events and to-dos show it too.
@@ -46,7 +46,7 @@ Both can follow the country or region of the chosen time zone. After an update f
 
 ### Time zone
 
-The planner follows Settings › General › Time zone, which is Windows' own by default.
+The planner follows Settings › General › Region › Time zone, which is Windows' own by default.
 
 - Events made in BrimDeck name no zone: one at 8:00 stays at 8:00 in the new zone, and reminds by the clock there.
 - Events another calendar app wrote with a time zone are converted to the chosen one.
@@ -55,7 +55,7 @@ The planner follows Settings › General › Time zone, which is Windows' own by
 ## To-dos
 
 - Type in the box at the bottom and press Enter to add a to-do to the day you are viewing; the date button at the end of the box picks another day, or "Anytime". Anytime to-dos have no date and are listed under every day's to-dos.
-- Check a to-do to mark it done. Done to-dos can stay in place, move to the end or be hidden (Settings › Planner › Events and to-dos › To-dos).
+- Check a to-do to mark it done. Done to-dos can stay in place, move to the end or be hidden (Settings › Planner › To-dos).
 - Earlier unfinished to-dos can stay on their day or move to today by themselves. When they stay, use "Change date" on a to-do to move it.
 - A to-do can be made an event with "Make event", which opens the event editor; fill in the time and save.
 
@@ -71,28 +71,28 @@ On the notices page, a notice in which a time is found shows a strip under it wi
 
 An ordinary notice with no time found has "Add event" and "Add to-do" among its buttons: the first opens the event editor starting at the next full or half hour, to be saved once you fill in the time; the second adds it to today's to-dos at once. Items added from a notice keep the app and the sender (or the title) they came from and show the app's icon on the planner page; the notice's text is not kept.
 
-- Times are found only on this PC, without going online. With "Find event times in notices" off (Settings › Planner › Events and to-dos › Notices), no times are looked for, and the buttons still add items by hand.
+- Times are found only on this PC, without going online. With "Find event times in notices" off (Settings › Planner › Events), no times are looked for, and the buttons still add items by hand.
 - While the planner page is off, the notices page offers no buttons for events and to-dos and finds no times.
 - No times are looked for in the coding agents' sessions on the notices page; a time in a session's name is not marked.
 
 ## On the island
 
-With "Planner" turned on for the notch or capsule under Settings › Collapsed view › Show, today's events, to-dos or note show while collapsed; hovering opens the planner page at that item.
+With Collapsed turned on for Planner under Settings › Features, the notch and capsule show today's events, to-dos or note; hovering opens the planner page at that item.
 
-- **Mode**: "Auto" shows one kind at a time: an event under way or starting within the hour, today's note, unfinished to-dos, then later events today, skipping any with nothing to show. "All" shows every kind that is turned on.
+- **How many at once**: "One, chosen automatically" shows one kind at a time: an event under way or starting within the hour, today's note, unfinished to-dos, then later events today, skipping any with nothing to show. "All" shows every kind chosen under "Shows".
 - **Events**: today's next event, with its time and title or only its time; while it is under way, how long is left.
 - **To-dos**: today's unfinished to-dos, as how many are left or the first one's text.
 - **Note**: the start of today's note.
 
-These choices are under Settings › Planner › Events and to-dos › Show when collapsed, with a preview at the top of the page.
+These choices are under Settings › Planner › Collapsed, with a preview above them.
 
 ## Data
 
 - Events, to-dos and notes are saved in the `%LOCALAPPDATA%\BrimDeck\agenda` folder in the standard calendar format (iCalendar, RFC 5545), one `.ics` file each: events in `events`, to-dos in `todos`, notes in `notes`. They are unencrypted so that they can still be read after Windows is reinstalled, and they are not part of the settings backup.
 - The folder is laid out in the vdir format, so a sync tool that supports it (such as vdirsyncer) can keep it in step with a CalDAV calendar server both ways. BrimDeck itself signs in nowhere and connects to no server. Other calendars a sync tool puts there (other sub-folders of `agenda`) are shown too. When another program changes the files, BrimDeck reads the change within about a second; if the same item was changed in BrimDeck and not saved yet, BrimDeck's change is kept.
 - Events of other calendars that repeat by rules such as "every 2 weeks", "the 2nd Tuesday of each month" or "the last weekday of each month", and single times changed alone in another calendar, show and remind as they are. Such a rule cannot be edited in BrimDeck; editing the rest of the event keeps it.
-- When you edit an event another program wrote, BrimDeck changes only what it shows; places, attendees, repeat rules it does not support and the like are kept as they are. Events of other calendars do not remind by default; turn this on under Settings › Planner › Events and to-dos › Reminders. "Move to today" for unfinished to-dos applies only to BrimDeck's own to-dos.
-- Files that cannot be read are not shown, and are never changed or deleted; how many there are is shown under Settings › Planner › Events and to-dos › Data.
+- When you edit an event another program wrote, BrimDeck changes only what it shows; places, attendees, repeat rules it does not support and the like are kept as they are. Events of other calendars do not remind by default; turn on "Remind of other calendars' events" under Settings › Planner › Reminders. "Move to today" for unfinished to-dos applies only to BrimDeck's own to-dos.
+- Files that cannot be read are not shown, and are never changed or deleted; how many there are is shown under Settings › Planner › Data.
 - Under Data you can open this folder, or export and import. Exporting gives one `.ics` file with everything, which other calendar applications can import; importing takes an `.ics` file or an earlier version's `agenda.json` and merges it with what is there: only what is missing is added, and no existing events or to-dos are deleted.
 - An earlier version's `agenda.json` is moved into the `agenda` folder the first time the new version starts, and the file is kept, renamed `agenda.migrated-<time>.json`. If you go back to an earlier version, it reads only `agenda.json` and does not see later changes.
 - If the folder cannot be read for a moment (for example, another program has it open), BrimDeck tries again every half minute and writes nothing until it has been read.

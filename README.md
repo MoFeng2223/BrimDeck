@@ -123,7 +123,7 @@ Works with players that use Windows media controls, with extra support for NetEa
 - Lists the busiest apps by CPU, memory or GPU; click an app for its details.
 - Shows the read and write speed, activity and space in use of internal drives, the whole machine's power draw, and the battery of a laptop or tablet.
 - Optionally shows CPU, GPU and solid-state drive temperatures, and the frame rate of the program in front.
-- Choose which readings the expanded page shows, and in what order, under Settings › System monitor; the page lays itself out for any choice, and what is not chosen is not read.
+- Choose which readings the expanded page shows, and in what order, under Settings › System monitor › Expanded; the page lays itself out for any choice, and what is not chosen is not read.
 - Colors follow the panel theme by default; several preset color schemes are offered, and you can make your own.
 
 For where each reading comes from and its limits, see [System monitor readings](docs/en-US/system-monitor.md). PCs whose CPU temperature or power cannot be read can turn on [enhanced sensors](docs/en-US/enhanced-sensors.md).
@@ -137,7 +137,7 @@ The page is adapted from [ftop](https://github.com/Nongfsq/ftop) by Nongfsq (MIT
 - Shows the battery of the connected wireless mice, keyboards, headsets, controllers and pens; AirPods show each bud and the case.
 - A battery that is getting low takes the warning color and a low one the critical color; a charging one shows a bolt. Both thresholds can be adjusted.
 - A short notice shows on the island when a device connects, when its battery falls to the warning or critical level, and when charging reaches 80%.
-- "Battery time estimates" can estimate how long a device will last and how long it needs to charge (off by default).
+- "Estimate the time left" can estimate how long a device will last and how long it needs to charge (off by default).
 - Rename devices, change their order and colors, and choose separately whether each shows on the page and when collapsed.
 - Batteries are only read: nothing on the devices or in Windows is changed.
 
@@ -192,17 +192,17 @@ You can enter your own QWeather API key for more detailed weather data. See [Wea
 <img src="docs/en-US/images/themes.png" width="100%" alt="The same AI usage page in the Dark, Light, Island Holiday 2, Pixel Blocks and Cyberpunk: Edgerunners themes, and in an example custom theme">
 
 - Built-in themes include Dark, Light, One Dark Pro, GitHub Dark, GitHub Light, Dracula, Night Owl, Island Holiday, Pixel Blocks and Cyberpunk: Edgerunners; the Island Holiday themes change between a day and a night look by the local time.
-- On the Panel theme page in settings, you can change the background, foreground, accent and other colors and save them as a custom theme, or write a theme file by following the [theme guide](docs/en-US/themes.md).
-- The interface font can be any font installed on the PC, and the panel's background transparency can be adjusted (Settings › General › Appearance and language).
+- Under Settings › Appearance › Theme › Custom theme, you can change the background, foreground, accent and other colors and save them as a custom theme, or write a theme file by following the [theme guide](docs/en-US/themes.md).
+- The interface font can be any font installed on the PC, and the panel's background transparency can be adjusted (Settings › Appearance).
 
 ### More settings
 
-- **Shortcuts**: Global shortcuts can expand or hide the panel, open a given page, switch the collapsed style, and move or resize the panel (Settings › Shortcuts). A panel a shortcut opens takes the keyboard: Tab and the arrow keys move between its controls, Enter and Space press them, and Esc or the shortcut again closes it and hands the keyboard back to the window you were in.
-- **Expand on**: Hover or click (Settings › General › Hover and animation).
-- **Mouse pass-through**: Hovering no longer opens the panel and clicks go through it to the window beneath; only shortcuts open it. This suits gaming (Settings › General › Compatibility). It can also turn on by itself when a window is maximized, in full screen or overlapping BrimDeck (Settings › General › Window behavior), while a given app runs or is in front (Settings › Displays and profiles), or while you hold the "Temporary mouse pass-through" shortcut.
-- **Pixel shift**: Moves the collapsed panel by 1 pixel every 2 minutes to lower the risk of OLED burn-in (Settings › General › Window behavior; off by default).
-- **Scale**: The panel can be drawn at 100% or 150% for high-resolution displays.
-- **Resource use**: Saver, Balanced and Smooth (Settings › General › Startup and resources).
+- **Shortcuts**: Global shortcuts can expand or hide the panel, open a given page, switch the collapsed style, and move or resize the panel (Settings › Controls). A panel a shortcut opens takes the keyboard: Tab and the arrow keys move between its controls, Enter and Space press them, and Esc or the shortcut again closes it and hands the keyboard back to the window you were in.
+- **Expand on**: Hover or click (Settings › Controls › Expanding).
+- **Mouse pass-through**: Hovering no longer opens the panel and clicks go through it to the window beneath; only shortcuts open it. This suits gaming (Settings › Window behavior › Mouse pass-through). It can also turn on by itself when a window is maximized, in full screen or overlapping BrimDeck (Settings › Window behavior › Making room), while a given app runs or is in front (Settings › Profiles › Automatic switching), or while you hold the "Pass-through while held" shortcut.
+- **Pixel shift**: Moves the collapsed panel by 1 pixel every 2 minutes to lower the risk of OLED burn-in (Settings › Appearance › Display; off by default).
+- **Panel scale**: The panel can be drawn at 100% or 150% for high-resolution displays (Settings › Appearance › Display).
+- **Resource use**: Saver, Balanced and Smooth (Settings › General › Performance).
 
 ## Install
 
@@ -215,14 +215,14 @@ Requires Windows 11 (x64). Windows 10 (version 2004 or later) has limited suppor
 
 Both versions update from within the app, and both keep settings and data in `%LOCALAPPDATA%\BrimDeck`.
 
-- The app offers releases only; turn on "Receive beta updates" on the About BrimDeck page of settings to be offered betas too.
+- The app offers releases only; turn on "Receive beta updates" under Settings › About › Software update to be offered betas too.
 - When the portable version is in a folder that needs administrator rights to change, such as `C:\Program Files`, the update asks for administrator approval.
 
 ## Quick start
 
 1. After you install and start BrimDeck, the panel appears at the top center of the primary display, showing Claude and Codex by default.
 2. Move the pointer over the panel to open it; move away or press Esc to close it.
-3. Use the page switch at the top left of the open panel to move between AI usage, music, the system monitor, the clipboard and file transfer, device batteries, weather, notices and the planner; pages you do not need can be turned off or reordered under Settings › Expanded view.
+3. Use the page switch at the top left of the open panel to move between AI usage, music, the system monitor, the clipboard and file transfer, device batteries, weather, notices and the planner; pages you do not need can be turned off or reordered under Settings › Features.
 4. Select the settings button at the top right of the open panel to add tools or change settings. You can also right-click the open panel, double-click the tray icon, or right-click the tray icon.
 
 ## Uninstall
@@ -230,7 +230,7 @@ Both versions update from within the app, and both keep settings and data in `%L
 - Installer: uninstall BrimDeck from Apps in Windows Settings.
 - Portable: turn off starting with Windows in settings if it is on, then delete its folder.
 
-To remove settings and data as well, also delete `%LOCALAPPDATA%\BrimDeck`. If you turned on enhanced sensors, uninstalling the installed version removes the sensor service too; with the portable version, turn it off under Settings › Enhanced sensors first.
+To remove settings and data as well, also delete `%LOCALAPPDATA%\BrimDeck`. If you turned on enhanced sensors, uninstalling the installed version removes the sensor service too; with the portable version, turn it off under Settings › System monitor › Temperatures first.
 
 ## Privacy
 
@@ -251,19 +251,19 @@ Make sure the tool is signed in on this PC; for example, Antigravity needs its d
 No. Costs come from the amounts reported by each service or from public model prices, and are meant to show how much you use. Your actual subscription charges are on each provider's bill.
 
 **Why does the system monitor show no CPU temperature or power?**
-On many PCs Windows does not provide either. Turn on enhanced sensors under Settings › Enhanced sensors, or run HWiNFO or LibreHardwareMonitor alongside. See [Enhanced sensors](docs/en-US/enhanced-sensors.md).
+On many PCs Windows does not provide either. Turn on enhanced sensors under Settings › System monitor › Temperatures, or run HWiNFO or LibreHardwareMonitor alongside. See [Enhanced sensors](docs/en-US/enhanced-sensors.md).
 
 **My mouse, keyboard or headset shows no battery. Why?**
 The device has to be connected and be one of the connections or models listed in [Supported devices](docs/en-US/devices.md). For a device that is not listed, you are welcome to report its model in [Issues](https://github.com/MoFeng2223/BrimDeck/issues).
 
 **Animations or the equalizer bars never move. Why?**
-Check that Settings › General › Hover and animation › Animations is on in BrimDeck. With it off, or with Windows in high contrast, the expand animation, the equalizer bars and scrolling text all stop. Windows' own Animation effects setting does not affect BrimDeck.
+Check that Settings › Appearance › Animation › Animations is on in BrimDeck. With it off, or with Windows in high contrast, the expand animation, the equalizer bars and scrolling text all stop. Windows' own Animation effects setting does not affect BrimDeck.
 
 **Notices from an app never arrive. Why?**
 BrimDeck reads the notifications apps send to Windows. Make sure the app's own desktop notifications are on, that Windows Settings › System › Notifications allows it, and that Do not disturb is off. WeChat, DingTalk and Feishu send no Windows notifications; for how they are noticed, see [Notices](docs/en-US/notices.md#common-chat-apps).
 
 **My agent sessions do not show on the island. Why?**
-Install the hooks for the tool under Settings › Notices › Agents first. Some tools need a step or two in the tool afterwards; for example, Codex needs BrimDeck's hooks reviewed and trusted in `/hooks`. See [Agents](docs/en-US/agents.md).
+Turn the tool on under Settings › Agents › Tools on this PC first. Some tools need a step or two in the tool afterwards; for example, Codex needs BrimDeck's hooks reviewed and trusted in `/hooks`. See [Agents](docs/en-US/agents.md).
 
 ## Community
 

@@ -1,6 +1,6 @@
 # Clipboard sync (in development)
 
-Under Settings → Shelf → Sync, this PC can sync what you copy with other devices in three ways. They can be used together.
+Under Settings › Shelf › Sync, this PC can sync what you copy with other devices in three ways. They can be used together.
 
 | Way | Syncs with | Content |
 | --- | --- | --- |

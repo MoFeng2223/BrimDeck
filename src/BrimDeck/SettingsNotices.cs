@@ -14,49 +14,6 @@ namespace BrimDeck;
 // as controls of a form, importing a sound, a source's icon and a switch in a table's column.
 public sealed partial class SettingsWindow
 {
-    // A look's motion (none, the liquid, or the rebound) and its backlight's switch, for the forms of the coding agents'
-    // looks (LookForm); the notices page's rows do the same (LookRows). A look that stays needs something that plays again (the backlight, the liquid, or the
-    // rebound, which shakes): turning the backlight off with no motion turns the liquid on, and choosing no motion with the
-    // backlight off turns the backlight on. colors (the backlight's color) shows while the backlight is on. title names the motion's
-    // segments and group their radio group; glowName names the switch for screen readers.
-    private (Border Motion, CheckBox Glow) MotionAndGlow(NoticeLevel level, NoticeStyle style, Action<Action<NoticeStyle>> edit, string title, string group,
-        string glowName, FrameworkElement colors, double width)
-    {
-        bool stay = level == NoticeLevel.Persistent;
-        var current = style.EffectiveMotion;
-        (NoticeShapeMotion Value, string Label)[] options =
-            [(NoticeShapeMotion.None, Loc.T("无", "None")), (NoticeShapeMotion.Liquid, Loc.T("液态", "Liquid")), (NoticeShapeMotion.Rebound, Loc.T("回弹", "Rebound"))];
-        bool light = stay && current == NoticeShapeMotion.None || style.Light;
-        colors.Visibility = light ? Visibility.Visible : Visibility.Collapsed;
-        CheckBox? glow = null;
-        // Set while a control is changed from here, whose own handler then does nothing.
-        bool syncing = false;
-        var motion = NoticeSegments(title, group, current, options, value =>
-        {
-            if (syncing) return;
-            current = value;
-            bool forceLight = stay && value == NoticeShapeMotion.None && glow?.IsChecked != true;
-            edit(s => { s.Motion = value; s.Liquid = value == NoticeShapeMotion.Liquid; if (forceLight) s.Light = true; });
-            if (!forceLight || glow is null) return;
-            syncing = true; glow.IsChecked = true; syncing = false;
-            colors.Visibility = Visibility.Visible;
-        }, width);
-        glow = NoticeToggle(glowName, light, on =>
-        {
-            if (syncing) return;
-            bool forceLiquid = stay && !on && current == NoticeShapeMotion.None;
-            edit(s => { s.Light = on; if (forceLiquid) { s.Motion = NoticeShapeMotion.Liquid; s.Liquid = true; } });
-            colors.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-            if (!forceLiquid || motion.Child is not UniformGrid grid) return;
-            current = NoticeShapeMotion.Liquid;
-            syncing = true;
-            for (int i = 0; i < options.Length && i < grid.Children.Count; i++)
-                if (grid.Children[i] is RadioButton button) button.IsChecked = options[i].Value == current;
-            syncing = false;
-        });
-        return (motion, glow);
-    }
-
     // The list of a look's sounds, for the coding agents' moments; label names it for screen readers. An imported file added to the
     // folder meanwhile shows when the list opens.
     private ComboBox SoundCombo(NoticeLevel level, NoticeStyle style, Action<Action<NoticeStyle>> edit, string label, double width = 200)
@@ -152,66 +109,6 @@ public sealed partial class SettingsWindow
         }
     }
 
-    // A row of segments whose group is named apart from its title, as the same title shows in several groups of one page.
-    private Border NoticeSegments<T>(string title, string group, T selected, (T Value, string Label)[] options, Action<T> change, double width) where T : notnull
-    {
-        var strip = new UniformGrid { Columns = options.Length, Width = width };
-        foreach (var option in options)
-        {
-            var choice = new RadioButton { Style = (Style)FindResource("SettingsSegment"), Content = option.Label, GroupName = group, IsChecked = EqualityComparer<T>.Default.Equals(option.Value, selected) };
-            AutomationProperties.SetName(choice, title + " " + option.Label); choice.Checked += (_, _) => change(option.Value); strip.Children.Add(choice);
-        }
-        return SegmentBorder(strip);
-    }
-
-    // The backlight's colors, for the coding agents' moments: white (the island's own), five colors, a custom color, or the tool's
-    // own. title names them for screen
-    // readers; appColor is the last one's name (the app's color, or the tool's). The custom swatch carries a pencil and opens the
-    // color picker, as the clock's and the equalizer's do; the rows are not built again after a change, so it repaints itself.
-    private StackPanel LightSwatches(NoticeStyle style, Action<Action<NoticeStyle>> edit, string name, string title, string appColor)
-    {
-        const string Custom = "custom";
-        var swatches = new StackPanel { Orientation = Orientation.Horizontal };
-        var choices = new List<(string Value, string Label)> { ("", Loc.T("白色", "White")) };
-        choices.AddRange(NoticeStyle.Swatches.Select(color => (color, ColorWord(color))));
-        choices.Add((Custom, Loc.T("自定义颜色", "Custom color")));
-        choices.Add((NoticeStyle.AppColor, appColor));
-        string custom = style.Custom;
-        foreach (var (value, label) in choices)
-        {
-            bool isCustom = value == Custom;
-            var swatch = new RadioButton { Style = (Style)FindResource("SettingsClockSwatch"), GroupName = "NoticeLight" + name,
-                IsChecked = isCustom ? style.IsCustom : style.Color == value, ToolTip = label, Margin = new Thickness(swatches.Children.Count == 0 ? 0 : 6, 0, 0, 0) };
-            swatch.Background = value switch
-            {
-                "" => new SolidColorBrush(IslandNotice.DefaultLight),
-                NoticeStyle.AppColor => AppColorBrush(),
-                Custom => UI.Brush(custom),
-                _ => UI.Brush(value)
-            };
-            AutomationProperties.SetName(swatch, title + " " + label);
-            if (isCustom)
-            {
-                // Choosing this swatch also opens the picker; each later click opens it again.
-                swatch.Content = Pencil(ClockFace.Parse(custom));
-                swatch.Checked += (_, _) => { string kept = custom; edit(s => { s.Color = kept; s.CustomColor = kept; }); };
-                AttachClockPicker(swatch, () => custom, NoticeStyle.DefaultCustom, value =>
-                {
-                    custom = value;
-                    edit(s => { s.Color = value; s.CustomColor = value; });
-                    swatch.Background = UI.Brush(value); swatch.Content = Pencil(ClockFace.Parse(value));
-                });
-            }
-            else
-            {
-                string chosen = value;
-                swatch.Checked += (_, _) => edit(s => s.Color = chosen);
-            }
-            swatches.Children.Add(swatch);
-        }
-        return swatches;
-    }
-
     // The application's color, which differs from one application to the next: the swatches' blue, purple, red and amber across
     // the dot, corner to corner.
     private static LinearGradientBrush AppColorBrush()
@@ -270,13 +167,5 @@ public sealed partial class SettingsWindow
         }
         center.Icons.Loaded += Arrived;
         return holder;
-    }
-
-    private void NoticeSizeControls()
-    {
-        var dimensions = new Grid { Margin = new Thickness(0, 8, 0, 0) }; dimensions.ColumnDefinitions.Add(new()); dimensions.ColumnDefinitions.Add(new());
-        var width = Dimension(Loc.T("宽度", "Width"), S.NoticesWidth, 440, 1200, value => Resize(s => s.NoticesWidth = value, DeckPage.Notices)); width.Margin = new Thickness(0, 0, 20, 0); dimensions.Children.Add(width);
-        var height = Dimension(Loc.T("高度", "Height"), S.NoticesHeight, 140, 400, value => Resize(s => s.NoticesHeight = value, DeckPage.Notices)); height.Margin = new Thickness(20, 0, 0, 0); Grid.SetColumn(height, 1); dimensions.Children.Add(height);
-        Target.Children.Add(dimensions);
     }
 }

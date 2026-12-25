@@ -203,8 +203,8 @@ public sealed partial class SettingsWindow
                 var combo = new ComboBox { Width = 270, Style = (Style)FindResource("SettingsCombo"), ItemsSource = options, SelectedIndex = start };
                 AutomationProperties.SetName(combo, label); PopupMotion.Attach(combo);
                 combos.Add(combo);
-                var row = DisplayLine(Row(label, combo)); row.MinHeight = 40;
-                if (row.Children[0] is StackPanel { Children: [TextBlock text] }) { text.TextTrimming = TextTrimming.CharacterEllipsis; text.ToolTip = label; }
+                var row = Row(label, combo); row.MinHeight = 40;
+                if (row.Children[0] is StackPanel { Children: [TextBlock text] }) { text.FontWeight = FontWeights.Normal; text.TextTrimming = TextTrimming.CharacterEllipsis; text.ToolTip = label; }
                 root.Children.Add(row);
             }
         }

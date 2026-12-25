@@ -18,24 +18,6 @@ public sealed partial class SettingsWindow
             DevicesPage(), WeatherPage(), NoticePage(), AgentsPage(), PlannerPage(), ClockPage(), AboutPage()];
     }
 
-    // ---- Until every page is described by rows: the pages as they were, shown inside the new ones, and their numbers ----
-    private static readonly (SettingsPage Page, string? Section)[] LegacyPlaces =
-    [
-        (SettingsPage.General, null), (SettingsPage.Look, null), (SettingsPage.Features, null), (SettingsPage.Usage, null), (SettingsPage.Usage, "prices"), (SettingsPage.Music, null), (SettingsPage.Music, "players"),
-        (SettingsPage.About, null), (SettingsPage.Look, "theme"), (SettingsPage.Monitor, null), (SettingsPage.Monitor, "sensors"), (SettingsPage.Controls, null), (SettingsPage.Devices, null), (SettingsPage.Shelf, "clip"), (SettingsPage.Shelf, "files"),
-        (SettingsPage.Music, "gestures"), (SettingsPage.Profiles, null), (SettingsPage.Shelf, null), (SettingsPage.Shelf, "sync"), (SettingsPage.Notices, null), (SettingsPage.Notices, "apps"), (SettingsPage.Agents, null), (SettingsPage.Notices, "mail"),
-        (SettingsPage.Planner, null), (SettingsPage.Weather, null), (SettingsPage.Music, "lyrics")
-    ];
-    public void ShowPage(int page) { var (to, section) = LegacyPlaces[page]; if (to == _at.Page && _content.Children.Count > 0) Rebuild(); else Go(new(to, section)); }
-    private bool On(params int[] pages) => pages.Any(page => LegacyPlaces[page].Page == _at.Page);
-    private SectionSpec Legacy(string id, string title, Action build) => new() { Id = id, Title = title, Top = () => Collect(build) };
-    private void LegacyLeave()
-    {
-    }
-    private void LegacyReset()
-    {
-        _appRowMotionVersions.Clear();
-    }
     // The displays were connected, removed or rearranged.
     internal void DisplaysChanged() { if (IsLoaded) Rebuild(); }
 }

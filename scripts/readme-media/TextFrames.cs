@@ -177,7 +177,7 @@ internal sealed partial class Renderer
                 {
                     // Select individual settings pages when investigating a frame-time outlier.
                     var requested = Environment.GetEnvironmentVariable("BRIMDECK_FRAME_SETTINGS");
-                    var settingsPages = requested == null ? Enumerable.Range(0, 25) :
+                    var settingsPages = requested == null ? Enumerable.Range(0, SettingsPages.Count) :
                         requested.Split(',').Select(int.Parse).ToArray();
                     foreach (int page in settingsPages)
                     {

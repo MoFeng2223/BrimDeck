@@ -102,7 +102,7 @@ public sealed partial class SettingsWindow
         CompactMonitorItems.Engines => Loc.T("每个方框表示一个引擎，框线表示它的占用，没有数值。", "Each box is one engine, its outline showing the usage; it has no figure."),
         CompactMonitorItems.Power => Loc.T("整机功耗，单位 W；是否为估算见悬停提示。读不到功耗的电脑上不显示。", "System power in W; the tooltip says whether it is an estimate. Hidden on PCs with no reading."),
         CompactMonitorItems.Charge => Loc.T("本机电池电量，以电池图形显示。没有电池的电脑上不显示。", "This PC's battery charge, shown as a battery icon. Hidden on PCs without a battery."),
-        CompactMonitorItems.Battery => Loc.T("在“设置 › 设备”中选择显示哪些设备、是否显示数字和顺序。", "Choose which devices show, with or without figures, and their order under Settings › Devices."),
+        CompactMonitorItems.Battery => Loc.T("在“设置 › 设备电量”中选择显示哪些设备、是否显示数字和顺序。", "Choose which devices show, with or without figures, and their order under Settings › Devices."),
         CompactMonitorItems.Frames => Loc.T("前台程序每秒绘制的帧数；前台程序不在绘制时，显示最近一个在绘制的程序。首次开启时需要授权，未授权时不显示。",
             "The frames the program in front draws each second; while it draws nothing, the last program that did. Needs permission the first time; hidden until then."),
         CompactMonitorItems.DownloadTotal or CompactMonitorItems.UploadTotal => Loc.T("统计时长在“来源”中设置。", "Set the period under Sources."),

@@ -343,7 +343,6 @@ public sealed partial class SettingsWindow
         StopBuild();
         if (_entered && _pages.TryGetValue(_at.Page, out var page)) page.Left?.Invoke();
         _entered = false;
-        LegacyLeave();
         EndAppDrag(false, false);
         if (_preview) { _preview = false; _app.PreviewDeck.Preview(false); }
     }
@@ -379,7 +378,7 @@ public sealed partial class SettingsWindow
         _goal = (keep, toSection, null);
         _content = new StackPanel { Margin = new Thickness(4, 14, 4, 28) };
         _live = []; _later.Clear(); _sections.Clear(); _drawn.Clear();
-        LegacyReset();
+        _appRowMotionVersions.Clear();
         _build = BuildSteps(_pages[_at.Page]);
         // What is on screen belongs to a page already left.
         _host.IsHitTestVisible = false;
