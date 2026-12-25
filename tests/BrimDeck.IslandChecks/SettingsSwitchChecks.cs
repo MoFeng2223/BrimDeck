@@ -30,6 +30,7 @@ internal static class SettingsSwitchChecks
         var settings = new DeckSettings { AgentHarnessesFound = [.. AgentHarnesses.All.Select(h => h.Id)] };
         Set(app, "Settings", settings);
         Set(app, "Exiting", true);
+        Set(app, "Displays", Array.Empty<BrimDeck.Native.DisplayInfo>());
         using var prices = new Pricing(System.IO.Path.Combine(AppContext.BaseDirectory, "empty-settings"));
         Set(app, "Prices", prices);
         Set(app, "Updates", RuntimeHelpers.GetUninitializedObject(typeof(AppUpdates)));
@@ -37,12 +38,14 @@ internal static class SettingsSwitchChecks
         Set(app, "Store", new SettingsStore(System.IO.Path.Combine(AppContext.BaseDirectory, "empty-settings")));
         typeof(NoticeCenter).GetField("_app", Fields)!.SetValue(notices, app);
         Set(notices, "Icons", new NoticeIcons(Dispatcher.CurrentDispatcher, _ => Task.FromResult<byte[]?>(null), _ => false));
+        Set(notices, "Hub", new BrimDeck.Core.Notices.NoticeHub());
+        Set(notices, "BannerRegistry", new NoBanners());
         Set(app, "Notices", notices);
         var window = new SettingsWindow(app)
         {
             ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual,
             Left = -16000, Top = -16000, AgentBrimPresent = () => true, AgentWslDistros = () => [],
-            SwitchOnQoderTokens = _ => { }
+            SwitchOnQoderTokens = _ => { }, AppInstalled = _ => false, BrimOnPath = () => true
         };
         var states = new Dictionary<string, HookState>();
         int reads = 0, writes = 0;
@@ -218,9 +221,9 @@ internal static class SettingsSwitchChecks
             media.CloudyFullControl = true;
             Until(() => Notes().Length == 1);
             Check(media.CloudyError!.Contains("BrimDeck") && media.Error is null, "Cloudy's error must be told in the settings alone.");
-            var shown = Notes()[0];
+            string error = media.CloudyError!;
             media.CloudyFullControl = false;
-            Until(() => !shown.IsVisible);
+            Until(() => !Tree(row).OfType<TextBlock>().Any(t => t.Text == error));
         }
         finally
         {
@@ -262,7 +265,8 @@ internal static class SettingsSwitchChecks
     private static void CheckNavigation(SettingsWindow window)
     {
         var nav = (Panel)typeof(SettingsWindow).GetField("_navigation", Fields)!.GetValue(window)!;
-        var content = (Panel)typeof(SettingsWindow).GetField("_content", Fields)!.GetValue(window)!;
+        // Every page has a panel of its own.
+        Panel Content() => (Panel)typeof(SettingsWindow).GetField("_content", Fields)!.GetValue(window)!;
         var buttons = Tree(nav).OfType<Button>().ToArray();
         Button Named(string name) => buttons.Single(b => AutomationProperties.GetName(b) == name);
         Button agents = Named(Loc.T("Agent", "Agents")), rules = Named(Loc.T("窗口行为", "Window behavior")), general = Named(Loc.T("常规", "General"));
@@ -285,25 +289,26 @@ internal static class SettingsSwitchChecks
             Check(reads == 0, "A superseded click built the Agent page.");
             Click(general);
             Until(() => window.Place.Page == SettingsPage.General);
-            var initial = content.Children[0];
+            var initial = Content().Children[0];
             Click(general);
             Pump(50);
-            Check(content.Children[0] == initial, "The open page was rebuilt.");
+            Check(Content().Children[0] == initial, "The open page was rebuilt.");
             // The page opens while its reads are still under way.
             SettingsWindow.ForgetAgents();
             Click(agents);
             Until(() => window.Place.Page == SettingsPage.Agents && Volatile.Read(ref reads) > 0);
             string reading = Loc.T("正在读取…", "Reading…");
-            Check(Tree(content).OfType<TextBlock>().Any(t => t.IsVisible && t.Text == reading), "A tool not read yet does not say so.");
+            // The rows come a few at a time after the page.
+            Until(() => Tree(Content()).OfType<TextBlock>().Any(t => t.IsVisible && t.Text == reading));
             Click(rules);
             Until(() => window.Place.Page == SettingsPage.Window);
             release.Set();
             Pump(150);
             Check(!blocked && window.Place.Page == SettingsPage.Window && buttons.Single(b => b.Tag is "Selected") == rules,
                 "Agent reads blocked navigation or selected a page after leaving.");
-            initial = content.Children[0];
+            initial = Content().Children[0];
             window.Rebuild();
-            Check(content.Children[0] != initial, "The old page survived settings invalidation.");
+            Check(Content().Children[0] != initial, "The old page survived settings invalidation.");
         }
         finally { release.Set(); window.AgentHookState = _ => HookState.Missing; }
     }
@@ -312,19 +317,21 @@ internal static class SettingsSwitchChecks
     // and undoing that, brings back what its other rows set; a look that stays never ends up without an effect.
     private static void CheckMoments(SettingsWindow window, DeckSettings settings)
     {
-        FrameworkElement Row(string id) => Tree(window).OfType<Border>().Single(b => AutomationProperties.GetAutomationId(b) == "row-" + id);
-        bool Made(string id) => Tree(Row(id)).OfType<RadioButton>().Any();
+        // A row out of sight is made when it first shows.
+        FrameworkElement? Row(string id) => Tree(window).OfType<Border>().SingleOrDefault(b => AutomationProperties.GetAutomationId(b) == "row-" + id);
+        bool Seen(string id) => Row(id)?.IsVisible == true;
+        bool Made(string id) => Row(id) is { } row && Tree(row).OfType<RadioButton>().Any();
         window.Go(new(SettingsPage.Agents, "moments"));
         Pump(100);
-        Check(!Row("mo.done.motion").IsVisible && !Made("mo.done.motion"), "Closed rows built their controls.");
-        var arrow = Tree(Row("mo.done.more")).OfType<Button>().Single(b => b.IsVisible);
+        Check(!Seen("mo.done.motion") && !Made("mo.done.motion"), "Closed rows built their controls.");
+        var arrow = Tree(Row("mo.done.more")!).OfType<Button>().Single(b => b.IsVisible);
         arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Pump(50);
-        Check(Row("mo.done.motion").IsVisible && Made("mo.done.motion") && Row("mo.done.sec").IsVisible && !Row("mo.done.stay").IsVisible && !Made("mo.approval.motion"),
+        Check(Seen("mo.done.motion") && Made("mo.done.motion") && Seen("mo.done.sec") && !Seen("mo.done.stay") && !Made("mo.approval.motion"),
             "Opening a moment did not create its controls, or created another's.");
         arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Pump(50);
-        Check(!Row("mo.done.motion").IsVisible, "Closing a moment left its rows.");
+        Check(!Seen("mo.done.motion"), "Closing a moment left its rows.");
 
         var rows = (Dictionary<string, RowSpec>)typeof(SettingsWindow).GetField("_rows", Fields)!.GetValue(window)!;
         var now = settings.Copy();
@@ -356,6 +363,15 @@ internal static class SettingsSwitchChecks
     }
 
     private static void Check(bool ok, string error) { if (!ok) throw new InvalidOperationException(error); }
+    // Windows' notification settings of a PC where nothing was changed.
+    private sealed class NoBanners : BrimDeck.Core.Notices.IBannerRegistry
+    {
+        public BrimDeck.Core.Notices.BannerReading Read(string appId) => default;
+        public void Write(string appId, int? showBanner) { }
+        public void WriteValue(string appId, BrimDeck.Core.Notices.BannerValue value) { }
+        public void DeleteKeyIfEmpty(string appId) { }
+    }
+
     private static void Until(Func<bool> done)
     {
         var watch = Stopwatch.StartNew();

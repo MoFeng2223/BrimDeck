@@ -389,7 +389,7 @@ public sealed partial class SettingsWindow
                 drawn = now; boxes.Clear(); panel.Children.Clear();
                 foreach (var (value, name) in now)
                 {
-                    var box = new CheckBox { Style = (Style)FindResource("SettingsCheck"), Content = new BrowserLabel { Text = name, TextWrapping = TextWrapping.NoWrap }, Margin = new Thickness(boxes.Count == 0 || widest < 9999 ? 0 : 16, 0, widest < 9999 ? 16 : 0, 0) };
+                    var box = new CheckBox { Style = (Style)FindResource("SettingsCheck"), Content = name, Margin = new Thickness(boxes.Count == 0 || widest < 9999 ? 0 : 16, 0, widest < 9999 ? 16 : 0, 0) };
                     AutomationProperties.SetName(box, title + Loc.T("：", ": ") + name);
                     void Set(object sender, RoutedEventArgs e) { if (!filling) put(value, box.IsChecked == true); }
                     box.Checked += Set; box.Unchecked += Set; boxes.Add((value, box)); panel.Children.Add(box);

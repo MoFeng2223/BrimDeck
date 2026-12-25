@@ -55,7 +55,7 @@ internal static class SettingsLineChecks
                 failures++;
             }
         }
-        failures += CheckPickChips(folder);
+        failures += CheckWindow(folder);
         failures += CheckLoginFiles();
         Console.WriteLine($"Settings status lines: {failures} failures");
         return failures == 0 ? 0 : 1;
@@ -98,13 +98,13 @@ internal static class SettingsLineChecks
         finally { folder.Delete(true); }
     }
 
+    // Choosing a page marks its button and leaves the list as it is.
     private static int CheckNavigation(SettingsWindow window)
     {
         var navigation = (Panel)typeof(SettingsWindow).GetField("_navigation", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window)!;
         var items = navigation.Children.Cast<UIElement>().ToArray();
         var buttons = items.OfType<Button>().ToArray();
-        var gestures = buttons.Single(b => AutomationProperties.GetName(b) == Loc.T("快捷操作", "Quick actions"));
-        foreach (var target in new[] { gestures, gestures, buttons[0] })
+        foreach (var target in new[] { buttons[3], buttons[3], buttons[0] })
         {
             target.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (items.SequenceEqual(navigation.Children.Cast<UIElement>()) &&
@@ -175,18 +175,16 @@ internal static class SettingsLineChecks
         return failures;
     }
 
-    private static int CheckPickChips(string? folder)
+    private static int CheckWindow(string? folder)
     {
         const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public;
-        var pickChip = typeof(SettingsWindow).GetMethod("PickChip", Any)!;
-        var expandedName = typeof(SettingsWindow).GetMethod("ExpandedName", Any)!;
-        var expandedRoles = typeof(SettingsWindow).GetMethod("ExpandedRoles", Any)!;
         var settings = new DeckSettings();
         var fakeApp = (App)RuntimeHelpers.GetUninitializedObject(typeof(App));
         typeof(App).GetField("<Settings>k__BackingField", Any)!.SetValue(fakeApp, settings);
         typeof(App).GetField("<Prices>k__BackingField", Any)!.SetValue(fakeApp, RuntimeHelpers.GetUninitializedObject(typeof(Pricing)));
         typeof(App).GetField("<Updates>k__BackingField", Any)!.SetValue(fakeApp, RuntimeHelpers.GetUninitializedObject(typeof(AppUpdates)));
         typeof(App).GetField("<Exiting>k__BackingField", Any)!.SetValue(fakeApp, true);
+        typeof(App).GetField("<Displays>k__BackingField", Any)!.SetValue(fakeApp, Array.Empty<BrimDeck.Native.DisplayInfo>());
 
         int failures = 0;
         if (folder is not null) Directory.CreateDirectory(folder);
@@ -213,23 +211,10 @@ internal static class SettingsLineChecks
                 var palette = new SettingsPalette(dark);
                 foreach (double dpi in new[] { 1d, 1.25, 1.5, 1.75, 2 })
                 {
-                    var refresh = new List<Action>();
-                    var cells = new UniformGrid { Columns = 5, Margin = new Thickness(0, 0, -8, -8) };
-                    var specs = new List<(string Name, ToggleButton Chip)>();
-                    foreach (var item in ExpandedMonitor.Order)
-                    {
-                        string name = (string)expandedName.Invoke(null, [item])!;
-                        var roles = (MonitorRole[])expandedRoles.Invoke(null, [item])!;
-                        var chip = (ToggleButton)pickChip.Invoke(window, [name, roles, "", refresh])!;
-                        chip.IsChecked = item != ExpandedItem.Processes;
-                        cells.Children.Add(chip);
-                        specs.Add((name, chip));
-                    }
-                    var heat = (ToggleButton)pickChip.Invoke(window, ["温度", Array.Empty<MonitorRole>(), "", refresh])!;
-                    heat.IsChecked = false;
-                    cells.Children.Add(heat);
-                    specs.Add(("温度", heat));
-                    foreach (var update in refresh) update();
+                    // The check boxes of what the open system monitor shows, each with its reading's dot before the name.
+                    var cells = (Panel)typeof(SettingsWindow).GetMethod("ExpandedChecks", Any)!.Invoke(window, [])!;
+                    foreach (var update in ((IEnumerable<Action>)typeof(SettingsWindow).GetField("_live", Any)!.GetValue(window)!).ToArray()) update();
+                    var specs = cells.Children.OfType<CheckBox>().Select(check => (Name: ((Panel)check.Content).Children.OfType<TextBlock>().Single().Text, Check: check)).ToList();
 
                     var host = new Border
                     {
@@ -242,6 +227,8 @@ internal static class SettingsLineChecks
                         Child = cells
                     };
                     TextElement.SetFontFamily(host, UI.PanelFont);
+                    // Measured once first: what the check boxes hold is made then, and takes the scale only as part of the tree.
+                    host.Measure(new Size(760, double.PositiveInfinity));
                     VisualTreeHelper.SetRootDpi(host, new DpiScale(dpi, dpi));
                     host.Measure(new Size(760, double.PositiveInfinity));
                     host.Arrange(new Rect(host.DesiredSize));
@@ -255,7 +242,7 @@ internal static class SettingsLineChecks
                     {
                         var encoder = new PngBitmapEncoder();
                         encoder.Frames.Add(BitmapFrame.Create(full));
-                        using var stream = File.Create(System.IO.Path.Combine(folder, $"pick-chips-{(dark ? "dark" : "light")}-{dpi * 100:0}.png"));
+                        using var stream = File.Create(System.IO.Path.Combine(folder, $"monitor-checks-{(dark ? "dark" : "light")}-{dpi * 100:0}.png"));
                         encoder.Save(stream);
                     }
 
@@ -285,8 +272,9 @@ internal static class SettingsLineChecks
 
                         double mark = Middle(fullBytes, fullW, fullH, dotLeft, dotRight, bgIdx, chipTop + pad, chipBottom - pad);
                         double letters = Middle(fullBytes, fullW, fullH, textLeft, textRight, bgIdx, chipTop + pad, chipBottom - pad);
-                        if (Math.Abs(mark - letters) <= .65 && Math.Abs(mark - chipMid) <= .75 && Math.Abs(letters - chipMid) <= .75) continue;
-                        Console.Error.WriteLine($"PickChip {name} {dpi:P0} dark={dark}: mark {mark - chipTop:F2}, text {letters - chipTop:F2}, chip {(chipBottom - chipTop) / 2d:F2}");
+                        // Text stands on whole device pixels, so its middle can be most of one off the box's where the box has an odd height.
+                        if (Math.Abs(mark - letters) <= .65 && Math.Abs(mark - chipMid) <= .75 && Math.Abs(letters - chipMid) <= .85) continue;
+                        Console.Error.WriteLine($"Check box {name} {dpi:P0} dark={dark}: mark {mark - chipTop:F2}, text {letters - chipTop:F2}, chip {(chipBottom - chipTop) / 2d:F2}");
                         failures++;
                     }
                 }

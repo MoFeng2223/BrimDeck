@@ -480,13 +480,13 @@
   <!-- A box to tick beside its words (the kinds in a category's rule), for choices that stand side by side. -->
   <Style x:Key="SettingsCheck" TargetType="CheckBox">
     <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsFocus}"/>
-    <Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/><Setter Property="FontSize" Value="12.5"/><Setter Property="Cursor" Value="Hand"/><Setter Property="MinHeight" Value="26"/>
+    <Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/><Setter Property="FontSize" Value="12.5"/><Setter Property="Cursor" Value="Hand"/><Setter Property="MinHeight" Value="26"/><Setter Property="VerticalContentAlignment" Value="Center"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
       <Grid Background="Transparent">
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
         <Border x:Name="Box" Width="16" Height="16" CornerRadius="4" Background="{DynamicResource SettingsInput}" BorderBrush="{DynamicResource SettingsInputBorder}" BorderThickness="1.5" VerticalAlignment="Center"/>
         <Path x:Name="Tick" Data="M 4.2,8.3 L 6.9,11 L 11.8,5.4" Width="16" Height="16" Stroke="White" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" VerticalAlignment="Center" Visibility="Hidden"/>
-        <ContentPresenter Grid.Column="1" Margin="7,0,0,0" VerticalAlignment="Center" ContentTemplateSelector="{x:Static local:InkCentredLabel.Selector}"/>
+        <ContentPresenter Grid.Column="1" Margin="7,0,0,0" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" ContentTemplateSelector="{x:Static local:InkCentredLabel.Selector}"/>
       </Grid>
       <ControlTemplate.Triggers>
         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource SettingsTextPrimary}"/></Trigger>

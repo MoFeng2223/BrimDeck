@@ -168,7 +168,7 @@ public sealed partial class SettingsWindow
     private CheckBox CheckMark(string name, Func<bool> now, Action<bool> changed, out Action show)
     {
         bool filling = false;
-        var check = new CheckBox { Style = (Style)FindResource("SettingsCheck"), Content = TextLine(name, 12.5) }; AutomationProperties.SetName(check, name);
+        var check = new CheckBox { Style = (Style)FindResource("SettingsCheck"), Content = name }; AutomationProperties.SetName(check, name);
         check.Checked += (_, _) => { if (!filling) changed(true); }; check.Unchecked += (_, _) => { if (!filling) changed(false); };
         show = () => { filling = true; check.IsChecked = now(); filling = false; };
         return check;

@@ -84,7 +84,7 @@ public sealed partial class SettingsWindow
         {
             string name = ExpandedName(item); var role = ExpandedRole(item);
             var dot = new Ellipse { Width = 8, Height = 8 }; var words = TextLine(name, 12.5);
-            var check = new CheckBox { Style = (Style)FindResource("SettingsCheck"), Content = new MarkedLine(dot, words, 6), Margin = new Thickness(0, 2, 18, 2), ToolTip = ExpandedHelp(item) };
+            var check = new CheckBox { Style = (Style)FindResource("SettingsCheck"), Content = new MarkedLine(dot, words, 6), VerticalContentAlignment = VerticalAlignment.Stretch, Margin = new Thickness(0, 2, 18, 2), ToolTip = ExpandedHelp(item) };
             AutomationProperties.SetName(check, Loc.T("展开时显示 ", "Show when expanded: ") + name); AutomationProperties.SetHelpText(check, ExpandedHelp(item));
             bool filling = false;
             void Set(bool on)

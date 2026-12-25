@@ -289,7 +289,7 @@ public sealed partial class SettingsWindow
         var checkCard = new Border { Background = UI.Brush(_palette.Inset), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 14, 0, 0), MinHeight = 126, Child = checks };
         AutomationProperties.SetLiveSetting(checks, AutomationLiveSetting.Polite);
         body.Children.Add(checkCard);
-        var keep = new CheckBox { Style = (Style)FindResource("SettingsCheck"), HorizontalAlignment = HorizontalAlignment.Left, Content = TextLine(Loc.T("迁移后保留原位置的文件", "Keep the files in the old place"), 12.5, TextPrimary), Margin = new Thickness(0, 14, 0, 0), IsChecked = false };
+        var keep = new CheckBox { Style = (Style)FindResource("SettingsCheck"), HorizontalAlignment = HorizontalAlignment.Left, Content = Loc.T("迁移后保留原位置的文件", "Keep the files in the old place"), Margin = new Thickness(0, 14, 0, 0), IsChecked = false };
         body.Children.Add(keep);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
         var cancel = ActionButton(Loc.T("取消", "Cancel"), shell.Window.Close); cancel.Style = (Style)FindResource("SettingsOutlineButton");

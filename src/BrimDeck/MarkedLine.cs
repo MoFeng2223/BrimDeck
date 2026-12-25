@@ -51,7 +51,8 @@ internal sealed class MarkedLine : Panel
         if (_text.TextWrapping == TextWrapping.NoWrap)
         {
             double pixels = UI.PixelsPerDip(this);
-            double middle = StepLine.Middle(_text, pixels);
+            // A word with a letter below the line goes by its capitals: the tail of "Agent" would lift it above the names around it.
+            double middle = _text.Text.IndexOfAny(['g', 'j', 'p', 'q', 'y']) >= 0 && !CompactText.Wide(_text.Text) ? LetterMiddle(_text, pixels) : StepLine.Middle(_text, pixels);
             shift = Math.Round((final.Height / 2 - middle) * pixels) / pixels;
             markTop = middle - _mark.DesiredSize.Height / 2;
         }
