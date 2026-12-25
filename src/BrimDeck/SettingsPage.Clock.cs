@@ -12,7 +12,6 @@ public sealed partial class SettingsWindow
         Feature = SettingsPage.Clock,
         Sections =
         [
-
         ]
     };
 }

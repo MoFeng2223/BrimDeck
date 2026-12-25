@@ -16,6 +16,7 @@ public sealed partial class SettingsWindow
             Legacy("clip", Loc.T("剪贴板", "Clipboard"), ClipboardSettings),
             Legacy("files", Loc.T("文件中转", "File transfer"), TransferSettings),
             Legacy("sync", Loc.T("剪贴板同步", "Clipboard sync"), ClipboardSyncSettings),
+            PanelSize(DeckPage.Clipboard),
         ]
     };
 }

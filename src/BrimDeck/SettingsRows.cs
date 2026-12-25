@@ -409,7 +409,7 @@ public sealed partial class SettingsWindow
     {
         var slider = new Slider { Style = (Style)FindResource(min < 0 ? "SettingsCenteredSlider" : "SettingsSlider"), Minimum = min, Maximum = max, SmallChange = step, LargeChange = step * 5, TickFrequency = step, IsSnapToTickEnabled = true, IsMoveToPointEnabled = true, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(slider, title);
-        var (number, show) = NumberControl(title, () => (slider.Minimum, slider.Maximum), step, unit, get, put, words); number.Width = 116;
+        var (number, show) = NumberControl(title, () => (slider.Minimum, slider.Maximum), step, unit, get, put, words); number.Width = 126;
         bool filling = false;
         slider.ValueChanged += (_, _) => { if (filling) return; double now = Math.Round(slider.Value, 2); if (Math.Abs(now - get()) > step / 100) put(now); };
         var line = new DockPanel { Width = 380 }; DockPanel.SetDock(number, Dock.Right); slider.Margin = new Thickness(0, 0, 14, 0); line.Children.Add(number); line.Children.Add(slider);

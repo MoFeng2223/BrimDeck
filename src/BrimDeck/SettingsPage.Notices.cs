@@ -15,6 +15,7 @@ public sealed partial class SettingsWindow
             Legacy("apps", Loc.T("应用", "Apps"), NoticeAppsPage),
             Legacy("mail", Loc.T("邮箱", "Mailboxes"), MailSettings),
             Legacy("style", Loc.T("提示方式", "Notice styles"), NoticesPage),
+            PanelSize(DeckPage.Notices),
         ]
     };
 }

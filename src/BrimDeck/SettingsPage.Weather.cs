@@ -13,6 +13,7 @@ public sealed partial class SettingsWindow
         Sections =
         [
             Legacy("cities", Loc.T("城市", "Cities"), WeatherSettings),
+            PanelSize(DeckPage.Weather),
         ]
     };
 }

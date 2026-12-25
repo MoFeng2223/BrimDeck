@@ -16,6 +16,7 @@ public sealed partial class SettingsWindow
             Legacy("players", Loc.T("播放器", "Players"), Players),
             Legacy("local", Loc.T("本地歌词", "Local lyrics"), LocalLyricsSettings),
             Legacy("gestures", Loc.T("手势", "Gestures"), MusicGesturesSettings),
+            PanelSize(DeckPage.Music),
         ]
     };
 }

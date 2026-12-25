@@ -14,6 +14,7 @@ public sealed partial class SettingsWindow
         [
             Legacy("apps", Loc.T("应用", "Apps"), Pages),
             Legacy("prices", Loc.T("模型价格", "Model prices"), ModelPrices),
+            PanelSize(DeckPage.Usage),
         ]
     };
 }

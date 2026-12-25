@@ -13,6 +13,7 @@ public sealed partial class SettingsWindow
         Sections =
         [
             Legacy("bar", Loc.T("收起时", "Collapsed"), AgendaSettings),
+            PanelSize(DeckPage.Agenda),
         ]
     };
 }

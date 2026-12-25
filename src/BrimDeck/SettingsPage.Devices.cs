@@ -13,6 +13,7 @@ public sealed partial class SettingsWindow
         Sections =
         [
             Legacy("list", Loc.T("设备", "Devices"), DevicesSettings),
+            PanelSize(DeckPage.Devices),
         ]
     };
 }

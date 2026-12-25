@@ -14,6 +14,7 @@ public sealed partial class SettingsWindow
         [
             Legacy("bar", Loc.T("收起时", "Collapsed"), MonitorSettings),
             Legacy("sensors", Loc.T("增强传感器", "Enhanced sensors"), SensorsSettings),
+            PanelSize(DeckPage.Monitor),
         ]
     };
 }
