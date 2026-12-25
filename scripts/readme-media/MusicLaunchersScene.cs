@@ -66,8 +66,28 @@ internal sealed partial class Renderer
             await Save($"music-launchers-{name}", 2);
         }
         _settings.LyricPlayers = kept;
-        await SettingsPage("music-players-settings", 6, height: 900, theme: SettingsTheme.Light);
-        await SettingsPage("music-players-settings-dark", 6, height: 900, theme: SettingsTheme.Dark);
+        await SettingsPage("music-players-settings", 0, height: 900, theme: SettingsTheme.Light, place: new(BrimDeck.SettingsPage.Music, "players"));
+        await SettingsPage("music-players-settings-dark", 0, height: 900, theme: SettingsTheme.Dark, place: new(BrimDeck.SettingsPage.Music, "players"));
+        // What a player's full control may say: under way, failed, for another version, waiting for a restart, not installed.
+        var states = new (string Kind, bool Usable, string Text, string Mood)[]
+        {
+            ("Netease", false, "正在处理…", "Caution"), ("Kugou", false, "未安装酷狗音乐", "Plain"), ("AppleMusic", true, "", "Plain"),
+            ("Cloudy", true, "启用失败：文件“C:\\Program Files\\Cloudy\\resources\\app.asar”正在由另一进程使用，因此该进程无法访问此文件。", "Bad"), ("Bodian", true, "波点音乐重启后生效", "Caution")
+        };
+        SettingsWindow? shown = null;
+        foreach (var (shot, player) in new (string, string?)[] { ("", null), ("-failed", "pl_cloudy"), ("-working", "pl_netease"), ("-missing", "pl_kugou") })
+            await SettingsPage("music-players-states" + shot, 0, height: player is null ? 900 : 560, width: 840, theme: SettingsTheme.Light, place: new(BrimDeck.SettingsPage.Music, "players", player),
+                // Nothing is read, so what is set below stays.
+                prepare: window => { shown = window; Program.SetField(window, "_playersWatched", true); }, shown: _ =>
+            {
+                foreach (System.Collections.DictionaryEntry entry in (System.Collections.IDictionary)Program.Field(shown!, "_fullControls")!)
+                {
+                    var state = states.Single(state => state.Kind == entry.Key.ToString());
+                    Program.SetField(entry.Value!, "Usable", state.Usable); Program.SetField(entry.Value!, "Text", state.Text);
+                    Program.SetField(entry.Value!, "Mood", Enum.Parse(entry.Value!.GetType().GetField("Mood")!.FieldType, state.Mood));
+                }
+                Program.Call(shown!, "RefreshRows", []);
+            });
     }
 
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)

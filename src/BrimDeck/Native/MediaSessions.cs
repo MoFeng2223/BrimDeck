@@ -388,6 +388,7 @@ internal sealed class MediaSessions : IDisposable
                 var routes = BuildRoutes();
                 // An ignored application's routes are dropped whole, so its sessions do not come back as routes of their own.
                 routes.RemoveAll(route => MediaAppTarget.Ignores(_ignored, route.System?.App ?? "", route.ProcessName));
+                _detected = [.. routes.Where(route => !route.Departed).Select(route => (AppIdOf(route), route.Connection?.ProcessId))];
                 var tracks = new List<MediaTrack>();
                 var covers = new Dictionary<string, BitmapSource?>();
                 DateTimeOffset? swapDue = null;
@@ -552,15 +553,19 @@ internal sealed class MediaSessions : IDisposable
     }
     // The applications that report playback now, playing or paused, other than ignored ones: what the settings can add to the
     // ignored list. A player read through its own connection is named by the id its session would report.
-    public IReadOnlyList<IgnoredMediaApp> DetectedApps() => BuildRoutes()
-        .Where(route => !route.Departed && !MediaAppTarget.Ignores(_ignored, route.System?.App ?? "", route.ProcessName))
-        .Select(route =>
+    // Their names and programs are looked up off the caller's thread, with their icons (ProcessIcons).
+    public Task<IReadOnlyList<IgnoredMediaApp>> DetectedAppsAsync()
+    {
+        var playing = _detected;
+        return ShellAppIcon.RunOnStaAsync<IReadOnlyList<IgnoredMediaApp>>(() => [.. playing.DistinctBy(app => app.AppId, StringComparer.OrdinalIgnoreCase).Select(app =>
         {
-            string appId = AppIdOf(route);
-            var owner = new MediaAppOwner(route.Connection?.ProcessId, MediaAppTarget.ProcessName(appId), appId);
-            return new IgnoredMediaApp(appId, SourceName(appId), AppIdentity.FindImage(owner));
-        })
-        .DistinctBy(app => app.AppId, StringComparer.OrdinalIgnoreCase).ToList();
+            string path = AppIdentity.FindImage(new MediaAppOwner(app.ProcessId, MediaAppTarget.ProcessName(app.AppId), app.AppId));
+            ProcessIcons.Prepare(path);
+            return new IgnoredMediaApp(app.AppId, SourceName(app.AppId), path);
+        })]);
+    }
+    // As of the last refresh.
+    private IReadOnlyList<(string AppId, int? ProcessId)> _detected = [];
     // A program chosen by its file, under the id its media session reports: the one it plays under now, else the one Windows knows
     // it by, which a player may have chosen for itself. An id Windows made from the program's path is not one it reports; such
     // a player, and one Windows does not know, reports its file name.

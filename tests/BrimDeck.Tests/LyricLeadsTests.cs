@@ -32,10 +32,11 @@ static class LyricLeadsTests
             LyricLeads.AdaptedApp("kugou.exe") == "Kugou" && LyricLeads.AdaptedApp("cloudmusic.exe") == "Netease" && LyricLeads.AdaptedApp("bodian_pc.exe") == "Bodian"
             && LyricLeads.AdaptedApp("汽水音乐") == "SodaMusic" && LyricLeads.AdaptedApp("Cloudy.exe") == "Cloudy" && LyricLeads.AdaptedApp("Chrome") is null && LyricLeads.AdaptedApp("") is null);
 
-        check("Typed seconds are read with full-width characters and a unit, rounded and limited; anything else is refused",
-            LyricLeads.Parse("0.37") == .37 && LyricLeads.Parse("－1。25") == -1.25 && LyricLeads.Parse(" +.5 秒") == .5 && LyricLeads.Parse("0.335") == .34
-            && LyricLeads.Parse("9") == 3 && LyricLeads.Parse("-9") == -3 && LyricLeads.Parse("１．５") == 1.5
-            && new[] { null, "", "-", "abc", "1,5", "1e1", "NaN" }.All(typed => LyricLeads.Parse(typed) is null));
+        check("A typed number is read with full-width characters and its unit; anything else is refused",
+            TypedNumber.Parse("0.37", "秒") == .37 && TypedNumber.Parse("－1。25") == -1.25 && TypedNumber.Parse(" +.5 秒", "秒") == .5 && TypedNumber.Parse("１．５") == 1.5
+            && new[] { null, "", "-", "abc", "1,5", "1e1", "NaN", "5 秒" }.All(typed => TypedNumber.Parse(typed) is null));
+        check("A lead is kept in whole hundredths within the limit",
+            LyricLeads.Clamp(.335) == .34 && LyricLeads.Clamp(9) == 3 && LyricLeads.Clamp(-9) == -3 && LyricLeads.Clamp(double.NaN) == 0);
 
         var lyrics = Lyrics.Parse("[00:10.00]一二\n[00:20.00]三四", null, 60, "test");
         var track = new MediaTrack { Source = "网易云音乐", State = MediaState.Paused, End = TimeSpan.FromSeconds(60) };

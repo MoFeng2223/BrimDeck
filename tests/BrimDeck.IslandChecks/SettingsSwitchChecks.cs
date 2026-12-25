@@ -204,7 +204,9 @@ internal static class SettingsSwitchChecks
         Set(app, "Media", media);
         try
         {
-            // The row alone: the other players' rows need the application itself and read their installed files.
+            // The row alone, followed as the page follows its players but without reading the files of those installed here.
+            var followed = typeof(SettingsWindow).GetMethod("PlayersChanged", Fields)!.CreateDelegate<Action>(window);
+            typeof(SettingsWindow).GetField("_playersWatched", Fields)!.SetValue(window, true); app.MediaChanged += followed;
             var row = (FrameworkElement)typeof(SettingsWindow).GetMethod("PlayerRow", Fields)!.Invoke(window, [MusicPlayerKind.Cloudy])!;
             ((Panel)typeof(SettingsWindow).GetField("_content", Fields)!.GetValue(window)!).Children.Add(row);
             Pump(50);

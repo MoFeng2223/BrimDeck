@@ -45,6 +45,8 @@ internal sealed partial class Renderer
         // The font the window passes on to its lists and buttons.
         System.Windows.Documents.TextElement.SetFontFamily(root, window.FontFamily);
         TextOptions.SetTextFormattingMode(root, TextFormattingMode.Ideal);
+        // Taken out of its window, the content no longer inherits the window's font.
+        System.Windows.Documents.TextElement.SetFontFamily(root, window.FontFamily);
         void Lay() { root.Measure(new Size(width, height)); root.Arrange(new Rect(0, 0, width, height)); root.UpdateLayout(); }
         Lay(); await Settle(); Program.Call(window, "RefreshRows", []); Lay();
         var scroll = (ScrollViewer)Program.Field(window, "_scroll")!;

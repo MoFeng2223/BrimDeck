@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace BrimDeck.Core;
 
 // A player added by hand so its lyrics can be timed: AppId is the id its media session reports, or its executable's file name
@@ -52,15 +50,6 @@ public static class LyricLeads
             if (named is null && MediaAppTarget.Names(player.AppId, player.Path, appId, process)) named = player;
         }
         return named;
-    }
-    // A typed number of seconds: full-width digits, signs and points are read as their plain forms, and a unit may follow it.
-    // Null when it is no number.
-    public static double? Parse(string? typed)
-    {
-        string text = (typed ?? "").Normalize(System.Text.NormalizationForm.FormKC).Trim().Replace('。', '.').Replace('−', '-').Replace('–', '-');
-        if (text.EndsWith('秒') || text.EndsWith('s')) text = text[..^1].TrimEnd();
-        return double.TryParse(text, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double seconds)
-            && double.IsFinite(seconds) ? Clamp(seconds) : null;
     }
     internal static Dictionary<string, double> Normalize(Dictionary<string, double>? leads)
     {

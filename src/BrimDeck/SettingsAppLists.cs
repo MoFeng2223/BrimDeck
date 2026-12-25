@@ -53,23 +53,25 @@ public partial class SettingsWindow
         var row = new StackPanel(); row.Children.Add(header); row.Children.Add(list); return row;
     }
 
-    // One listed app: its icon, its name, lighter its file or id, and the cross that takes it off the list.
-    private FrameworkElement AppLine(string name, string detail, string path, string tip, Action remove)
+    // One listed app: its icon, its name, lighter its file or id, and the cross that takes it off the list. icon: one that is read later.
+    private FrameworkElement AppLine(string name, string detail, string path, string tip, Action remove, FrameworkElement? icon = null)
     {
         var row = new Grid { MinHeight = 40, Background = Brushes.Transparent, ToolTip = tip.Length > 0 ? tip : null };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition());
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.Children.Add(AppIcon(path));
-        var labels = new Grid { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
-        labels.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); labels.ColumnDefinitions.Add(new ColumnDefinition());
+        row.Children.Add(icon ?? AppIcon(path));
+        // Docked, so that a name longer than the row ends in dots.
+        var labels = new DockPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
         var title = TextLine(name, 13, TextPrimary); title.VerticalAlignment = VerticalAlignment.Center; title.TextTrimming = TextTrimming.CharacterEllipsis;
         labels.Children.Add(title);
         if (detail.Length > 0 && !string.Equals(detail, name, StringComparison.OrdinalIgnoreCase))
         {
             var file = TextLine(detail, 11.5, TextTertiary);
             file.VerticalAlignment = VerticalAlignment.Center; file.Margin = new Thickness(8, 1, 0, 0); file.TextTrimming = TextTrimming.CharacterEllipsis;
-            Grid.SetColumn(file, 1); labels.Children.Add(file);
+            labels.Children.Add(file);
+            // With next to no room left beside a long name, its first letter alone tells nothing.
+            labels.SizeChanged += (_, _) => file.Opacity = labels.ActualWidth - title.ActualWidth < 36 ? 0 : 1;
         }
         Grid.SetColumn(labels, 1); row.Children.Add(labels);
         var cross = RemoveButton(name, remove);

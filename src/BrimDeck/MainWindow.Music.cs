@@ -2134,9 +2134,9 @@ public partial class MainWindow
         _lyricTurn.Start();
     }
     // What the settings show beside a player's lyrics timing: the song playing and its line as the panel has it now, by the same
-    // clock and lead. Line is empty while no timed line can be shown; Untimed tells that the player reports no position to time
+    // clock and lead, with the lines around it. Line is empty while no timed line can be shown; Untimed tells that the player reports no position to time
     // lyrics by, once a new song has had its time to report one.
-    internal readonly record struct LyricNow(MediaTrack Track, bool Untimed, string Line, IReadOnlyList<LyricWord>? Words, LyricSweep Sweep);
+    internal readonly record struct LyricNow(MediaTrack Track, bool Untimed, string Line, IReadOnlyList<LyricWord>? Words, LyricSweep Sweep, TimeSpan Position = default, string Previous = "", string Next = "");
     internal LyricNow? CurrentLyricNow()
     {
         if (_mediaTrack is not { State: not MediaState.Stopped } track) return null;
@@ -2144,8 +2144,8 @@ public partial class MainWindow
         bool clock = track.HasTimeline || _kugouClock.Active;
         if (!clock || !(UsesKugouClock || _lyrics.CanSynchronize(track)) || _lyrics.Lines.Count == 0 || _lyrics.QqPreview && track.IsQqMusic && _lyrics.QqPreviewStart is null)
             return new(track, !clock && now - _songChangedAt >= LyricsWait, "", null, default);
-        var (words, sweep) = LyricSweepAt(track, now, _seekPreview.Position(track, now));
-        return new(track, false, CurrentLyrics(track).Current, words, sweep);
+        var position = _seekPreview.Position(track, now); var (words, sweep) = LyricSweepAt(track, now, position); var (previous, line, next) = CurrentLyrics(track);
+        return new(track, false, line, words, sweep, position, previous, next);
     }
     private (string Previous, string Current, string Next) CurrentLyrics(MediaTrack track)
     {

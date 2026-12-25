@@ -170,7 +170,7 @@ public sealed partial class SettingsWindow
             control?.Update();
             foreach (var update in own) update();
             if (body is null) return;
-            object? wanted = (row.Value is null ? null : System.Text.Json.JsonSerializer.Serialize(ValueOf(row)), row.BodyKey?.Invoke());
+            object? wanted = (row.Value is null || !row.BodyOfValue ? null : System.Text.Json.JsonSerializer.Serialize(ValueOf(row)), row.BodyKey?.Invoke());
             if (!bodyBuilt || !Equals(bodyKey?.ToString(), wanted.ToString()))
             {
                 bodyBuilt = true; bodyKey = wanted; RememberFocus();
@@ -415,6 +415,15 @@ public sealed partial class SettingsWindow
         var slider = new Slider { Style = (Style)FindResource(min < 0 ? "SettingsCenteredSlider" : "SettingsSlider"), Minimum = min, Maximum = max, SmallChange = step, LargeChange = step * 5, TickFrequency = step, IsSnapToTickEnabled = true, IsMoveToPointEnabled = true, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(slider, title);
         var (number, show) = NumberControl(title, () => (slider.Minimum, slider.Maximum), step, unit, get, put, words); number.Width = 126;
+        // The centered slider's fill runs from 0 to the knob, whose middle travels 8 DIP inside each end.
+        void Fill()
+        {
+            if (min >= 0 || slider.ActualWidth <= 16 || slider.Template?.FindName("CenterFill", slider) is not FrameworkElement fill) return;
+            double At(double value) => 8 + (slider.ActualWidth - 16) * (value - slider.Minimum) / Math.Max(1e-9, slider.Maximum - slider.Minimum);
+            double zero = At(Math.Clamp(0, slider.Minimum, slider.Maximum)), knob = At(slider.Value);
+            fill.Margin = new Thickness(Math.Min(zero, knob), 0, 0, 0); fill.Width = Math.Abs(knob - zero);
+        }
+        slider.Loaded += (_, _) => Fill(); slider.SizeChanged += (_, _) => Fill(); slider.ValueChanged += (_, _) => Fill();
         bool filling = false;
         slider.ValueChanged += (_, _) => { if (filling) return; double now = Math.Round(slider.Value, 2); if (Math.Abs(now - get()) > step / 100) put(now); };
         var line = new DockPanel { Width = 380 }; DockPanel.SetDock(number, Dock.Right); slider.Margin = new Thickness(0, 0, 14, 0); line.Children.Add(number); line.Children.Add(slider);
@@ -424,7 +433,7 @@ public sealed partial class SettingsWindow
             if (limits?.Invoke() is { } range) { slider.Minimum = range.Min; slider.Maximum = Math.Max(range.Min, range.Max); }
             // A value between two steps, set on the panel or typed, stands where it is.
             double now = get(); slider.IsSnapToTickEnabled = Math.Abs(Math.Round((now - slider.Minimum) / step) * step + slider.Minimum - now) < .001; slider.Value = now;
-            filling = false; show();
+            filling = false; Fill(); show();
         }, Wide: true);
     }
     // A framed number with its unit and steppers.
@@ -446,7 +455,7 @@ public sealed partial class SettingsWindow
         {
             if (!box.IsModified()) return;
             box.MarkClean();
-            if (double.TryParse(box.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var typed) && double.IsFinite(typed)) { var (low, high) = limits(); double next = Math.Clamp(typed, low, high); if (next != get()) put(next); }
+            if (TypedNumber.Parse(box.Text, unit) is { } typed) { var (low, high) = limits(); double next = Math.Clamp(typed, low, high); if (next != get()) put(next); }
             Show();
         }
         box.LostKeyboardFocus += (_, _) => Commit();

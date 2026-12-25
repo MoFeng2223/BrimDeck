@@ -5,13 +5,14 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using BrimDeck;
 using BrimDeck.Core;
 
 namespace ReadmeMedia;
 
-// Settings › Players with the lyrics timing open in its states, what typing and the steppers make of it, and how late a line
-// without word times comes in the collapsed row. For checking, not for the README.
+// The players' pages of Settings › Music with their lyrics timing in its states, what typing, the steppers and restoring make of it, and
+// how late a line without word times comes in the collapsed row. For checking, not for the README.
 internal sealed partial class Renderer
 {
     private async Task LyricTimingScene()
@@ -20,7 +21,6 @@ internal sealed partial class Renderer
         // Lyrics that come with the song, so that no lookup replaces them; four seconds a line, each character timed.
         static string Stamp(double at) => TimeSpan.FromSeconds(at).ToString(@"mm\:ss\.ff");
         static string Timed(double at, string text) => $"[{Stamp(at)}]" + string.Concat(text.Select((c, i) => $"<{Stamp(at + i * 4.0 / text.Length)}>{c}")) + "\n";
-        var kindType = Type.GetType("BrimDeck.MusicPlayerKind, BrimDeck")!;
         var apply = (MediaTrack track, string lyrics) =>
         {
             track = track with { EmbeddedLyrics = lyrics };
@@ -36,39 +36,41 @@ internal sealed partial class Renderer
         {
             foreach (var live in Descendants(root).Where(part => part.GetType().Name == "LyricLive").ToList()) Program.Call(live, "Follow", []);
         }
-        Action<SettingsWindow> Open(string[] kinds, params string[] players) => window =>
+        // The lyrics of a song behind the panel's are looked up on another thread; this runs what comes back meanwhile.
+        static void Wait(int milliseconds)
         {
-            var open = Program.Field(window, "_playerOpen")!;
-            foreach (string kind in kinds) open.GetType().GetMethod("Add")!.Invoke(open, [Enum.Parse(kindType, kind)]);
-            foreach (string player in players) ((HashSet<string>)Program.Field(window, "_lyricPlayerOpen")!).Add(player);
-        };
-        string lyrics = Timed(10, _english ? "Down by the old mill stream" : "长亭外 古道边") + Timed(16, "芳草碧连天");
+            var frame = new DispatcherFrame();
+            _ = Task.Delay(milliseconds).ContinueWith(_ => frame.Continue = false);
+            Dispatcher.CurrentDispatcher.BeginInvoke(async () => { while (frame.Continue) await Task.Delay(10); });
+            Dispatcher.PushFrame(frame);
+        }
+        Task Player(string shot, string player, SettingsTheme theme = SettingsTheme.Dark, double width = 1040, Action<SettingsWindow>? prepare = null, Action<DependencyObject>? shown = null) =>
+            SettingsPage(shot, 0, height: 560, width: width, theme: theme, prepare: prepare, shown: root => { Read(root); Wait(150); Read(root); shown?.Invoke(root); }, setDpi: true, place: new(BrimDeck.SettingsPage.Music, "players", player));
+        string lyrics = Timed(6, _english ? "I hear the mill wheel turning" : "送别") + Timed(10, _english ? "Down by the old mill stream" : "长亭外 古道边") + Timed(16, "芳草碧连天");
         _settings.PlayerLyricLeads = new() { ["Kugou"] = -.3, ["QqMusic"] = 3 };
         apply(Song("网易云音乐", "cloudmusic.exe", _english ? "Old Mill" : "送别", _english ? "Choir" : "李叔同", 11.5), lyrics);
-        await SettingsPage("lyric-timing-main", 6, height: 1000, prepare: Open(["Netease"]), shown: Read, setDpi: true, tips: true);
-        await SettingsPage("lyric-timing-open", 6, height: 1500, prepare: Open(["Netease", "Kugou", "AppleMusic", "QqMusic"]), shown: Read, setDpi: true, theme: SettingsTheme.Light);
-        await SettingsPage("lyric-timing-narrow", 6, height: 1500, width: 840, prepare: Open(["Netease", "Kugou", "AppleMusic", "QqMusic"]), shown: Read, setDpi: true);
+        await Player("lyric-timing-playing", "pl_netease");
+        await Player("lyric-timing-playing-light", "pl_netease", SettingsTheme.Light);
+        await Player("lyric-timing-narrow", "pl_netease", width: 840);
+        await Player("lyric-timing-later", "pl_kugou");
+        await Player("lyric-timing-limit", "pl_qqmusic", SettingsTheme.Light);
         // Two players at once: the panel shows NetEase's song, and Chrome and Soda Music play theirs behind it, each with its own line.
         string soda = Timed(10, "晚风拂柳笛声残"), web = "[00:10.00]Second player's line\n[00:30.00]Next";
         _settings.LyricPlayers = [new("Chrome", "Google Chrome", "", .5)];
         var behind = new List<MediaTrack> { Song("汽水音乐", "汽水音乐", "送别二", "歌手", 11.5) with { Id = "soda", EmbeddedLyrics = soda }, Song("Google Chrome", "chrome.exe", "Web song", "Site", 9.6) with { Id = "web", EmbeddedLyrics = web } };
-        var both = Open(["Netease", "SodaMusic"], "Chrome");
-        await SettingsPage("lyric-timing-behind", 6, height: 1250, prepare: window => { both(window); Program.SetField(window, "PlayingTracks", (Func<IReadOnlyList<MediaTrack>>)(() => behind)); }, shown: root =>
-        {
-            Read(root); Read(root);
-            var lines = Descendants(root).Where(part => part.GetType().Name == "LyricLive" && ((UIElement)part).Visibility == Visibility.Visible)
-                .Select(live => (string)Program.GetProperty(Program.Field(live, "_line")!, "Text")!).ToList();
-            Say("each playing player shows its own line, also behind the panel's: " + string.Join(" | ", lines), lines.Count == 3 && lines[1] == "晚风拂柳笛声残" && lines[2] == "Second player's line");
-        }, setDpi: true);
-        // The restoring arrow beside its title at the display scales in use.
-        foreach (double scale in new[] { 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 3 })
-            await SettingsPage($"lyric-timing-scale-{scale * 100:0}", 6, height: 1000, prepare: Open(["QqMusic"]), shown: root => { Read(root); AsWindow((FrameworkElement)root, scale); Headings(root); }, setDpi: true, scale: scale, theme: SettingsTheme.Light);
+        foreach (var (shot, player, line) in new[] { ("lyric-timing-behind", "pl_sodamusic", "晚风拂柳笛声残"), ("lyric-timing-behind-added", "pm_Chrome", "Second player's line") })
+            await Player(shot, player, prepare: window => Program.SetField(window, "PlayingTracks", (Func<IReadOnlyList<MediaTrack>>)(() => behind)), shown: root =>
+            {
+                var live = Descendants(root).Single(part => part.GetType().Name == "LyricLive");
+                string now = (string)Program.GetProperty(Program.Field(live, "_line")!, "Text")!;
+                Say($"{player} shows its own line behind the panel's: {now}", now == line);
+            });
         _settings.LyricPlayers = [new("Chrome", "Google Chrome", @"C:\Windows\explorer.exe", .37), new("foobar2000.exe", "foobar2000", "", -1.25), new("x.exe", "一个名称特别特别长的本地音乐播放器桌面客户端专业版", "", .1)];
-        apply(Song("Google Chrome", "chrome.exe", "送别（童声合唱版，管弦乐队伴奏，现场录音）", "城市少年儿童广播合唱团", 12),
-            Timed(10, "长亭外 古道边 芳草碧连天 晚风拂柳笛声残 夕阳山外山 天之涯 地之角 知交半零落"));
-        await SettingsPage("lyric-timing-added", 6, height: 1150, prepare: Open([], "Chrome"), shown: Read, setDpi: true);
+        apply(Song("Google Chrome", "chrome.exe", "送别（童声合唱版，管弦乐队伴奏，现场录音，为纪念演出三十周年重新制作并收录于特别专辑）", "城市少年儿童广播合唱团", 12),
+            Timed(10, "长亭外 古道边 芳草碧连天 晚风拂柳笛声残 夕阳山外山 天之涯 地之角 知交半零落 一壶浊酒尽余欢 今宵别梦寒 长亭外 古道边 芳草碧连天"));
+        await Player("lyric-timing-added", "pm_Chrome", width: 840);
         apply(Song("汽水音乐", "汽水音乐", "送别", "李叔同", 0, timed: false), lyrics);
-        await SettingsPage("lyric-timing-untimed", 6, height: 1000, prepare: Open(["SodaMusic"]), shown: Read, setDpi: true, theme: SettingsTheme.Light);
+        await Player("lyric-timing-untimed", "pl_sodamusic", SettingsTheme.Light);
         _settings.LyricPlayers = []; _settings.PlayerLyricLeads = [];
         await LyricTimingControl();
         await LyricTurns(apply, Song("网易云音乐", "cloudmusic.exe", "送别", "李叔同", 0));
@@ -104,57 +106,36 @@ internal sealed partial class Renderer
             Console.WriteLine($"  {System.IO.Path.GetFileName(path)} -> {app.AppId} (entry {id})");
         }
     }
-    // The page as the window lays it out at a display scale: rounded to device pixels, which a page taken out of its window no
-    // longer is, and with the scale told to every part, which SetRootDpi does only for the parts there are (UseScale).
-    private static void AsWindow(FrameworkElement root, double scale)
-    {
-        root.UseLayoutRounding = true;
-        VisualTreeHelper.SetRootDpi(root, new DpiScale(scale + .01, scale + .01)); VisualTreeHelper.SetRootDpi(root, new DpiScale(scale, scale));
-        foreach (var part in Descendants(root).OfType<UIElement>().ToList()) { part.InvalidateMeasure(); part.InvalidateArrange(); part.InvalidateVisual(); }
-        root.UpdateLayout();
-    }
-    // Where each title's letters and the mark beside it have their middles, by the layout.
-    private static void Headings(DependencyObject root)
-    {
-        var middle = Type.GetType("BrimDeck.StepLine, BrimDeck")!.GetMethod("Weight", Program.Any)!;
-        foreach (var heading in Descendants(root).OfType<Panel>().Where(panel => panel.GetType().Name == "HelpHeading"))
-        {
-            var label = (TextBlock)heading.Children[0]; var icon = (FrameworkElement)heading.Children[1];
-            double scale = VisualTreeHelper.GetDpi(heading).PixelsPerDip;
-            var mark = (icon as Decorator)?.Child as FrameworkElement ?? (icon as ContentControl)?.Content as FrameworkElement ?? icon;
-            var bounds = mark is System.Windows.Shapes.Path path ? path.Data.Bounds : default;
-            double glyph = VisualTreeHelper.GetOffset(label).Y + (double)middle.Invoke(null, [label, scale])!;
-            Console.WriteLine($"{label.Text} {scale}: label top {VisualTreeHelper.GetOffset(label).Y:0.00} middle {glyph:0.00}, box {mark.RenderSize.Height:0.00}, drawing middle {mark.TranslatePoint(new Point(0, bounds.Y + bounds.Height / 2), heading).Y:0.00}, at {string.Join(",", new[] { heading.TranslatePoint(new Point(), (UIElement)root) }.Select(at => $"{at.X:0.0} {at.Y:0.0} {heading.ActualWidth:0.0} {heading.ActualHeight:0.0}"))}");
-        }
-    }
     private bool _lyricTimingFailed;
     private void Say(string name, bool passed) { _lyricTimingFailed |= !passed; Console.WriteLine((passed ? "PASS " : "FAIL ") + name); }
 
-    // The row itself, with what it saves kept here: nothing of the settings is written.
+    // The row of a player whose lyrics come earlier by default. It writes straight into the renderer's settings: saving as the application
+    // does would set up what surrounds it (hot keys, the tray icon).
     private async Task LyricTimingControl()
     {
         var window = new SettingsWindow(app);
-        double saved = double.NaN; int saves = 0;
-        var panel = (FrameworkElement)Program.Call(window, "LyricTiming", [typeof(string), typeof(double), typeof(double), typeof(Action<double>), typeof(Func<MediaTrack, bool>), typeof(Action)],
-            "Player", .2, .2, (Action<double>)(value => { saved = value; saves++; }), (Func<MediaTrack, bool>)(_ => false), (Action)(() => { }))!;
-        panel.Resources = window.Resources;
-        panel.Measure(new Size(700, 200)); panel.Arrange(new Rect(0, 0, 700, 200)); await Settle();
-        var parts = Descendants(panel).ToList();
-        var input = parts.OfType<TextBox>().Single(); var slider = parts.OfType<Slider>().Single();
-        var steppers = parts.OfType<RepeatButton>().Where(button => button.Content is string).ToArray();
-        var reset = parts.OfType<Button>().Single(button => button.ToolTip is string);
+        window.Go(new(BrimDeck.SettingsPage.Music, "players", "pl_applemusic"));
+        var root = window.RootVisual; var resources = window.Resources; window.Content = null; root.Resources = resources;
+        void Lay() { root.Measure(new Size(1040, 700)); root.Arrange(new Rect(0, 0, 1040, 700)); root.UpdateLayout(); }
+        Lay(); await Settle(); Lay();
+        var slider = Descendants(root).OfType<Slider>().Single(); var control = (Panel)VisualTreeHelper.GetParent(slider);
+        var input = Descendants(control).OfType<TextBox>().Single(); var steppers = Descendants(control).OfType<RepeatButton>().Where(button => button.Content is string).ToArray();
+        var row = ((System.Collections.IDictionary)Program.Field(window, "_rows")!)["lead.pl_applemusic"]!;
+        Program.SetProperty(Program.GetProperty(row, "Value")!, "Outside", true);
+        double Saved() => LyricLeads.Of(_settings, "AppleMusic");
         void Type(string text) { input.Text = text; input.RaiseEvent(new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, 0, input, null) { RoutedEvent = Keyboard.LostKeyboardFocusEvent }); }
         void Click(ButtonBase button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-        bool At(double value, string text) => Math.Abs(slider.Value - value) < 1e-9 && input.Text == text && (value == .2 ? reset.Visibility == Visibility.Collapsed : saved == value && reset.Visibility == Visibility.Visible);
-        Say("shows the default without a reset", At(.2, "0.20") && saves == 0);
-        Type("0.37"); Say("takes a typed number to the hundredth", At(.37, "0.37"));
-        Type("abc"); Say("keeps the value for text that is no number", At(.37, "0.37") && saves == 1);
-        Click(steppers[1]); Say("+ moves by 0.05", At(.42, "0.42"));
-        Click(steppers[0]); Click(steppers[0]); Say("− moves by 0.05", At(.32, "0.32"));
-        Type("－1。25"); Say("takes full-width characters", At(-1.25, "-1.25"));
-        Type("9"); Say("stops at the limit, with nothing left to add", At(3, "3.00") && !steppers[1].IsEnabled && steppers[0].IsEnabled);
-        slider.Value = -.05; Say("the slider saves what it is moved to", At(-.05, "-0.05") && steppers[1].IsEnabled);
-        Click(reset); Say("the arrow restores the default", At(.2, "0.20") && saved == .2);
+        bool At(double value) => Math.Abs(slider.Value - value) < 1e-9 && Math.Abs(Saved() - value) < 1e-9 && input.Text == value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        Say("shows the default", At(.2));
+        Type("0.37"); Say("takes a typed number to the hundredth", At(.37));
+        Type("abc"); Say("keeps the value for text that is no number", At(.37));
+        Click(steppers[1]); Say("+ moves by 0.05", At(.42));
+        Click(steppers[0]); Click(steppers[0]); Say("− moves by 0.05", At(.32));
+        Type("－1。25 秒"); Say("takes full-width characters and the unit", At(-1.25));
+        Type("9"); Say("stops at the limit", At(3));
+        slider.Value = -.05; Say("the slider saves what it is moved to", At(-.05));
+        Program.Call(window, "ResetRow", [row.GetType()], row); Say("restoring the row brings the default back", At(.2));
+        _settings.PlayerLyricLeads = [];
         try { window.Close(); } catch (ArgumentOutOfRangeException) { }
     }
 

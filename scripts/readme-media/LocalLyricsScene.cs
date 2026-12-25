@@ -116,26 +116,8 @@ internal sealed partial class Renderer
     }
 
     private static void PageField(SettingsWindow window, string name, object? value) => Program.SetField(Program.Field(window, "_lyricPage")!, name, value);
-    private static void Refresh(SettingsWindow window) => Program.Call(window, "RefreshLyricPage", [typeof(bool), typeof(bool)], true, true);
-    private static void Search(SettingsWindow window, string words)
-    {
-        var page = Program.Field(window, "_lyricPage")!;
-        var list = (FrameworkElement)Program.Field(page, "ListHost")!;
-        // The search box is the first text box on the page.
-        DependencyObject node = list;
-        while (VisualTreeHelper.GetParent(node) is { } parent) node = parent;
-        if (FindText(node) is { } box) box.Text = words;
-        static TextBox? FindText(DependencyObject parent)
-        {
-            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
-            {
-                var child = VisualTreeHelper.GetChild(parent, i);
-                if (child is TextBox box) return box;
-                if (FindText(child) is { } found) return found;
-            }
-            return null;
-        }
-    }
+    private static void Refresh(SettingsWindow window) => Program.Call(window, "RefreshLyrics", []);
+    private static void Search(SettingsWindow window, string words) => ((TextBox)Program.Field(window, "_lyricSearch")!).Text = words;
 
     // Writes the index for the folders named, loads a library from it and renders the page; touch changes it once laid out.
     private async Task LyricShot(string name, string home, string[] shown, SettingsTheme theme, Action<LocalLyricsLibrary, SettingsWindow>? touch,
@@ -168,14 +150,15 @@ internal sealed partial class Renderer
         Program.SetProperty(app, "LocalLyrics", library);
         _settings.Theme = theme;
         var window = new SettingsWindow(app);
-        window.ShowPage(25); // SettingsWindow.LocalLyricsPage
+        window.Go(new(BrimDeck.SettingsPage.Music, "lyrics", "local"));
         var root = window.RootVisual;
         var resources = window.Resources; window.Content = null; root.Resources = resources;
         VisualTreeHelper.SetRootDpi(root, new DpiScale(scale, scale));
         TextOptions.SetTextFormattingMode(root, TextFormattingMode.Ideal);
+        System.Windows.Documents.TextElement.SetFontFamily(root, window.FontFamily);
         root.Measure(new Size(width, height)); root.Arrange(new Rect(0, 0, width, height));
         await Settle(); root.UpdateLayout();
-        if (touch is not null) { touch(library, window); Program.Call(window, "RefreshLyricPage", [typeof(bool), typeof(bool)], true, true); await Settle(); root.UpdateLayout(); }
+        if (touch is not null) { touch(library, window); Refresh(window); await Settle(); root.UpdateLayout(); }
         await Settle(); root.UpdateLayout();
         var bitmap = new RenderTargetBitmap((int)(width * scale), (int)(height * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
         bitmap.Render(root); bitmap.Freeze();

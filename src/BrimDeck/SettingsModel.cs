@@ -119,6 +119,7 @@ internal sealed class RowSpec(string id, string title)
     public Func<RowSpec, RowControl>? Control { get; init; }
     public Func<FrameworkElement?>? BodyBuilder { get; private set; }
     public Func<object?>? BodyKey { get; private set; }
+    public bool BodyOfValue { get; private set; } = true;
     public List<RowNeed> Needs { get; } = [];
     public Func<DeckSettings, bool>? Shown { get; private set; }
     // Why the row is not on the page while Shown says no, for a search that finds it.
@@ -161,8 +162,9 @@ internal sealed class RowSpec(string id, string title)
     public RowSpec Bare() { IsBare = true; return this; }
     public RowSpec Stacked() { IsStacked = true; return this; }
     public RowSpec Demo(string name, string? argument = null) { DemoShown = (name, argument); return this; }
-    // key: the body is built again when it changes (the row's own value always counts).
-    public RowSpec Body(Func<FrameworkElement?> build, Func<object?>? key = null) { BodyBuilder = build; BodyKey = key; return this; }
+    // key: the body is built again when it changes, as when the row's own value does; ofValue: false for a body that follows the
+    // value by itself.
+    public RowSpec Body(Func<FrameworkElement?> build, Func<object?>? key = null, bool ofValue = true) { BodyBuilder = build; BodyKey = key; BodyOfValue = ofValue; return this; }
     public RowSpec Need(Func<DeckSettings, bool> met, string? row = null, string? reason = null) { Needs.Add(new(met, row, reason)); return this; }
     public RowSpec ShowIf(Func<DeckSettings, bool> shown, string? row = null, string? reason = null)
     { Shown = shown; if (row is not null || reason is not null) ShownNeed = new(shown, row, reason); return this; }

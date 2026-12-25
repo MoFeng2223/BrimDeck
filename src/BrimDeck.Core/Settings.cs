@@ -799,13 +799,13 @@ public sealed class DeckSettings
     // page's left edge or be centred.
     public MusicLyricsLayout MusicLyricsLayout { get; set; } = MusicLyricsLayout.Columns;
     public MusicLyricsAlign MusicLyricsAlign { get; set; } = MusicLyricsAlign.Left;
-    // Order of title and artist in merged captions (Settings › Music › General).
+    // Order of title and artist in merged captions (Settings › Music › Lyrics).
     public MusicCaptionOrder MusicCaptionOrder { get => _musicCaptionOrder; set => _musicCaptionOrder = Enum.IsDefined(value) ? value : MusicCaptionOrder.TitleArtist; }
     private MusicCaptionOrder _musicCaptionOrder = MusicCaptionOrder.TitleArtist;
-    // Collapsed notch/capsule backdrop while music plays (Settings › Music › When collapsed). Default none keeps the plain surface.
+    // Collapsed notch/capsule backdrop while music plays (Settings › Music › Collapsed). Default none keeps the plain surface.
     public MusicBackdrop MusicCompactBackdrop { get => _musicCompactBackdrop; set => _musicCompactBackdrop = Enum.IsDefined(value) ? value : MusicBackdrop.None; }
     private MusicBackdrop _musicCompactBackdrop = MusicBackdrop.None;
-    // Expanded music page backdrop: plain surface, soft cover tint, or blurred cover (Settings › Music › When expanded). Default none.
+    // Expanded music page backdrop: plain surface, soft cover tint, or blurred cover (Settings › Music › Expanded). Default none.
     public MusicBackdrop MusicBackdrop { get => _musicBackdrop; set => _musicBackdrop = Enum.IsDefined(value) ? value : MusicBackdrop.None; }
     private MusicBackdrop _musicBackdrop = MusicBackdrop.None;
     // What dragging with the left button over the expanded music page does in each direction, and a two-finger touchpad swipe

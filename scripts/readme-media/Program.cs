@@ -119,6 +119,7 @@ internal sealed partial class Renderer(App app, string output, string language, 
         Program.SetProperty(app, "Usage", new UsageService(new NoDesktop(), DataLocations.Resolve(folder, folder, folder, folder, folder, folder), offline));
         // The panel subscribes to the lyrics as it is made; this one finds none offline and reads no Apple Music cache.
         Program.SetProperty(app, "Lyrics", new LyricsService(offline, () => [], Path.Combine(folder, "apple-music-lyrics.json")));
+        Program.SetProperty(app, "LocalLyrics", new LocalLyricsLibrary(Path.Combine(folder, "local-lyrics.json"), _ => null, watch: false));
         // The toolbar reads the update notice on every render.
         var backend = Type.GetType("BrimDeck.Updates.GitHubUpdates, BrimDeck")!.GetMethod("Create", [typeof(string)])!.Invoke(null, [folder]);
         Program.SetProperty(app, "Updates", new AppUpdates((IAppUpdateBackend)backend!, folder));
@@ -2529,20 +2530,23 @@ internal sealed partial class Renderer(App app, string output, string language, 
         }
     }
 
-    private async Task SettingsPage(string name, int page, double height = 640, bool tips = false, Action<SettingsWindow>? prepare = null, double width = 960, SettingsTheme theme = SettingsTheme.Dark, double scale = 1.5, bool setDpi = false, Action<DependencyObject>? shown = null)
+    private async Task SettingsPage(string name, int page, double height = 640, bool tips = false, Action<SettingsWindow>? prepare = null, double width = 960, SettingsTheme theme = SettingsTheme.Dark, double scale = 1.5, bool setDpi = false, Action<DependencyObject>? shown = null, SettingsPlace? place = null)
     {
         _settings.Theme = theme;
         var window = new SettingsWindow(app);
         prepare?.Invoke(window);
-        window.ShowPage(page);
+        if (place is { } to) window.Go(to); else window.ShowPage(page);
         var root = window.RootVisual;
         var resources = window.Resources;
         window.Content = null;
         root.Resources = resources;
+        System.Windows.Documents.TextElement.SetFontFamily(root, window.FontFamily);
         if (setDpi) VisualTreeHelper.SetRootDpi(root, new DpiScale(scale, scale));
         TextOptions.SetTextFormattingMode(root, TextFormattingMode.Ideal);
         root.Measure(new Size(width, height)); root.Arrange(new Rect(0, 0, width, height));
         await Settle();
+        // Its group can be scrolled to once the page is laid out.
+        if (place is { Section: not null, Sub: null } group) { window.Go(group); await Settle(); }
         if (shown is not null) { shown(root); root.UpdateLayout(); await Settle(); }
         root.UpdateLayout();
         var bitmap = new RenderTargetBitmap((int)(width * scale), (int)(height * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);

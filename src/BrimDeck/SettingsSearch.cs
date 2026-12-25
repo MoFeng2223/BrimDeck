@@ -104,7 +104,7 @@ public sealed partial class SettingsWindow
         {
             if (!row.Searched || row.Title.Length == 0 || row.Sub is { } below && FindSub(_pages[row.Page], below) is null) continue;
             var page = _pages[row.Page]; string? section = page.Sections.FirstOrDefault(one => one.Id == row.Section)?.Title;
-            string path = string.Join(" › ", new[] { page.Title, section, KindOf(row) }.Where(part => !string.IsNullOrEmpty(part)));
+            string path = string.Join(" › ", new[] { page.Title, section, KindOf(row) }.Where(part => !string.IsNullOrEmpty(part)).Distinct());
             if (row.Shown?.Invoke(S) == false && row.ShownNeed is { } need) path += " · " + ReasonOf(need);
             Add(row.SearchTitle ?? row.TitleNow?.Invoke() ?? row.Title, [.. row.WordList, .. row.OptionWords, row.HelpText?.Invoke() ?? "", row.NoteText ?? ""], path, () => Go(new(row.Page, Row: row.Id)), 0);
         }
