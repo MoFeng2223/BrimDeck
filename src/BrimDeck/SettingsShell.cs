@@ -488,13 +488,24 @@ public sealed partial class SettingsWindow
         var reset = ActionButton(_sub is null ? Loc.T("恢复本页默认", "Restore page defaults") : Loc.T("恢复此页默认", "Restore page defaults"), () => ResetPage());
         reset.FontSize = 12.5; reset.VerticalAlignment = VerticalAlignment.Center; reset.Margin = new Thickness(12, 0, -11, 0); ToolTipService.SetShowOnDisabled(reset, true);
         WindowChrome.SetIsHitTestVisibleInChrome(reset, true); DockPanel.SetDock(reset, Dock.Right); _head.Children.Add(reset);
+        // Compares every row of the page and of the pages below it: after the page has come up, not before.
+        bool waits = IsVisible, asked = false; reset.IsEnabled = false;
         _live.Add(() =>
+        {
+            if (waits)
+            {
+                if (!asked) { asked = true; Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { waits = false; if (_head.Children.Contains(reset)) Compare(); }); }
+                return;
+            }
+            Compare();
+        });
+        void Compare()
         {
             var changed = ChangedRows(); int count = changed.Count(row => row.KeepReason is null);
             reset.IsEnabled = count > 0;
             reset.ToolTip = count > 0 ? Loc.T($"{count} 项与默认值不同", count == 1 ? "1 setting differs from its default" : $"{count} settings differ from their defaults")
                 : changed.Count > 0 ? changed[0].KeepReason : Loc.T("本页均为默认值", "Everything on this page is at its default");
-        });
+        }
         TextBlock Heading(string text) { var heading = TextLine(text, 26, TextPrimary, FontWeights.SemiBold); heading.VerticalAlignment = VerticalAlignment.Center; heading.ToolTip = null; return heading; }
         if (_sub is null) { var main = Heading(page.Title); AutomationProperties.SetHeadingLevel(main, AutomationHeadingLevel.Level1); _head.Children.Add(main); return; }
         // The way back: the page, and the page between, if any.
