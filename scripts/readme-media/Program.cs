@@ -2457,23 +2457,23 @@ internal sealed partial class Renderer(App app, string output, string language, 
         var missing = ConfigBackup.DisplaysToMatch(imported, here.Select(d => d.Id));
         var guesses = ConfigBackup.GuessDisplays(missing, [new(@"\\?\DISPLAY#DEL40B6#NEW-1", "DELL U2720Q"), new(@"\\?\DISPLAY#GSM5B09#NEW-2", "LG ULTRAFINE")], []);
         string[] wechat = [_english ? "WeChat" : "微信"], both = [.. wechat, _english ? "DingTalk" : "钉钉"];
-        object Import(string file, BackupPackage package, IReadOnlyList<BackupDisplay> lacking, IReadOnlyList<string?> starts, bool agents = false, IReadOnlyList<string>? reading = null) => Call("BackupImportView",
-            [typeof(string), typeof(BackupPackage), typeof(IReadOnlyList<BackupDisplay>), typeof(IReadOnlyList<BackupDisplay>), typeof(IReadOnlyList<string?>), typeof(bool), typeof(IReadOnlyList<string>)],
-            file, package, lacking, here, starts, agents, reading);
+        object Import(string file, BackupPackage package, IReadOnlyList<BackupDisplay> lacking, IReadOnlyList<string?> starts, bool agents = false, IReadOnlyList<string>? reading = null, bool commands = false) => Call("BackupImportView",
+            [typeof(string), typeof(BackupPackage), typeof(IReadOnlyList<BackupDisplay>), typeof(IReadOnlyList<BackupDisplay>), typeof(IReadOnlyList<string?>), typeof(bool), typeof(IReadOnlyList<string>), typeof(bool)],
+            file, package, lacking, here, starts, agents, reading, commands);
         string fileName = ConfigBackup.FileName(new DateTime(2026, 11, 17), true);
         await Dialog("backup-import-displays", importTitle, Part<FrameworkElement>(Import(fileName, full, missing, guesses, true, wechat), "Root"), 460);
         var one = new List<BackupDisplay> { missing[1] };
         await Dialog("backup-import-one-display", importTitle, Part<FrameworkElement>(Import(fileName, full with { Themes = new Dictionary<string, byte[]>(), Prices = [], Sounds = new Dictionary<string, byte[]>() }, one, [null], reading: both), "Root"), 460);
         var plain = new BackupPackage(manifest, imported, new Dictionary<string, byte[]>(), [], new Dictionary<Guid, string>(), null);
-        await Dialog("backup-import-plain", importTitle, Part<FrameworkElement>(Import(ConfigBackup.FileName(new DateTime(2026, 11, 17), false), plain, [], [], true, both), "Root"), 460);
+        await Dialog("backup-import-plain", importTitle, Part<FrameworkElement>(Import(ConfigBackup.FileName(new DateTime(2026, 11, 17), false), plain, [], [], true, both, true), "Root"), 460);
         await Dialog("backup-import-plain-agents", importTitle, Part<FrameworkElement>(Import(ConfigBackup.FileName(new DateTime(2026, 11, 17), false), plain, [], [], true), "Root"), 460);
         // The backup made before an import carries the mailboxes' codes.
         var before = full with { Manifest = new BackupManifest { Version = "1.3.2", Exported = manifest.Exported, Computer = "DESKTOP-STUDY-7QK2M4", BeforeImport = true },
             Keys = keys.Concat(imported.MailAccounts.Take(2).Select(m => KeyValuePair.Create(m.Id, "code"))).ToDictionary() };
         await Dialog("backup-import-before-import", importTitle, Part<FrameworkElement>(Import(ConfigBackup.BackupName(new DateTime(2026, 11, 17, 21, 30, 0)), before, [], []), "Root"), 460);
         var stuck = Import(fileName, plain, [], []);
-        Say(Part<object>(stuck, "Status"), _english ? "The current settings could not be backed up in the data folder, so nothing was imported. Check the data folder's permissions."
-            : "无法在数据文件夹中备份当前配置，没有导入。请检查数据文件夹的权限。", true);
+        Say(Part<object>(stuck, "Status"), _english ? "The current settings could not be backed up in full, so nothing was imported. Check the data folder's permissions, and that no other program is using its files."
+            : "无法完整备份当前配置，没有导入。请检查数据文件夹的权限，并确认其中的文件没有被其他程序占用。", true);
         await Dialog("backup-import-error", importTitle, Part<FrameworkElement>(stuck, "Root"), 460);
 
         string Problem(Exception ex) => (string)window.GetType().GetMethod("BackupProblemText", Program.Any)!.Invoke(null, [ex])!;
@@ -2495,9 +2495,11 @@ internal sealed partial class Renderer(App app, string output, string language, 
             [_english ? "WeType" : "微信输入法", _english ? "Local network" : "局域网"],
             ["Claude Code", "Codex", "Cursor", "Gemini CLI", "Qoder", "WorkBuddy", "OpenCode"], both,
             [_english ? "Chime.mp3" : "清脆铃声.mp3", _english ? "Five minutes before the meeting (2).wav" : "会议开始前五分钟提醒 (2).wav"]);
-        notes.Insert(0, ConfigBackup.ThemesNotWritten);
-        Task Done(string name, IReadOnlyList<ImportNote> list) => Dialog(name, _english ? "Import complete" : "导入完成",
-            (FrameworkElement)Call("BackupDoneView", [typeof(string), typeof(IReadOnlyList<ImportNote>), typeof(Action)], backupPath, list, null), 460);
+        notes.Insert(0, ConfigBackup.ThemesNotWritten(["dusk.json", "night/theme.json"]));
+        notes.Insert(1, ConfigBackup.SoundsKept(["stay/alarm.wav"])); notes.Add(ConfigBackup.CommandAccessLeft);
+        Task Done(string name, IReadOnlyList<ImportNote> list, bool written = true) => Dialog(name, written ? _english ? "Import complete" : "导入完成" : _english ? "Import not completed" : "导入没有完成",
+            (FrameworkElement)Call("BackupDoneView", [typeof(string), typeof(IReadOnlyList<ImportNote>), typeof(Action), typeof(bool)], backupPath, list, null, written), 460);
+        await Done("backup-done-not-written", ConfigBackup.Notes([], [], [], ["DeepSeek"], [], [], [], [], []), written: false);
         await Done("backup-done-notes", notes);
         await Done("backup-done-some", ConfigBackup.Notes([], [], [], ["DeepSeek"], [], [], [], [], []));
         await Done("backup-done-new", ConfigBackup.Notes([], [], [], [], ["zhang.wei@qq.com"], [], ["Claude Code", "Codex"], wechat, []));

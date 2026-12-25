@@ -67,6 +67,10 @@ internal static class ConfiguredProviderTests
             && handler.Calls.Single(c => c.Path.EndsWith("/status")).Authorization is null
             && handler.Calls.Single(c => c.Path.EndsWith("/usage/token/")).Authorization == "Bearer fixture-key-a");
 
+        // The key of the source before is still in the file while its deletion waits.
+        var moved = entry.Copy(); moved.SecretRevision = Guid.Empty; int asked = handler.Calls.Count;
+        check("A row whose settings name no key sends none, though the file still holds one", !(await providers.TestAsync(moved)).Snapshot.LiveQuota && handler.Calls.Count == asked);
+
         // URL HTTPS policy and per-row AllowHttp opt-in (for both sites and scripts).
         static bool Accepted(string url, bool allowHttp = false) { try { ProviderCatalog.ValidateUrl(url, allowHttp); return true; } catch (InvalidDataException) { return false; } }
         var plainEntry = new AppEntry { QuotaSource = ProviderId.NewApi, Site = "http://example.test/deploy", SecretRevision = Guid.NewGuid() };

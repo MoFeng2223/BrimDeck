@@ -29,6 +29,8 @@ internal static class ProviderSecretsChecks
             store.Write(changes);
             check("secrets: several changes are saved together, or none of them when the file cannot be replaced",
                 refused && none && store.Read(one) == "" && store.Read(two) == "second-again" && store.Read(three) == "third-key");
+            var values = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!; values[two.ToString()] = null; File.WriteAllText(file, values.ToJsonString());
+            check("secrets: an entry without a value holds no key, and the others stay", Try(() => store.Read(two)) && store.Read(two) == "" && store.Read(three) == "third-key");
             var damaged = Encoding.UTF8.GetBytes("{\"" + one + "\":\"AQAAANCMnd8BFdERjHoAwE");
             File.WriteAllBytes(file, damaged);
             check("secrets: writing over an unreadable file succeeds, reads back, and sets aside the damaged file",

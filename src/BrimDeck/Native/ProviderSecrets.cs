@@ -24,11 +24,15 @@ public sealed class ProviderSecrets(string directory) : IProviderSecrets
         var stamp = Stamp();
         if (_cached is not null && stamp == _stamp) return _cached;
         var loaded = stamp.Exists
-            ? JsonSerializer.Deserialize<Dictionary<Guid, string>>(File.ReadAllBytes(FilePath)) ?? [] : [];
+            ? Parse(File.ReadAllBytes(FilePath)) : [];
         _cached = loaded;
         _stamp = stamp;
         return loaded;
     }
+
+    // The encrypted entries of a key file. One without a value (null in the JSON) holds no key and is left out.
+    internal static Dictionary<Guid, string> Parse(byte[] file)
+        => (JsonSerializer.Deserialize<Dictionary<Guid, string?>>(file) ?? []).Where(entry => entry.Value is not null).ToDictionary(entry => entry.Key, entry => entry.Value!);
 
     public string Read(Guid instanceId)
     {

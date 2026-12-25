@@ -133,6 +133,11 @@ public sealed partial class SettingsWindow
                     else ready(Loc.T("无法写入这个位置，请换一个文件夹再试。", "The file could not be written there. Try another folder."));
                     return;
                 }
+                catch (BackupException ex)
+                {
+                    if (closed) SaveStatus(Loc.T("设置没有导出：", "The settings were not exported: ") + BackupProblemText(ex), true); else ready(BackupProblemText(ex));
+                    return;
+                }
                 if (closed) { Toast(Loc.T("设置已导出", "The settings were exported")); return; }
                 shell.Body.Children.Clear();
                 shell.Body.Children.Add(BackupExportedView(path, () => OpenFolder(Path.GetDirectoryName(path)!, path)));
@@ -167,9 +172,9 @@ public sealed partial class SettingsWindow
     // The import window: where the file comes from and what it holds, a choice of display here for each display of the file this PC
     // does not have, and what the import replaces. here: this PC's displays with their labels; guesses: the one each starts at.
     // keptAgents: whether the tools the file had turned on differ from this PC's; keptReading: the rows whose message reading
-    // differs. Both stay as this PC has them, and the window says so.
+    // differs; keptCommands: whether the command line's reach does. All stay as this PC has them, and the window says so.
     private BackupImportParts BackupImportView(string fileName, BackupPackage package, IReadOnlyList<BackupDisplay> missing,
-        IReadOnlyList<BackupDisplay> here, IReadOnlyList<string?> guesses, bool keptAgents = false, IReadOnlyList<string>? keptReading = null)
+        IReadOnlyList<BackupDisplay> here, IReadOnlyList<string?> guesses, bool keptAgents = false, IReadOnlyList<string>? keptReading = null, bool keptCommands = false)
     {
         var root = new StackPanel();
         var name = TextLine(fileName, 13, TextPrimary, FontWeights.SemiBold); name.TextTrimming = TextTrimming.CharacterEllipsis; name.ToolTip = fileName;
@@ -255,18 +260,14 @@ public sealed partial class SettingsWindow
             : replaced + Loc.T("。", "."), TextTertiary, 11.5);
         replace.Margin = new Thickness(0, 18, 0, 0);
         root.Children.Add(replace);
-        if (keptAgents || keptReading is { Count: > 0 })
+        var kept = new List<string>();
+        if (keptAgents) kept.Add(Loc.T("各 Agent 工具是否开启", "which agent tools are turned on"));
+        if (keptReading is { Count: > 0 }) kept.Add(Loc.T(string.Join("、", keptReading) + "是否读取消息内容", $"whether {Joined(keptReading, "and")} {(keptReading.Count == 1 ? "reads" : "read")} message content"));
+        if (keptCommands) kept.Add(Loc.T("命令行能否读取和删除所有通知", "whether the command line can list and remove all notices"));
+        if (kept.Count > 0)
         {
-            string apps = keptReading is not { Count: > 0 } ? "" : Loc.IsEnglish ? Joined(keptReading, "and") : string.Join("、", keptReading);
-            string read = keptReading is { Count: 1 } ? "reads" : "read";
-            string kept = (keptAgents, apps.Length > 0) switch
-            {
-                (true, true) => Loc.T($"各 Agent 工具是否开启，以及{apps}是否读取消息内容，导入后保持这台电脑原来的状态。",
-                    $"Which agent tools are turned on, and whether {apps} {read} message content, stay as they are on this PC."),
-                (true, false) => Loc.T("各 Agent 工具是否开启，导入后保持这台电脑原来的状态。", "Which agent tools are turned on stays as it is on this PC."),
-                _ => Loc.T($"{apps}是否读取消息内容，导入后保持这台电脑原来的状态。", $"Whether {apps} {read} message content stays as it is on this PC.")
-            };
-            var local = BackupText(kept, TextTertiary, 11.5);
+            string all = Loc.IsEnglish ? Joined(kept, "and") + (kept.Count == 1 ? " stays as it is on this PC." : " stay as they are on this PC.") : string.Join("，", kept.Take(kept.Count - 1).Append((kept.Count > 1 ? "以及" : "") + kept[^1])) + "，导入后保持这台电脑原来的状态。";
+            var local = BackupText(char.ToUpper(all[0], System.Globalization.CultureInfo.InvariantCulture) + all[1..], TextTertiary, 11.5);
             local.Margin = new Thickness(0, 4, 0, 0);
             root.Children.Add(local);
         }
@@ -304,15 +305,18 @@ public sealed partial class SettingsWindow
         BackupException { Problem: BackupProblem.Newer } newer => Loc.T(
             $"这个文件由 BrimDeck {newer.Version} 导出，比这台电脑上的 {ApplicationVersion.Parse(ApplicationVersion.Current).ToString(3)} 新。请先把 BrimDeck 更新到 {newer.Version} 或更高版本，再导入。",
             $"This file was exported by BrimDeck {newer.Version}, newer than {ApplicationVersion.Parse(ApplicationVersion.Current).ToString(3)} on this PC. Update BrimDeck to {newer.Version} or later, then import it."),
+        BackupException { Problem: BackupProblem.TooLarge } => Loc.T("内容超出一个配置文件的上限（最多 2000 个文件，提示音共 128 MB，单个主题 256 KB）。请减少主题、提示音或自定义脚本后重试。",
+            "There is more than one settings file can hold (2,000 files, 128 MB of sounds, 256 KB per theme). Remove some themes, sounds or custom scripts, then try again."),
         BackupException => Loc.T("这个文件不是 BrimDeck 的配置文件，或者已经损坏。", "This is not a BrimDeck settings file, or it is damaged."),
         _ => Loc.T("无法读取这个文件。请确认它没有被其他程序占用，再试一次。", "The file could not be read. Make sure no other program is using it, then try again.")
     };
 
-    // After an import: the backup of what it replaced, and what is left to do here.
-    private StackPanel BackupDoneView(string backupPath, IReadOnlyList<ImportNote> notes, Action? showBackup = null)
+    // After an import: the backup of what it replaced, and what is left to do here. written: whether the settings reached their file.
+    private StackPanel BackupDoneView(string backupPath, IReadOnlyList<ImportNote> notes, Action? showBackup = null, bool written = true)
     {
         var root = new StackPanel();
-        root.Children.Add(BackupText(notes.Count == 0 ? Loc.T("配置已导入，不需要再做其他设置。", "The settings were imported. Nothing else needs to be set.")
+        if (!written) { var lost = BackupText(NotWritten, "#F0A6AA"); lost.SetResourceReference(TextBlock.ForegroundProperty, "SettingsError"); root.Children.Add(lost); }
+        else root.Children.Add(BackupText(notes.Count == 0 ? Loc.T("配置已导入，不需要再做其他设置。", "The settings were imported. Nothing else needs to be set.")
             : Loc.T("配置已导入。还有几项需要在这台电脑上处理：", "The settings were imported. A few things still need doing on this PC:"), TextPrimary));
         foreach (var note in notes)
         {
@@ -332,6 +336,9 @@ public sealed partial class SettingsWindow
         root.Children.Add(BackupButtons(open, BackupClose(Loc.T("完成", "Done"), primary: true)));
         return root;
     }
+
+    private static string NotWritten => Loc.T("导入的设置已经生效，但无法写入设置文件，退出 BrimDeck 后会丢失。请检查数据文件夹的权限和磁盘空间，然后重新导入。",
+        "The imported settings are in use but could not be written to the settings file, so they are lost when BrimDeck exits. Check the data folder's permissions and the free disk space, then import again.");
 
     private void ImportBackup()
     {
@@ -360,7 +367,8 @@ public sealed partial class SettingsWindow
                 (package, keptAgents) = await reading;
                 if (closed) return;
             }
-            catch (Exception ex) when (ex is BackupException or IOException or UnauthorizedAccessException)
+            // Whatever is wrong with the file, the window says that it cannot be used.
+            catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 if (closed) return;
                 var (problem, choose) = BackupProblemView(Path.GetFileName(path), BackupProblemText(ex));
@@ -375,7 +383,7 @@ public sealed partial class SettingsWindow
             var shortened = displays.Select(d => d with { Name = ShortName(d.Name) }).ToList();
             var here = shortened.Select(d => new BackupDisplay(d.Id, Native.Displays.Label(d, shortened) + (d.Primary ? Loc.T(" · 主显示器", " · primary") : ""))).ToList();
             var keptReading = ConfigBackup.ReadContentDiffers(package.Settings, S).Select(rule => rule.Name).ToList();
-            var view = BackupImportView(Path.GetFileName(path), package, missing, here, guesses, keptAgents, keptReading);
+            var view = BackupImportView(Path.GetFileName(path), package, missing, here, guesses, keptAgents, keptReading, package.Settings.NoticeCommandAccess != S.NoticeCommandAccess);
             view.Choose.Click += (_, _) => Another(view.Root);
             view.Import.Click += async (_, _) =>
             {
@@ -385,17 +393,18 @@ public sealed partial class SettingsWindow
                 var ready = BackupBusy(view.Root, view.Status, view.Import, Loc.T("正在导入…", "Importing…"));
                 App.ImportOutcome outcome;
                 try { outcome = await _app.ImportAsync(package, map); }
-                catch (Exception ex) when (App.IsSecretFault(ex))
+                catch (Exception ex) when (SaveQueue.IsFault(ex) || ex is BackupException)
                 {
-                    string refused = Loc.T("无法在数据文件夹中备份当前配置，没有导入。请检查数据文件夹的权限。",
-                        "The current settings could not be backed up in the data folder, so nothing was imported. Check the data folder's permissions.");
+                    string refused = ex is BackupException ? Loc.T("无法完整备份当前配置，没有导入。", "The current settings could not be backed up in full, so nothing was imported. ") + BackupProblemText(ex)
+                        : Loc.T("无法完整备份当前配置，没有导入。请检查数据文件夹的权限，并确认其中的文件没有被其他程序占用。",
+                            "The current settings could not be backed up in full, so nothing was imported. Check the data folder's permissions, and that no other program is using its files.");
                     if (closed) SaveStatus(refused, true); else ready(refused);
                     return;
                 }
                 if (IsLoaded) RebuildTheme();
-                if (closed) { Toast(Loc.T("设置已导入，原来的设置已备份", "The settings were imported; the earlier ones are backed up")); return; }
-                Show(Loc.T("导入完成", "Import complete"), BackupDoneView(outcome.BackupPath, outcome.Notes,
-                    () => OpenFolder(Path.GetDirectoryName(outcome.BackupPath)!, outcome.BackupPath)));
+                if (closed) { if (outcome.Written) Toast(Loc.T("设置已导入，原来的设置已备份", "The settings were imported; the earlier ones are backed up")); else SaveStatus(NotWritten, true); return; }
+                Show(outcome.Written ? Loc.T("导入完成", "Import complete") : Loc.T("导入没有完成", "Import not completed"), BackupDoneView(outcome.BackupPath, outcome.Notes,
+                    () => OpenFolder(Path.GetDirectoryName(outcome.BackupPath)!, outcome.BackupPath), outcome.Written));
             };
             Show(ImportTitle, view.Root);
         }

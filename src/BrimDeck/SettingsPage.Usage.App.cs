@@ -72,24 +72,21 @@ public sealed partial class SettingsWindow
     }
     private static string TooManyApps => Loc.T($"最多同时显示 {AppPresets.MaximumShownApps} 个应用，请先关闭一个", $"Up to {AppPresets.MaximumShownApps} apps can be shown. Switch one off first.");
 
-    private async void RemoveUsageApp(Guid id)
+    private void RemoveUsageApp(Guid id)
     {
         if (S.Entry(id) is not { } app) return;
         // Removing drops the app's colors and sources with it, so it asks first.
         if (!Confirm(Loc.T("移除应用", "Remove app"), Loc.T($"将从面板移除“{app.Name}”，连同它的颜色和来源设置。", $"This removes {app.Name} from the panel, with its colors and sources."), Loc.T("移除", "Remove"))) return;
         CancelSignIn(id);
-        string? key = null; bool login = ProviderCatalog.HasLogin(app.QuotaSource);
-        // Its key goes with it, so what is needed to take the removal back is read first. A sign-in is ended for good.
-        if (!login && app.SecretRevision != Guid.Empty) try { key = await Task.Run(() => _app.Secrets.Read(id)); } catch (Exception ex) when (IsSecretFault(ex)) { }
-        if (!await DropKey(app) || S.Entry(id) is not { } last) return;
+        if (S.Entry(id) is not { } last) return;
         int at = S.Apps.IndexOf(last); var kept = last.Copy();
         Go(new(SettingsPage.Usage, "apps"));
         Change(s => s.Apps.RemoveAll(one => one.InstanceId == id));
-        Toast(Loc.T("已移除", "Removed"), login ? null : async () =>
+        // Its key stays while this can be taken back (App.DropLater). A sign-in is ended for good.
+        Toast(Loc.T("已移除", "Removed"), ProviderCatalog.HasLogin(app.QuotaSource) ? null : () =>
         {
             if (S.Entry(id) is not null) return;
-            if (key is null) kept.SecretRevision = Guid.Empty;
-            else try { await Task.Run(() => _app.Secrets.Write(id, key)); } catch (Exception ex) when (IsSecretFault(ex)) { kept.SecretRevision = Guid.Empty; }
+            if (!S.DroppedKeys.Contains(id)) kept.SecretRevision = Guid.Empty;
             Change(s => { kept.Enabled &= !s.ShownAppsFull; s.Apps.Insert(Math.Clamp(at, 0, s.Apps.Count), kept); });
         });
     }
@@ -345,7 +342,7 @@ public sealed partial class SettingsWindow
             {
                 Value = value, OptionText = now => now is decimal amount ? amount.ToString("0.##", CultureInfo.InvariantCulture) : Loc.T("未设置", "Not set"),
                 Control = row => AmountControl(() => named?.Invoke() ?? title, () => (decimal?)ValueOf(row), amount => { wrong = ""; SetRow(row, amount); },
-                    () => { wrong = Loc.T("请填写大于 0 的金额，例如 100。", "Enter an amount greater than 0, such as 100."); RefreshRows(); }, () => CurrencyName(metric()?.Currency))
+                    () => { wrong = Loc.T("请填写 0.01 到 10 亿之间的金额，小数最多保留两位。", "Enter an amount from 0.01 to 1,000,000,000, kept to two decimals."); RefreshRows(); }, () => CurrencyName(metric()?.Currency))
             }.Message(() => wrong.Length > 0 ? new(wrong, MessageKind.Bad) : null).NotSearched();
         }
     }
@@ -384,8 +381,10 @@ public sealed partial class SettingsWindow
             box.MarkClean(); decimal? value = null;
             if (text.Length > 0)
             {
-                if (!decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var typed) || typed <= 0 || typed > AppPresets.MaximumBalanceTarget) { wrong(); Show(); return; }
-                value = decimal.Round(typed, 2, MidpointRounding.AwayFromZero);
+                if (!decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var typed)
+                    // As it is kept (AppEntry.Normalize).
+                    || decimal.Round(typed, 2, MidpointRounding.AwayFromZero) is not (> 0 and <= AppPresets.MaximumBalanceTarget and var rounded)) { wrong(); Show(); return; }
+                value = rounded;
             }
             put(value); Show();
         }

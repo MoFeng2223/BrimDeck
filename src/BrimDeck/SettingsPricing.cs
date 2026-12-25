@@ -253,10 +253,10 @@ public sealed partial class SettingsWindow
             if(!adding&&model!.Prices==next){error.Visibility=Visibility.Collapsed;return true;}
             string typed=id.Text;return await Write(()=>_app.Prices.TrySetManual(typed,next,!adding,out var message)?null:message);
         }
-        // The prices are kept in a file, so they are written off the UI thread. write: what went wrong, null when nothing did.
+        // The prices are kept in a file, so they are written off the UI thread, and an exit waits for it (App.Saves). write: what went wrong, null when nothing did.
         async Task<bool> Write(Func<string?> write)
         {
-            var focused=Keyboard.FocusedElement;panel.IsEnabled=false;var fault=await Task.Run(write);panel.IsEnabled=true;
+            var focused=Keyboard.FocusedElement;panel.IsEnabled=false;var fault=await _app.Saves.Turn(()=>Task.Run(write));panel.IsEnabled=true;
             if(fault is not null){focused?.Focus();error.Text=fault;error.Visibility=Visibility.Visible;return false;}
             foreach(var deck in _app.Decks)deck.RenderUsage();RefreshPriceRows();return true;
         }

@@ -172,6 +172,7 @@ try
     SettingsUnavailableTests.Run(root, Check);
     SettingsDemoTests.Run(Check);
     ConfigBackupTests.Run(root, Check);
+    await SaveQueueTests.RunAsync(Check);
     MemoryModeTests.Run(Check);
     StartupModeTests.Run(Check);
     RenderPathTests.Run(Check);

@@ -1300,6 +1300,9 @@ public sealed class DeckSettings
     public bool NoticeWeComListed { get; set; }
     // The mailboxes whose new mail comes as notices (MailCenter); what signs each in is kept in secrets.dat, not here.
     public List<BrimDeck.Core.Mail.MailAccount> MailAccounts { get; set; } = [];
+    // The rows and mailboxes gone from the settings whose keys are still to be deleted from the key file (App.DropKeys). Kept here so that
+    // one left by a crash, or by a deletion that failed, is deleted at the next start.
+    public List<Guid> DroppedKeys { get; set; } = [];
     public bool MailPreferRichText { get; set; } = true;
     public bool MailLoadImages { get; set; }
     // The named profiles (DeckProfile, Profiles). The current one's settings are the ordinary members of this class; ReturnProfile is
@@ -1444,6 +1447,7 @@ public sealed class DeckSettings
         copy.AgentStyleOf = new(AgentStyleOf ?? [], StringComparer.Ordinal);
         copy.AgentFiguresShown = [.. AgentFiguresShown ?? []];
         copy.MailAccounts = (MailAccounts ?? []).Select(account => account.Copy()).ToList();
+        copy.DroppedKeys = [.. DroppedKeys ?? []];
         copy.ThemeChoices = (ThemeChoices ?? []).ToDictionary(pair => pair.Key, pair => pair.Value.Copy());
         copy.FullscreenRules = FullscreenRules.Select(rule => rule with { }).ToList();
         copy.NoticeWslDistros = [.. NoticeWslDistros ?? []];
@@ -1475,6 +1479,7 @@ public sealed class DeckSettings
         AgentStyleOf = (AgentStyleOf ?? []).Where(pair => pair.Key is { Length: > 0 } && pair.Value != BrimDeck.Core.Agents.AgentStyle.DefaultId && AgentStyles.Any(style => style.Id == pair.Value))
             .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
         MailAccounts = BrimDeck.Core.Mail.MailAccount.Normalize(MailAccounts);
+        DroppedKeys = [.. (DroppedKeys ?? []).Distinct()];
         // Saved per-theme choices: one entry per theme id as the panel names it, each with its lists present.
         ThemeChoices = (ThemeChoices ?? []).Where(pair => pair.Value is not null && pair.Key.Length > 0).GroupBy(pair => PanelThemes.NormalizeId(pair.Key))
             .ToDictionary(group => group.Key, group =>

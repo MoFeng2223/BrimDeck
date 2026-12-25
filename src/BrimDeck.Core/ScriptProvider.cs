@@ -12,6 +12,8 @@ public interface IProviderSecrets
     string Read(Guid instanceId);
     void Write(Guid instanceId, string secret);
     void Delete(Guid instanceId);
+    // Several at once; an empty one is deleted.
+    void Write(IReadOnlyDictionary<Guid, string> secrets) { foreach (var (id, secret) in secrets) if (secret.Length == 0) Delete(id); else Write(id, secret); }
 }
 
 // 和风 API Key 与其它提供方密钥共用 DPAPI 存储：固定的 Guid 区别于每个配置行的随机实例 ID。
@@ -492,6 +494,8 @@ public sealed class ConfiguredProviders : IDisposable
     }
     private string ReadSecret(AppEntry entry)
     {
+        // A key still in the file after its row changed source (its deletion waits for its turn, or failed) is not sent to the new one.
+        if (entry.SecretRevision == Guid.Empty) return "";
         try { return _secrets?.Read(entry.InstanceId) ?? ""; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException or JsonException or FormatException)
         { return ""; }

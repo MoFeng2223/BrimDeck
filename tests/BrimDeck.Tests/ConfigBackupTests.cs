@@ -68,9 +68,24 @@ internal static class ConfigBackupTests
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { refused = true; }
         }
         bool untouched = File.ReadAllText(saved) == "earlier" && Directory.GetFiles(Path.GetDirectoryName(saved)!).Length == 1;
+        // The user's own file beside it, named as a temporary file would be.
+        File.WriteAllText(saved + ".tmp", "not ours");
         ConfigBackup.Save(saved, Content(settings));
-        check("Saving a backup replaces the file, and a failed save keeps the earlier file and leaves no partial one",
-            refused && untouched && Unpack(File.ReadAllBytes(saved)).Settings.Width == 812 && Directory.GetFiles(Path.GetDirectoryName(saved)!).Length == 1);
+        check("Saving a backup replaces the file, a failed save keeps the earlier file and leaves no partial one, and neither touches another file",
+            refused && untouched && Unpack(File.ReadAllBytes(saved)).Settings.Width == 812 && File.ReadAllText(saved + ".tmp") == "not ours" && Directory.GetFiles(Path.GetDirectoryName(saved)!).Length == 2);
+
+        // As many files as a package may hold are read back; one more, or a longer settings file, is refused as it is written.
+        static BackupProblem? Refused(Action write) { try { write(); return null; } catch (BackupException ex) { return ex.Problem; } }
+        Dictionary<string, byte[]> Many(int count) => Enumerable.Range(0, count).ToDictionary(i => $"t{i}.json", _ => theme);
+        var lengthy = settings.Copy(); lengthy.Apps = [new AppEntry { QuotaSource = ProviderId.Custom, Script = new string('x', 17 << 20) }];
+        check("A package beyond what an import accepts is refused when it is written",
+            Unpack(Pack(Content(settings, themes: Many(1998)))).Themes.Count == 1998 && Refused(() => Pack(Content(settings, themes: Many(1999)))) == BackupProblem.TooLarge
+            && Refused(() => Pack(Content(settings, themes: new Dictionary<string, byte[]> { ["big.json"] = new byte[ConfigBackup.MaximumThemeBytes + 1] }))) == BackupProblem.TooLarge
+            && Refused(() => Pack(Content(lengthy))) == BackupProblem.TooLarge);
+
+        // A profile that is not in use is damaged.
+        var brokenProfile = settings.Copy(); brokenProfile.Profiles[1].Values!["MonitorLimits"] = "none";
+        check("A backup with a damaged profile is refused, whichever profile it is", Problem(Pack(Content(brokenProfile))) == BackupProblem.NotBackup);
 
         // Invalid archives, truncated settings, newer-version refusal, and older-version migration.
         using var empty = new MemoryStream();
@@ -150,13 +165,14 @@ internal static class ConfigBackupTests
         var monitor = prepared.DisplayMonitors.First(d => d.Profile == second);
         var withKeys = ConfigBackup.Prepare(package, new DeckSettings(), map, _ => false);
         var twice = new Dictionary<string, BackupDisplay?> { [@"\\?\DISPLAY#DEL40B6#OLD-A"] = here[1], [@"\\?\DISPLAY#BOE#OLD-B"] = here[1] };
-        check("Prepare remaps displays/rules, deduplicates colliding targets, clears missing keys and keeps local/bundled keys",
+        check("Prepare remaps displays/rules, deduplicates colliding targets, keeps local keys and marks no key before it is written",
             monitor.Id == here[1].Id && monitor.Name == "DELL U2720Q" && prepared.ProfileRules.Single().Displays.Single().Id == here[1].Id
             && prepared.DisplayMonitors.Any(d => d.Id == @"\\?\DISPLAY#BOE#OLD-B")
             && prepared.Entry(keyed.InstanceId)!.SecretRevision == Guid.Empty
             && prepared.Entry(unkeyed.InstanceId)!.SecretRevision == unkeyed.SecretRevision
             && ConfigBackup.KeysToEnter(Unpack(noKeyBytes), prepared).Select(a => a.InstanceId).SequenceEqual([keyed.InstanceId])
-            && withKeys.Entry(keyed.InstanceId)!.SecretRevision != Guid.Empty && ConfigBackup.KeysToEnter(package, withKeys).Count == 1
+            && withKeys.Entry(keyed.InstanceId)!.SecretRevision == Guid.Empty
+            && ConfigBackup.KeysToEnter(package, prepared, notWritten: true).Select(a => a.InstanceId).SequenceEqual([keyed.InstanceId])
             && ConfigBackup.Prepare(package, new DeckSettings(), twice, _ => false).DisplayMonitors.Single().Profile == second);
 
         var held = settings.Copy(); held.ReturnProfile = first; held = Profiles.Switch(held, second); held.ReturnProfile = first;
@@ -173,20 +189,19 @@ internal static class ConfigBackupTests
         local.AgentHarnessesFound = ["claude-code", "codex"]; local.AgentHarnessesSeen = ["claude-code", "codex"];
         local.NoticeApps = [new NoticeAppRule { Key = WeChatRows.AppKey, Name = "微信", ReadContent = true },
             new NoticeAppRule { Key = DingTalkStore.AppKey, Name = "钉钉", ReadContent = true }, new NoticeAppRule { Key = FeishuBanners.AppKey, Name = "飞书", ReadContent = true }];
-        local.NoticesPausedUntil = DateTimeOffset.UtcNow.AddHours(1);
+        local.NoticesPausedUntil = DateTimeOffset.UtcNow.AddHours(1); local.NoticeCommandAccess = true;
         var mailbox = new BrimDeck.Core.Mail.MailAccount { Provider = "qq", Address = "someone@qq.com", Secret = Guid.NewGuid() };
         local.MailAccounts = [mailbox];
         var thisPc = new DeckSettings { AgentHarnessesFound = ["cursor"], AgentHarnessesSeen = ["cursor"],
             NoticeApps = [new NoticeAppRule { Key = DingTalkStore.AppKey, Name = "钉钉", ReadContent = true }] };
         var localPackage = Unpack(Pack(Content(local)));
         var kept = ConfigBackup.Prepare(localPackage, thisPc, new Dictionary<string, BackupDisplay?>(), _ => false);
-        var restored = ConfigBackup.Prepare(localPackage with { Keys = new Dictionary<Guid, string> { [mailbox.Id] = "code" } }, thisPc, new Dictionary<string, BackupDisplay?>(), _ => false);
-        check("Import preserves local agents and WeChat/DingTalk ReadContent, clears notice pause and updates mailbox secrets when keyed",
+        check("Import preserves local agents, WeChat/DingTalk ReadContent and the command line's reach, and clears notice pause",
             ConfigBackup.ReadContentDiffers(localPackage.Settings, thisPc).Select(r => r.Name).SequenceEqual(["微信"])
             && kept.AgentHarnessesFound.SequenceEqual(["cursor"]) && kept.AgentHarnessesSeen.SequenceEqual(["cursor"])
             && kept.NoticeRule(WeChatRows.AppKey)?.ReadContent == false && kept.NoticeRule(DingTalkStore.AppKey)?.ReadContent == true
             && kept.NoticeRule(FeishuBanners.AppKey)?.ReadContent == true && kept.NoticesPausedUntil is null
-            && kept.MailAccounts.Single().Secret == mailbox.Secret && restored.MailAccounts.Single().Secret != mailbox.Secret);
+            && !kept.NoticeCommandAccess && kept.MailAccounts.Single().Secret == mailbox.Secret);
 
         // Sounds export, path safety, import merge and missing detection.
         var voiced = settings.Copy();
@@ -205,6 +220,19 @@ internal static class ConfigBackupTests
         Directory.CreateDirectory(Path.Combine(soundsThere, "flash"));
         File.WriteAllBytes(Path.Combine(soundsThere, "flash", "bell.mp3"), [9]);
         File.WriteAllBytes(Path.Combine(soundsThere, "flash", "mine.mp3"), [8]);
+        // What the import writes over goes into the backup before it, named by the settings or not; a file held open stops the backup, and is
+        // told as not written.
+        var quiet = new DeckSettings(); bool stopped;
+        var before = ConfigBackup.ReadSounds(soundsThere, quiet, voicedPackage.Sounds.Keys);
+        IReadOnlyList<string> lost;
+        using (File.Open(Path.Combine(soundsThere, "flash", "bell.mp3"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            try { ConfigBackup.ReadSounds(soundsThere, quiet, voicedPackage.Sounds.Keys); stopped = false; } catch (IOException) { stopped = true; }
+            lost = ConfigBackup.WriteSounds(soundsThere, voicedPackage.Sounds);
+        }
+        check("The files an import writes over are read for the backup before it or stop it, and each one not written is named",
+            before.Keys.SequenceEqual(["flash/bell.mp3"]) && before["flash/bell.mp3"].SequenceEqual(new byte[] { 9 }) && stopped
+            && lost.SequenceEqual(["flash/bell.mp3"]) && File.Exists(Path.Combine(soundsThere, "stay", "alarm.wav")));
         ConfigBackup.WriteSounds(soundsThere, voicedPackage.Sounds);
         using var oddSounds = new MemoryStream();
         ConfigBackup.Write(oddSounds, Content(settings));
@@ -231,7 +259,10 @@ internal static class ConfigBackupTests
         Directory.CreateDirectory(backups);
         for (int i = 0; i < 7; i++) File.WriteAllText(Path.Combine(backups, ConfigBackup.BackupName(new DateTime(2026, 11, 1 + i, 9, 0, 0))), "");
         File.WriteAllText(Path.Combine(backups, "mine.brimbackup"), "");
-        ConfigBackup.PruneBackups(backups);
+        var again = ConfigBackup.NewBackup(backups, new DateTime(2026, 11, 7, 9, 0, 0)); File.WriteAllText(again, "");
+        // The clock was set back: the backup just made is the oldest by its name.
+        var early = ConfigBackup.NewBackup(backups, new DateTime(2026, 10, 1, 9, 0, 0)); File.WriteAllText(early, "");
+        ConfigBackup.PruneBackups(backups, early);
         var left = Directory.GetFiles(backups).Select(Path.GetFileName).Order().ToList();
         var pricing = new Pricing(Path.Combine(root, "backup-prices"), new HttpClient(new NoNetwork()));
         int merged = pricing.MergeManual([price, new ModelPrice("", new TokenPrices(-1, 0, null, null, null), [])]);
@@ -241,7 +272,8 @@ internal static class ConfigBackupTests
             && ConfigBackup.FileName(new DateTime(2026, 11, 17), false).EndsWith("2026-11-17.brimbackup")
             && ConfigBackup.FileName(new DateTime(2026, 11, 17), true) != ConfigBackup.FileName(new DateTime(2026, 11, 17), false)
             && left.Count == 6 && left.Contains("mine.brimbackup")
-            && left.Contains(ConfigBackup.BackupName(new DateTime(2026, 11, 7, 9, 0, 0))) && !left.Contains(ConfigBackup.BackupName(new DateTime(2026, 11, 2, 9, 0, 0)))
+            && left.Contains(ConfigBackup.BackupName(new DateTime(2026, 11, 7, 9, 0, 0))) && !left.Contains(ConfigBackup.BackupName(new DateTime(2026, 11, 4, 9, 0, 0)))
+            && left.Contains(Path.GetFileName(again)) && left.Contains(Path.GetFileName(early)) && Path.GetFileName(again) != ConfigBackup.BackupName(new DateTime(2026, 11, 7, 9, 0, 0))
             && merged == 1 && pricing.IsManual("acme/model-1") && pricing.ManualModels.Count == 1
             && File.Exists(Path.Combine(root, "backup-prices", "manual-model-prices.json")));
     }

@@ -26,7 +26,7 @@ public static class ConfigBackup
     public const int Format = 1;
     private const string ManifestEntry = "manifest.json", SettingsEntry = "settings.json", PricesEntry = "prices.json", KeysEntry = "keys.json",
         ProtectedEntry = "secrets.dat", ThemesFolder = "themes/", SoundsFolder = "sounds/";
-    // What a package may hold, so that a damaged or hostile file cannot fill the memory. A sound file may be as large as an import
+    // What a package may hold, so that a damaged or hostile file cannot fill the memory; more than that is not written either (Write). A sound file may be as large as an import
     // allows (NoticeSounds.MaxFileBytes), and the sounds of one package together MaximumSoundBytes.
     private const long MaximumEntryBytes = 16L << 20, MaximumSoundBytes = 128L << 20, MaximumTotalBytes = (64L << 20) + MaximumSoundBytes;
     public const int MaximumThemeBytes = 256 * 1024;
@@ -38,16 +38,20 @@ public static class ConfigBackup
     public static string SettingsText(DeckSettings settings, string? version = null)
     {
         var copy = settings.Copy();
-        copy.CopilotAccountId = "";
+        copy.CopilotAccountId = ""; copy.DroppedKeys = [];
         foreach (var app in copy.Apps) { app.CopilotAccountId = ""; app.LoginRevision = Guid.Empty; }
         return new SettingsStore(Path.GetTempPath(), version).Serialize(copy);
     }
 
+    // Holds the content to the limits Read has, so that every package written can be read again: beyond them it throws
+    // BackupException(TooLarge).
     public static void Write(Stream stream, BackupContent content)
     {
         using var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true, Encoding.UTF8);
-        void Add(string name, byte[] bytes)
+        int entries = 0; long total = 0, sounds = 0;
+        void Add(string name, byte[] bytes, long limit = MaximumEntryBytes)
         {
+            if (++entries > MaximumEntries || bytes.Length > limit || (total += bytes.Length) > MaximumTotalBytes) throw new BackupException(BackupProblem.TooLarge, null);
             var entry = zip.CreateEntry(name, CompressionLevel.Optimal);
             using var target = entry.Open();
             target.Write(bytes);
@@ -55,20 +59,31 @@ public static class ConfigBackup
         void Text(string name, string text) => Add(name, Encoding.UTF8.GetBytes(text));
         Text(ManifestEntry, JsonSerializer.Serialize(content.Manifest, Indented));
         Text(SettingsEntry, content.Settings);
-        foreach (var (path, bytes) in content.Themes.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)) Add(ThemesFolder + path, bytes);
-        foreach (var (path, bytes) in content.Sounds.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)) Add(SoundsFolder + path, bytes);
+        foreach (var (path, bytes) in content.Themes.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)) Add(ThemesFolder + path, bytes, MaximumThemeBytes);
+        foreach (var (path, bytes) in content.Sounds.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            if ((sounds += bytes.Length) > MaximumSoundBytes) throw new BackupException(BackupProblem.TooLarge, null);
+            Add(SoundsFolder + path, bytes, NoticeSounds.MaxFileBytes);
+        }
         if (content.Prices is { Count: > 0 } prices) Text(PricesEntry, JsonSerializer.Serialize(prices, Indented));
         if (content.Keys is { Count: > 0 } keys) Text(KeysEntry, JsonSerializer.Serialize(keys.ToDictionary(pair => pair.Key.ToString(), pair => pair.Value), Indented));
         if (content.ProtectedSecrets is { Length: > 0 } secrets) Add(ProtectedEntry, secrets);
     }
 
     // Writes a package to a file: all of it, or, when it cannot be written, none of it, and a file already there stays as it was.
-    public static void Save(string path, BackupContent content) => WriteWhole(path, temporary => { using var stream = File.Create(temporary); Write(stream, content); });
-
-    private static void WriteWhole(string path, Action<string> write)
+    public static void Save(string path, BackupContent content)
     {
-        var temporary = path + ".tmp";
-        try { write(temporary); File.Move(temporary, path, true); }
+        using var package = new MemoryStream();
+        Write(package, content);
+        WriteWhole(path, package.GetBuffer().AsSpan(0, (int)package.Length));
+    }
+
+    // The folder may be the user's own, so the file written first has a name no other file has.
+    private static void WriteWhole(string path, ReadOnlySpan<byte> bytes)
+    {
+        var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
+        var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        try { using (stream) stream.Write(bytes); File.Move(temporary, path, true); }
         catch
         {
             try { File.Delete(temporary); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
@@ -110,6 +125,8 @@ public static class ConfigBackup
             root.Remove("Snapshots");
             if (SettingsMigrations.VersionOf(root) > running) throw new BackupException(BackupProblem.Newer, SettingsMigrations.VersionOf(root).ToString(3));
             var settings = SettingsMigrations.Read(root, running, out _);
+            // The other profiles are read only when they come into use: one that cannot be is found here, before anything is replaced.
+            foreach (var profile in settings.Profiles) Profiles.With(settings, profile.Values);
 
             var themes = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
             foreach (var entry in zip.Entries)
@@ -158,10 +175,22 @@ public static class ConfigBackup
         return null;
     }
 
-    // The theme files in the user's themes folder, by their path in it.
-    public static Dictionary<string, byte[]> ReadThemes(string folder)
+    private static string InFolder(string folder, string path) => Path.Combine(folder, path.Replace('/', Path.DirectorySeparatorChar));
+
+    // The files that an import is about to write over, those of the paths that are there. Throws when one cannot be read: without it the
+    // backup made before the import would not bring everything back.
+    private static Dictionary<string, byte[]> ReadReplaced(string folder, IEnumerable<string>? paths, Func<string, string?> safe)
     {
-        var themes = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in (paths ?? []).Select(safe).OfType<string>())
+            if (InFolder(folder, path) is var full && File.Exists(full)) files[path] = File.ReadAllBytes(full);
+        return files;
+    }
+
+    // The theme files in the user's themes folder, by their path in it. replaced: the paths an import writes (ReadReplaced).
+    public static Dictionary<string, byte[]> ReadThemes(string folder, IEnumerable<string>? replaced = null)
+    {
+        var themes = ReadReplaced(folder, replaced, ThemePath);
         try
         {
             if (!Directory.Exists(folder)) return themes;
@@ -169,8 +198,8 @@ public static class ConfigBackup
                 .Concat(Directory.EnumerateDirectories(folder).Where(dir => File.Exists(Path.Combine(dir, "theme.json"))).Select(dir => Path.GetFileName(dir) + "/theme.json"));
             foreach (var file in files)
             {
-                if (file is null || ThemePath(file) is not { } path) continue;
-                var full = Path.Combine(folder, path.Replace('/', Path.DirectorySeparatorChar));
+                if (file is null || ThemePath(file) is not { } path || themes.ContainsKey(path)) continue;
+                var full = InFolder(folder, path);
                 if (new FileInfo(full).Length <= MaximumThemeBytes) themes[path] = File.ReadAllBytes(full);
             }
         }
@@ -178,16 +207,21 @@ public static class ConfigBackup
         return themes;
     }
 
-    // Writes theme files into the themes folder: one with the same path is replaced, the others in the folder stay.
-    public static void WriteThemes(string folder, IReadOnlyDictionary<string, byte[]> themes)
+    // Writes theme files into the themes folder: one with the same path is replaced, the others in the folder stay. Returns the paths
+    // of those that could not be written.
+    public static IReadOnlyList<string> WriteThemes(string folder, IReadOnlyDictionary<string, byte[]> themes) => WriteFiles(folder, themes, ThemePath);
+
+    private static List<string> WriteFiles(string folder, IReadOnlyDictionary<string, byte[]> files, Func<string, string?> safe)
     {
-        foreach (var (path, bytes) in themes)
+        var failed = new List<string>();
+        foreach (var (given, bytes) in files)
         {
-            if (ThemePath(path) is not { } safe) continue;
-            var full = Path.Combine(folder, safe.Replace('/', Path.DirectorySeparatorChar));
-            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-            WriteWhole(full, temporary => File.WriteAllBytes(temporary, bytes));
+            if (safe(given) is not { } path) continue;
+            var full = InFolder(folder, path);
+            try { Directory.CreateDirectory(Path.GetDirectoryName(full)!); WriteWhole(full, bytes); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { failed.Add(path); }
         }
+        return failed;
     }
 
     // An imported sound's path inside the sounds folder, as a sound names it: "flash/bell.mp3" or "stay/alarm.wav". Anything
@@ -231,7 +265,7 @@ public static class ConfigBackup
         {
             try
             {
-                var file = new FileInfo(Path.Combine(folder, path.Replace('/', Path.DirectorySeparatorChar)));
+                var file = new FileInfo(InFolder(folder, path));
                 if (!file.Exists || file.Length > NoticeSounds.MaxFileBytes || total + file.Length > MaximumSoundBytes) continue;
                 paths.Add(path);
                 total += file.Length;
@@ -241,38 +275,33 @@ public static class ConfigBackup
         return paths;
     }
 
-    // Those files, read.
-    public static Dictionary<string, byte[]> ReadSounds(string folder, DeckSettings settings)
+    // Those files, read. replaced: the paths an import writes (ReadReplaced), whether the settings name them or not. They come first;
+    // the others, which stay in the folder, only while they fit.
+    public static Dictionary<string, byte[]> ReadSounds(string folder, DeckSettings settings, IEnumerable<string>? replaced = null)
     {
-        var sounds = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
-        foreach (var path in SoundsToExport(folder, settings))
+        var sounds = ReadReplaced(folder, replaced, SoundPath);
+        long total = sounds.Values.Sum(bytes => (long)bytes.Length);
+        foreach (var path in SoundsToExport(folder, settings).Where(path => !sounds.ContainsKey(path)))
         {
             try
             {
-                var bytes = File.ReadAllBytes(Path.Combine(folder, path.Replace('/', Path.DirectorySeparatorChar)));
-                if (bytes.Length <= NoticeSounds.MaxFileBytes) sounds[path] = bytes;
+                var bytes = File.ReadAllBytes(InFolder(folder, path));
+                if (bytes.Length > NoticeSounds.MaxFileBytes || total + bytes.Length > MaximumSoundBytes) continue;
+                sounds[path] = bytes; total += bytes.Length;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
         return sounds;
     }
 
-    // Writes sound files into the sounds folder: one with the same path is replaced, the others in the folder stay.
-    public static void WriteSounds(string folder, IReadOnlyDictionary<string, byte[]> sounds)
-    {
-        foreach (var (path, bytes) in sounds)
-        {
-            if (SoundPath(path) is not { } safe) continue;
-            var full = Path.Combine(folder, safe.Replace('/', Path.DirectorySeparatorChar));
-            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-            WriteWhole(full, temporary => File.WriteAllBytes(temporary, bytes));
-        }
-    }
+    // Writes sound files into the sounds folder, as WriteThemes does.
+    public static IReadOnlyList<string> WriteSounds(string folder, IReadOnlyDictionary<string, byte[]> sounds) => WriteFiles(folder, sounds, SoundPath);
 
     // The sound files the settings name that the sounds folder does not have: their names, once each.
     public static IReadOnlyList<string> SoundsMissing(string folder, DeckSettings settings)
-        => [.. SoundFiles(settings).Where(path => !File.Exists(Path.Combine(folder, path.Replace('/', Path.DirectorySeparatorChar))))
-            .Select(path => path[(path.IndexOf('/') + 1)..]).Distinct(StringComparer.OrdinalIgnoreCase)];
+        => [.. SoundFiles(settings).Where(path => !File.Exists(InFolder(folder, path)))
+            .Select(SoundName).Distinct(StringComparer.OrdinalIgnoreCase)];
+    private static string SoundName(string path) => path[(path.IndexOf('/') + 1)..];
 
     // The rows whose "读取消息内容" stays as this PC has it (WeChat's changes the running WeChat, DingTalk's reads its store; both
     // are turned on here only after their own confirmation).
@@ -311,7 +340,8 @@ public static class ConfigBackup
         return guesses;
     }
 
-    // The settings an import puts in place of the current ones.
+    // The settings an import puts in place of the current ones, before any key of the package is written (SaveQueue.PutKeys marks those that
+    // were).
     // map: for a display of the file that this PC does not have, the display here that takes its place (null: none).
     // keptKey: whether this PC keeps the key of a source row that the file has too (the same row, from the same source).
     public static DeckSettings Prepare(BackupPackage package, DeckSettings current, IReadOnlyDictionary<string, BackupDisplay?> map, Func<AppEntry, bool> keptKey)
@@ -331,7 +361,6 @@ public static class ConfigBackup
                 if (Target(display.Id) is { } to) { display.Id = to.Id; display.Name = to.Name; }
             rule.Displays = [.. rule.Displays.DistinctBy(d => d.Id, StringComparer.OrdinalIgnoreCase)];
         }
-        var keys = package.Keys;
         foreach (var app in settings.Apps)
         {
             var local = current.Entry(app.InstanceId);
@@ -341,14 +370,12 @@ public static class ConfigBackup
                 app.LoginRevision = local?.LoginRevision ?? Guid.NewGuid();
                 app.CopilotAccountId = local?.CopilotAccountId ?? "";
             }
-            if (keys.ContainsKey(app.InstanceId)) { if (app.SecretRevision == Guid.Empty) app.SecretRevision = Guid.NewGuid(); continue; }
             var here = current.Entry(app.InstanceId);
             app.SecretRevision = here is not null && here.QuotaSource == app.QuotaSource && here.SecretRevision != Guid.Empty && keptKey(here) ? here.SecretRevision : Guid.Empty;
         }
-        // A mailbox whose code or sign-in comes with the file (the backup made before an import) connects again with it.
-        foreach (var account in settings.MailAccounts.Where(account => keys.ContainsKey(account.Id))) account.Secret = Guid.NewGuid();
         // What belongs to this PC stays as it is here: the coding agents found and heard from (their hooks are in each tool's own
-        // files), the rows whose message reading is turned on only after its confirmation here, and a pause of the notices.
+        // files), what is turned on only after its confirmation here (the command line's reach, some rows' message reading), and a pause
+        // of the notices.
         settings.CopilotAccountId = "";
         settings.AgentDesktopOn = [.. current.AgentDesktopOn];
         settings.AgentHarnessesFound = [.. current.AgentHarnessesFound];
@@ -356,14 +383,18 @@ public static class ConfigBackup
         settings.AgentHarnessesSeen = [.. current.AgentHarnessesSeen];
         foreach (var key in ReadContentKeptHere)
             if (settings.NoticeRule(key) is { } rule) rule.ReadContent = current.NoticeRule(key)?.ReadContent ?? false;
+        settings.NoticeCommandAccess = current.NoticeCommandAccess;
+        settings.DroppedKeys = [.. current.DroppedKeys];
         settings.NoticesPausedUntil = null;
         settings.Normalize();
         return settings;
     }
 
-    // The rows of an imported file that had an API key, and have none after the import.
-    public static IReadOnlyList<AppEntry> KeysToEnter(BackupPackage package, DeckSettings prepared)
-        => [.. package.Settings.Apps.Where(app => app.SecretRevision != Guid.Empty && prepared.Entry(app.InstanceId)?.SecretRevision == Guid.Empty)];
+    // The rows of an imported file that had an API key, and have none after the import; with notWritten, those whose key came with the
+    // file too, which could not be saved.
+    public static IReadOnlyList<AppEntry> KeysToEnter(BackupPackage package, DeckSettings prepared, bool notWritten = false)
+        => [.. package.Settings.Apps.Where(app => app.SecretRevision != Guid.Empty && prepared.Entry(app.InstanceId) is { } row
+            && (row.SecretRevision == Guid.Empty || notWritten && package.Keys.ContainsKey(app.InstanceId)))];
 
     // What is left to do after an import, in the order the import window lists it; a list with no names says nothing.
     public static List<ImportNote> Notes(IReadOnlyList<string> unmatchedDisplays, IReadOnlyList<string> absentDevices, IReadOnlyList<string> signIns,
@@ -389,7 +420,10 @@ public static class ConfigBackup
             notes.Add(new(Loc.T("这些提示音文件没有导入，提示时改用默认提示音：", "These sound files were not imported; the default sounds play instead:"), sounds));
         return notes;
     }
-    public static ImportNote ThemesNotWritten => new(Loc.T("主题文件无法写入主题文件夹，主题没有导入。", "The theme files could not be written to the themes folder; the themes were not imported."), []);
+    public static ImportNote ThemesNotWritten(IEnumerable<string> paths) => new(Loc.T("这些主题文件无法写入主题文件夹，没有导入：", "These theme files could not be written to the themes folder and were not imported:"), [.. paths]);
+    // Those of the same name that are here instead; one this PC lacks is told as missing (SoundsMissing).
+    public static ImportNote SoundsKept(IEnumerable<string> paths) => new(Loc.T("这些提示音文件无法写入，仍使用这台电脑上的同名文件：", "These sound files could not be written; the files of the same name on this PC are kept:"), [.. paths.Select(SoundName).Distinct(StringComparer.OrdinalIgnoreCase)]);
+    public static ImportNote CommandAccessLeft => new(Loc.T("需要让命令行读取和删除所有通知时，请在“通知 › 命令行”中开启。", "To let the command line list and remove all notices, turn that on in Notices › Command line."), []);
     public static ImportNote PricesNotWritten => new(Loc.T("手动添加的模型单价无法写入，单价没有导入。", "The model prices added by hand could not be written; the prices were not imported."), []);
 
     // The file name an export is given: "BrimDeck-配置-2026-11-17.brimbackup", "…-含密钥" when it carries keys.
@@ -397,15 +431,23 @@ public static class ConfigBackup
         "BrimDeck-" + Loc.T("配置", "settings") + "-" + day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)
         + (keys ? Loc.T("-含密钥", "-with-keys") : "") + Extension;
 
-    // The backups made before imports, the newest five kept.
+    // The backups made before imports, the newest five kept, the one just made among them whatever the clock says.
     public const int KeptBackups = 5;
     public static string BackupFolder(string dataFolder) => Path.Combine(dataFolder, "backups");
     public static string BackupName(DateTime time) => "before-import-" + time.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture) + Extension;
-    public static void PruneBackups(string folder)
+    // The path of a new one: two within the same second get "…-2", "…-3".
+    public static string NewBackup(string folder, DateTime time)
+    {
+        string first = Path.Combine(folder, BackupName(time)), path = first;
+        for (int i = 2; File.Exists(path); i++) path = first[..^Extension.Length] + "-" + i + Extension;
+        return path;
+    }
+    public static void PruneBackups(string folder, string made)
     {
         try
         {
-            foreach (var old in Directory.EnumerateFiles(folder, "before-import-*" + Extension).OrderByDescending(Path.GetFileName, StringComparer.Ordinal).Skip(KeptBackups))
+            foreach (var old in Directory.EnumerateFiles(folder, "before-import-*" + Extension).Where(path => !Path.GetFileName(path).Equals(Path.GetFileName(made), StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(Path.GetFileNameWithoutExtension, StringComparer.Ordinal).Skip(KeptBackups - 1).ToList())
                 File.Delete(old);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
@@ -445,7 +487,8 @@ public sealed record BackupDisplay(string Id, string Name);
 // Something left to do after an import: what it is, and the names it concerns.
 public sealed record ImportNote(string Text, IReadOnlyList<string> Names);
 
-public enum BackupProblem { NotBackup, Newer }
+// TooLarge: more than a package may hold, met when one is written.
+public enum BackupProblem { NotBackup, Newer, TooLarge }
 public sealed class BackupException(BackupProblem problem, string? version) : Exception(problem.ToString())
 {
     public BackupProblem Problem { get; } = problem;

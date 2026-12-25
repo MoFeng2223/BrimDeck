@@ -167,11 +167,11 @@ public sealed partial class SettingsWindow
             text => search.Find(text).Select(source => options[source]));
     }
 
-    private async void ChooseSource(Guid id, bool quota, ProviderId source)
+    private void ChooseSource(Guid id, bool quota, ProviderId source)
     {
         if (S.Entry(id) is not { } app || (quota ? app.QuotaSource : app.UsageSource) == source) return;
-        // A sign-in under way was to the source before, and so was the key.
-        if (quota) { CancelSignIn(id); _loginNotes.Remove(id); if (!await DropKey(app)) return; }
+        // A sign-in under way was to the source before, and so was the key (App.UpdateSettings).
+        if (quota) { CancelSignIn(id); _loginNotes.Remove(id); }
         Change(s =>
         {
             if (s.Entry(id) is not { } now) return;
@@ -180,13 +180,5 @@ public sealed partial class SettingsWindow
             now.CopilotAccountId = "";
             now.QuotaSource = source; now.Site = ""; now.Script = source == ProviderId.Custom ? ProviderScripts.Example : ""; now.SecretRevision = Guid.Empty;
         });
-    }
-
-    // An application gives its key up before the change that needs it no longer, so that change waits for no file (App.UpdateSettings).
-    private async Task<bool> DropKey(AppEntry app)
-    {
-        if (app.SecretRevision == Guid.Empty) return true;
-        try { await Task.Run(() => _app.Secrets.Delete(app.InstanceId)); return true; }
-        catch (Exception ex) when (IsSecretFault(ex)) { SaveStatus(Loc.T("密钥文件无法更新，请检查本机设置目录后重试。", "The key file could not be updated. Check the local settings folder and try again."), true); return false; }
     }
 }

@@ -147,8 +147,11 @@ internal sealed class MailCenter : IDisposable
             tokens = await MicrosoftMail.RefreshAsync(_http.Value, saved, stop).ConfigureAwait(false);
             lock (_tokens) _tokens[account.Id] = tokens;
             if (tokens.Refresh != saved)
-                try { _app.Secrets.Write(account.Id, tokens.Refresh); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException or System.Text.Json.JsonException) { NoticeCenter.Log(ex); }
+                _ = _app.Dispatcher.BeginInvoke(async () =>
+                {
+                    try { await _app.Saves.RenewKey(account.Id, saved, tokens.Refresh); }
+                    catch (Exception ex) when (SaveQueue.IsFault(ex)) { NoticeCenter.Log(ex); }
+                });
         }
         return new(null, tokens.Access);
     }

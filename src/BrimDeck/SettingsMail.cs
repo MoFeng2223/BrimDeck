@@ -748,16 +748,25 @@ public sealed partial class SettingsWindow
                 // The mailbox is added only once what signs it in is on the disk. The writing itself is not cancelled: when the step was left
                 // meanwhile, a new mailbox is not added and its code is deleted again; one connected again keeps the code that has just worked.
                 showStatus(Loc.T("正在保存…", "Saving…"), false, true); cancel.Visibility = Visibility.Collapsed;
-                try { await _app.KeepSecrets(new Dictionary<Guid, string> { [draft.Id] = saved }); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException or System.Text.Json.JsonException)
-                { Say(Loc.T("无法保存到本机，请检查本机设置目录后重试。", "It could not be saved on this PC. Check the local settings folder and try again."), true); return; }
-                if (existing is null && token.IsCancellationRequested) { _app.DropMailSecrets(new Dictionary<Guid, string> { [draft.Id] = "" }); if (!stop.IsCancellationRequested) Say(""); return; }
-                // A mailbox connected again keeps its place and its switch.
-                Change(s =>
+                bool added;
+                try
                 {
-                    int at = s.MailAccounts.FindIndex(a => a.Id == draft.Id);
-                    if (at < 0) s.MailAccounts.Add(draft); else { draft.Enabled = s.MailAccounts[at].Enabled; s.MailAccounts[at] = draft; }
-                });
+                    added = await _app.Saves.Turn(async () =>
+                    {
+                        await Task.Run(() => _app.Secrets.Write(draft.Id, saved));
+                        if (existing is null && token.IsCancellationRequested) { _ = _app.Saves.DropKeys([draft.Id]); return false; }
+                        // A mailbox connected again keeps its place and its switch.
+                        Change(s =>
+                        {
+                            int at = s.MailAccounts.FindIndex(a => a.Id == draft.Id);
+                            if (at < 0) s.MailAccounts.Add(draft); else { draft.Enabled = s.MailAccounts[at].Enabled; s.MailAccounts[at] = draft; }
+                        });
+                        return true;
+                    });
+                }
+                catch (Exception ex) when (SaveQueue.IsFault(ex))
+                { Say(Loc.T("无法保存到本机，请检查本机设置目录后重试。", "It could not be saved on this PC. Check the local settings folder and try again."), true); return; }
+                if (!added) { if (!stop.IsCancellationRequested) Say(""); return; }
                 shell.Window.Close();
                 Toast(Loc.T($"已连接 {draft.Address}", $"{draft.Address} connected"));
             }

@@ -26,7 +26,7 @@ public partial class App
     private string? ReadKey(Guid id)
     {
         try { return Secrets.Read(id); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or CryptographicException or FormatException) { return null; }
+        catch (Exception ex) when (SaveQueue.IsFault(ex)) { return null; }
     }
 
     // The folder of the imported sounds (NoticeSounds.Folder), inside the data folder.
@@ -37,31 +37,39 @@ public partial class App
     internal (int Themes, int Sounds, int Prices, int Keys) CountExport(DeckSettings settings)
         => (ConfigBackup.ReadThemes(PanelTheme.Folder).Count, ConfigBackup.SoundsToExport(SoundFolder, settings).Count, Prices.ManualModels.Count, ReadKeys(settings).Count);
 
-    private BackupContent ExportContent(DeckSettings settings, bool themes, bool sounds, bool prices, bool keys, bool beforeImport = false)
-    {
-        var manifest = new BackupManifest { Version = ApplicationVersion.Current, Exported = DateTimeOffset.Now, Computer = Environment.MachineName, BeforeImport = beforeImport };
-        byte[]? secrets = null;
-        // The backup made before an import keeps the key file as it is, still encrypted for this Windows account.
-        if (beforeImport)
-        {
-            var file = Path.Combine(Store.DirectoryPath, "secrets.dat");
-            try { if (File.Exists(file)) secrets = File.ReadAllBytes(file); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        }
-        return new BackupContent(manifest, ConfigBackup.SettingsText(settings),
-            themes ? ConfigBackup.ReadThemes(PanelTheme.Folder) : new Dictionary<string, byte[]>(),
-            prices ? Prices.ManualModels : null, keys ? ReadKeys(settings) : null, secrets)
+    private BackupManifest Manifest(bool beforeImport = false)
+        => new() { Version = ApplicationVersion.Current, Exported = DateTimeOffset.Now, Computer = Environment.MachineName, BeforeImport = beforeImport };
+
+    private BackupContent ExportContent(DeckSettings settings, bool themes, bool sounds, bool prices, bool keys)
+        => new(Manifest(), ConfigBackup.SettingsText(settings), themes ? ConfigBackup.ReadThemes(PanelTheme.Folder) : new Dictionary<string, byte[]>(),
+            prices ? Prices.ManualModels : null, keys ? ReadKeys(settings) : null)
             { Sounds = sounds ? ConfigBackup.ReadSounds(SoundFolder, settings) : new Dictionary<string, byte[]>() };
+
+    // The backup made before this package is imported: all of it, with every file the import writes over and the key file as it is, still
+    // encrypted for this Windows account. Throws when one of them is there and cannot be read.
+    private BackupContent ContentBefore(BackupPackage package, DeckSettings settings)
+    {
+        byte[]? secrets = null;
+        try { secrets = File.ReadAllBytes(Path.Combine(Store.DirectoryPath, "secrets.dat")); }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { }
+        return new(Manifest(beforeImport: true), ConfigBackup.SettingsText(settings), ConfigBackup.ReadThemes(PanelTheme.Folder, package.Themes.Keys), Prices.ManualModels, null, secrets)
+            { Sounds = ConfigBackup.ReadSounds(SoundFolder, settings, package.Sounds.Keys) };
     }
 
-    // Exports the settings as they are now to a file, away from the UI thread it is called on, one export after another. Closing the
-    // window does not end it, and an exit waits for it (FinishWriting).
+    // Exports the settings as they are now to a file, one export after another. The settings and the keys are read in one turn (Saves), so
+    // that the keys are those of the settings' own sources. Closing the window does not end it, and an exit waits for it (FinishWriting,
+    // on the UI thread, which the writing therefore stays away from).
     private Task _exporting = Task.CompletedTask;
     internal Task ExportAsync(string path, bool themes, bool sounds, bool prices, bool keys)
     {
-        var settings = SettingsNow();
-        return _exporting = _exporting.ContinueWith(_ => ConfigBackup.Save(path, ExportContent(settings, themes, sounds, prices, keys)),
-            CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        var content = Saves.Turn(() => { var settings = SettingsNow(); return Task.Run(() => ExportContent(settings, themes, sounds, prices, keys)); });
+        return _exporting = Write(_exporting);
+        async Task Write(Task before)
+        {
+            await Task.WhenAny(before).ConfigureAwait(false);
+            var whole = await content.ConfigureAwait(false);
+            await Task.Run(() => ConfigBackup.Save(path, whole)).ConfigureAwait(false);
+        }
     }
 
     // Reads a package. The keys of a backup made before an import (its source rows' and its mailboxes') are opened with this Windows
@@ -74,7 +82,7 @@ public partial class App
         var keys = new Dictionary<Guid, string>();
         try
         {
-            foreach (var (id, encrypted) in JsonSerializer.Deserialize<Dictionary<Guid, string>>(file) ?? [])
+            foreach (var (id, encrypted) in ProviderSecrets.Parse(file))
             {
                 if (!Keyed(package.Settings, id)) continue;
                 try
@@ -93,124 +101,64 @@ public partial class App
     // A source row or a mailbox of the settings: what a key or a code is saved for.
     private static bool Keyed(DeckSettings settings, Guid id) => settings.Entry(id) is not null || settings.MailAccounts.Any(account => account.Id == id);
 
-    internal sealed record ImportOutcome(string BackupPath, IReadOnlyList<ImportNote> Notes);
-
-    // The import under way, if any. BrimDeck does not exit in the middle of one: its files would be here without the settings they belong
-    // to. While there is one, act waits for its end (on the UI thread) and this is true.
-    private Task _importing = Task.CompletedTask;
-    private bool AfterImport(Action act)
-    {
-        if (_importing.IsCompleted) return false;
-        _importing.ContinueWith(_ => Dispatcher.BeginInvoke(act), TaskScheduler.Default);
-        return true;
-    }
+    // Written: whether the settings reached their file; when they did not, they are in use but gone at the next start.
+    internal sealed record ImportOutcome(string BackupPath, IReadOnlyList<ImportNote> Notes, bool Written);
 
     // Replaces the settings with the package's. map: the display here that takes the place of each display of the file that this
-    // PC does not have (ConfigBackup.DisplaysToMatch). Throws (IsSecretFault) when the backup of what is replaced or the key file
-    // cannot be written, before anything changes. Called on the UI thread; the files are read and written away from it, and the
-    // settings are replaced on it, in one go.
-    internal Task<ImportOutcome> ImportAsync(BackupPackage package, IReadOnlyDictionary<string, BackupDisplay?> map)
+    // PC does not have (ConfigBackup.DisplaysToMatch). Throws (SaveQueue.IsFault, or BackupException for more than a backup can hold)
+    // when what is replaced cannot be backed up whole; nothing has changed then. Called on the UI thread; the files are read and written
+    // away from it. The whole import is one turn (Saves), so no key changes while it goes on, and an exit waits for it.
+    internal Task<ImportOutcome> ImportAsync(BackupPackage package, IReadOnlyDictionary<string, BackupDisplay?> map) => Saves.Turn(async () =>
     {
-        var import = ImportAfter(_importing, package, map);
-        _importing = import;
-        return import;
-    }
-
-    private async Task<ImportOutcome> ImportAfter(Task before, BackupPackage package, IReadOnlyDictionary<string, BackupDisplay?> map)
-    {
-        await Task.WhenAny(before);
-        // Nothing changes until the backup holds the settings as they are: changed while it was written, they are backed up again.
-        string folder = ConfigBackup.BackupFolder(DataHome.Folder(DataPart.Backups)), backup = Path.Combine(folder, ConfigBackup.BackupName(DateTime.Now));
-        BackupContent replaced; DeckSettings current; int saved;
+        // The settings are replaced as soon as a backup holds them as they are: changed while it was written, they are backed up again.
+        string folder = ConfigBackup.BackupFolder(DataHome.Folder(DataPart.Backups)), backup = "";
+        DeckSettings prepared; int saved;
         do
         {
-            // The deletion of a removed mailbox's code comes before the key file is read, and before the import writes to it.
-            await Task.WhenAny(_keepingSecrets);
-            (current, saved) = (SettingsNow(), _edits);
-            replaced = await Task.Run(() =>
+            (var current, saved) = (SettingsNow(), _edits);
+            prepared = await Task.Run(() =>
             {
+                var next = ConfigBackup.Prepare(package, current, map, here => ReadKey(here.InstanceId) is { Length: > 0 });
                 Directory.CreateDirectory(folder);
-                var content = ExportContent(current, themes: true, sounds: true, prices: true, keys: false, beforeImport: true);
-                ConfigBackup.Save(backup, content);
-                return content;
+                if (backup.Length == 0) backup = ConfigBackup.NewBackup(folder, DateTime.Now);
+                ConfigBackup.Save(backup, ContentBefore(package, current));
+                return next;
             });
         } while (saved != _edits);
-        var (keyed, secrets) = await Task.Run(() =>
-        {
-            ConfigBackup.PruneBackups(folder);
-            return (KeyedHere(current), SecretsBefore(package, current));
-        });
-        // A mailbox's code is in place before the settings start its connection (Mail.ApplySettings in UpdateSettings), which reads
-        // it at once. Its id is in the new settings, so UpdateSettings does not delete it.
-        if (secrets.Count > 0) await KeepSecrets(secrets);
-        var (notes, themes, startup) = await Task.Run(() => WriteImported(package));
-        // Settings changed while the files were written are replaced too, so the backup takes them in; what it already holds besides them
-        // was read before the import. When this fails, the backup stays as first written, without that last change.
-        while (saved != _edits)
-        {
-            (current, saved) = (SettingsNow(), _edits);
-            try
-            {
-                keyed = await Task.Run(() =>
-                {
-                    ConfigBackup.Save(backup, replaced with { Settings = ConfigBackup.SettingsText(current) });
-                    return KeyedHere(current);
-                });
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { break; }
-        }
-
-        // From here to the end of FlushSettings nothing waits, so no change can come between.
-        var prepared = ConfigBackup.Prepare(package, Settings, map, here => keyed.Contains(here.InstanceId));
-        if (startup is { } mode) prepared.StartupMode = mode;
-        if (themes is not null) ThemesRead(themes);
+        // What Windows does at sign-in, until WriteImported has seen to it.
+        prepared.StartupMode = Settings.StartupMode;
         UpdateSettings(prepared);
-        FlushSettings();
 
-        // A source row's key is written after: UpdateSettings deletes the key of a row whose source changed, and the row's source before
-        // must not be asked with it. The quotas are then read again with the keys.
-        var rowKeys = package.Keys.Where(key => Settings.Entry(key.Key) is not null).ToDictionary();
-        if (rowKeys.Count > 0)
-        {
-            try { await KeepSecrets(rowKeys); _ = Deck.RefreshAutomaticallyAsync(queueIfBusy: true); }
-            catch (Exception ex) when (IsSecretFault(ex)) { }
-        }
-        notes.AddRange(await ImportNotes(package, map));
-        return new(backup, notes);
-    }
+        // The rest of the package follows; what cannot be written is told in the notes.
+        var (notes, themes, startup) = await Task.Run(() => { ConfigBackup.PruneBackups(folder, backup); return WriteImported(package); });
+        if (themes is not null) ThemesRead(themes);
+        if (startup is { } mode && mode != Settings.StartupMode) { Settings.StartupMode = mode; QueueSave(); }
+        // A key is for the source it has in the file, and is there only once it has been written. The quotas and the mailboxes are then
+        // read with it, as after any change of a key (UpdateSettings).
+        bool keysLost = false;
+        try { await Saves.PutKeys(package.Keys, (now, id) => now.Entry(id) is { } row ? row.QuotaSource == package.Settings.Entry(id)?.QuotaSource : now.MailAccounts.Any(account => account.Id == id)); }
+        catch (Exception ex) when (SaveQueue.IsFault(ex)) { NoticeCenter.Log(ex); keysLost = true; }
+        bool written = await FlushSettings();
+        notes.AddRange(await ImportNotes(package, map, keysLost));
+        return new ImportOutcome(backup, notes, written);
+    });
 
     // A copy of the settings as they are, for the background to work with.
     private DeckSettings SettingsNow() { Profiles.Keep(Settings); return Settings.Copy(); }
-    private HashSet<Guid> KeyedHere(DeckSettings settings) => [.. ReadKeys(settings).Keys];
 
-    // What the key file takes before the settings change: the imported mailboxes' codes, and nothing any more (empty) for the rows here
-    // that the import removes or gives another source, so that UpdateSettings finds no key to delete.
-    private static Dictionary<Guid, string> SecretsBefore(BackupPackage package, DeckSettings current)
-    {
-        var secrets = ConfigBackup.KeyedRows(current).Where(row => package.Settings.Entry(row.InstanceId)?.QuotaSource != row.QuotaSource).ToDictionary(row => row.InstanceId, _ => "");
-        foreach (var account in package.Settings.MailAccounts)
-            if (package.Keys.TryGetValue(account.Id, out var code)) secrets[account.Id] = code;
-        return secrets;
-    }
-
-    // The package's files, prices and way of starting, in place before the settings that use them. Themes: the themes folder as read
-    // after it, null when the package has none. Startup: the way of starting Windows has now, null when it cannot be read.
+    // The package's files, prices and way of starting. Themes: the themes folder as read after it, null when the package has none.
+    // Startup: the way of starting Windows has now, null when it cannot be read.
     private (List<ImportNote> Notes, IReadOnlyList<PanelThemeInfo>? Themes, StartupMode? Startup) WriteImported(BackupPackage package)
     {
         var notes = new List<ImportNote>();
         IReadOnlyList<PanelThemeInfo>? themes = null;
         if (package.Themes.Count > 0)
         {
-            try { ConfigBackup.WriteThemes(PanelTheme.Folder, package.Themes); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { notes.Add(ConfigBackup.ThemesNotWritten); }
+            if (ConfigBackup.WriteThemes(PanelTheme.Folder, package.Themes) is { Count: > 0 } failed) notes.Add(ConfigBackup.ThemesNotWritten(failed));
             themes = PanelTheme.ReadFolder();
         }
-        // A sound file that cannot be written is told among those the settings name and this PC lacks (ImportNotes).
-        if (package.Sounds.Count > 0)
-        {
-            try { ConfigBackup.WriteSounds(SoundFolder, package.Sounds); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        }
+        var kept = ConfigBackup.WriteSounds(SoundFolder, package.Sounds).Where(path => File.Exists(Path.Combine(SoundFolder, path))).ToList();
+        if (kept.Count > 0) notes.Add(ConfigBackup.SoundsKept(kept));
         if (package.Prices.Count > 0 && Prices.MergeManual(package.Prices) < 0)
             notes.Add(ConfigBackup.PricesNotWritten);
         // Starting with Windows is Windows' to say (StartupRegistration); the file's choice between off and on is made there too. High
@@ -240,7 +188,7 @@ public partial class App
 
     // What is left to do here after an import: displays given no counterpart, devices not connected, sign-ins, keys, mailboxes, the
     // clipboard sync, coding agents and message reading to turn on, and sound files this PC lacks.
-    private async Task<List<ImportNote>> ImportNotes(BackupPackage package, IReadOnlyDictionary<string, BackupDisplay?> map)
+    private async Task<List<ImportNote>> ImportNotes(BackupPackage package, IReadOnlyDictionary<string, BackupDisplay?> map, bool keysLost)
     {
         var prepared = Settings.Copy();
         var here = Displays.Select(d => d.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -266,12 +214,14 @@ public partial class App
                     signIns.Add(AppPresets.Name(edition.Id));
             if (prepared.Apps.Any(a => a.Enabled && a.QuotaSource == ProviderId.MiMo && !MiMo.SignedIn(a.LoginKey))) signIns.Add(AppPresets.Name(ProviderId.MiMo));
             if (prepared.Apps.Any(a => a.Enabled && a.QuotaSource == ProviderId.Muse && !Muse.SignedIn(a.LoginKey))) signIns.Add(AppPresets.Name(ProviderId.Muse));
-            var keys = ConfigBackup.KeysToEnter(package, prepared).Select(a => prepared.Entry(a.InstanceId)?.Name ?? a.Name).Distinct().ToList();
-            var mailboxes = prepared.MailAccounts.Where(account => account.Enabled && ReadKey(account.Id) is not { Length: > 0 }).Select(account => account.Address).Distinct().ToList();
+            var keys = ConfigBackup.KeysToEnter(package, prepared, keysLost).Select(a => prepared.Entry(a.InstanceId)?.Name ?? a.Name).Distinct().ToList();
+            var mailboxes = prepared.MailAccounts.Where(account => account.Enabled && (keysLost && package.Keys.ContainsKey(account.Id) || ReadKey(account.Id) is not { Length: > 0 })).Select(account => account.Address).Distinct().ToList();
             var readContent = ConfigBackup.ReadContentKeptHere.Select(key => package.Settings.NoticeRule(key)).OfType<NoticeAppRule>()
                 .Where(rule => rule.ReadContent && prepared.NoticeRule(rule.Key)?.ReadContent != true).Select(rule => rule.Name).ToList();
-            return ConfigBackup.Notes(unmatched, absent, signIns, keys, mailboxes, sync, AgentsToTurnOn(package.Settings), readContent,
+            var notes = ConfigBackup.Notes(unmatched, absent, signIns, keys, mailboxes, sync, AgentsToTurnOn(package.Settings), readContent,
                 ConfigBackup.SoundsMissing(SoundFolder, prepared));
+            if (package.Settings.NoticeCommandAccess && !prepared.NoticeCommandAccess) notes.Add(ConfigBackup.CommandAccessLeft);
+            return notes;
         });
     }
 }

@@ -91,7 +91,7 @@ A `.brimbackup` file exported from Settings › General › Backup is an ordinar
 
 Not exported: the CodeBuddy, WorkBuddy and Xiaomi account sign-ins, the mailboxes' codes and Microsoft sign-ins, the clipboard sync's connections and pairings, the clipboard history, the file transfer, the notices and agent sessions, cached quotas and prices, and logs. Events, to-dos and notes are kept in the `agenda` folder and exported on their own in Settings › Planner › Data. The scripts of custom sources are exported as they are, with anything written in them.
 
-An import leaves two things as this PC has them: which agent tools are turned on (their hooks are in each tool's own settings file), and whether WeChat and DingTalk read message content. Turn them on again on this PC when needed.
+An import leaves three things as this PC has them: which agent tools are turned on (their hooks are in each tool's own settings file), whether WeChat and DingTalk read message content, and whether the command line can list and remove all notices. Turn them on again on this PC when needed.
 
 ## Network and security
 

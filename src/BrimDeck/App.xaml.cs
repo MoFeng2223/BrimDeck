@@ -264,6 +264,8 @@ public partial class App : Application
 #endif
         });
         _save.Tick += (_, _) => FlushSettings();
+        // The keys an earlier run did not come to delete.
+        Step(DropLeftKeys);
         Step(ApplyTray);
         // Run as administrator, BrimDeck takes files dragged from the shell through a helper with the shell's rights (DropHelper).
         Step(() =>
@@ -434,18 +436,20 @@ public partial class App : Application
     public void UpdateSettings(DeckSettings settings) => UpdateSettings(settings, DeckRefresh.All);
     internal void UpdateSettings(DeckSettings settings, DeckRefresh refresh)
     {
-        foreach (var previous in Settings.Apps)
+        // A row that was removed or given another source, and a mailbox that was removed, give up their key or sign-in (DropKeys, below).
+        // The key of a removed row stays for as long as the removal can be taken back.
+        List<Guid> removed = [], dropped = [.. Settings.MailAccounts.Select(account => account.Id).Except(settings.MailAccounts.Select(account => account.Id))];
+        foreach (var previous in Settings.Apps.Where(app => app.SecretRevision != Guid.Empty))
         {
             var next = settings.Entry(previous.InstanceId);
-            if (previous.SecretRevision != Guid.Empty && (next is null || next.QuotaSource != previous.QuotaSource))
+            if (next is null) removed.Add(previous.InstanceId);
+            else if (next.QuotaSource != previous.QuotaSource)
             {
-                try { Secrets.Delete(previous.InstanceId); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
-                { _settingsWindow?.SaveStatus(Loc.T("密钥文件无法更新，请检查本机设置目录后重试。", "The key file could not be updated. Check the local settings folder and try again."), true); return; }
+                dropped.Add(previous.InstanceId);
+                if (next.SecretRevision == previous.SecretRevision) next.SecretRevision = Guid.Empty;
             }
         }
-        // A mailbox that was removed takes its saved code or sign-in with it, once it is disconnected (below).
-        var removedMail = Settings.MailAccounts.Select(account => account.Id).Except(settings.MailAccounts.Select(account => account.Id)).ToDictionary(id => id, _ => "");
+        settings.DroppedKeys = [.. settings.DroppedKeys.Union(removed).Union(dropped)];
         bool syncEnabled = settings.UsageAutoSync && !Settings.UsageAutoSync;
         // A panel whose collapsed style changes morphs its surface into the new form (MainWindow.MorphShape).
         var styles = Decks.ToDictionary(deck => deck, deck => deck.PanelSettings.Style);
@@ -516,7 +520,8 @@ public partial class App : Application
         Notices.ApplySettings();
         Agents.ApplyDesktopSettings();
         Mail.ApplySettings();
-        if (removedMail.Count > 0) DropMailSecrets(removedMail);
+        if (dropped.Count > 0) Saves.DropKeys(dropped);
+        if (removed.Count > 0) _ = DropLater();
         // The planner's to-dos left on earlier days move to today once the setting says so (AgendaCenter.ApplySettings).
         Agenda.ApplySettings();
         var dataKey = DataKey(); bool dataChanged = dataKey != _dataKey; _dataKey = dataKey;
@@ -946,20 +951,22 @@ public partial class App : Application
     // The settings are turned into text here, where they live, and written on the thread pool: writing the file (and the virus
     // scan that follows a write) took 60 ms and more, which showed as a stall after every page switch. Writes run one after
     // another in the order they were asked for, so the newest settings always land last.
-    private Task _writing = Task.CompletedTask;
-    public void FlushSettings()
+    private Task<bool> _writing = Task.FromResult(true);
+    // The task says whether the file was written.
+    public Task<bool> FlushSettings()
     {
         _save.Stop();
         // The profile in use keeps every change, including those made in place (PanelSettingsEdited).
         Profiles.Keep(Settings);
         string text = Store.Serialize(Settings);
-        _writing = _writing.ContinueWith(_ =>
+        return _writing = _writing.ContinueWith(_ =>
         {
             string? error = null;
             try { Store.Write(text); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { error = Loc.T("保存失败，请检查设置目录权限。", "Saving failed. Check the permissions of the settings folder."); }
             if (error is not null || _settingsWindow is not null)
                 Dispatcher.BeginInvoke(() => { if (error is null) _settingsWindow?.SaveStatus(""); else _settingsWindow?.SaveStatus(error, true); });
+            return error is null;
         }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
     }
     // The last usage readings (UsageLastSeen) are saved and cleared the same way, one after another in the order they were asked for:
@@ -970,45 +977,75 @@ public partial class App : Application
         {
             try { work(); } catch (Exception ex) when (ex is not OutOfMemoryException) { System.Diagnostics.Debug.WriteLine(ex); }
         }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
-    // Changes of the key file (an empty secret is deleted) are made the same way, in the order they were asked for on the UI thread: the code
-    // of a mailbox just removed is not deleted after an import has brought it back. The caller awaits the task for a failure.
-    private Task _keepingSecrets = Task.CompletedTask;
-    internal Task KeepSecrets(IReadOnlyDictionary<Guid, string> secrets)
-        => _keepingSecrets = _keepingSecrets.ContinueWith(_ => Secrets.Write(secrets), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
-    internal async void DropMailSecrets(IReadOnlyDictionary<Guid, string> removed)
+    // The key file, the prices added by hand and imports (App.Backup.cs) are changed one after another. Made when first asked for, once
+    // Secrets is there.
+    private SaveQueue? _saves;
+    internal SaveQueue Saves => _saves ??= new(Secrets, () => Settings, settings =>
     {
-        try { await KeepSecrets(removed); }
-        catch (Exception ex) when (IsSecretFault(ex))
-        {
-            NoticeCenter.Log(ex);
-            // Told after the save the removal itself asked for, which clears the line when it is done.
-            if (_save.IsEnabled) FlushSettings();
-            await _writing; await Dispatcher.Yield(DispatcherPriority.Background);
-            _settingsWindow?.SaveStatus(Loc.T("无法删除已移除邮箱的登录凭据，请检查本机设置目录。", "The removed mailbox's credential could not be deleted. Check the local settings folder."), true);
-        }
+        // The panels have been put away by then.
+        if (Exiting) { Settings = settings; QueueSave(); } else UpdateSettings(settings);
+    }, KeysDropped);
+    private void KeysDropped(IReadOnlyCollection<Guid> ids, Exception? fault)
+    {
+        if (fault is null) { if (Settings.DroppedKeys.RemoveAll(ids.Contains) > 0) QueueSave(); return; }
+        NoticeCenter.Log(fault);
+        Settings.DroppedKeys = [.. Settings.DroppedKeys.Union(ids)]; QueueSave();
+        SayAfterSave(Loc.T("无法删除不再使用的密钥或登录凭据，下次启动时会重试。请检查本机设置目录。", "A key or sign-in no longer used could not be deleted. BrimDeck tries again at its next start. Check the local settings folder."));
     }
-    internal static bool IsSecretFault(Exception ex) => ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or System.Security.Cryptography.CryptographicException;
-    // Before the process ends, the last writes of the settings, the usage readings and the key file must have reached the disk (five seconds
-    // for all). An export the user asked for is written to its end, however slow the place it goes to.
-    private void FinishWriting()
+    // Longer than the settings window offers to take a removal back (Toast).
+    private static readonly TimeSpan RemovalStays = TimeSpan.FromSeconds(10);
+    // A later removal puts it off for all of them, so that one removed again keeps its key as long as the first time.
+    private int _removals;
+    private async Task DropLater() { int removal = ++_removals; await Task.Delay(RemovalStays); if (removal == _removals && !Exiting) DropLeftKeys(); }
+    private void DropLeftKeys() { if (Settings.DroppedKeys.Count > 0) Saves.DropKeys([.. Settings.DroppedKeys]); }
+    // Says it in the settings window after the save the change itself asked for, which clears the line when it is done.
+    private async void SayAfterSave(string problem)
     {
-        try { Task.WaitAll([_writing, _keepingUsage, _keepingSecrets], TimeSpan.FromSeconds(5)); } catch (AggregateException) { }
-        try { _exporting.Wait(); } catch (AggregateException) { }
+        if (_save.IsEnabled) _ = FlushSettings();
+        await _writing; await Dispatcher.Yield(DispatcherPriority.Background);
+        _settingsWindow?.SaveStatus(problem, true);
+    }
+
+    // BrimDeck does not exit in the middle of a save (Saves): a key would be in the file without the settings that say so, or an import
+    // half done. While there is one, act waits for its end, on the UI thread, and this is true; for ExitPatience at most, after which
+    // what is still going on is not waited for again. export: for an export too.
+    private static readonly TimeSpan ExitPatience = TimeSpan.FromSeconds(30);
+    private Task? _givenUp;
+    private bool AfterSaves(Action act, bool export = false)
+    {
+        var busy = export ? Task.WhenAll(Saves.Last, _exporting) : Saves.Last;
+        if (busy.IsCompleted || _givenUp is { IsCompleted: false }) return false;
+        Task.WhenAny(busy, Task.Delay(ExitPatience)).ContinueWith(_ => Dispatcher.BeginInvoke(() => { if (!busy.IsCompleted) _givenUp = busy; act(); }), TaskScheduler.Default);
+        return true;
+    }
+    // Before the process ends, the last writes of the settings, the usage readings and the key file must have reached the disk (five seconds
+    // for all; false when they have not). An export the user asked for has ExitPatience to be written to its end.
+    private bool FinishWriting()
+    {
+        static bool Ended(TimeSpan patience, params Task[] work) { try { return Task.WaitAll(work, patience); } catch (AggregateException) { return true; } }
+        bool written = Ended(TimeSpan.FromSeconds(5), _writing, _keepingUsage, Saves.Last);
+        if (!Ended(ExitPatience, _exporting)) _exporting = Task.CompletedTask;
+        return written;
     }
     // The settings window records its size before the final save; closing it during shutdown would be too late.
     // Every panel powers off first (MainWindow.Lifecycle.cs): the islands draw back into dots that sink down through the floor, then the process ends. The
     // settings window goes at once, so the exit answers immediately. A panel that never reports back cannot hold the exit up:
     // the process ends anyway once the longest power-off would have finished.
+    private bool _leaving;
     public void ExitApplication()
     {
-        if (Exiting || AfterImport(ExitApplication)) return;
+        if (Exiting) return;
+        // Once: a deletion that fails is left to the next start.
+        if (!_leaving) { _leaving = true; DropLeftKeys(); }
+        if (AfterSaves(ExitApplication)) return;
         Exiting = true; Lifetime.Cancel(); _settingsWindow?.RememberSize(); FlushSettings(); Notices?.Flush(); Agenda?.Flush();
         _settingsWindow?.Hide();
         var decks = Decks.ToList();
         int waiting = decks.Count;
         var fallback = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(BrimDeck.MainWindow.PowerOffLength(Settings.AnimationDuration) + 500) };
         bool done = false;
-        void End() { if (done) return; done = true; fallback.Stop(); FinishWriting(); Shutdown(); }
+        // A key being typed is saved as the settings window goes.
+        void End() { fallback.Stop(); if (done || AfterSaves(End)) return; done = true; FinishWriting(); Shutdown(); }
         fallback.Tick += (_, _) => End();
         fallback.Start();
         foreach (var deck in decks) deck.PowerOff(() => { if (--waiting <= 0) End(); });
@@ -1016,14 +1053,15 @@ public partial class App : Application
     }
     internal void InstallUpdate()
     {
-        if (AfterImport(InstallUpdate)) return;
-        if (Updates.PrepareRestart(() => { FinishWriting(); Profiles.Keep(Settings); Store.Save(Settings); })) ExitApplication();
+        if (AfterSaves(InstallUpdate, export: true)) return;
+        // The new version starts from the file, so without the settings written to it the update does not begin (PrepareRestart says so).
+        if (Updates.PrepareRestart(() => { var saved = FlushSettings(); if (!FinishWriting() || !saved.Result) throw new IOException(); })) ExitApplication();
     }
-    // Signing out ends the app without ExitApplication: an import under way is finished first, while the app can still take its settings.
+    // Signing out ends the app without ExitApplication: a save under way is finished first, while the app can still take its settings.
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
     {
         var frame = new DispatcherFrame();
-        if (AfterImport(() => frame.Continue = false)) Dispatcher.PushFrame(frame);
+        if (AfterSaves(() => frame.Continue = false)) Dispatcher.PushFrame(frame);
         base.OnSessionEnding(e);
     }
     protected override void OnExit(ExitEventArgs e)

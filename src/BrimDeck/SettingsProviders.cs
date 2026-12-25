@@ -88,20 +88,13 @@ public sealed partial class SettingsWindow
         string keyFault = "", pairFault = ""; RowSpec? key = null;
         string cannotSave = Loc.T("密钥保存失败，请检查本机设置目录。", "The key could not be saved. Check the local settings folder.");
         bool HasKey() => S.Entry(id) is { } now && now.SecretRevision != Guid.Empty;
-        // The keys are in an encrypted file, so both go on off the UI thread.
-        async Task<string> Read() { if (!HasKey()) return ""; try { return await Task.Run(() => _app.Secrets.Read(id)); } catch (Exception ex) when (IsSecretFault(ex)) { return ""; } }
-        async Task<bool> Write(string secret)
+        // Both take their turn among all that is saved (App.Saves): a key read is the one saved before, if any.
+        async Task<string> Read() { try { return await _app.Saves.Turn(() => HasKey() ? Task.Run(() => _app.Secrets.Read(id)) : Task.FromResult("")); } catch (Exception ex) when (SaveQueue.IsFault(ex)) { return ""; } }
+        // source: the one the key was entered for. Once the application has another, or is gone, there is nothing left to say of it.
+        async Task<bool> Write(string secret, ProviderId source)
         {
-            var source = S.Entry(id)?.QuotaSource;
-            try
-            {
-                await Task.Run(() => _app.Secrets.Write(id, secret));
-                // The application was removed or given another source meanwhile: the key was for the one before.
-                if (S.Entry(id)?.QuotaSource != source) { await Task.Run(() => _app.Secrets.Delete(id)); return true; }
-            }
-            catch (Exception ex) when (IsSecretFault(ex)) { NotSaved(); return false; }
-            Change(s => { if (s.Entry(id) is { } now) now.SecretRevision = secret.Length == 0 ? Guid.Empty : Guid.NewGuid(); });
-            return true;
+            try { await _app.Saves.KeepKey(id, source, secret); return true; }
+            catch (Exception ex) when (SaveQueue.IsFault(ex)) { if (S.Entry(id)?.QuotaSource != source) return true; NotSaved(); return false; }
         }
         // The row says that its key was not saved, for as long as its page is open; from then on the window does, naming the application. The
         // click that leaves the page is also what saves the key, so the page may be left before the failure or right after it.
@@ -111,9 +104,17 @@ public sealed partial class SettingsWindow
             if (_sub?.Sections.Any(section => section.Rows.Contains(key!)) == true) _unsavedKey = () => keyFault == cannotSave || pairFault == cannotSave ? Unsaved() : null;
             else if (Unsaved() is { } problem) WhenShown(() => SaveStatus(problem, true));
         }
-        // One save at a time, and a test waits for the one under way.
+        // The last save, which a test waits for.
         Task<bool> saving = Task.FromResult(true);
         SecretField? only = null, secretPart = null; TextBox? idPart = null; Action showId = () => { }; bool idTyped = false, filling = false;
+        // With another source, the fields hold nothing of the one before: no key, shown or typed, no fault and no test.
+        var drawn = app.QuotaSource;
+        void Follow()
+        {
+            if (S.Entry(id) is not { } now || now.QuotaSource == drawn) return;
+            drawn = now.QuotaSource; saving = Task.FromResult(true); keyFault = pairFault = "";
+            only?.Reset(); ClearPair(); forget();
+        }
         key = new RowSpec(AppRowId(id, "key"), Loc.T("API 密钥", "API key"))
         {
             Control = row =>
@@ -122,27 +123,30 @@ public sealed partial class SettingsWindow
                 only.Edited += () => { if (keyFault.Length > 0) { keyFault = ""; RefreshRows(); } Edited(); };
                 only.Left += () => Save();
                 saveKey = () => S.Entry(id) is { } now && Key(now) ? Save() : Task.FromResult(true);
-                Task<bool> Save() => only.Typed && S.Entry(id) is not null ? saving = SaveTyped(saving) : saving;
-                async Task<bool> SaveTyped(Task<bool> before)
+                Task<bool> Save() => only.Typed && S.Entry(id) is { } now ? saving = SaveTyped(now.QuotaSource) : saving;
+                async Task<bool> SaveTyped(ProviderId source)
                 {
                     // Typed again while it is written, the key is saved again as that field is left.
-                    string typed = only.Text; only.Typed = false; await before;
-                    bool saved = await Write(typed); keyFault = saved ? "" : cannotSave;
+                    string typed = only.Text; only.Typed = false;
+                    bool saved = await Write(typed, source); if (drawn != source) return saved;
+                    keyFault = saved ? "" : cannotSave;
                     if (!saved) only.Typed = true; else if (!only.Typed) only.Clear();
                     RefreshRows(); return saved;
                 }
-                return new(only.Frame, only.Show);
+                return new(only.Frame, () => { Follow(); only.Show(); });
             }
         }.ShowIf(WithApp(id, Key)).NotSearched()
-            .Message(() => keyFault.Length > 0 ? new(keyFault, MessageKind.Bad) : HasKey() ? new(stored, MessageKind.Plain, (Loc.T("清除密钥", "Clear the key"), async () => { Edited(); only?.Clear(); await saving; keyFault = await Write("") ? "" : cannotSave; RefreshRows(); }))
-                : new(S.Entry(id) is { } now ? KeyKind(now.QuotaSource) + stored : stored));
+            .Message(() => { Follow(); return keyFault.Length > 0 ? new(keyFault, MessageKind.Bad) : HasKey() ? new(stored, MessageKind.Plain, (Loc.T("清除密钥", "Clear the key"), async () => { Edited(); only?.Reset(); keyFault = await Wipe() ? "" : cannotSave; RefreshRows(); }))
+                : new(S.Entry(id) is { } now ? KeyKind(now.QuotaSource) + stored : stored); });
+        Task<bool> Wipe() => S.Entry(id) is { } now ? Write("", now.QuotaSource) : Task.FromResult(true);
 
-        async Task<VolcengineArkUsage.Credentials?> ReadPair() { try { return await Read() is { Length: > 0 } saved ? VolcengineArkUsage.ParseStaticSecret(saved) : null; } catch (Exception ex) when (IsSecretFault(ex)) { return null; } }
-        void ClearPair() { idTyped = false; filling = true; idPart?.Clear(); filling = false; showId(); secretPart?.Clear(); }
-        Task<bool> SavePair(bool complete) => idPart is null || secretPart is null || S.Entry(id) is null || !idTyped && !secretPart.Typed ? saving : saving = SaveTypedPair(saving, complete);
-        async Task<bool> SaveTypedPair(Task<bool> before, bool complete)
+        async Task<VolcengineArkUsage.Credentials?> ReadPair() { try { return await Read() is { Length: > 0 } saved ? VolcengineArkUsage.ParseStaticSecret(saved) : null; } catch (Exception ex) when (SaveQueue.IsFault(ex)) { return null; } }
+        void ClearPair() { idTyped = false; secretPart?.Reset(); filling = true; idPart?.Clear(); filling = false; showId(); }
+        Task<bool> SavePair(bool complete) => idPart is null || secretPart is null || S.Entry(id) is not { } now || !idTyped && !secretPart.Typed ? saving : saving = SaveTypedPair(saving, complete, now.QuotaSource);
+        async Task<bool> SaveTypedPair(Task<bool> before, bool complete, ProviderId source)
         {
             await before; var saved = await ReadPair();
+            if (S.Entry(id)?.QuotaSource != source) return true;
             if (idPart is null || secretPart is null || !idTyped && !secretPart.Typed) return pairFault.Length == 0;
             string first = idTyped ? idPart.Text.Trim() : saved?.AccessKeyId ?? "", second = secretPart.Typed ? secretPart.Text : saved?.SecretAccessKey ?? "";
             pairFault = "";
@@ -153,8 +157,8 @@ public sealed partial class SettingsWindow
                 RefreshRows(); return false;
             }
             bool idBefore = idTyped, secretBefore = secretPart.Typed; idTyped = secretPart.Typed = false;
-            if (!await Write(first.Length == 0 ? "" : VolcengineArkUsage.PackStaticSecret(first, second))) { idTyped |= idBefore; secretPart.Typed |= secretBefore; pairFault = cannotSave; RefreshRows(); return false; }
-            if (!idTyped && !secretPart.Typed) ClearPair();
+            if (!await Write(first.Length == 0 ? "" : VolcengineArkUsage.PackStaticSecret(first, second), source)) { idTyped |= idBefore; secretPart.Typed |= secretBefore; pairFault = cannotSave; RefreshRows(); return false; }
+            if (drawn == source && !idTyped && !secretPart.Typed) ClearPair();
             RefreshRows(); return true;
         }
         // The other field may be taking the focus this one just gave up.
@@ -166,7 +170,7 @@ public sealed partial class SettingsWindow
                 idPart = PlainBox(row.Title, "ak-" + id.ToString("N"), 1024); var (frame, show) = FramedField(idPart, () => HasKey() ? replace : Loc.T("填写 AccessKey ID", "Enter the AccessKey ID"));
                 showId = show; idPart.TextChanged += (_, _) => { if (filling) return; idTyped = true; Edited(); }; idPart.LostKeyboardFocus += (_, _) => LeftPair();
                 savePair = () => S.Entry(id) is { } now && Pair(now) ? SavePair(true) : Task.FromResult(true);
-                return new(frame, show);
+                return new(frame, () => { Follow(); show(); });
             }
         }.ShowIf(WithApp(id, Pair)).NotSearched()
             .Message(() => new(Loc.T("在控制台的“API 访问密钥”页面创建，不是调用模型的 API Key。", "Create one on the console's API access key page. It is not the API Key that calls models."), MessageKind.Plain, (Loc.T("打开密钥页面", "Open the key page"),
@@ -179,14 +183,14 @@ public sealed partial class SettingsWindow
                 secretPart = MakeSecret(row.Title, "secret-" + id.ToString("N"), () => HasKey() ? replace : Loc.T("填写 Secret Access Key", "Enter the Secret Access Key"), async () => idTyped ? "" : (await ReadPair())?.SecretAccessKey ?? "", async shown =>
                 {
                     if (idTyped || secretPart!.Typed || idPart is null) return;
-                    string text = shown ? (await ReadPair())?.AccessKeyId ?? "" : ""; if (idTyped || shown != secretPart.Open) return;
+                    string text = shown ? (await ReadPair())?.AccessKeyId ?? "" : ""; if (idTyped || shown != secretPart.Open || !HasKey()) return;
                     filling = true; idPart.Text = text; filling = false; showId();
                 });
                 secretPart.Edited += Edited; secretPart.Left += LeftPair;
                 return new(secretPart.Frame, secretPart.Show);
             }
         }.ShowIf(WithApp(id, Pair)).NotSearched()
-            .Message(() => pairFault.Length > 0 ? new(pairFault, MessageKind.Bad) : HasKey() ? new(stored, MessageKind.Plain, (Loc.T("清除密钥", "Clear the key"), async () => { Edited(); ClearPair(); await saving; pairFault = await Write("") ? "" : cannotSave; RefreshRows(); })) : new(stored));
+            .Message(() => { Follow(); return pairFault.Length > 0 ? new(pairFault, MessageKind.Bad) : HasKey() ? new(stored, MessageKind.Plain, (Loc.T("清除密钥", "Clear the key"), async () => { Edited(); ClearPair(); pairFault = await Wipe() ? "" : cannotSave; RefreshRows(); })) : new(stored); });
 
         // ---- The script of a custom source ----
         Border? place = null; ICSharpCode.AvalonEdit.TextEditor? code = null; string written = "";
@@ -239,8 +243,6 @@ public sealed partial class SettingsWindow
 
         return [online, cli, SignInRow(app), site, http, accessId, accessKey, key, script, test, .. TargetRows(id), QoderRow(id)];
     }
-
-    private static bool IsSecretFault(Exception ex) => ex is IOException or UnauthorizedAccessException or CryptographicException or System.Text.Json.JsonException or FormatException;
 
     // Which key a source takes, where its name alone does not say.
     private static string KeyKind(ProviderId source) => source switch
@@ -323,7 +325,9 @@ public sealed partial class SettingsWindow
     {
         public required Border Frame { get; init; }
         public required Action Show { get; init; }
+        // Clear: nothing typed any more, the saved key again while the key is shown. Reset: nothing of any key, and dots again.
         public required Action Clear { get; init; }
+        public required Action Reset { get; init; }
         public required Func<string> Now { get; init; }
         public required Func<bool> Focused { get; init; }
         // Whether the key is shown as plain text.
@@ -343,7 +347,7 @@ public sealed partial class SettingsWindow
             VerticalAlignment = VerticalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center };
         AutomationProperties.SetAutomationId(hidden, automation); AutomationProperties.SetName(hidden, title);
         var plain = PlainBox(title, automation + "-text", 4096); plain.Visibility = Visibility.Collapsed;
-        bool syncing = false, swapping = false; SecretField field = null!; Button reveal = null!; Action show = null!;
+        bool syncing = false, swapping = false; int fills = 0; SecretField field = null!; Button reveal = null!; Action show = null!;
         reveal = GlyphButton(closed, 16, 12, Loc.T("显示密钥", "Show key"), Swap); reveal.Width = 28; reveal.Height = 26; reveal.Focusable = false; reveal.ToolTip = null; ((Shape)reveal.Content).StrokeThickness = 1.2;
         var both = new Grid(); both.Children.Add(hidden); both.Children.Add(plain);
         (var frame, show) = FramedField(plain, hint, both, reveal, () => hidden.Password.Length == 0);
@@ -353,8 +357,9 @@ public sealed partial class SettingsWindow
         async void FillSaved()
         {
             if (field.Typed) return;
+            int turn = ++fills;
             if (!field.Open) { Fill(""); return; }
-            string text = await saved(); if (field.Open && !field.Typed) { Fill(text); if (plain.IsKeyboardFocused) plain.CaretIndex = text.Length; }
+            string text = await saved(); if (turn == fills && field.Open && !field.Typed) { Fill(text); if (plain.IsKeyboardFocused) plain.CaretIndex = text.Length; }
         }
         // Only the other box is updated: writing back into the box being typed in would move its caret to the start.
         void Edit(string text, bool fromHidden) { if (syncing) return; syncing = true; if (fromHidden) plain.Text = text; else hidden.Password = text; syncing = false; show(); field.Changed(); }
@@ -377,7 +382,8 @@ public sealed partial class SettingsWindow
             ((Shape)reveal.Content).SetValue(System.Windows.Shapes.Path.DataProperty, Geometry.Parse(open ? eye : closed));
             AutomationProperties.SetName(reveal, open ? Loc.T("隐藏密钥", "Hide key") : Loc.T("显示密钥", "Show key"));
         }
-        field = new() { Frame = frame, Show = show, Now = () => hidden.Password, Focused = () => hidden.IsKeyboardFocused || plain.IsKeyboardFocused, Clear = () => { field.Typed = false; FillSaved(); } };
+        field = new() { Frame = frame, Show = show, Now = () => hidden.Password, Focused = () => hidden.IsKeyboardFocused || plain.IsKeyboardFocused, Clear = () => { field.Typed = false; FillSaved(); },
+            Reset = () => { field.Typed = false; if (field.Open) Swap(); else FillSaved(); } };
         hidden.PasswordChanged += (_, _) => Edit(hidden.Password, true); plain.TextChanged += (_, _) => Edit(plain.Text, false);
         hidden.LostKeyboardFocus += (_, _) => { if (!swapping) field.LeftIt(); }; plain.LostKeyboardFocus += (_, _) => { if (!swapping) field.LeftIt(); };
         return field;

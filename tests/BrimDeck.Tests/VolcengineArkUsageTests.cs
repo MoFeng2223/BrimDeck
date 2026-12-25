@@ -158,7 +158,7 @@ internal static class VolcengineArkUsageTests
                     && !service.VolcengineConnected(ProviderId.VolcengineArk));
             }
 
-            var manualSecrets = new MemorySecrets(); var entry = new AppEntry { Id = ProviderId.BytePlusArk };
+            var manualSecrets = new MemorySecrets(); var entry = new AppEntry { Id = ProviderId.BytePlusArk, SecretRevision = Guid.NewGuid() };
             ProviderSnapshot missingSnap, okSnap, badSnap, fallbackSnap;
             var keysUsed = new List<string>();
             using (var manualHttp = new HttpClient(new StubHandler(req => req.RequestUri!.Query.Contains("Action=GetCodingPlanUsage") ? JsonResponse(CodingPlanResponse) : req.RequestUri.Query.Contains("Action=QueryBalanceAcct") ? JsonResponse(BalanceResponse) : JsonResponse("""{"Result":{"Data":[]}}"""))))
@@ -171,7 +171,7 @@ internal static class VolcengineArkUsageTests
             using (var rejectHttp = new HttpClient(new StubHandler(_ => JsonResponse("""{"ResponseMetadata":{"Error":{"Code":"SignatureDoesNotMatch"}}}""", HttpStatusCode.Unauthorized))))
             using (var configured = new ConfiguredProviders(manualSecrets, rejectHttp, () => now))
                 badSnap = (await configured.TestAsync(entry)).Snapshot;
-            var bothSecrets = new MemorySecrets(); var both = new AppEntry { Id = ProviderId.VolcengineArk };
+            var bothSecrets = new MemorySecrets(); var both = new AppEntry { Id = ProviderId.VolcengineArk, SecretRevision = Guid.NewGuid() };
             bothSecrets.Write(both.InstanceId, VolcengineArkUsage.PackStaticSecret("AK_REVOKED", "SK_REVOKED"));
             bothSecrets.Write(VolcengineArkUsage.China.SessionKey, new VolcengineArkUsage.Session("AK_STS", "SK_STS", "STS_TOKEN", "RT", now.AddHours(1)).Serialize());
             using (var bothHttp = new HttpClient(new StubHandler(req =>

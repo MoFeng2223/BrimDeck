@@ -125,13 +125,14 @@ public sealed partial class SettingsWindow
         RefreshRows();
         try
         {
-            await Native.StartupRegistration.SetModeAsync(mode);
+            await Task.Run(() => Native.StartupRegistration.SetModeAsync(mode));
             Change(s => s.StartupMode = mode, DeckRefresh.None);
             return true;
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException)
         {
-            Change(s => s.StartupMode = Native.StartupRegistration.Mode(), DeckRefresh.None);
+            var now = await Task.Run(Native.StartupRegistration.Mode);
+            Change(s => s.StartupMode = now, DeckRefresh.None);
             _startupFailed = true; SaveStatus(Loc.T("无法设置自启动：", "Could not change the startup setting: ") + ex.Message, true);
             return false;
         }
