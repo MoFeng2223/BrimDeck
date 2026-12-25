@@ -518,7 +518,7 @@
   <!-- A box to tick beside its words (the kinds in a category's rule), for choices that stand side by side. -->
   <Style x:Key="SettingsCheck" TargetType="CheckBox">
     <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsFocus}"/>
-    <Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/><Setter Property="FontSize" Value="12.5"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Height" Value="26"/>
+    <Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/><Setter Property="FontSize" Value="12.5"/><Setter Property="Cursor" Value="Hand"/><Setter Property="MinHeight" Value="26"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
       <Grid Background="Transparent">
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
