@@ -94,7 +94,7 @@ public sealed partial class SettingsWindow
         _maximize = WindowButton("maximize", Loc.T("最大化", "Maximize"), () => { if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this); else SystemCommands.MaximizeWindow(this); }); buttons.Children.Add(_maximize);
         buttons.Children.Add(WindowButton("close", Loc.T("关闭设置", "Close settings"), Close, true));
 
-        _toastLayer = new Grid(); Grid.SetColumnSpan(_toastLayer, 2); outer.Children.Add(_toastLayer);
+        _toastLayer = new Grid(); Grid.SetColumnSpan(_toastLayer, 2); outer.Children.Add(_toastLayer); KeepToast();
         _sourceLayer = new Canvas(); Grid.SetColumnSpan(_sourceLayer, 2); outer.Children.Add(_sourceLayer);
         // Focusable only to hold focus after a click on empty space; Tab never stops on it and it draws no outline.
         var frame = new Border { Child = outer, BorderBrush = UI.Brush(_palette.Border), BorderThickness = new Thickness(1), Focusable = true, FocusVisualStyle = null };
@@ -229,7 +229,7 @@ public sealed partial class SettingsWindow
         if (place.Row is { } named && _rows.TryGetValue(named, out var target)) place = place with { Section = target.Section, Sub = target.Sub };
         ++_navigationVersion;
         bool elsewhere = place.Page != _at.Page || place.Sub != _at.Sub;
-        if (_travelled.Count == 0 || elsewhere || place.Row is not null && place.Section != _at.Section)
+        if (_travelled.Count == 0 || elsewhere || place.Row is not null || place.Section is not null && place.Section != _at.Section)
         {
             KeepTravel();
             if (_travel + 1 < _travelled.Count) _travelled.RemoveRange(_travel + 1, _travelled.Count - _travel - 1);
@@ -241,7 +241,11 @@ public sealed partial class SettingsWindow
         double? top = up && _leftAt.TryGetValue((place.Page, place.Sub), out var left) ? left : null;
         Open(place, top);
         DrawTravel();
-        if (place.Row is { } row) { if (Building) WhenShown(() => RevealRow(row), row); else Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => RevealRow(row)); }
+        if (place.Row is not { } row) return;
+        // Only while nothing has been asked for since.
+        int version = _navigationVersion;
+        void Reveal() { if (version == _navigationVersion) RevealRow(row); }
+        if (Building) WhenShown(Reveal, row); else Dispatcher.BeginInvoke(DispatcherPriority.Loaded, Reveal);
     }
 
     private void KeepTravel()
@@ -255,13 +259,24 @@ public sealed partial class SettingsWindow
     // Forward (1) or back (-1) through the places opened, each as it was left.
     private void Travel(int step)
     {
+        ForgetRemoved();
         int to = _travel + step;
-        if (to < 0 || to >= _travelled.Count) return;
+        if (to < 0 || to >= _travelled.Count) { DrawTravel(); return; }
         KeepTravel(); _travel = to; ++_navigationVersion;
         var (place, top) = _travelled[to];
-        // A page of something removed since then has nothing to go back to.
-        if (place.Sub is { } sub && FindSub(_pages[place.Page], sub) is null) { _travelled.RemoveAt(to); if (step < 0 || to >= _travelled.Count) _travel = Math.Max(0, Math.Min(to, _travelled.Count - 1)); place = place with { Sub = null }; }
         Open(place, top); DrawTravel();
+    }
+    // A page of something removed since then has nothing to go back to, and the pages before and after it may be the same one.
+    private void ForgetRemoved()
+    {
+        for (int i = _travelled.Count - 1; i >= 0; i--)
+        {
+            var place = _travelled[i].Place;
+            if (place.Sub is not { } sub || i == _travel || HasSub(_pages[place.Page], sub)) continue;
+            Forget(i);
+            if (i > 0 && i < _travelled.Count && _travelled[i - 1].Place is var before && _travelled[i].Place is var after && (before.Page, before.Sub) == (after.Page, after.Sub)) Forget(_travel == i - 1 ? i : i - 1);
+        }
+        void Forget(int at) { _travelled.RemoveAt(at); if (_travel > at) _travel--; }
     }
     private Button TravelButton(string data, int step)
     {
@@ -274,6 +289,7 @@ public sealed partial class SettingsWindow
     }
     private void DrawTravel()
     {
+        ForgetRemoved();
         foreach (var (button, step) in new[] { (_back, -1), (_forward, 1) })
         {
             int to = _travel + step; bool can = to >= 0 && to < _travelled.Count;
@@ -296,6 +312,8 @@ public sealed partial class SettingsWindow
         };
         PreviewKeyDown += (_, e) =>
         {
+            // A shortcut being recorded takes every key.
+            if (_stopHotkeyRecording is not null) return;
             if (Keyboard.Modifiers == ModifierKeys.Alt && e.Key == Key.System && e.SystemKey is Key.Left or Key.Right && Keyboard.Modifiers == ModifierKeys.Alt)
             { Travel(e.SystemKey == Key.Left ? -1 : 1); e.Handled = true; }
             else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.F) { FocusSearch(); e.Handled = true; }
@@ -313,6 +331,7 @@ public sealed partial class SettingsWindow
     }
 
     // ---- The page ----
+    private static bool HasSub(PageSpec page, string id) => page.Subs.Any(sub => sub.Id == id) || (page.MadeSubs is { } made ? made().Any(sub => sub.Id == id) : page.MakeSub?.Invoke(id) is not null);
     private static SubSpec? FindSub(PageSpec page, string id) => page.Subs.FirstOrDefault(sub => sub.Id == id) ?? page.MakeSub?.Invoke(id);
     // The page below that is open, as described when it was built.
     private SubSpec? _sub;
@@ -331,7 +350,7 @@ public sealed partial class SettingsWindow
             BuildPage(top ?? 0, sliced: IsVisible, toSection: top is null && place.Row is null ? place.Section : null);
         }
         else _at = _at with { Section = place.Section ?? _at.Section };
-        if (Coming) { if (!elsewhere && place.Row is null) _goal = _goal with { Top = top ?? 0, Section = top is null ? place.Section : null }; return; }
+        if (Coming) { if (!elsewhere && place.Row is null) _goal = (top ?? 0, top is null ? place.Section : null, null); return; }
         Settle(top, place.Section, smooth: !elsewhere);
     }
     private void Settle(double? top, string? section, bool smooth)
@@ -405,7 +424,7 @@ public sealed partial class SettingsWindow
         _appRowMotionVersions.Clear();
         _build = BuildSteps(_pages[_at.Page]);
         // What is on screen belongs to a page already left.
-        _host.IsHitTestVisible = false;
+        foreach (var part in new UIElement[] { _host, _head, _tabs, _foot }) part.IsHitTestVisible = false;
         _host.Children.Add(_content);
         if (sliced) BuildTurn(_build, FirstTurn);
         else { using (OwnFonts()) while (NextPart()) { } FinishBuild(); }
@@ -458,8 +477,12 @@ public sealed partial class SettingsWindow
             using (new Collecting(this, panel))
             {
                 if (section.Title.Length > 0) title = SectionHeading(section.Title, section.Action?.Invoke(), section.Help);
-                if (section.Top is { } top) panel.Children.Add(top());
-                if (section.Table is { } table) panel.Children.Add(CardFrame(table()));
+                try
+                {
+                    if (section.Top is { } top) panel.Children.Add(top());
+                    if (section.Table is { } table) panel.Children.Add(CardFrame(table()));
+                }
+                catch (Exception ex) { Failed(ex); }
             }
             if (section.Shown is { } shown) _live.Add(() => panel.Visibility = shown(S) ? Visibility.Visible : Visibility.Collapsed);
             _content.Children.Add(panel); _sections.Add((section, panel, title)); Update(_live, from);
@@ -473,7 +496,13 @@ public sealed partial class SettingsWindow
             }
             _live.Add(settle);
         }
-        static void Update(List<Action> live, int from) { for (int i = from; i < live.Count; i++) live[i](); }
+        void Update(List<Action> live, int from) { for (int i = from; i < live.Count; i++) if (!Bring(live[i])) live.RemoveAt(i--); }
+    }
+    // Runs a part's update; false where it failed, which is not to be tried again on every change.
+    private bool Bring(Action update)
+    {
+        try { update(); return true; }
+        catch (Exception ex) { Failed(ex); return false; }
     }
 
     // Puts the page built in the place of the one before.
@@ -481,7 +510,7 @@ public sealed partial class SettingsWindow
     {
         if (_host.Shown == _content) return;
         using (OwnFonts()) { int from = _live.Count; BuildHead(_pages[_at.Page]); _foot.Child = _sub?.Footer?.Invoke() is { } footer ? new LeftColumn { Limit = HeadLeft + ContentWidth + 32, Child = footer } : null; for (int i = from; i < _live.Count; i++) _live[i](); }
-        StopScroll(); _host.Show(_content); _host.IsHitTestVisible = true;
+        StopScroll(); _host.Show(_content); foreach (var part in new UIElement[] { _host, _head, _tabs, _foot }) part.IsHitTestVisible = true;
         _tabs.Set(_sub is not null ? [] : _pages[_at.Page].Sections.Where(section => section.Title.Length > 0).Select(section => (section.Id, section.Tab ?? section.Title)).ToList(), TabChosen);
         ShowTabs(); TidyReasons(); FitRows();
         // Apply the offset before the frame is drawn, so the page never shows its top for a frame.
@@ -496,7 +525,7 @@ public sealed partial class SettingsWindow
         // The last rows are laid out by now; a page shorter than the window is shown here.
         _build!.Dispose(); _build = null; bool shown = _host.Shown == _content;
         ShowBuilt();
-        if (shown) { TidyReasons(); FitRows(); if (_lateSection is { } late) { ToSection(late, smooth: true); } }
+        if (shown) { TidyReasons(); FitRows(); if (_lateSection is { } late) { ToSection(late, smooth: true); PointOut(late); } }
         _lateSection = null;
         var waiting = _whenShown.ToArray(); _whenShown.Clear(); foreach (var act in waiting) act();
         _entered = true; using (OwnFonts()) _pages[_at.Page].Entered?.Invoke();
@@ -513,15 +542,13 @@ public sealed partial class SettingsWindow
         reset.FontSize = 12.5; reset.VerticalAlignment = VerticalAlignment.Center; reset.Margin = new Thickness(12, 0, -11, 0); ToolTipService.SetShowOnDisabled(reset, true);
         WindowChrome.SetIsHitTestVisibleInChrome(reset, true); DockPanel.SetDock(reset, Dock.Right); _head.Children.Add(reset);
         // Compares every row of the page and of the pages below it: after the page has come up, not before.
-        bool waits = IsVisible, asked = false; reset.IsEnabled = false;
+        // Several changes in a row, such as a slider's, are compared once.
+        bool asked = false; reset.IsEnabled = false;
         _live.Add(() =>
         {
-            if (waits)
-            {
-                if (!asked) { asked = true; Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { waits = false; if (_head.Children.Contains(reset)) Compare(); }); }
-                return;
-            }
-            Compare();
+            if (!IsVisible) { Compare(); return; }
+            if (asked) return;
+            asked = true; Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { asked = false; if (!Coming && _head.Children.Contains(reset)) Compare(); });
         });
         void Compare()
         {
@@ -532,7 +559,8 @@ public sealed partial class SettingsWindow
         }
         TextBlock Heading(string text) { var heading = TextLine(text, 26, TextPrimary, FontWeights.SemiBold); heading.VerticalAlignment = VerticalAlignment.Center; heading.ToolTip = null; return heading; }
         if (_sub is null) { var main = Heading(page.Title); AutomationProperties.SetHeadingLevel(main, AutomationHeadingLevel.Level1); _head.Children.Add(main); return; }
-        // The way back: the page, and the page between, if any.
+        // The way back: the page, and the page between, if any. Where they lead stands with them, as the page they are on may be on its way out.
+        var sub = _sub;
         void Step(string text, Action go)
         {
             var link = new Button { Style = (Style)FindResource("SettingsCrumb"), Content = TextLine(text, 26, TextSecondary) }; ((TextBlock)link.Content).SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding("Foreground") { Source = link });
@@ -540,8 +568,8 @@ public sealed partial class SettingsWindow
             DockPanel.SetDock(link, Dock.Left); _head.Children.Add(link);
             var arrow = Stroke("M 1,1 L 6.5,7 L 1,13", 8, 14, TextTertiary); arrow.StrokeThickness = 1.5; arrow.Margin = new Thickness(10, 2, 10, 0); DockPanel.SetDock(arrow, Dock.Left); _head.Children.Add(arrow);
         }
-        Step(page.Title, () => Go(new(page.Id, _sub.Section)));
-        if (_sub.Parent is { } parent && FindSub(page, parent) is { } above) Step(above.Title, GoUp);
+        Step(page.Title, () => Go(new(page.Id, sub.Section)));
+        if (sub.Parent is { } parent && FindSub(page, parent) is { } above) Step(above.Title, () => Go(new(page.Id, sub.Section, parent)));
         var name = Heading(_sub.Title); name.ToolTip = _sub.Title; name.TextTrimming = TextTrimming.CharacterEllipsis; _head.Children.Add(name);
         if (_sub.TitleNow is { } title) _live.Add(() => { string now = title(); if (name.Text != now) name.ToolTip = name.Text = now; });
     }
@@ -572,8 +600,9 @@ public sealed partial class SettingsWindow
     // Brings what is on screen up to date with the settings.
     internal void RefreshRows()
     {
-        if (_building || _scroll is null || Dispatcher.HasShutdownStarted) return;
-        using (OwnFonts()) foreach (var update in _live.ToArray()) update();
+        if (_writing || _building || _scroll is null || Dispatcher.HasShutdownStarted) return;
+        var live = _live;
+        using (OwnFonts()) foreach (var update in live.ToArray()) if (!Bring(update)) live.Remove(update);
         if (_host.Shown == _content) { ShowTabs(); TidyReasons(); FitRows(); }
         RefreshNavigation();
     }
@@ -589,8 +618,13 @@ public sealed partial class SettingsWindow
     // ---- Tabs and scrolling ----
     private void TabChosen(string section)
     {
-        ToSection(section, smooth: true);
-        // The section's title turns blue for a moment each time, whether or not the page scrolled, to show where it is.
+        // The tabs still belong to the page before.
+        if (Coming) return;
+        ++_navigationVersion; ToSection(section, smooth: true); PointOut(section);
+    }
+    // The section's title turns blue for a moment each time, whether or not the page scrolled, to show where it is.
+    private void PointOut(string section)
+    {
         if (_sections.FirstOrDefault(s => s.Spec.Id == section).Title is not { } title) return;
         var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(_palette.Link)); title.Foreground = brush;
         var to = (Color)ColorConverter.ConvertFromString(TextPrimary);
@@ -605,6 +639,7 @@ public sealed partial class SettingsWindow
     private void ToSection(string? id, bool smooth)
     {
         if (_sections.Count == 0) return;
+        _lateSection = null;
         if (Building && _host.Shown == _content && id is not null && !_sections.Any(section => section.Spec.Id == id)) { _lateSection = id; _at = _at with { Section = id }; _pinned = id; _pinnedAt = _scroll.VerticalOffset; MarkTab(); return; }
         var target = _sections.FirstOrDefault(section => section.Spec.Id == id);
         if (target.Element is null) target = _sections[0];
@@ -652,31 +687,40 @@ public sealed partial class SettingsWindow
     // ---- A word at the bottom of the window about what was just done, with a way to take it back ----
     private Border? _toast;
     private DispatcherTimer? _toastTimer;
-    // The profile that what the toast can take back was done to.
-    private Guid? _toastUndoes;
-    internal void Toast(string text, Action? undo = null)
+    // What the toast says and can take back, the profile that was done to, and until when; null once it has gone.
+    private sealed record Said(string Text, Action? Undo, Undoing? Change, Guid Profile, DateTime Until);
+    private Said? _said;
+    internal void Toast(string text, Action? undo = null) => Toast(text, undo, null);
+    private void Toast(string text, Action? undo, Undoing? change) => ShowToast(new(text, undo, change, S.CurrentProfile, DateTime.UtcNow.AddSeconds(undo is null ? 2.6 : 6)));
+    // The window was built again under it.
+    private void KeepToast() { if (_said is { } said) { if (said.Until > DateTime.UtcNow) ShowToast(said, again: true); else _said = null; } }
+    private void ShowToast(Said said, bool again = false)
     {
-        _toastLayer.Children.Clear(); _toastTimer?.Stop(); _toastUndoes = undo is null ? null : S.CurrentProfile;
+        var (text, undo) = (said.Text, said.Undo); _said = said;
+        _toastLayer.Children.Clear(); _toastTimer?.Stop();
         var words = TextLine(text, 12.5, "#FFFFFF"); words.VerticalAlignment = VerticalAlignment.Center; words.TextWrapping = TextWrapping.Wrap; words.MaxWidth = 460;
         AutomationProperties.SetLiveSetting(words, AutomationLiveSetting.Polite);
         var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(words);
         var toast = new Border { Child = line, Background = UI.Brush("#2B2D33"), BorderBrush = UI.Brush("#42424B"), BorderThickness = new Thickness(_palette.Dark ? 1 : 0), CornerRadius = new CornerRadius(8), Padding = new Thickness(16, 9, 16, 9),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 20) };
-        void Away() { if (_toast != toast) return; _toast = null; _toastTimer?.Stop(); if (Soft.Enabled) Soft.Leave(toast, () => _toastLayer.Children.Remove(toast)); else _toastLayer.Children.Remove(toast); }
+        void Away() { if (_toast != toast) return; _toast = null; _said = null; _toastTimer?.Stop(); if (Soft.Enabled) Soft.Leave(toast, () => _toastLayer.Children.Remove(toast)); else _toastLayer.Children.Remove(toast); }
         if (undo is not null)
         {
             var back = ActionButton(Loc.T("撤销", "Undo"), () => { Away(); undo(); }); back.Style = (Style)FindResource("SettingsToastButton"); back.Margin = new Thickness(14, -4, -8, -4); line.Children.Add(back);
         }
-        _toast = toast; _toastLayer.Children.Add(toast); Soft.Enter(toast, -6); Announce(words);
-        _toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(undo is null ? 2.6 : 6) }; _toastTimer.Tick += (_, _) => Away(); _toastTimer.Start();
+        _toast = toast; _toastLayer.Children.Add(toast); if (!again) { Soft.Enter(toast, -6); Announce(words); }
+        _toastTimer = new DispatcherTimer { Interval = said.Until - DateTime.UtcNow is { Ticks: > 0 } left ? left : TimeSpan.Zero }; _toastTimer.Tick += (_, _) => Away(); _toastTimer.Start();
     }
 
-    // Taking back what was done to a profile no longer in use would write its values into the one in use.
-    private void DropUndo()
+    // Taking back what was done to a profile no longer in use would write its values into the one in use. byRule: the profile changed
+    // as a rule began or ended; when the change that can be taken back took that rule away, the other profile is a part of it.
+    private void DropUndo(bool byRule)
     {
-        if (_toast is null || _toastUndoes is not { } profile || profile == S.CurrentProfile) return;
-        _toast = null; _toastTimer?.Stop(); _toastLayer.Children.Clear();
+        if (_said is not { Undo: not null } said || said.Profile == S.CurrentProfile) return;
+        if (byRule && said.Change is { EndedRule: true } change) { change.After = S; _said = said with { Profile = S.CurrentProfile }; return; }
+        ForgetToast();
     }
+    private void ForgetToast() { _toast = null; _said = null; _toastTimer?.Stop(); _toastLayer.Children.Clear(); }
     // Screen readers hear words that have just appeared, once the page has laid them out. A live setting alone does not raise the event in WPF.
     private void Announce(TextBlock words) => Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
     {

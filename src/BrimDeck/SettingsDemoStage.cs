@@ -32,7 +32,7 @@ internal sealed class DemoStage : Border
         foreach (UIElement layer in new UIElement[] { _window, _second, _taskbar, _island, _pointer }) scene.Children.Add(layer);
         Panel.SetZIndex(_taskbar, 20); Panel.SetZIndex(_island, 40); Panel.SetZIndex(_pointer, 90);
         Child = scene;
-        Unloaded += (_, _) => Stop();
+        Unloaded += (_, _) => { Stop(); _gone = true; }; Loaded += (_, _) => _gone = false;
     }
 
     public int Index { get; private set; }
@@ -46,12 +46,13 @@ internal sealed class DemoStage : Border
     }
 
     // The steps' contents are made one by one while nothing else is to be done, so that no step has to wait for its own.
+    private bool _gone;
     private async void Prepare(IReadOnlyList<DemoStep> steps)
     {
         foreach (var step in steps)
         {
             await Dispatcher.Yield(DispatcherPriority.Background);
-            if (!ReferenceEquals(steps, _steps)) return;
+            if (_gone || !ReferenceEquals(steps, _steps)) return;
             _island.Prepare(step.Island);
         }
     }

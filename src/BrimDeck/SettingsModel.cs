@@ -116,6 +116,8 @@ internal sealed class RowSpec(string id, string title)
     public string[] WordList { get; private set; } = [];
     public string? SearchTitle { get; private set; }
     public bool Searched { get; private set; } = true;
+    // Found only while it is on the page: another row has its place then (the size of each weather style).
+    public bool SearchedShown { get; private set; }
     // Set in under the row above, which it belongs to.
     public bool IsUnder { get; private set; }
     // Usable while the page's feature is off.
@@ -176,6 +178,7 @@ internal sealed class RowSpec(string id, string title)
     public RowSpec Words(params string[] words) { WordList = [.. WordList, .. words]; return this; }
     public RowSpec Named(Func<string> title) { TitleNow = title; return this; }
     public RowSpec FoundAs(string title) { SearchTitle = title; return this; }
+    public RowSpec SearchedWhileShown() { SearchedShown = true; return this; }
     public RowSpec NotSearched() { Searched = false; return this; }
     public RowSpec Under() { IsUnder = true; return this; }
     public RowSpec Free() { IsFree = true; return this; }

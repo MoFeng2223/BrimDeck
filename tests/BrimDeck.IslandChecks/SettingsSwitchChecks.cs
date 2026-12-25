@@ -77,15 +77,17 @@ internal static class SettingsSwitchChecks
             var shift = (TranslateTransform)toggle.Template.FindName("KnobShift", toggle);
             var samples = new HashSet<double>();
             shift.Changed += (_, _) => samples.Add(shift.X);
+            // With the display off Windows draws only a few frames a second, too few to see a slide in.
+            int frames = 0; EventHandler counted = (_, _) => frames++; CompositionTarget.Rendering += counted;
             int before = reads;
             var watch = Stopwatch.StartNew();
             toggle.IsChecked = true;
             watch.Stop();
             bool fast = FramePump.Every(1000d / 165) == 1;
-            Pump(270);
-            Console.WriteLine($"Tools {settings.AgentHarnessesFound.Count}, handler {watch.Elapsed.TotalMilliseconds:F2} ms, positions {samples.Count}, other reads {reads - before}");
+            Pump(270); Until(() => shift.X == 16); CompositionTarget.Rendering -= counted;
+            Console.WriteLine($"Tools {settings.AgentHarnessesFound.Count}, handler {watch.Elapsed.TotalMilliseconds:F2} ms, positions {samples.Count} in {frames} frames, other reads {reads - before}");
             Check(!onUiThread && writes == 1 && reads == before, "The write blocked input or reread the tools.");
-            Check(shift.X == 16 && (!Soft.Enabled || fast && samples.Count > 3), "The switch did not slide while the write was pending.");
+            Check(shift.X == 16 && (!Soft.Enabled || frames < 8 || fast && samples.Count > 3), "The switch did not slide while the write was pending.");
             Check(FramePump.Every(1000d / 165) == 2, "The faster cadence did not end.");
             release.Set();
             Until(() => toggle.IsHitTestVisible);
@@ -155,7 +157,7 @@ internal static class SettingsSwitchChecks
             window.Go(new(SettingsPage.General));
             release.Set();
             Until(() => reads > afterOpen);
-            Pump(100);
+            Until(() => !pending.IsLoaded); Pump(100);
             Check(!pending.IsLoaded && window.Place.Page == SettingsPage.General, "A late result reopened Agent settings.");
 
             var rows = new StackPanel();
@@ -325,7 +327,7 @@ internal static class SettingsSwitchChecks
         bool Seen(string id) => Row(id)?.IsVisible == true;
         bool Made(string id) => Row(id) is { } row && Tree(row).OfType<RadioButton>().Any();
         window.Go(new(SettingsPage.Agents, "moments"));
-        Pump(100);
+        Until(() => Row("mo.done.more") is not null); Pump(100);
         Check(!Seen("mo.done.motion") && !Made("mo.done.motion"), "Closed rows built their controls.");
         var arrow = Tree(Row("mo.done.more")!).OfType<Button>().Single(b => b.IsVisible);
         arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -376,13 +378,22 @@ internal static class SettingsSwitchChecks
         PanelThemes.SwitchTheme(before, before.PanelTheme, null, "one-dark-pro", PanelThemes.Resolve(PanelThemes.BuiltIn("one-dark-pro")!));
         Check(!Changed(before).Contains("clockStyle") && !Changed(before).Contains("clockColor"), "The clock of the theme counts as changed.");
         before.ClockStyle = ClockStyle.Pixel;
-        var values = rows.Where(row => Changed(before).Contains(row.Id)).Select(row => (Row: row, Value: row.Value!.Get(before))).ToList();
-        var after = before.Copy(); after.ThemeChoices = []; foreach (var (row, _) in values) row.Value!.Set(after, window.DefaultIn(row, after)); after.ThemeChoices = []; after.Normalize();
+        SettingsWindow.ResetPlan Restored(DeckSettings from, bool everything) => window.Plan(from, [.. rows.Where(row => Changed(from).Contains(row.Id))], rows, everything);
+        string[] Differ(DeckSettings one, DeckSettings other) => [.. System.Text.Json.JsonSerializer.SerializeToNode(one)!.AsObject().Where(pair => !System.Text.Json.Nodes.JsonNode.DeepEquals(pair.Value, System.Text.Json.JsonSerializer.SerializeToNode(other)![pair.Key])).Select(pair => pair.Key)];
+        var plan = Restored(before, everything: true); var after = plan.After;
+        Check(plan.Themes, "What another theme keeps was not listed.");
         Check(after.PanelTheme == PanelThemes.Dark && after.ClockStyle == new DeckSettings().ClockStyle && Changed(after).Length == 0, "Restoring everything left changes: " + string.Join(", ", Changed(after)));
-        foreach (var (row, value) in values) row.Value!.Set(after, value);
-        SettingsWindow.PutBack(after, before, rows); after.Normalize();
-        string[] left = [.. System.Text.Json.JsonSerializer.SerializeToNode(before)!.AsObject().Where(pair => !System.Text.Json.Nodes.JsonNode.DeepEquals(pair.Value, System.Text.Json.JsonSerializer.SerializeToNode(after)![pair.Key])).Select(pair => pair.Key)];
+        string[] left = Differ(before, SettingsUndo.TakeBack(after, before, after));
         Check(left.Length == 0, "Taking a restore back left changes: " + string.Join(", ", left));
+
+        // The words beside the quota rings are at their default without rings, and not at the one of the rings that come back.
+        var bare = new DeckSettings { QuotaRingStyle = QuotaRingStyle.None, QuotaRingNames = true, QuotaRingFigures = true }; bare.Normalize();
+        plan = Restored(bare, everything: false);
+        Check(plan.Rows.Select(row => row.Id).SequenceEqual(["ringStyle", "ringWords"]) && Changed(plan.After).Length == 0, "The words beside the rings were left as they were without rings.");
+        // Restoring one battery level moves the other, and both come back.
+        var worn = new DeckSettings { DeviceLowPercent = 5, DeviceWarningPercent = 10 }; worn.Normalize();
+        plan = window.Plan(worn, [rows.Single(row => row.Id == "devLow")], []);
+        Check(plan.After.DeviceWarningPercent > plan.After.DeviceLowPercent && Differ(worn, SettingsUndo.TakeBack(plan.After, worn, plan.After)).Length == 0, "The warning level the critical one had moved did not come back.");
     }
 
     // Links, the way back and the tabs, used while a page is still being built; what the window said before its page was up; a new language.
@@ -391,6 +402,8 @@ internal static class SettingsSwitchChecks
         T Field<T>(string name) => (T)typeof(SettingsWindow).GetField(name, Fields)!.GetValue(window)!;
         object? Call(string name, params object?[] args) => typeof(SettingsWindow).GetMethods(Fields).Single(m => m.Name == name && m.GetParameters().Length == args.Length).Invoke(window, args);
         bool Building() => (bool)typeof(SettingsWindow).GetProperty("Building", Fields)!.GetValue(window)!;
+        bool Coming() => (bool)typeof(SettingsWindow).GetProperty("Coming", Fields)!.GetValue(window)!;
+        var settings = Field<App>("_app").Settings;
         void Settled() { Until(() => !Building()); Pump(60); }
         void Open(SettingsPlace place) { window.Go(place); Settled(); }
         double Top() => Field<ScrollViewer>("_scroll").VerticalOffset;
@@ -417,6 +430,31 @@ internal static class SettingsSwitchChecks
         window.Go(new(SettingsPage.Notices)); typeof(SettingsWindow).GetField("_lateSection", Fields)!.SetValue(window, "other");
         Open(new(SettingsPage.Controls, "gone")); Pump(500);
         Check(Top() == 0, "A tab chosen on the page before moved the next one.");
+
+        // The last of several requests counts: a row and then a section of the page under way, and a tab further down and then the first.
+        Open(new(SettingsPage.General)); window.Go(new(SettingsPage.Controls, Row: "hk.ReleaseMemory")); window.Go(new(SettingsPage.Controls, "mouse")); Settled();
+        Check(window.Place.Section == "mouse", "An earlier link took the page away from the later one: " + window.Place);
+        window.Go(new(SettingsPage.General)); window.Go(new(SettingsPage.Controls)); Until(() => !Coming()); typeof(SettingsWindow).GetField("_lateSection", Fields)!.SetValue(window, "other");
+        Call("TabChosen", Field<Dictionary<SettingsPage, PageSpec>>("_pages")[SettingsPage.Controls].Sections[0].Id); Settled(); Pump(500);
+        Check(Top() == 0, "A tab chosen before the last one took the page along.");
+
+        // Back from another place on the same page, and past a page below that is gone.
+        Open(new(SettingsPage.General)); Open(new(SettingsPage.Window)); Open(new(SettingsPage.Window, Row: "window-capture"));
+        Call("Travel", -1); Settled();
+        Check(window.Place.Page == SettingsPage.Window && Top() == 0, "Going to a row of the same page left no way back.");
+        settings.Apps = [new AppEntry()]; settings.Normalize(); string gone = settings.Apps[0].InstanceId.ToString("N");
+        Open(new(SettingsPage.General)); Open(new(SettingsPage.Usage)); Open(new(SettingsPage.Usage, Sub: gone)); settings.Apps = []; Open(new(SettingsPage.Usage)); Call("Travel", -1); Settled();
+        Check(window.Place.Page == SettingsPage.General, "A removed page stayed on the way back: " + window.Place);
+        Call("Travel", 1); Settled();
+        Check(window.Place is { Page: SettingsPage.Usage, Sub: null }, "The way forward was lost with a removed page.");
+
+        // A row that cannot be made leaves the others.
+        var section = Field<Dictionary<SettingsPage, PageSpec>>("_pages")[SettingsPage.Controls].Sections[0]; int thrown = 0;
+        section.Rows.Insert(0, new RowSpec("broken", "Broken") { Control = _ => throw new InvalidOperationException("broken") });
+        void Caught(object sender, DispatcherUnhandledExceptionEventArgs e) { if (e.Exception.Message == "broken") { thrown++; e.Handled = true; } }
+        window.Dispatcher.UnhandledException += Caught;
+        try { Open(new(SettingsPage.Controls)); Pump(50); } finally { window.Dispatcher.UnhandledException -= Caught; section.Rows.RemoveAt(0); }
+        Check(thrown == 1 && Field<System.Collections.IDictionary>("_drawn").Contains("hk.ReleaseMemory"), "A row that failed took the rest of the page along, or was not reported.");
 
         window.SaveStatus("test", true); window.Rebuild(); Settled();
         var status = Field<TextBlock>("_status");

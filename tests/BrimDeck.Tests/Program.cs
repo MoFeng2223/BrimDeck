@@ -155,6 +155,7 @@ try
     FontTests.Run(root, Check);
     PanelMotionTests.Run(Check);
     ThemeMotionTests.Run(Check);
+    SettingsUndoTests.Run(Check);
     IdleCostTests.Run(Check);
     SystemMonitorTests.Store(root, Check);
     GpuAdapterTests.Run(root, Check);

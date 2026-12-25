@@ -306,7 +306,8 @@ public sealed partial class SettingsWindow
             swatch.ToolTip = color; AutomationProperties.SetName(swatch, Loc.T("颜色 ", "Color ") + color); palette.Children.Add(swatch);
         }
         area.Changed += color => Select(Hex(color), area);
-        input.TextChanged += (_, _) => { if (!typing && input.Text.Length == 6 && AppPresets.NormalizeColor(input.Text) is { Length: > 0 } value) Select(value, input); };
+        // Half a color is not one to apply.
+        input.TextChanged += (_, _) => { if (typing) return; if (input.Text.Length == 6 && AppPresets.NormalizeColor(input.Text) is { Length: > 0 } value) Select(value, input); else ok.IsEnabled = false; };
         input.KeyDown += (_, e) =>
         {
             if (e.Key != Key.Enter) return;

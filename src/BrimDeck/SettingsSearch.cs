@@ -93,22 +93,50 @@ public sealed partial class SettingsWindow
             }
             hits.Add(new(title, path, go, score + more));
         }
+        var subs = new Dictionary<(SettingsPage, string), string>();
         foreach (var page in _pages.Values)
         {
+            foreach (var (id, title) in page.Subs.Select(sub => (sub.Id, sub.Title)).Concat(DescribeMade(page, again: false).Select(one => (one.Key, one.Value)))) subs[(page.Id, id)] = title;
             Add(page.Title, page.Words, page.Group.Length > 0 ? page.Group : Loc.T("设置", "Settings"), () => Go(new(page.Id)), 12);
-            foreach (var section in page.Sections) if (section.Title.Length > 0 && section.Shown?.Invoke(S) != false) Add(section.Title, section.Words, page.Title, () => Go(new(page.Id, section.Id)), 6);
-            foreach (var (id, title) in page.Subs.Select(sub => (sub.Id, sub.Title)).Concat(page.MadeSubs?.Invoke() ?? []))
+            foreach (var section in page.Sections) if (section.Title.Length > 0 && section.Shown?.Invoke(S) != false) Add(section.Title, [.. section.Words, .. EarlierNames(page.Id + "/" + section.Id)], page.Title, () => Go(new(page.Id, section.Id)), 6);
+            foreach (var ((_, id), title) in subs.Where(one => one.Key.Item1 == page.Id))
                 Add(title, [], page.Title, () => Go(new(page.Id, Sub: id)), 4);
         }
         foreach (var row in _rows.Values.ToList())
         {
-            if (!row.Searched || row.Title.Length == 0 || row.Sub is { } below && FindSub(_pages[row.Page], below) is null) continue;
+            string? sub = null;
+            if (!row.Searched || row.Title.Length == 0 || row.SearchedShown && row.Shown?.Invoke(S) == false || row.Sub is { } below && !subs.TryGetValue((row.Page, below), out sub)) continue;
             var page = _pages[row.Page]; string? section = page.Sections.FirstOrDefault(one => one.Id == row.Section)?.Title;
-            string path = string.Join(" › ", new[] { page.Title, section, KindOf(row) }.Where(part => !string.IsNullOrEmpty(part)).Distinct());
+            string path = string.Join(" › ", new[] { page.Title, section, sub, row.Of }.Where(part => !string.IsNullOrEmpty(part)).Distinct());
             if (row.Shown?.Invoke(S) == false && row.ShownNeed is { } need) path += " · " + ReasonOf(need);
-            Add(row.SearchTitle ?? row.TitleNow?.Invoke() ?? row.Title, [.. row.WordList, .. row.OptionWords, row.HelpText?.Invoke() ?? "", row.NoteText ?? ""], path, () => Go(new(row.Page, Row: row.Id)), 0);
+            Add(row.SearchTitle ?? row.TitleNow?.Invoke() ?? row.Title, [.. row.WordList, .. EarlierNames(row.Id), .. row.OptionWords, row.HelpText?.Invoke() ?? "", row.NoteText ?? ""], path, () => Go(new(row.Page, Row: row.Id)), 0);
         }
         foreach (var more in _alsoFound) foreach (var (title, words, path, go) in more()) Add(title, words, path, go, 14);
+        // Two of the same name in the same place (one source added twice, for two accounts) are told apart by their order there.
+        foreach (var same in hits.Select((hit, at) => (Hit: hit, At: at)).GroupBy(one => (one.Hit.Title, one.Hit.Path)).Where(same => same.Count() > 1).ToList())
+        {
+            int number = 0;
+            foreach (var (hit, at) in same) { number++; hits[at] = hit with { Path = hit.Path + Loc.T($"（第 {number} 个）", $" (no. {number})") }; }
+        }
         return [.. hits.OrderByDescending(hit => hit.Score).Take(30)];
     }
+
+    // What rows (and, as page/section, sections) were called before, where the name shares no words with what they say now.
+    private static string[] EarlierNames(string place) => place switch
+    {
+        "in.Weather" => ["在“收起外观”中添加天气", "Add weather in Collapsed view"], "pageOrder" => ["Pages shown"],
+        "through-keyboard" => ["Panel takes keyboard input"], "window-capture" => ["Allow window capture"], "rightClick" => ["Right-click opens settings"],
+        "hk.Hide" => ["Hide/show notch, capsule or bar"], "hk.Expand" => ["Expand/collapse panel"], "hk.PinExpand" => ["Expand and pin/collapse panel"],
+        "hk.CycleStyle" => ["Switch notch, capsule or bar"], "hk.LineStyle" => ["Switch between bar and notch or capsule"], "hk.Move" => ["Move notch, capsule or bar"],
+        "hk.ClickThrough" => ["Mouse pass-through on/off"], "hk.HoldClickThrough" => ["Temporary mouse pass-through"], "hk.OpenSettings" => ["Open/close settings"],
+        "nAuto" or "cAuto" or "lLength" => ["Reset to default size"], "themeEdit" => ["Undo all changes"], "prices" => ["Search models"], "agIo" => ["Export and import"],
+        "mxOrder" => ["读取帧率需要授权", "Reading the frame rate needs permission"], "mxMode" => ["Layout mode"], "mxItems" => ["What the page shows"], "cores" => ["Core display"],
+        "sensorService" => ["当前读数", "Reading now"], "w.Monitor" => ["系统监控尺寸", "System monitor size"], "eqAlways" => ["Collapsed equalizer shown"],
+        "swWheel" => ["Switch by turning the wheel over the side strip"], "dragRemove" => ["Remove from transfer after a move to a copy-only target"],
+        "w.Notices" => ["通知页的宽度与高度", "Width and height of the notices page"], "nPop" => ["Pop up notices on the indicator or when hidden"], "levels" => ["Send an example"],
+        "cliPath" => ["Copy command line path"], "cliApps" => ["已选出的来源", "Manage sources"], "mailImages" => ["Load email images"],
+        "Agents/tools" => ["工具列表", "Tool list"], "Agents/moments" => ["＋ 新建样式", "＋ New style", "样式标签页", "使用此样式的工具", "Tools using this style"],
+        "mo.start" => ["Working on a prompt"], "mo.approval" => ["Waiting for approval"], "mo.question" => ["It waits for your answer"],
+        _ => []
+    };
 }

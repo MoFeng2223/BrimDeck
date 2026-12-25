@@ -1,0 +1,48 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace BrimDeck.Core;
+
+// Takes back one change of the settings: every member it changed, those that came along with it included, goes back to what it was,
+// except where something else has changed it since.
+public static class SettingsUndo
+{
+    // was and after: the settings before and after that change; now: as they stand.
+    public static DeckSettings TakeBack(DeckSettings now, DeckSettings was, DeckSettings after)
+    {
+        var all = Written(now); Merge(all, Written(was), Written(after));
+        var settings = all.Deserialize<DeckSettings>() ?? new(); settings.Normalize(); return settings;
+    }
+    private static JsonObject Written(DeckSettings settings) => JsonSerializer.SerializeToNode(settings)!.AsObject();
+
+    private static void Merge(JsonObject now, JsonObject was, JsonObject after)
+    {
+        foreach (var key in was.Select(pair => pair.Key).Union(after.Select(pair => pair.Key)).ToList())
+        {
+            JsonNode? before = was[key], changed = after[key], present = now[key];
+            if (JsonNode.DeepEquals(before, changed)) continue;
+            if (JsonNode.DeepEquals(present, changed)) { if (was.ContainsKey(key)) now[key] = before?.DeepClone(); else now.Remove(key); }
+            else if (present is JsonObject one && before is JsonObject two && changed is JsonObject three) Merge(one, two, three);
+            else if (present is JsonArray list && before is JsonArray old && changed is JsonArray next) MergeItems(list, old, next);
+        }
+    }
+    // A list changed since as well: only of things with an id of their own can it be told which are which.
+    private static void MergeItems(JsonArray now, JsonArray was, JsonArray after)
+    {
+        if (Named(now) is not { } present || Named(was) is not { } before || Named(after) is not { } changed) return;
+        foreach (var (id, old) in before)
+        {
+            if (changed.TryGetValue(id, out var next)) { if (present.TryGetValue(id, out var item)) Merge(item, old, next); }
+            else if (!present.ContainsKey(id)) now.Add(old.DeepClone());
+        }
+        foreach (var (id, added) in changed)
+            if (!before.ContainsKey(id) && present.TryGetValue(id, out var item) && JsonNode.DeepEquals(item, added)) now.Remove(item);
+    }
+    private static Dictionary<string, JsonObject>? Named(JsonArray list)
+    {
+        var named = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+        foreach (var node in list)
+            if (node is not JsonObject item || (item["InstanceId"] ?? item["Id"] ?? item["Key"])?.ToJsonString() is not { } id || !named.TryAdd(id, item)) return null;
+        return named;
+    }
+}

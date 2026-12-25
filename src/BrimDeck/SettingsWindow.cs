@@ -116,7 +116,7 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         _app.Updates.Changed += UpdatesChanged;
         Native.SensorGuard.Changed += SensorStopsChanged;
         SizeChanged += (_, _) => FitPriceTable();
-        Closed += (_, _) => { LeavePage(); WatchThemeFolder(false); EndAppDrag(false, false); _updateOpenGeneration++; _app.Updates.Changed -= UpdatesChanged; Native.SensorGuard.Changed -= SensorStopsChanged; SystemEvents.UserPreferenceChanged -= SystemThemeChanged; _app.Prices.Changed -= PricesChanged; if (!_app.Exiting) { _app.PreviewDeck.Preview(false); _app.FlushSettings(); } };
+        Closed += (_, _) => { LeavePage(); _later.Clear(); ForgetToast(); WatchThemeFolder(false); EndAppDrag(false, false); _updateOpenGeneration++; _app.Updates.Changed -= UpdatesChanged; Native.SensorGuard.Changed -= SensorStopsChanged; SystemEvents.UserPreferenceChanged -= SystemThemeChanged; _app.Prices.Changed -= PricesChanged; if (!_app.Exiting) { _app.PreviewDeck.Preview(false); _app.FlushSettings(); } };
         StateChanged += (_, _) =>
         {
             UpdateCaption();
@@ -228,7 +228,10 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
 
     private void Change(Action<DeckSettings> edit, DeckRefresh refresh = DeckRefresh.All)
     {
-        var settings = S.Copy(); edit(settings);
+        var settings = S.Copy(); edit(settings); Write(settings, refresh);
+    }
+    private void Write(DeckSettings settings, DeckRefresh refresh)
+    {
         _changing = true;
         try { _app.UpdateSettings(settings, refresh); } finally { _changing = false; }
         RefreshRows();

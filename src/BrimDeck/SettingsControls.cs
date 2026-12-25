@@ -152,6 +152,8 @@ public sealed partial class SettingsWindow
         {
             option.PreviewMouseLeftButtonDown += (_, _) => { if (highlight.Visibility == Visibility.Visible) _segmentPresses[group] = (move.X, DateTime.Now); };
             option.Checked += (_, _) => Place(true);
+            // None may be left: a size set by hand is none of the suggested ones. The next one is checked only after this.
+            option.Unchecked += (_, _) => host.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => { if (options.All(o => o.IsChecked != true)) highlight.Visibility = Visibility.Hidden; });
         }
         // The first size pass places the highlight (and may start a continued slide); later passes only follow resizes.
         host.Loaded += (_, _) => { if (highlight.Visibility != Visibility.Visible) Place(false); };

@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using BrimDeck.Core;
 
 namespace BrimDeck;
@@ -48,14 +49,23 @@ public sealed partial class SettingsWindow
     private string WordsOf(RowSpec row, object? value) => row.Value?.Text is { } own ? own(value) : row.OptionText is { } option ? option(value)
         : value switch { null => Loc.T("未设置", "Not set"), true => Loc.T("开", "On"), false => Loc.T("关", "Off"), string { Length: 0 } => Loc.T("未设置", "Not set"), IFormattable number => number.ToString("0.##", CultureInfo.InvariantCulture), string text => text, _ => Loc.T("初始设置", "Initial setting") };
     private string NowWords(RowSpec row) => row.ValueNow is { } now ? now() : row.Value is null ? "" : WordsOf(row, ValueOf(row));
-    private string DefaultWords(RowSpec row) => row.DefaultWords ?? (row.Value is null ? Loc.T("初始设置", "Initial setting") : WordsOf(row, DefaultOf(row)));
+    private string DefaultWords(RowSpec row) => DefaultWords(row, S);
+    private string DefaultWords(RowSpec row, DeckSettings settings) => row.DefaultWords ?? (row.Value is null ? Loc.T("初始设置", "Initial setting") : WordsOf(row, DefaultIn(row, settings)));
     // Writes a row's value as its control does.
     private void SetRow(RowSpec row, object? value)
     {
         if (row.Value is not { } of || RowValue.Same(of.Get(S), value)) { RefreshRows(); return; }
         Action write = () => { if (of.Outside) of.Set(S, value); else Change(s => of.Set(s, value), of.Refresh); };
-        if (of.Around is { } around) around(write); else write();
-        row.Changed?.Invoke(); RefreshRows();
+        OnceRefreshed(() => { if (of.Around is { } around) around(write); else write(); row.Changed?.Invoke(); });
+    }
+    // Writing a value and what follows from it each bring the page up to date; within one change that happens once, at its end.
+    private bool _writing;
+    private void OnceRefreshed(Action act)
+    {
+        if (_writing) { act(); return; }
+        _writing = true;
+        try { act(); } finally { _writing = false; }
+        RefreshRows();
     }
 
     // ---- Whether it can be used ----
@@ -88,7 +98,14 @@ public sealed partial class SettingsWindow
         var stack = new StackPanel(); var drawn = new List<DrawnRow?>(); var card = CardFrame(stack);
         void Add(RowSpec row)
         {
-            if (row.Shown?.Invoke(S) != false) { var made = BuildRow(row); drawn.Add(made); stack.Children.Add(made.Element); return; }
+            if (row.Shown?.Invoke(S) != false)
+            {
+                // One that fails says so in its place, and the rows after it are made all the same.
+                DrawnRow made; int from = _live.Count;
+                try { made = BuildRow(row); }
+                catch (Exception ex) { _live.RemoveRange(from, _live.Count - from); Failed(ex); made = FailedRow(row); }
+                drawn.Add(made); stack.Children.Add(made.Element); return;
+            }
             // One that is not shown is made when it first is.
             int at = drawn.Count; List<Action>? own = null; var place = new Border { Visibility = Visibility.Collapsed }; drawn.Add(null); stack.Children.Add(place);
             // A link to it finds its place before it is made (EnoughBuilt).
@@ -99,7 +116,7 @@ public sealed partial class SettingsWindow
                 {
                     if (!row.Shown(S)) return;
                     var before = _live; _live = own = [];
-                    try { var late = BuildRow(row); drawn[at] = late; stack.Children.RemoveAt(at); stack.Children.Insert(at, late.Element); } finally { _live = before; }
+                    try { DrawnRow late; try { late = BuildRow(row); } catch (Exception ex) { own.Clear(); Failed(ex); late = FailedRow(row); } drawn[at] = late; stack.Children.RemoveAt(at); stack.Children.Insert(at, late.Element); } finally { _live = before; }
                 }
                 foreach (var update in own) update();
             });
@@ -117,6 +134,22 @@ public sealed partial class SettingsWindow
         });
     }
     private Border CardFrame(UIElement child) => new() { Child = child, Background = UI.Brush(_palette.Card), BorderBrush = UI.Brush(_palette.CardLine), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8) };
+
+    // What a part of the page threw goes to the app's log, as what an event throws does. Without a window on screen (checks) it stops there.
+    private void Failed(Exception error)
+    {
+        if (!IsVisible) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error);
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () => System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error));
+    }
+    private DrawnRow FailedRow(RowSpec row)
+    {
+        string title = row.TitleNow is null ? row.Title : "";
+        var words = TextLine(title.Length > 0 ? Loc.T($"“{title}”无法显示", $"{title} could not be shown") : Loc.T("这一项无法显示", "This setting could not be shown"), 13, TextSecondary); words.TextWrapping = TextWrapping.Wrap; words.VerticalAlignment = VerticalAlignment.Center;
+        var again = TextLink(Loc.T("重试", "Try again"), Rebuild); again.Margin = new Thickness(12, 0, 0, 0); DockPanel.SetDock(again, Dock.Right);
+        var line = new DockPanel { MinHeight = 32 }; line.Children.Add(again); line.Children.Add(words);
+        var frame = new RowFrame { Child = line, Padding = new Thickness(RowSide, 8, RowSide, 8), BorderBrush = UI.Brush(_palette.RowDivider), Background = Brushes.Transparent, BorderThickness = new Thickness(0, 0, 0, 1) };
+        return _drawn[row.Id] = new(row, frame, null, null, null);
+    }
 
     private DrawnRow BuildRow(RowSpec row)
     {
@@ -537,7 +570,13 @@ public sealed partial class SettingsWindow
         {
             if (!box.IsModified()) return;
             box.MarkClean();
-            if (TypedNumber.Parse(box.Text, unit) is { } typed) { var (low, high) = limits(); double next = Math.Clamp(typed, low, high); if (next != get() || !string.IsNullOrEmpty(words?.Invoke())) put(next); }
+            if (TypedNumber.Parse(box.Text, unit) is { } typed)
+            {
+                var (low, high) = limits(); double next = Math.Clamp(typed, low, high); string its = unit == "%" ? "%" : unit.Length > 0 ? " " + unit : "";
+                if (next != typed) Toast(Loc.T($"“{title}”的范围是 {Write(low)}–{Write(high)}{its}，已设为 {Write(next)}{its}", $"{title} can be {Write(low)}–{Write(high)}{its}. Set to {Write(next)}{its}."));
+                if (next != get() || !string.IsNullOrEmpty(words?.Invoke())) put(next);
+            }
+            else Toast(Loc.T($"“{title}”需要输入数字，没有更改", $"{title} needs a number. Nothing was changed."));
             Show();
         }
         box.LostKeyboardFocus += (_, _) => Commit();
@@ -594,20 +633,27 @@ public sealed partial class SettingsWindow
     private static RowSpec CustomRow(string id, string title, Func<(FrameworkElement Element, Action? Update)> make, RowValue? value = null) => new(id, title)
     { Value = value, Control = _ => { var (element, update) = make(); return new(element, update ?? (() => { })); } };
     // Several values under one control: the transparency of the whole surface over that of its parts, a page's preset sizes.
-    private void SetRows(IEnumerable<(RowSpec Row, object? Value)> values) => SetRows(values.Select(one => (one.Row, (Func<DeckSettings, object?>)(_ => one.Value))));
-    // before and after: what is written to the settings besides the rows.
-    private void SetRows(IEnumerable<(RowSpec Row, Func<DeckSettings, object?> Value)> values, Action<DeckSettings>? before = null, Action<DeckSettings>? after = null)
+    private void SetRows(IEnumerable<(RowSpec Row, object? Value)> values)
     {
-        var list = values.Where(one => one.Row.Value is not null).ToList();
-        foreach (var (row, value) in list.Where(one => one.Row.Value!.Outside)) row.Value!.Set(S, value(S));
-        var inside = list.Where(one => !one.Row.Value!.Outside).ToList();
-        Action write = () => Change(s => { before?.Invoke(s); foreach (var (row, value) in inside) row.Value!.Set(s, value(s)); after?.Invoke(s); }, inside.Count == 0 ? DeckRefresh.None : inside.All(one => one.Row.Value!.Refresh == inside[0].Row.Value!.Refresh) ? inside[0].Row.Value!.Refresh : DeckRefresh.All);
-        foreach (var around in inside.Select(one => one.Row.Value!.Around).OfType<Action<Action>>().Distinct()) { var within = write; write = () => around(within); }
-        if (inside.Count > 0 || before is not null || after is not null) write();
-        // What several rows ask for, such as building the window again, is done once.
-        foreach (var changed in list.Select(one => one.Row.Changed).OfType<Action>().Distinct()) changed();
-        RefreshRows();
+        var list = values.Where(one => one.Row.Value is not null).ToList(); var next = S.Copy();
+        foreach (var (row, value) in list) if (!row.Value!.Outside) row.Value.Set(next, value);
+        WriteRows([.. list.Select(one => one.Row)], next, [.. list.Where(one => one.Row.Value!.Outside)]);
     }
+    // next: the settings with the rows' values in them. outside: the values of those kept elsewhere.
+    private void WriteRows(IReadOnlyList<RowSpec> rows, DeckSettings next, IReadOnlyList<(RowSpec Row, object? Value)> outside) => OnceRefreshed(() =>
+    {
+        foreach (var (row, value) in outside) row.Value!.Set(S, value);
+        var inside = rows.Where(row => !row.Value!.Outside).Select(row => row.Value!).ToList();
+        if (inside.Count > 0 || !RowValue.Same(S, next))
+        {
+            bool alike = inside.Count > 0 && inside.All(value => value.Refresh == inside[0].Refresh) && next.CurrentProfile == S.CurrentProfile;
+            Action write = () => Write(next, alike ? inside[0].Refresh : DeckRefresh.All);
+            foreach (var around in inside.Select(value => value.Around).OfType<Action<Action>>().Distinct()) { var within = write; write = () => around(within); }
+            write();
+        }
+        // What several rows ask for, such as building the window again, is done once.
+        foreach (var changed in rows.Select(row => row.Changed).OfType<Action>().Distinct()) changed();
+    });
 
     // A colored text button inside or beside running text.
     private Button TextLink(string text, Action act, double size = 13)

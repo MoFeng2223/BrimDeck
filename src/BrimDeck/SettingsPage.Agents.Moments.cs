@@ -29,7 +29,7 @@ public sealed partial class SettingsWindow
     {
         if (id == _agentStyleShown) return;
         // What could still be taken back was of the style shown before.
-        _toastLayer.Children.Clear(); _toastTimer?.Stop(); _toast = null;
+        ForgetToast();
         _agentStyleShown = id; RefreshRows();
     }
     private void LeaveMoments() { _momentsOpen.Clear(); if (_agentStyleShown is not null) ShowStyle(null); }

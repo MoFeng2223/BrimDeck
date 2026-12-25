@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
 using BrimDeck.Core;
@@ -12,12 +13,17 @@ namespace BrimDeck;
 // profiles while an app runs or is in front (SettingsPage.Profiles.Rules.cs). All of it is shared by every profile.
 public sealed partial class SettingsWindow
 {
+    // Before another profile comes into use: what is typed in a field and not yet taken still belongs to this one.
+    internal void FinishEditing()
+    {
+        if (IsLoaded && Keyboard.FocusedElement is TextBoxBase or PasswordBox && Keyboard.FocusedElement is DependencyObject field && _content.IsAncestorOf(field)) RootVisual.Focus();
+    }
     // A rule switched profiles, the user chose another one, or the list changed: the open page follows.
     internal void ProfilesChanged()
     {
         if (!IsLoaded) return;
         if (_preview) EndPreview();
-        DropUndo(); Rebuild();
+        DropUndo(_app.SwitchingByRule); Rebuild();
     }
 
     private PageSpec ProfilePage()

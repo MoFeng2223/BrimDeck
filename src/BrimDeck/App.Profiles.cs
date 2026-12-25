@@ -98,6 +98,7 @@ public partial class App
     {
         if (Profiles.Find(Settings, id) is null) return;
         if (id == Settings.CurrentProfile) { if (Settings.ReturnProfile is not null) KeepProfile(); return; }
+        _settingsWindow?.FinishEditing();
         var settings = Profiles.Switch(Settings, id);
         settings.ReturnProfile = null;
         UpdateSettings(settings);
@@ -221,7 +222,15 @@ public partial class App
     }
     // The rule last acted on: a rule that keeps holding is not acted on again, so a profile the user picked meanwhile stays.
     private ProfileRule? _appliedRule;
+    // While a rule that began or ended switches them.
+    internal bool SwitchingByRule { get; private set; }
     private void RuleChanged(ProfileRule? next)
+    {
+        _settingsWindow?.FinishEditing();
+        SwitchingByRule = true;
+        try { ApplyRule(next); } finally { SwitchingByRule = false; }
+    }
+    private void ApplyRule(ProfileRule? next)
     {
         var previous = _appliedRule;
         PlannerTrace.Note($"profile rule {previous?.Name ?? "-"} -> {next?.Name ?? "-"}");

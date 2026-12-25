@@ -86,7 +86,7 @@ public sealed partial class SettingsWindow
                 // Each style keeps a size of its own; the rows of the style in use show.
                 Sides("Weather", s => s.WeatherWidth, (s, v) => s.WeatherWidth = v, s => s.WeatherHeight, (s, v) => s.WeatherHeight = v);
                 Sides("WeatherDot", s => s.WeatherDotWidth, (s, v) => s.WeatherDotWidth = v, s => s.WeatherDotHeight, (s, v) => s.WeatherDotHeight = v);
-                foreach (var row in rows) { bool dot = row.Id.EndsWith("Dot", StringComparison.Ordinal); row.ShowIf(s => (s.Weather.Style == WeatherViewStyle.DotMatrix) == dot); if (dot) row.NotSearched(); }
+                foreach (var row in rows) { bool dot = row.Id.EndsWith("Dot", StringComparison.Ordinal); row.ShowIf(s => (s.Weather.Style == WeatherViewStyle.DotMatrix) == dot).SearchedWhileShown(); }
                 break;
         }
         return new()
