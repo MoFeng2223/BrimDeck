@@ -1,10 +1,14 @@
 src/BrimDeck/MarkedLine.cs
   s_c1bba41d2ee4d6::t_7fe5a249fb98ce 82-107
+  s_c1bba41d2ee4d6::t_d9801e47c8cc2a 82-107
 src/BrimDeck/UsagePanel.cs
   s_c1bba41d2ee4d6::t_7fe5a249fb98ce 887-891,896,904
+  s_c1bba41d2ee4d6::t_d9801e47c8cc2a 887-891,896,904
 tests/BrimDeck.IslandChecks/TextPlacementChecks.cs
   s_c1bba41d2ee4d6::t_7fe5a249fb98ce 238-251,287-298
   s_c1bba41d2ee4d6::t_0ad8aebf0ce234 299-300
+  h_77b547a3ff5b7d 238-245,247-251,287-298,299-300
+  s_c1bba41d2ee4d6::t_53c83e69873ff2 246
 ---
 {
   "schema_version": "authorship/3.0.0",
@@ -12,6 +16,9 @@ tests/BrimDeck.IslandChecks/TextPlacementChecks.cs
   "base_commit_sha": "57935dde5106d74f740814166cb02a5f071dc626",
   "prompts": {},
   "humans": {
+    "h_77b547a3ff5b7d": {
+      "author": "y00812621 <yuhao84@huawei.com>"
+    },
     "h_dc4d9c798f1bc1": {
       "author": "MoFeng2223 <MoFeng2223@gmail.com>"
     }
