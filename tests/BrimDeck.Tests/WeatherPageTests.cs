@@ -425,5 +425,16 @@ static class WeatherPageTests
             trial.WeatherWidth == 760 && trial.WeatherHeight == 350 && trial.Profiles[0].Values?["WeatherHeight"]?.GetValue<double>() == 350
             && chosen.WeatherHeight == 330 && noLocation.WeatherSelected == 0
             && new WeatherSettings().SourceFor(new City("杭州", 30.27, 120.15)) == WeatherSettings.AutoSource);
+
+        string language = Loc.Language;
+        try
+        {
+            Loc.Use("zh-CN");
+            bool chinese = City.AboveOf("朝阳区 · 长春市 · 吉林省 · 中国") == "吉林省 长春市" && City.AboveOf("伦敦 · 英格兰 · 英国") == "英国 英格兰" && City.AboveOf("北京市 · 中国") == "" && City.AboveOf("北京市") == "";
+            Loc.Use("en-US");
+            check("Saved cities: the levels above a name tell places of the same name apart, larger first in Chinese and last in English, without China",
+                chinese && City.AboveOf("London · England · United Kingdom") == "England, United Kingdom" && City.AboveOf("Chaoyang · China") == "");
+        }
+        finally { Loc.Use(language); }
     }
 }

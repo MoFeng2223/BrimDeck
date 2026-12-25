@@ -18,14 +18,33 @@ namespace BrimDeck;
 public sealed partial class SettingsWindow
 {
     // The list of a DropDownButton, with a search field over it: items as they stand while nothing is typed, and what find gives
-    // for the words typed. current is brought into view as it opens. A list wider than the button ends where the button does.
-    private Action SearchMenu(DropDownButton select, string hint, double width, StackPanel items, Button? current, Func<string, IEnumerable<Button>> find)
+    // for the words typed; more: rows that follow items, made a few at a time once the menu is open. current is brought into view as it
+    // opens. A list wider than the button ends where the button does.
+    private Action SearchMenu(DropDownButton select, string hint, double width, StackPanel items, Button? current, Func<string, IEnumerable<Button>> find, IEnumerable<UIElement>? more = null)
     {
         var layer = _sourceLayer;
         var scroll = _scroll;
         var field = SearchField(hint, out var input);
         field.Margin = new Thickness(2, 2, 2, 5);
-        var original = items.Children.Cast<UIElement>().ToArray();
+        var original = items.Children.Cast<UIElement>().ToList();
+        // The rows of a long list after the first ones are made while the menu is open, a few at a time.
+        var rest = more?.GetEnumerator();
+        void MakeRows(Func<bool> enough)
+        {
+            while (rest is not null && !enough())
+            {
+                if (!rest.MoveNext()) { rest = null; return; }
+                original.Add(rest.Current); if (string.IsNullOrWhiteSpace(input.Text)) items.Children.Add(rest.Current);
+            }
+        }
+        void MakeRest()
+        {
+            if (select.CloseMenu is null) return;
+            long began = System.Diagnostics.Stopwatch.GetTimestamp();
+            using (OwnFonts()) MakeRows(() => System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds >= 6);
+            if (rest is not null) Dispatcher.BeginInvoke(DispatcherPriority.Background, MakeRest);
+        }
+        MakeRows(() => original.Count > MenuRows + 1);
         var empty = TextLine(Loc.T("没有匹配的结果", "No matches"), 12, TextSecondary);
         empty.Margin = new Thickness(10, 8, 10, 8);
         // Only the results scroll. Keep the search field in reach even when the selected source is far down the list.
@@ -157,6 +176,7 @@ public sealed partial class SettingsWindow
             {
                 if (select.CloseMenu is not null && input.Text.Length == 0) current?.BringIntoView();
             });
+            if (rest is not null) Dispatcher.BeginInvoke(DispatcherPriority.Background, MakeRest);
         };
     }
     private const int MenuRows = 10;

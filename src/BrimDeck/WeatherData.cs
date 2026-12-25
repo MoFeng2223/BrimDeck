@@ -34,11 +34,12 @@ internal static class WeatherData
     private static readonly Dictionary<string,DateTimeOffset> Written=new(StringComparer.Ordinal);
     private static readonly Dictionary<string, WeatherSnapshot> Snapshots = new(StringComparer.Ordinal);
     private static string _autoKey = "";
-    private static int _started;
+    private static readonly Lazy<bool> Started = new(Restore);
     // 进程内只做一次：清理过期缓存条目、恢复当日请求计数。
-    internal static void Start()
+    // 可以在任何线程调用；另一线程正在做时等它做完，因此返回后自动定位指针一定可用。
+    internal static void Start() => _ = Started.Value;
+    private static bool Restore()
     {
-        if(Interlocked.Exchange(ref _started,1)==1)return;
         WeatherFiles.Ensure(WeatherFiles.Snapshots);
         WeatherCache.Prune(TimeSpan.FromDays(14));
         RequestGate.Restore();
@@ -50,6 +51,7 @@ internal static class WeatherData
             if(File.Exists(pointer)&&JsonSerializer.Deserialize<SnapshotFile>(File.ReadAllText(pointer),WeatherJson) is { Key.Length:>0 } entry)_autoKey=entry.Key;
         }
         catch { }
+        return true;
     }
     internal static State Load(Func<DeckSettings> settings)
     {

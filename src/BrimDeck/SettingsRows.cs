@@ -260,7 +260,7 @@ public sealed partial class SettingsWindow
                     if (row.Label.DesiredSize.Width + fit.Segments.DesiredSize.Width + 48 > row.Element.ActualWidth - row.Element.Padding.Left - row.Element.Padding.Right) tight = true;
                     fit.Segments.Visibility = was;
                 }
-                foreach (var row in group) { row.Control!.Fit!.Segments.Visibility = tight ? Visibility.Collapsed : Visibility.Visible; row.Control.Fit.List.Visibility = tight ? Visibility.Visible : Visibility.Collapsed; }
+                foreach (var row in group) { if (tight) row.Control!.Fit!.Make?.Invoke(); row.Control!.Fit!.Segments.Visibility = tight ? Visibility.Collapsed : Visibility.Visible; row.Control.Fit.List.Visibility = tight ? Visibility.Visible : Visibility.Collapsed; }
             }
         }
     }
@@ -322,16 +322,29 @@ public sealed partial class SettingsWindow
     // A few choices side by side; a list where the row is too narrow for them.
     private RowSpec ChoiceRow<T>(string id, string title, (T Value, string Name)[] options, Func<DeckSettings, T> get, Action<DeckSettings, T> set) => ChoiceRow(id, title, options, Bind(get, set));
     // ask: a question before a choice is made; answered with false, the row stays as it is.
-    private RowSpec ChoiceRow<T>(string id, string title, (T Value, string Name)[] options, RowValue value, Func<T, bool>? ask = null) => new(id, title)
+    private RowSpec ChoiceRow<T>(string id, string title, (T Value, string Name)[] options, RowValue value, Func<T, bool>? ask = null) => ChoiceRow(id, title, Boxed(options), value, ask is null ? null : now => ask((T)now!));
+    // The rows' own code knows the values as objects: compiled for each type of value, it took some 10 ms the first time each was shown.
+    private static (object? Value, string Name)[] Boxed<T>((T Value, string Name)[] options)
+    {
+        var boxed = new (object?, string)[options.Length];
+        for (int i = 0; i < options.Length; i++) boxed[i] = (options[i].Value, options[i].Name);
+        return boxed;
+    }
+    private RowSpec ChoiceRow(string id, string title, (object? Value, string Name)[] options, RowValue value, Func<object?, bool>? ask) => new(id, title)
     {
         Value = value, OptionText = now => options.FirstOrDefault(option => Equals(option.Value, now)).Name ?? Loc.T("自定义", "Custom"), OptionWords = [.. options.Select(option => option.Name)],
         Control = row =>
         {
-            void Choose(T now) { if (ask?.Invoke(now) == false) RefreshRows(); else SetRow(row, now); }
-            var (segments, showSegments) = Segments(title, options, Choose); var (list, showList) = DropDown(title, () => options, Choose);
-            list.Visibility = Visibility.Collapsed; list.HorizontalAlignment = HorizontalAlignment.Right;
+            void Choose(object? now) { if (ask?.Invoke(now) == false) RefreshRows(); else SetRow(row, now); }
+            var (segments, showSegments) = Segments(title, options, Choose); Action<object?>? showList = null;
+            var list = new Border { Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Right };
+            void MakeList()
+            {
+                if (showList is not null) return;
+                using (OwnFonts()) { (list.Child, showList) = DropDown(title, () => options, Choose); showList(ValueOf(row)); }
+            }
             var both = new Grid(); both.Children.Add(segments); both.Children.Add(list);
-            return new(both, () => { var now = ValueOf(row); showSegments(now); showList(now); }, Fit: new(string.Join('|', options.Select(option => option.Name)), segments, list));
+            return new(both, () => { var now = ValueOf(row); showSegments(now); showList?.Invoke(now); }, Fit: new(string.Join('|', options.Select(option => option.Name)), segments, list, MakeList));
         }
     };
     // The choices as a segmented control, and what shows the chosen one (none where nothing matches).
@@ -354,26 +367,34 @@ public sealed partial class SettingsWindow
     }
 
     // A drop-down list. options is asked again each time the list opens and on each refresh, for choices that depend on other settings;
-    // hint: a search field over a long list. An option with a reason cannot be chosen now.
+    // hint: a search field over a long list. blocked: why an option cannot be chosen now (null for one that can).
     private RowSpec ListRow<T>(string id, string title, (T Value, string Name)[] options, Func<DeckSettings, T> get, Action<DeckSettings, T> set, string? hint = null) => ListRow(id, title, () => options, Bind(get, set), hint);
-    private RowSpec ListRow<T>(string id, string title, Func<(T Value, string Name)[]> options, RowValue value, string? hint = null) => new(id, title)
+    private RowSpec ListRow<T>(string id, string title, Func<(T Value, string Name)[]> options, RowValue value, string? hint = null, Func<T, string?>? blocked = null)
+        => ListRow(id, title, () => Boxed(options()), value, hint, blocked is null ? null : now => blocked((T)now!));
+    private RowSpec ListRow(string id, string title, Func<(object? Value, string Name)[]> options, RowValue value, string? hint, Func<object?, string?>? blocked) => new(id, title)
     {
         Value = value, OptionText = now => options().FirstOrDefault(option => Equals(option.Value, now)).Name ?? now?.ToString() ?? "", OptionWords = hint is null ? [.. options().Select(option => option.Name)] : [],
-        Control = row => { var (list, show) = hint is null ? DropDown(title, options, now => SetRow(row, now)) : SearchedList(title, hint, options, now => SetRow(row, now)); return new(list, () => show(ValueOf(row))); }
+        Control = row => { var (list, show) = hint is null ? DropDown(title, options, now => SetRow(row, now), blocked) : SearchedList(title, hint, options, now => SetRow(row, now)); return new(list, () => show(ValueOf(row))); }
     };
-    private (FrameworkElement Element, Action<object?> Show) DropDown<T>(string title, Func<(T Value, string Name)[]> options, Action<T> chosen)
+    private (FrameworkElement Element, Action<object?> Show) DropDown<T>(string title, Func<(T Value, string Name)[]> options, Action<T> chosen, Func<T, string?>? blocked = null)
     {
         var combo = new ComboBox { Style = (Style)FindResource("SettingsCombo"), Height = 30, MinWidth = 150, MaxWidth = 280, FontSize = 12.5 };
         AutomationProperties.SetName(combo, title); PopupMotion.Attach(combo);
-        bool filling = false; (T Value, string Name)[] shown = [];
+        bool filling = false; (T Value, string Name)[] shown = []; string?[] reasons = [];
         void Show(object? now)
         {
             if (combo.IsDropDownOpen) return;
             filling = true;
-            var next = options();
-            if (!shown.Select(option => option.Name).SequenceEqual(next.Select(option => option.Name)))
+            var next = options(); string?[] nextReasons = blocked is null ? [] : [.. next.Select(option => blocked(option.Value))];
+            if (!shown.Select(option => option.Name).SequenceEqual(next.Select(option => option.Name)) || !reasons.SequenceEqual(nextReasons))
             {
-                combo.ItemsSource = next.Select(option => option.Name).ToList();
+                reasons = nextReasons;
+                // An item of its own can be disabled, which the arrow keys pass over as well.
+                combo.ItemsSource = blocked is null ? next.Select(option => option.Name).ToList() : next.Select((option, i) =>
+                {
+                    var item = new ComboBoxItem { Content = option.Name, IsEnabled = reasons[i] is null, Opacity = reasons[i] is null ? 1 : .42, ToolTip = reasons[i] };
+                    ToolTipService.SetShowOnDisabled(item, true); return item;
+                }).ToList();
                 // As wide as its longest choice, so it does not change width with the choice.
                 // Measuring is slow over many choices; the widest is among the few with the most characters, wide ones counted twice.
                 double widest = next.Length == 0 ? 0 : next.OrderByDescending(option => option.Name.Sum(c => c > 0x2E7F ? 2 : 1)).Take(3).Max(option => { var words = TextLine(option.Name, 12.5); words.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); return words.DesiredSize.Width; });

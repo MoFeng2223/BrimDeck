@@ -106,7 +106,7 @@ internal sealed partial class Renderer
         const double width = 960, height = 1100, scale = 1.5;
         _settings.Theme = SettingsTheme.Dark;
         var window = new BrimDeck.SettingsWindow(app);
-        window.ShowPage(23);
+        window.Go(new(BrimDeck.SettingsPage.Planner));
         var root = window.RootVisual;
         var resources = window.Resources; window.Content = null; root.Resources = resources;
         TextOptions.SetTextFormattingMode(root, TextFormattingMode.Ideal);

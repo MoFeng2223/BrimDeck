@@ -6,12 +6,16 @@ using BrimDeck;
 namespace ReadmeMedia;
 
 // How long the settings window holds its thread while pages are opened, for checking, not for the README; runs only when named
-// (settings-speed). A real window off the screen goes through every page twice. For each page: when its first screen stood, when it was
+// (settings-speed). A real window off the screen goes through every page twice, or through those named in BRIMDECK_SETTINGS_SHOTS,
+// separated by semicolons. For each page: when its first screen stood, when it was
 // complete, and the longest single turn of the thread, layout and drawing included; turns over 30 ms are named.
 internal sealed partial class Renderer
 {
     private async Task SettingsSpeedScene()
     {
+        SettingsWindowData();
+        var named = (Environment.GetEnvironmentVariable("BRIMDECK_SETTINGS_SHOTS") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(name => Enum.Parse<BrimDeck.SettingsPage>(name)).ToList();
+        var pages = named.Count > 0 ? named : [.. Enum.GetValues<BrimDeck.SettingsPage>(), BrimDeck.SettingsPage.Features];
         var clock = Stopwatch.StartNew();
         var window = new SettingsWindow(app) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, Width = 1040, Height = 780, ShowActivated = false, ShowInTaskbar = false };
         long made = clock.ElapsedMilliseconds; window.Show();
@@ -32,7 +36,7 @@ internal sealed partial class Renderer
         try
         {
             for (int round = 0; round < 2; round++)
-                foreach (var page in Enum.GetValues<BrimDeck.SettingsPage>().Append(BrimDeck.SettingsPage.Features))
+                foreach (var page in pages)
                 {
                     if (window.Place.Page == page && Shown()) continue;
                     longest = 0; which = ""; over.Clear(); clock.Restart();

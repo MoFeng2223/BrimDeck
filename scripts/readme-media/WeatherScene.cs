@@ -508,7 +508,7 @@ internal sealed partial class Renderer
     {
         _settings.Theme = SettingsTheme.Dark;
         var window = new SettingsWindow(app);
-        window.ShowPage(24);
+        window.Go(new(BrimDeck.SettingsPage.Weather));
         var root = window.RootVisual;
         var resources = window.Resources;
         window.Content = null;
@@ -519,9 +519,9 @@ internal sealed partial class Renderer
         root.UpdateLayout();
         // The page's own rows, not the window's list of pages.
         await Align("weather-settings", (FrameworkElement)Program.Field(window, "_content")!, root);
-        // The planner's page for comparison: its title row "收起时显示" with a button after it and its outlined buttons are the
-        // settings window's own (SectionTitle, ActionButton), as on the weather page.
-        window.ShowPage(23);
+        // The planner's page for comparison: its section titles and its outlined buttons are the settings window's
+        // own, as on the weather page.
+        window.Go(new(BrimDeck.SettingsPage.Planner));
         root.Measure(new Size(960, 1320)); root.Arrange(new Rect(0, 0, 960, 1320));
         await Settle();
         root.UpdateLayout();

@@ -14,9 +14,19 @@ namespace ReadmeMedia;
 // "all" draws every page. "row=id" goes to a row; "find=words" types them into the search field.
 internal sealed partial class Renderer
 {
+    // What the pages that read something show in every picture and timing.
+    private void SettingsWindowData()
+    {
+        // Nothing is located or fetched for the weather page.
+        Type.GetType("BrimDeck.WeatherData, BrimDeck")!.GetProperty("Offline", Program.Any)!.SetValue(null, true);
+        // The planner's calendars as in China, whatever the time zone of this PC.
+        DeckTime.Use("China Standard Time"); BrimDeck.Core.Agenda.AgendaLocale.Use(_settings, "CN");
+    }
+
     private async Task SettingsWindowScene()
     {
         _settings.Animations = false;
+        SettingsWindowData();
         string asked = Environment.GetEnvironmentVariable("BRIMDECK_SETTINGS_SHOTS") is { Length: > 0 } given ? given : "all";
         foreach (var shot in asked.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {

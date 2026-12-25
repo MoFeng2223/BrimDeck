@@ -131,6 +131,12 @@ public sealed record City(string Name, double Latitude, double Longitude, string
         if (levels.Length > 2) levels = levels[..2];
         return levels.Any(level => level.Any(c => c is >= '\u3400' and <= '\u9FFF')) ? string.Concat(Enumerable.Reverse(levels)) : string.Join(", ", levels);
     }
+    // The levels above a place's own name, without China, as the interface's language writes them: "英国 英格兰", "England, United Kingdom".
+    public static string AboveOf(string full)
+    {
+        var levels = SplitLevels(full).Skip(1).Where(level => level is not ("中国" or "China"));
+        return Loc.IsEnglish ? string.Join(", ", levels) : string.Join(" ", levels.Reverse());
+    }
     public static string FirstOf(string full)
     {
         var levels = SplitLevels(full);
@@ -194,8 +200,6 @@ public sealed class WeatherSettings
     [JsonIgnore]
     public bool HeFengKeyConfigured => WeatherSecrets.HasKey;
     public string HeFengHost { get; set; } = "";
-    [JsonIgnore]
-    public bool HeFengReady => HeFengKeyConfigured && HeFengHost.Trim().Length > 0;
     // The source asked for: the chosen one, or "auto", which the weather data turns per place into Xiaomi Weather (a place in
     // China) or Open-Meteo (WeatherRoute). The place does not change the answer: the snapshots of a place are kept under it.
     public string SourceFor(City? city) => Source is "hefeng" ? Source : AutoSource;

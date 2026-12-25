@@ -78,10 +78,13 @@ internal sealed class AgendaCenter : IDisposable
     public int Unreadable { get; private set; }
     public string FolderPath => _folder.RootPath;
 
-    // The bytes of a picture of the day's note: one not written yet from the book, else read from the note's files. Null when it
-    // cannot be found or read.
-    public byte[]? NotePicture(DateOnly day, AgendaPicture picture)
-        => Book.PendingPicture(picture.Key) ?? _folder.ReadPictures(_ledger.NotePaths(day)).GetValueOrDefault(picture.Key);
+    // The bytes of the notes' pictures that are in their files, for data written out off this thread: where each note is kept is looked
+    // up now, its files read when asked for.
+    public Func<DateOnly, AgendaPicture, byte[]?> PictureReader(AgendaData data)
+    {
+        var paths = data.NotePictures.Keys.ToDictionary(day => day, _ledger.NotePaths);
+        return (day, picture) => _folder.ReadPictures(paths.GetValueOrDefault(day) ?? []).GetValueOrDefault(picture.Key);
+    }
 
     // Every picture of the day's note that can be found, by Key, read at once (to show the note).
     public Dictionary<string, byte[]> NotePictures(DateOnly day)

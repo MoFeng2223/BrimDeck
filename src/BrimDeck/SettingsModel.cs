@@ -99,7 +99,8 @@ internal sealed record RowMessage(string Text, MessageKind Kind = MessageKind.Pl
 // A row's control: the element, and what brings it up to date with the settings. Wide: it takes the sliders' column. Fit: a
 // segmented control that a drop-down can stand in for where the row is too narrow (SettingsRows.FitRows).
 internal sealed record RowControl(FrameworkElement Element, Action Update, bool Wide = false, SegmentFit? Fit = null);
-internal sealed record SegmentFit(string Key, FrameworkElement Segments, FrameworkElement List);
+// Make: makes the list, the first time it is needed.
+internal sealed record SegmentFit(string Key, FrameworkElement Segments, FrameworkElement List, Action? Make = null);
 
 internal sealed class RowSpec(string id, string title)
 {

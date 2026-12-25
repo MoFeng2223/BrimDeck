@@ -46,7 +46,7 @@ public partial class MainWindow
         _liveWeather = key is null ? null : WeatherLive.Acquire(key, () => app.Settings.Weather, CompactWeatherChanged);
     }
 
-    private static WeatherLive.Selection? WeatherSelection(DeckSettings settings)
+    internal static WeatherLive.Selection? WeatherSelection(DeckSettings settings)
     {
         var city = settings.WeatherCities.ElementAtOrDefault(settings.WeatherSelected);
         // No city chosen means the current location.

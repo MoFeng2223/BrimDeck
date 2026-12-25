@@ -416,7 +416,9 @@ public sealed partial class SettingsWindow
     // The collapsed view (style cards, clock tiles) and the quotas page (default color swatches) show theme colors too.
     internal void PanelThemeChanged(bool onlyThemePage = false)
     {
-        if (!IsLoaded || (onlyThemePage ? !On(ThemePage) : !On(1, 3, ThemePage, MonitorSettingsPage, WeatherSettingsPage))) return;
+        if (!IsLoaded) return;
+        // The other pages' previews follow the theme with their rows.
+        if (onlyThemePage ? !On(ThemePage) : !On(1, 3, ThemePage, MonitorSettingsPage)) { RefreshRows(); return; }
         _themesFresh = On(ThemePage); Rebuild();
     }
 

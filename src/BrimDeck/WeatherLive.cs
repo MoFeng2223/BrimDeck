@@ -99,18 +99,23 @@ internal sealed class WeatherLive
     private static bool _restored;
     private bool _running;
 
-    private static void Restore()
+    private static void Restore() { if (!_restored) Take(ReadSaved()); }
+    private static Saved? ReadSaved()
+    {
+        try
+        {
+            return File.Exists(SavedPath) && JsonSerializer.Deserialize<Saved>(File.ReadAllText(SavedPath)) is { City: not null, Value: not null } saved &&
+                double.IsFinite(saved.Value.Temperature) && saved.Value.At <= DateTimeOffset.UtcNow.AddMinutes(5) ? saved : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
+    }
+    private static void Take(Saved? saved)
     {
         if (_restored) return;
         _restored = true;
-        try
-        {
-            if (!File.Exists(SavedPath) || JsonSerializer.Deserialize<Saved>(File.ReadAllText(SavedPath)) is not { City: not null, Value: not null } saved ||
-                !double.IsFinite(saved.Value.Temperature) || saved.Value.At > DateTimeOffset.UtcNow.AddMinutes(5)) return;
-            _recent ??= (saved.City, saved.Source, saved.Value);
-            if (saved.LocatedAt is { } at) _lastLocation ??= (saved.City, at);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
+        if (saved is null) return;
+        _recent ??= (saved.City, saved.Source, saved.Value);
+        if (saved.LocatedAt is { } at) _lastLocation ??= (saved.City, at);
     }
 
     internal static void Located(City city) => _lastLocation = (city, DateTimeOffset.UtcNow);
@@ -258,6 +263,13 @@ internal sealed class WeatherLive
         Restore();
         var cached = CachedReading(selection);
         return ChooseReading(cached?.City, selection.Source, cached?.Value, DateTimeOffset.UtcNow, out _);
+    }
+    // The same for the settings window, which the files must not hold up: asked on the dispatcher, read off it.
+    internal static async Task<Reading?> ForPreviewAsync(Selection selection)
+    {
+        if (!_restored) Take(await Task.Run(ReadSaved));
+        return CachedReading(selection) is { } cached
+            ? await Task.Run(() => ChooseReading(cached.City, selection.Source, cached.Value, DateTimeOffset.UtcNow, out _)) : null;
     }
 
     // Only the displayed value can come from the forecast. Latest and compact-current.json always keep the observation.

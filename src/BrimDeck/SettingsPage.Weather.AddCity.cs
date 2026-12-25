@@ -12,7 +12,6 @@ namespace BrimDeck;
 // The window that adds a city (dev notes, 11.1): the search box, and under it the places found. The places whose names answer
 // the words come one to a row (the name, the levels above it, what it is), the first chosen from the start with "Enter" beside
 // it; under a line, the level below the first, three to a line. A click or Enter adds the place, the arrow keys move the choice.
-// No sentence explains any of it.
 public sealed partial class SettingsWindow
 {
     private const double AddCityListHeight = 340, AddCityRow = 50, AddCityCell = 30;
@@ -25,9 +24,8 @@ public sealed partial class SettingsWindow
         if (FrontDialog()) return;
         _addCitySelects = select;
         var shell = SyncDialog(Loc.T("添加城市", "Add city"), 520);
-        _addCity = shell.Window;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(_app.Lifetime.Token);
-        shell.Window.Closed += (_, _) => { stop.Cancel(); _addCity = null; };
+        shell.Window.Closed += (_, _) => stop.Cancel();
         var box = FillAddCity(shell.Body, shell.Window.Close, stop.Token);
         shell.Window.Loaded += (_, _) => box.Focus();
         shell.Window.ShowModal();
@@ -59,6 +57,12 @@ public sealed partial class SettingsWindow
         var spinner = new Path { Data = Geometry.Parse("M 8,1.6 A 6.4,6.4 0 1 1 1.6,8"), Stroke = (Brush)FindResource("SettingsAccent"), StrokeThickness = 2, StrokeStartLineCap = PenLineCap.Round,
             Width = 16, Height = 16, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0),
             IsHitTestVisible = false, Visibility = Visibility.Collapsed, RenderTransformOrigin = new Point(.5, .5), RenderTransform = turn };
+        bool full = S.WeatherCities.Count >= DeckSettings.MaxWeatherCities;
+        if (full)
+        {
+            var note = TextLine(CitiesFull, 12, _palette.CautionText); note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(0, 0, 0, 10);
+            body.Children.Add(note);
+        }
         body.Children.Add(new Grid { Children = { box, glass, spinner } });
 
         // The rows reach 8 past the field on each side, their words 8 in from their rounded fill. The list keeps its height, so the
@@ -69,38 +73,40 @@ public sealed partial class SettingsWindow
         NoticeFade.Foot(results, 28);
         body.Children.Add(results);
 
-        var state = WeatherData.Load(() => S);
         var choices = new List<(Place Place, Action<bool> Choose, FrameworkElement Face)>();
         int rowCount = 0, chosen = -1;
         bool composing = false;
+        CancellationTokenSource? pending = null;
         void Searching(bool on)
         {
             spinner.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
             if (on && Soft.Enabled) turn.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(0, 360, TimeSpan.FromMilliseconds(750)) { RepeatBehavior = RepeatBehavior.Forever });
             else { turn.BeginAnimation(RotateTransform.AngleProperty, null); turn.Angle = 0; }
         }
-        void Message(string text)
+        void Message(string text, bool again = false)
         {
             list.Children.Clear(); choices.Clear(); rowCount = 0; chosen = -1;
             var words = TextLine(text, 12, TextSecondary); words.Margin = new Thickness(8, 8, 8, 0); words.TextWrapping = TextWrapping.Wrap;
             list.Children.Add(words);
+            if (!again) return;
+            var retry = TextLink(Loc.T("重试", "Try again"), Search, 12); retry.HorizontalAlignment = HorizontalAlignment.Left; retry.Margin = new Thickness(8, 6, 8, 0);
+            list.Children.Add(retry);
         }
+        void Hint() => Message(Loc.T("输入名称后开始搜索", "Type a name to search"));
         // A city of a province's list has China Weather's name until it is added ("哈尔滨"): it is the saved city of its number
         // and name ("哈尔滨市 · 黑龙江省 · 中国").
         bool Saved(Place place)
         {
             string name = place.ToCity().Name;
-            return state.Cities.Any(city => string.Equals(city.Name, name, StringComparison.OrdinalIgnoreCase)
+            return S.WeatherCities.Any(city => string.Equals(city.Name, name, StringComparison.OrdinalIgnoreCase)
                 || place is { Kind: PlaceKind.City, Latitude: null, Code.Length: 9 } && city.LocationId == place.Code && city.Name.StartsWith(place.Name, StringComparison.Ordinal));
         }
         // A province is not added: its cities are.
         bool Addable(Place place) => place.Kind != PlaceKind.Province && !Saved(place);
-        bool full = state.Cities.Count >= DeckSettings.MaxWeatherCities;
-        string fullNote = Loc.T($"最多保存 {DeckSettings.MaxWeatherCities} 个城市，请先删除一个。", $"At most {DeckSettings.MaxWeatherCities} cities can be saved. Remove one first.");
 
         void Show(PlaceAnswer answer)
         {
-            if (answer.Unavailable) { Message(Loc.T("搜索暂时不可用", "Search is unavailable for now")); return; }
+            if (answer.Unavailable) { Message(Loc.T("搜索暂时不可用，请检查网络后重试。", "Search is unavailable for now. Check the network and try again."), again: true); return; }
             if (answer.Results.Places.Count == 0) { Message(Loc.T("没有找到这个地点", "No place of this name was found")); return; }
             list.Children.Clear(); choices.Clear(); chosen = -1;
             foreach (var place in answer.Results.Places) list.Children.Add(Row(place));
@@ -165,7 +171,7 @@ public sealed partial class SettingsWindow
         {
             var face = new Border { Child = content, Padding = padding, CornerRadius = new CornerRadius(6), Background = Brushes.Transparent };
             if (!Addable(place)) return face;
-            if (full) { face.Opacity = .5; face.ToolTip = fullNote; return face; }
+            if (full) { face.Opacity = .5; face.ToolTip = CitiesFull; return face; }
             face.Cursor = Cursors.Hand;
             face.MouseEnter += (_, _) => Paint(face, true);
             face.MouseLeave += (_, _) => Paint(face, false);
@@ -190,7 +196,7 @@ public sealed partial class SettingsWindow
 
         async Task Add(Place place)
         {
-            if (!Addable(place) || state.Cities.Count >= DeckSettings.MaxWeatherCities) return;
+            if (!Addable(place) || S.WeatherCities.Count >= DeckSettings.MaxWeatherCities) return;
             Place? ready = place;
             if (place.Latitude is null)
             {
@@ -203,13 +209,11 @@ public sealed partial class SettingsWindow
                 if (stop.IsCancellationRequested) return;
                 if (ready is null) { Message(Loc.T("暂时无法添加这个地点", "This place cannot be added for now")); return; }
             }
-            if (!Addable(ready) || state.Cities.Count >= DeckSettings.MaxWeatherCities) return;
-            state.Cities.Add(ready.ToCity());
-            if (_addCitySelects) state.Selected = state.Cities.Count - 1;
-            _app.QueueSave();
+            if (!Addable(ready) || S.WeatherCities.Count >= DeckSettings.MaxWeatherCities) return;
+            Change(s => { s.WeatherCities.Add(ready.ToCity()); if (_addCitySelects) s.WeatherSelected = s.WeatherCities.Count - 1; }, DeckRefresh.None);
             foreach (var deck in _app.Decks) deck.WeatherSelectionChanged();
-            _fillWeatherCities?.Invoke();
             close();
+            Toast(Loc.T($"已添加“{ready.Name}”", $"{ready.Name} added"));
         }
 
         // Up and down move the choice: a row at a time, and in the level below a line of three at a time, past the places already
@@ -237,7 +241,7 @@ public sealed partial class SettingsWindow
         };
 
         if (found is not null) { box.Text = typed; box.CaretIndex = typed.Length; Show(found); return box; }
-        CancellationTokenSource? pending = null;
+        Hint();
         // While an input method composes (the letters of pinyin stand in the box until the characters are chosen) nothing is
         // searched; the wait of 400 ms starts once the words are in. WPF raises a composition's start and updates as
         // PreviewTextInputStart and PreviewTextInputUpdate, and its end, the characters chosen, as PreviewTextInput.
@@ -258,7 +262,7 @@ public sealed partial class SettingsWindow
             pending = CancellationTokenSource.CreateLinkedTokenSource(stop);
             var token = pending.Token;
             string words = box.Text.Trim();
-            if (words.Length == 0) { list.Children.Clear(); choices.Clear(); chosen = -1; rowCount = 0; Searching(false); return; }
+            if (words.Length == 0) { Hint(); Searching(false); return; }
             Searching(true);
             try
             {
