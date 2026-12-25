@@ -171,6 +171,7 @@ internal static class SettingsSwitchChecks
             CheckMoments(window, settings);
             CheckRestores(window);
             CheckRules();
+            CheckPlaces(window);
             CheckPriceSearch(window, prices);
             CheckCloudyError(app, window);
             Console.WriteLine("PASS settings switches");
@@ -382,6 +383,56 @@ internal static class SettingsSwitchChecks
         SettingsWindow.PutBack(after, before, rows); after.Normalize();
         string[] left = [.. System.Text.Json.JsonSerializer.SerializeToNode(before)!.AsObject().Where(pair => !System.Text.Json.Nodes.JsonNode.DeepEquals(pair.Value, System.Text.Json.JsonSerializer.SerializeToNode(after)![pair.Key])).Select(pair => pair.Key)];
         Check(left.Length == 0, "Taking a restore back left changes: " + string.Join(", ", left));
+    }
+
+    // Links, the way back and the tabs, used while a page is still being built; what the window said before its page was up; a new language.
+    private static void CheckPlaces(SettingsWindow window)
+    {
+        T Field<T>(string name) => (T)typeof(SettingsWindow).GetField(name, Fields)!.GetValue(window)!;
+        object? Call(string name, params object?[] args) => typeof(SettingsWindow).GetMethods(Fields).Single(m => m.Name == name && m.GetParameters().Length == args.Length).Invoke(window, args);
+        bool Building() => (bool)typeof(SettingsWindow).GetProperty("Building", Fields)!.GetValue(window)!;
+        void Settled() { Until(() => !Building()); Pump(60); }
+        void Open(SettingsPlace place) { window.Go(place); Settled(); }
+        double Top() => Field<ScrollViewer>("_scroll").VerticalOffset;
+        bool InView(FrameworkElement element) { var scroll = Field<ScrollViewer>("_scroll"); double y = element.TranslatePoint(new Point(), scroll).Y; return y >= 0 && y < scroll.ViewportHeight; }
+
+        Open(new(SettingsPage.Agents));
+        var tools = Field<Dictionary<string, Border>>("_agentHosts");
+        string last = tools.MaxBy(tool => tool.Value.TranslatePoint(new Point(), Field<ScrollViewer>("_scroll")).Y).Key;
+        Open(new(SettingsPage.General));
+        Call("RevealAgent", last); Settled();
+        Check(InView(tools[last]) && Top() > 0, "A search for a tool did not reach it from another page.");
+        Open(new(SettingsPage.Controls, Row: "hk.ClickThrough"));
+        Check(InView((FrameworkElement)Tree(window).OfType<Border>().Single(b => AutomationProperties.GetAutomationId(b) == "row-hk.ClickThrough")), "A link to a row did not reach it.");
+
+        // Back twice before the page in between is up: that page is still where it was left.
+        Open(new(SettingsPage.General)); Open(new(SettingsPage.Window)); Open(new(SettingsPage.Controls));
+        Field<ScrollViewer>("_scroll").ScrollToVerticalOffset(400); Pump(30);
+        Call("Travel", -1); Call("Travel", -1); Settled(); Call("Travel", 1); Settled();
+        Check(window.Place.Page == SettingsPage.Window && Top() == 0, "A page passed on the way back took the place of the one before it.");
+        Call("Travel", 1); Settled();
+        Check(window.Place.Page == SettingsPage.Controls && Math.Abs(Top() - 400) < 1, "The way forward did not lead back to where the page was left.");
+
+        // A tab whose section is not made yet does not follow to the next page.
+        window.Go(new(SettingsPage.Notices)); typeof(SettingsWindow).GetField("_lateSection", Fields)!.SetValue(window, "other");
+        Open(new(SettingsPage.Controls, "gone")); Pump(500);
+        Check(Top() == 0, "A tab chosen on the page before moved the next one.");
+
+        window.SaveStatus("test", true); window.Rebuild(); Settled();
+        var status = Field<TextBlock>("_status");
+        Check(status.Text == "test", "Building the page again cleared what the window said.");
+        Open(new(SettingsPage.General));
+        Check(status.Text.Length == 0, "What the window said over a page stayed after it was left.");
+
+        bool english = Loc.IsEnglish; string id = ((IEnumerable<(string Id, string Title)>)Call("NoticeSourceSubs")!).First().Id;
+        try
+        {
+            Loc.Use("zh-CN"); window.RebuildTheme(); Settled(); Open(new(SettingsPage.Notices, Sub: id));
+            Loc.Use("en-US"); window.RebuildTheme(); Settled();
+            var left = Tree(Field<StackPanel>("_content")).OfType<TextBlock>().Where(t => t.IsVisible && t.Text.Any(c => c is >= '\u4e00' and < '\ua000')).Select(t => t.Text).ToList();
+            Check(window.Place.Sub == id && left.Count == 0, "A source's page kept the language before: " + string.Join(" / ", left));
+        }
+        finally { Loc.Use(english ? "en-US" : "zh-CN"); window.RebuildTheme(); Settled(); }
     }
 
     // When two values are the same, and when a feature counts as on.
