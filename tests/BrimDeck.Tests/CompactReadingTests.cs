@@ -55,8 +55,8 @@ internal static class CompactReadingTests
             && odd.MonitorCustomColors is { Base: MonitorPalette.Theme, Download: "#12AB3C", Cpu: null } && odd.CompactReadings.All(r => !r.HasOwnColors));
         var none = Read("""{"AppVersion":"0.1.0","CompactReadings":[{"Item":2,"Visible":false}]}""");
         var broken = Read("""{"AppVersion":"0.1.0","CompactReadings":null}""");
-        check("Compact readings: all-off keeps CPU fallback in old bitmask and null table reads as defaults",
-            none.CompactMonitorItems == Cpu && CompactMonitor.Visible(none.CompactReadings) == CompactMonitorItems.None
+        check("Compact readings: a table with all off gets the CPU, and a null table reads as defaults",
+            none.CompactMonitorItems == Cpu && CompactMonitor.Visible(none.CompactReadings) == Cpu
             && Same(broken.CompactReadings, [.. CompactMonitor.Order]));
     }
 

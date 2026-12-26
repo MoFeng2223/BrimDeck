@@ -171,7 +171,8 @@ public static class CompactMonitor
 
     // Every reading once, in the saved order: unknown and repeated readings are dropped, missing ones join hidden at the end (the
     // traffic over a period under its rate and the engines under the GPU, where the table has it), a color that is not "#RRGGBB" follows the palette, and colors for
-    // channels a reading does not have are dropped.
+    // channels a reading does not have are dropped. One is always shown: files from before that was so can have none, and get the CPU,
+    // which is what the strip showed for them.
     public static List<CompactReading> Normalize(IEnumerable<CompactReading?>? readings)
     {
         static string? Valid(string? color) => AppPresets.NormalizeColor(color) is { Length: > 0 } valid ? valid : null;
@@ -193,16 +194,16 @@ public static class CompactMonitor
         list.AddRange(Order.Where(item => list.All(reading => reading.Item != item)).Select(item => new CompactReading { Item = item, Visible = false }));
         // The drives always say what their boxes trace, so a saved file tells itself from one written before the boxes.
         foreach (var reading in list) reading.Gauge = reading.Item == CompactMonitorItems.Storage ? reading.Gauge ?? DriveGauge.Space : null;
+        if (Visible(list) == CompactMonitorItems.None) list.First(reading => reading.Item == CompactMonitorItems.Cpu).Visible = true;
         return list;
     }
 
+    // What the strip shows.
     public static CompactMonitorItems Visible(IEnumerable<CompactReading> readings) =>
         readings.Where(reading => reading.Visible).Aggregate(CompactMonitorItems.None, (items, reading) => items | reading.Item) & Every;
     // The rings set to show their figure, shown or not.
     public static CompactMonitorItems Values(IEnumerable<CompactReading> readings) =>
         readings.Where(reading => reading.ShowValue).Aggregate(CompactMonitorItems.None, (items, reading) => items | reading.Item) & Rings;
-    // What the strip shows: with every reading switched off, CPU, as the old Custom choice did.
-    public static CompactMonitorItems Shown(IEnumerable<CompactReading> readings) => Visible(readings) is var shown && shown != CompactMonitorItems.None ? shown : CompactMonitorItems.Cpu;
 
     // The preset the table matches exactly: Full is every reading with every figure (the rings' figures, the share and the
     // temperature of CPU and GPU, the drives' rates, the frame rate's program icon; not the graphics memory, which is chosen on

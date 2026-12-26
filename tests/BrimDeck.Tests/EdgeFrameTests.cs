@@ -56,9 +56,7 @@ internal static class EdgeFrameTests
             new() { Item = CompactMonitorItems.Cpu }, new() { Item = CompactMonitorItems.Upload },
             new() { Item = CompactMonitorItems.Storage, Visible = false }, new() { Item = CompactMonitorItems.Power },
         };
-        var none = table.Select(reading => { var copy = reading.Copy(); copy.Visible = false; return copy; }).ToList();
-        check("CompactColumn shows only visible readings, falling back to CPU when none is visible",
-            CompactColumn.Readings(table).Select(reading => reading.Item).SequenceEqual([CompactMonitorItems.Cpu, CompactMonitorItems.Upload, CompactMonitorItems.Power])
-            && CompactColumn.Readings(none).Select(reading => reading.Item).SequenceEqual([CompactMonitorItems.Cpu]));
+        check("CompactColumn shows only visible readings",
+            CompactColumn.Readings(table).Select(reading => reading.Item).SequenceEqual([CompactMonitorItems.Cpu, CompactMonitorItems.Upload, CompactMonitorItems.Power]));
     }
 }

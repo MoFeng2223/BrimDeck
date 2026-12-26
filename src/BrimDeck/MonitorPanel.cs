@@ -160,7 +160,7 @@ public partial class MainWindow
     private (CompactMonitorItems Hidden, CompactMonitorItems Arriving) UpdateStripAdmission(MonitorSnapshot? snapshot)
         => _stripAdmission.Update(snapshot, Settings.CompactReadings, StripSensors);
     // Whether the collapsed row's chosen readings need the system sampler.
-    private bool StripNeedsSystem => CompactMonitor.Shown(Settings.CompactReadings) != 0;
+    private bool StripNeedsSystem => CompactMonitor.Visible(Settings.CompactReadings) != 0;
 
     // The page's bottom margin for a page of this height; its sides are the header's inset.
     internal static double MonitorBottom(double height) => height < 170 ? 10 : 16;

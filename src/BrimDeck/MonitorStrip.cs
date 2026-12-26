@@ -127,7 +127,7 @@ internal sealed class MonitorStrip : RasterTextElement
         if (_engines.Length == 0) unavailable |= CompactMonitorItems.Engines;
         var frames = readings.FirstOrDefault(reading => reading.Item == CompactMonitorItems.Frames) ?? new CompactReading { Item = CompactMonitorItems.Frames };
         _framesIcon = CompactFrames.Shows(frames, CompactFrames.Icon);
-        _shown = CompactMonitor.Shown(readings) & ~unavailable;
+        _shown = CompactMonitor.Visible(readings) & ~unavailable;
         // A ring set to show only its temperature, on a machine that has none, shows its dial alone.
         _values = CompactMonitor.Values(readings) & (_usage | _heat | _vram);
         // Readings with figures sit closer than the dials alone: a figure narrower than the widest it can show already leaves room after it.

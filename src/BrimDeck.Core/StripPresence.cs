@@ -134,7 +134,7 @@ public sealed class StripAdmission
     // The battery is the devices', so the system is never read for it.
     public bool Awaits(IReadOnlyList<CompactReading> readings, MonitorSnapshot? latest, SensorStates states)
     {
-        var pending = CompactMonitor.Shown(readings) & Hidden;
+        var pending = CompactMonitor.Visible(readings) & Hidden;
         if ((pending & CompactMonitorItems.Power) != 0 && states.Power != SensorState.None) return true;
         if ((pending & CompactMonitorItems.Charge) != 0 && states.Charge != SensorState.None) return true;
         if ((pending & CompactMonitorItems.Frames) != 0 && states.Frames != SensorState.None) return true;
@@ -172,7 +172,7 @@ public sealed class StripAdmission
         }
         else if (states.Engines == SensorState.None) Engines = [];
         // Only for readings the row chooses: one it does not show must not rebuild the row when its first figure comes.
-        var chosen = CompactMonitor.Shown(readings);
+        var chosen = CompactMonitor.Visible(readings);
         if (_powerSeen && (chosen & CompactMonitorItems.Power) != 0) { hidden &= ~CompactMonitorItems.Power; layout.Append((int)CompactMonitorItems.Power).Append(' '); }
         if (_chargeSeen && (chosen & CompactMonitorItems.Charge) != 0) { hidden &= ~CompactMonitorItems.Charge; layout.Append((int)CompactMonitorItems.Charge).Append(' '); }
         if (_framesSeen && (chosen & CompactMonitorItems.Frames) != 0) { hidden &= ~CompactMonitorItems.Frames; layout.Append((int)CompactMonitorItems.Frames).Append(' '); }

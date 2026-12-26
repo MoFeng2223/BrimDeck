@@ -163,7 +163,7 @@ static class StorageTests
         var readings = CompactMonitor.Normalize(defaults.CompactReadings);
         readings.Single(r => r.Item == Storage_).Sources = ["D:"];
         CompactMonitor.Apply(readings, CompactMonitorMode.Full);
-        bool fullOk = (CompactMonitor.Shown(readings) & Storage_) != 0 && CompactMonitor.Preset(readings) == CompactMonitorMode.Full
+        bool fullOk = (CompactMonitor.Visible(readings) & Storage_) != 0 && CompactMonitor.Preset(readings) == CompactMonitorMode.Full
             && readings.Single(r => r.Item == Storage_) is { Figures: [CompactFigures.Speed], Sources: ["D:"], ShowValue: true, Gauge: DriveGauge.Space };
         readings.Single(r => r.Item == Storage_).Figures = [CompactFigures.Speed, CompactFigures.Space];
         bool brokenFull = CompactMonitor.Preset(readings) is null;

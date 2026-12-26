@@ -1605,7 +1605,7 @@ public sealed class DeckSettings
         CompactReadings = Core.CompactMonitor.Normalize(CompactReadings);
         Core.CompactMonitor.MoveColors(this);
         CompactMonitor = Core.CompactMonitor.Preset(CompactReadings) ?? CompactMonitorMode.Custom;
-        CompactMonitorItems = Core.CompactMonitor.Shown(CompactReadings);
+        CompactMonitorItems = Core.CompactMonitor.Visible(CompactReadings);
         if (!Enum.IsDefined(MusicText)) MusicText = CompactMusicText.None;
         if (!Enum.IsDefined(MusicLyricsLayout)) MusicLyricsLayout = MusicLyricsLayout.Columns;
         if (!Enum.IsDefined(MusicLyricsAlign)) MusicLyricsAlign = MusicLyricsAlign.Left;

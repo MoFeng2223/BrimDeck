@@ -202,7 +202,7 @@ static class PowerTests
         finally { try { Directory.Delete(folder, true); } catch (IOException) { } }
         check("Power/Charge readings: pre-power tables add them hidden, visibility round-trips, and layout adapts power lines",
             saved.Count == table.Count && saved.Where(reading => reading.Item is CompactMonitorItems.Power or CompactMonitorItems.Charge).All(reading => !reading.Visible)
-            && copy.CompactReadings.First(reading => reading.Item == CompactMonitorItems.Power).Visible && (CompactMonitor.Shown(copy.CompactReadings) & CompactMonitorItems.Power) != 0 && copy.MonitorPower
+            && copy.CompactReadings.First(reading => reading.Item == CompactMonitorItems.Power).Visible && (CompactMonitor.Visible(copy.CompactReadings) & CompactMonitorItems.Power) != 0 && copy.MonitorPower
             && MonitorLayout.For(700, 400, true, 2, power: 2).PowerLines == 2 && MonitorLayout.For(620, 100, true, 2, power: 2).PowerLines == 0);
     }
 

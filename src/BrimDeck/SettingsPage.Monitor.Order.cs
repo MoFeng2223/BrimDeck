@@ -54,7 +54,7 @@ public sealed partial class SettingsWindow
                 .Words("网格", "网格布局", "自定义布局", "grid"),
             KeepsPreview(ChoiceRow("cores", Loc.T("核心显示", "Cores"), [(CoreDisplay.Auto, Loc.T("自动", "Auto")), (CoreDisplay.Columns, Loc.T("柱状", "Columns")), (CoreDisplay.Matrix, Loc.T("点阵", "Dot matrix"))], s => s.CoreDisplay, (s, v) => s.CoreDisplay = v))
                 // The collapsed core columns are drawn by it too.
-                .Need(s => s.MonitorPage || s.NotchMonitor && (CompactMonitor.Shown(s.CompactReadings) & CompactMonitorItems.Columns) != 0, InPanel(DeckPage.Monitor),
+                .Need(s => s.MonitorPage || s.NotchMonitor && (CompactMonitor.Visible(s.CompactReadings) & CompactMonitorItems.Columns) != 0, InPanel(DeckPage.Monitor),
                     Loc.T("需要先开启系统监控的“展开时”，或在收起时显示核心柱", "Turn on System monitor for Expanded first, or show the core columns while collapsed"))
                 .Help(Loc.T("自动：核心较少时用柱状，柱子多到看不清时用点阵。收起时的核心柱也按此显示。", "Auto: columns while there are few cores, the dot matrix when there are too many columns to read. The collapsed core columns follow it too."))
                 .Words("柱状", "点阵", "columns", "matrix"),
@@ -63,7 +63,7 @@ public sealed partial class SettingsWindow
     }
     // Permission to read the frame rate is asked for once on the page: under the collapsed readings where they show it too, unless
     // those are switched off and say nothing.
-    private bool FramesAskedAbove => ReadingShown(CompactMonitorItems.Frames) && Blocked(_rows["mxOrder"]) is null;
+    private bool FramesAskedAbove => Reading(S, CompactMonitorItems.Frames).Visible && Blocked(_rows["mxOrder"]) is null;
 
     private RowSpec CoreColumnsRow()
     {

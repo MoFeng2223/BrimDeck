@@ -55,7 +55,7 @@ static class FrameRateTests
         var kept = copy.CompactReadings.First(reading => reading.Item == Frames);
         var width = CompactMonitor.Widths(CompactMonitorItems.None, 16, _ => 0, 16, 40, 30, frames: 47);
         check("Frame rate: settings round-trip and width/fit priority",
-            kept.Visible && kept.Figures is [] && copy.MonitorFrames && (CompactMonitor.Shown(copy.CompactReadings) & Frames) != 0
+            kept.Visible && kept.Figures is [] && copy.MonitorFrames && (CompactMonitor.Visible(copy.CompactReadings) & Frames) != 0
             && width(Frames) == 47 && CompactMonitor.Fit(CompactMonitorItems.Cpu | Frames, width, 6, 16 + 6 + 47 - 1) == CompactMonitorItems.Cpu);
     }
 
