@@ -309,7 +309,7 @@ public sealed partial class SettingsWindow
                 {
                     var send = ActionButton(Loc.T("发送示例", "Send a sample"), () => { if (S.NoticeRule(key)?.Styles is { } styles) Center?.SendLookSample(name, KnownSource(key)?.IconRef ?? AppBrandIcons.Fallback(key), kind.Name, kind.Level, kind.Look(styles)); });
                     send.Style = (Style)FindResource("SettingsOutlineButton"); send.FontSize = 12.5; AutomationProperties.SetName(send, Loc.T("发送示例", "Send a sample") + " · " + kind.Name);
-                    _live.Add(() => send.IsEnabled = Features.IsOn(S, SettingsPage.Notices) && S.NoticeReceives(key) && NoticeSourceRules.OnIsland(S, key));
+                    _live.Add(() => send.IsEnabled = S.NoticeReceives(key) && NoticeSourceRules.OnIsland(S, key));
                     return send;
                 }
             });

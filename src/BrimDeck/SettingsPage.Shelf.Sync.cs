@@ -26,7 +26,7 @@ public sealed partial class SettingsWindow
     {
         return new()
         {
-            Id = "sync", Title = Loc.T("多设备同步", "Sync between devices"), Tab = Loc.T("多设备同步", "Sync"), Action = () => GuideLink("clipboard-sync.md", Loc.T("多设备同步使用说明", "How syncing works")),
+            Id = "sync", Title = Loc.T("多设备同步", "Sync between devices"), Tab = Loc.T("多设备同步", "Sync"), ActionStays = true, Action = () => GuideLink("clipboard-sync.md", Loc.T("多设备同步使用说明", "How syncing works")),
             Words = ["剪贴板同步", "手机", "另一台电脑", "跨设备", "clipboard sync", "phone", "another PC"],
             Help = () => Loc.T("只同步开启之后新复制的文字和图片。其他设备复制的内容会写入本机剪贴板。中转站关闭后，同步仍然有效。",
                 "Only text and pictures copied after syncing is turned on are synced. What other devices copy is put on this PC's clipboard. Syncing keeps working while the shelf is off."),

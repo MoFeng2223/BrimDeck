@@ -625,16 +625,23 @@ internal static partial class SettingsSwitchChecks
         Check(window.Place.Page == SettingsPage.Controls && Math.Abs(Top() - 400) < 1, "The way forward did not lead back to where the page was left.");
 
         // A tab whose section is not made yet does not follow to the next page.
-        window.Go(new(SettingsPage.Notices)); typeof(SettingsWindow).GetField("_lateSection", Fields)!.SetValue(window, "other");
+        string Last(SettingsPage page) => Field<Dictionary<SettingsPage, PageSpec>>("_pages")[page].Sections[^1].Id;
+        window.Go(new(SettingsPage.Notices)); Until(() => !Coming()); Call("TabChosen", Last(SettingsPage.Notices));
         Open(new(SettingsPage.Controls, "gone")); Pump(500);
         Check(Top() == 0, "A tab chosen on the page before moved the next one.");
 
         // The last of several requests counts: a row and then a section of the page under way, and a tab further down and then the first.
         Open(new(SettingsPage.General)); window.Go(new(SettingsPage.Controls, Row: "hk.ReleaseMemory")); window.Go(new(SettingsPage.Controls, "mouse")); Settled();
         Check(window.Place.Section == "mouse", "An earlier link took the page away from the later one: " + window.Place);
-        window.Go(new(SettingsPage.General)); window.Go(new(SettingsPage.Controls)); Until(() => !Coming()); typeof(SettingsWindow).GetField("_lateSection", Fields)!.SetValue(window, "other");
+        window.Go(new(SettingsPage.General)); window.Go(new(SettingsPage.Controls)); Until(() => !Coming()); Call("TabChosen", Last(SettingsPage.Controls));
         Call("TabChosen", Field<Dictionary<SettingsPage, PageSpec>>("_pages")[SettingsPage.Controls].Sections[0].Id); Settled(); Pump(500);
         Check(Top() == 0, "A tab chosen before the last one took the page along.");
+        window.Go(new(SettingsPage.General)); window.Go(new(SettingsPage.Agents)); Until(() => !Coming()); Call("RevealAgent", last);
+        Call("TabChosen", Field<Dictionary<SettingsPage, PageSpec>>("_pages")[SettingsPage.Agents].Sections[0].Id); Settled(); Pump(500);
+        Check(Top() == 0, "A tool searched for before a tab was chosen took the page along.");
+        // Built again before it has come up, the page still goes to the row asked for.
+        Open(new(SettingsPage.General)); window.Go(new(SettingsPage.Controls, Row: "hk.ReleaseMemory")); Call("Rebuild"); Settled();
+        Check(Top() > 0, "A page built again on its way up forgot the row it was opened for.");
 
         // Back from another place on the same page, and past a page below that is gone.
         Open(new(SettingsPage.General)); Open(new(SettingsPage.Window)); Open(new(SettingsPage.Window, Row: "window-capture"));

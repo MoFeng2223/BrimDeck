@@ -23,7 +23,7 @@ public sealed partial class SettingsWindow
     {
         if (!IsLoaded) return;
         if (_preview) EndPreview();
-        DropUndo(_app.SwitchingByRule); Rebuild();
+        DropUndo(); Rebuild();
     }
 
     private PageSpec ProfilePage()

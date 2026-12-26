@@ -100,11 +100,7 @@ public sealed partial class SettingsWindow
         {
             if (row.Shown?.Invoke(S) != false)
             {
-                // One that fails says so in its place, and the rows after it are made all the same.
-                DrawnRow made; int from = _live.Count;
-                try { made = BuildRow(row); }
-                catch (Exception ex) { _live.RemoveRange(from, _live.Count - from); Failed(ex); made = FailedRow(row); }
-                drawn.Add(made); stack.Children.Add(made.Element); return;
+                var made = BuildRow(row); drawn.Add(made); stack.Children.Add(made.Element); return;
             }
             // One that is not shown is made when it first is.
             int at = drawn.Count; List<Action>? own = null; var place = new Border { Visibility = Visibility.Collapsed }; drawn.Add(null); stack.Children.Add(place);
@@ -116,7 +112,7 @@ public sealed partial class SettingsWindow
                 {
                     if (!row.Shown(S)) return;
                     var before = _live; _live = own = [];
-                    try { DrawnRow late; try { late = BuildRow(row); } catch (Exception ex) { own.Clear(); Failed(ex); late = FailedRow(row); } drawn[at] = late; stack.Children.RemoveAt(at); stack.Children.Insert(at, late.Element); } finally { _live = before; }
+                    try { var late = BuildRow(row); drawn[at] = late; stack.Children.RemoveAt(at); stack.Children.Insert(at, late.Element); } finally { _live = before; }
                 }
                 foreach (var update in own) update();
             });
@@ -155,8 +151,10 @@ public sealed partial class SettingsWindow
     {
         using var plain = row.IsPlain ? Fonts.Plain() : null;
         var outer = _live; var own = new List<Action>(); _live = own;
-        // A row that fails must not take the updates of those before it along.
-        try { return BuildRow(row, own, outer); } finally { _live = outer; }
+        // One that fails says so in its place, and the rows after it are made all the same. Its updates have not reached outer by then.
+        try { return BuildRow(row, own, outer); }
+        catch (Exception ex) { Failed(ex); return FailedRow(row); }
+        finally { _live = outer; }
     }
     // own: what the row's parts add while they are made. outer: where the row's own update goes.
     private DrawnRow BuildRow(RowSpec row, List<Action> own, List<Action> outer)

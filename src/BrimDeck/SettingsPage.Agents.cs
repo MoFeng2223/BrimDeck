@@ -32,7 +32,7 @@ public sealed partial class SettingsWindow
             [
                 new()
                 {
-                    Id = "tools", Title = Loc.T("本机的工具", "Tools on this PC"), Help = AgentToolsHelp, Action = AgentToolsAction,
+                    Id = "tools", Title = Loc.T("本机的工具", "Tools on this PC"), Help = AgentToolsHelp, Action = AgentToolsAction, ActionStays = true,
                     Words = [.. names, "审批", "提问", "Hooks", "WSL", "查找已安装的工具", "重新查找", "全部开启", "approvals", "questions", "find installed tools"],
                     Rows =
                     [
@@ -72,7 +72,7 @@ public sealed partial class SettingsWindow
     private void RevealAgent(string key)
     {
         if (_at.Page != SettingsPage.Agents) Go(new(SettingsPage.Agents));
-        WhenShown(() => ShowAgent(key), "agentTools");
+        Reach("agentTools", () => ShowAgent(key));
     }
     private void ShowAgent(string key)
     {

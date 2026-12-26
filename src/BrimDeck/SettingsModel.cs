@@ -68,6 +68,8 @@ internal sealed class SectionSpec
     public string[] Words { get; init; } = [];
     // At the right of the title.
     public Func<FrameworkElement>? Action { get; init; }
+    // It can be used while the page's feature is off: a guide, or which of the rows are shown.
+    public bool ActionStays { get; init; }
     // Between the title and the rows: a preview.
     public Func<FrameworkElement>? Top { get; init; }
     public List<RowSpec> Rows { get; init; } = [];

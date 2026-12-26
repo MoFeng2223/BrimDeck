@@ -102,7 +102,7 @@ public sealed partial class SettingsWindow
         RadioGroups.Use(); RadioGroups.SetEnabled(frame, true);
         Content = frame; RootVisual = frame; UpdateCaption(); Native.SettingsChrome.SetTheme(this, _palette.Dark);
         // The window comes up first; its page follows as soon as it is on screen, or at once where a link asks for another.
-        DrawTravel(); if (_opened) { BuildAgain(standing); BringUp(); }
+        DrawTravel(); if (_opened) { BuildPage(standing, sliced: IsVisible); BringUp(); }
         _status.SetResourceReference(TextBlock.ForegroundProperty, "SettingsError"); PaletteChanged?.Invoke();
     }
 
@@ -241,11 +241,7 @@ public sealed partial class SettingsWindow
         double? top = up && _leftAt.TryGetValue((place.Page, place.Sub), out var left) ? left : null;
         Open(place, top);
         DrawTravel();
-        if (place.Row is not { } row) return;
-        // Only while nothing has been asked for since.
-        int version = _navigationVersion;
-        void Reveal() { if (version == _navigationVersion) RevealRow(row); }
-        if (Building) WhenShown(Reveal, row); else Dispatcher.BeginInvoke(DispatcherPriority.Loaded, Reveal);
+        if (place.Row is { } row) Reach(row);
     }
 
     private void KeepTravel()
@@ -310,19 +306,15 @@ public sealed partial class SettingsWindow
             if (e.ChangedButton is not (MouseButton.XButton1 or MouseButton.XButton2)) return;
             Travel(e.ChangedButton == MouseButton.XButton1 ? -1 : 1); e.Handled = true;
         };
-        PreviewKeyDown += (_, e) =>
-        {
-            // A shortcut being recorded takes every key.
-            if (_stopHotkeyRecording is not null) return;
-            if (Keyboard.Modifiers == ModifierKeys.Alt && e.Key == Key.System && e.SystemKey is Key.Left or Key.Right && Keyboard.Modifiers == ModifierKeys.Alt)
-            { Travel(e.SystemKey == Key.Left ? -1 : 1); e.Handled = true; }
-            else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.F) { FocusSearch(); e.Handled = true; }
-        };
-        // Esc goes one page up; what is open or being edited takes it first.
+        // The window's own keys, Esc to go one page up among them. The control in use has them first: a shortcut being recorded takes every key.
         KeyDown += (_, e) =>
         {
-            if (e.Handled || e.Key != Key.Escape || _at.Sub is null || _shownPopups.Count > 0) return;
-            GoUp(); e.Handled = true;
+            if (e.Handled) return;
+            if (Keyboard.Modifiers == ModifierKeys.Alt && e.Key == Key.System && e.SystemKey is Key.Left or Key.Right) Travel(e.SystemKey == Key.Left ? -1 : 1);
+            else if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.F) FocusSearch();
+            else if (e.Key == Key.Escape && _at.Sub is not null && _shownPopups.Count == 0) GoUp();
+            else return;
+            e.Handled = true;
         };
     }
     private void GoUp()
@@ -341,20 +333,21 @@ public sealed partial class SettingsWindow
     {
         var page = _pages[place.Page];
         if (place.Sub is { } id && FindSub(page, id) is null) place = place with { Sub = null };
-        bool elsewhere = place.Page != _at.Page || place.Sub != _at.Sub || !_opened;
+        bool elsewhere = place.Page != _at.Page || place.Sub != _at.Sub || !_opened; var goal = new Goal(top ?? 0, top is null && place.Row is null ? place.Section : null);
         Mark(place.Page);
         if (elsewhere)
         {
             if (_opened) LeavePage();
             _at = place with { Row = null, Section = place.Section ?? page.Sections.FirstOrDefault()?.Id };
-            BuildPage(top ?? 0, sliced: IsVisible, toSection: top is null && place.Row is null ? place.Section : null);
+            BuildPage(goal, sliced: IsVisible);
         }
         else _at = _at with { Section = place.Section ?? _at.Section };
-        if (Coming) { if (!elsewhere && place.Row is null) _goal = (top ?? 0, top is null ? place.Section : null, null); return; }
+        if (Coming) { _goal = goal; return; }
         Settle(top, place.Section, smooth: !elsewhere);
     }
     private void Settle(double? top, string? section, bool smooth)
     {
+        _goal = null;
         if (top is { } offset) { _scroll.UpdateLayout(); StopScroll(); _scroll.ScrollToVerticalOffset(offset); _scroll.UpdateLayout(); _pinnedAt = _scroll.VerticalOffset; _pinned = _at.Section; MarkTab(); }
         else if (_at.Sub is null) ToSection(section, smooth);
     }
@@ -364,7 +357,7 @@ public sealed partial class SettingsWindow
     {
         // What was said over the page goes with it. Said before the first page is up, it stays (a settings file that could not be read).
         if (_host.Shown is not null) SaveStatus("");
-        StopBuild();
+        StopBuild(); _whenShown.Clear();
         if (_entered && _pages.TryGetValue(_at.Page, out var page)) page.Left?.Invoke();
         _entered = false;
         EndAppDrag(false, false);
@@ -372,14 +365,9 @@ public sealed partial class SettingsWindow
     }
 
     // Builds the open page again in place, keeping the reader where they were.
-    internal void Rebuild() { var standing = Standing(); using (OwnFonts()) { DescribePages(); BuildAgain(standing); } RefreshNavigation(); }
-    // Where the open page stands, or where it is to stand while the one before is still on screen, and what waits for it to come up.
-    private (double Top, string? Section, string? Row, Action[] Waiting) Standing() => Coming ? (_goal.Top, _goal.Section, _goal.Row, [.. _whenShown]) : (_scroll?.VerticalOffset ?? 0, null, null, []);
-    private void BuildAgain((double Top, string? Section, string? Row, Action[] Waiting) standing)
-    {
-        BuildPage(standing.Top, sliced: IsVisible, toSection: standing.Section);
-        foreach (var act in standing.Waiting) WhenShown(act, standing.Row);
-    }
+    internal void Rebuild() { var standing = Standing(); using (OwnFonts()) { DescribePages(); BuildPage(standing, sliced: IsVisible); } RefreshNavigation(); }
+    // Where the open page stands, or where it is to stand while the one before is still on screen.
+    private Goal Standing() => Coming ? _goal! : (_goal ?? new()) with { Top = _scroll?.VerticalOffset ?? 0 };
     // The window itself was made again and has no page before to keep on screen: as much as shows comes up with it, the rest after.
     private void BringUp()
     {
@@ -401,24 +389,39 @@ public sealed partial class SettingsWindow
     // The open page is not on screen yet; the one before it still is.
     private bool Coming => Building && _host.Shown != _content;
     private bool _entered;
-    // Where the page has to stand when it is shown: scrolled to Top, or to a section, or to the row that is revealed after.
-    private (double Top, string? Section, string? Row) _goal;
+    // Where the page is to stand and does not yet, as it is not on screen or that part of it is not made: scrolled to Top, or at a section,
+    // or at a row, which Way leads to where the row is not the whole of it. What is asked for last takes the place of what was before.
+    private sealed record Goal(double Top = 0, string? Section = null, string? Row = null, Action? Way = null);
+    private Goal? _goal;
     private readonly List<Action> _whenShown = [];
     private const double FirstTurn = 10, LaterTurn = 6;
 
-    private void WhenShown(Action act, string? row = null) { if (!Building || _host.Shown == _content && row is null) { act(); return; } if (row is not null) _goal = _goal with { Row = row }; _whenShown.Add(act); }
+    private void WhenShown(Action act) { if (Coming) _whenShown.Add(act); else act(); }
+    // Goes to a row, once the page is there; on a page already on screen that still grows, once it is complete.
+    private void Reach(string row, Action? way = null)
+    {
+        _goal = new(Row: row, Way: way);
+        if (!Building) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => Arrive());
+    }
+    private void Arrive()
+    {
+        if (Coming || _goal is not { } goal) return;
+        _goal = null;
+        if (goal.Row is { } row) { if (goal.Way is { } way) way(); else RevealRow(row); }
+        else if (goal.Section is { } section) { ToSection(section, smooth: true); PointOut(section); }
+    }
     private void StopBuild()
     {
         if (_build is null) return;
-        _build.Dispose(); _build = null; _whenShown.Clear(); _lateSection = null;
+        _build.Dispose(); _build = null;
         if (_host.Shown != _content) _host.Children.Remove(_content);
     }
 
-    private void BuildPage(double keep, bool sliced = false, string? toSection = null)
+    private void BuildPage(Goal goal, bool sliced)
     {
         StopBuild(); _opened = true;
         RememberFocus();
-        _goal = (keep, toSection, null);
+        _goal = goal;
         _content = new StackPanel { Margin = new Thickness(4, 14, 4, 28) };
         _live = []; _later.Clear(); _sections.Clear(); _drawn.Clear();
         _appRowMotionVersions.Clear();
@@ -454,9 +457,9 @@ public sealed partial class SettingsWindow
     // Whether the rows made so far fill the window from the place the page is to be shown at.
     private bool EnoughBuilt()
     {
-        double top = _goal.Top;
-        if (_goal.Row is { } row) { if (!_drawn.TryGetValue(row, out var drawn) || !drawn.Element.IsMeasureValid) return false; top = drawn.Element.TranslatePoint(new Point(), _content).Y; }
-        else if (_goal.Section is { } id && !ReferenceEquals(_pages[_at.Page].Sections.FirstOrDefault()?.Id, id))
+        double top = _goal?.Top ?? 0;
+        if (_goal?.Row is { } row) { if (!_drawn.TryGetValue(row, out var drawn) || !drawn.Element.IsMeasureValid) return false; top = drawn.Element.TranslatePoint(new Point(), _content).Y; }
+        else if (_goal?.Section is { } id && !ReferenceEquals(_pages[_at.Page].Sections.FirstOrDefault()?.Id, id))
         {
             if (_sections.FirstOrDefault(section => section.Spec.Id == id).Element is not { IsMeasureValid: true } element) return false;
             top = element.TranslatePoint(new Point(), _content).Y;
@@ -476,7 +479,7 @@ public sealed partial class SettingsWindow
             var panel = new StackPanel { Margin = new Thickness(0, first ? 6 : 40, 0, 0) }; TextBlock? title = null; first = false; int from = _live.Count;
             using (new Collecting(this, panel))
             {
-                if (section.Title.Length > 0) title = SectionHeading(section.Title, section.Action?.Invoke(), section.Help);
+                if (section.Title.Length > 0) title = SectionHeading(section.Title, ActionOf(page, section), section.Help);
                 try
                 {
                     if (section.Top is { } top) panel.Children.Add(top());
@@ -498,6 +501,15 @@ public sealed partial class SettingsWindow
         }
         void Update(List<Action> live, int from) { for (int i = from; i < live.Count; i++) if (!Bring(live[i])) live.RemoveAt(i--); }
     }
+    // What stands at the right of a section's title cannot be used while the page's feature is off, as its rows cannot (Blocked).
+    private FrameworkElement? ActionOf(PageSpec page, SectionSpec section)
+    {
+        var action = section.Action?.Invoke();
+        if (action is null || section.ActionStays || page.Feature is not { } feature) return action;
+        var gate = new Border { Child = action };
+        _live.Add(() => { gate.IsEnabled = Features.IsOn(S, feature); gate.Opacity = gate.IsEnabled ? 1 : .42; });
+        return gate;
+    }
     // Runs a part's update; false where it failed, which is not to be tried again on every change.
     private bool Bring(Action update)
     {
@@ -515,24 +527,22 @@ public sealed partial class SettingsWindow
         ShowTabs(); TidyReasons(); FitRows();
         // Apply the offset before the frame is drawn, so the page never shows its top for a frame.
         _scroll.ScrollToTop();
-        if (_goal.Top > 0) { _scroll.UpdateLayout(); _scroll.ScrollToVerticalOffset(_goal.Top); _scroll.UpdateLayout(); }
-        _pinned = null; if (_goal.Section is { } section && _sub is null) ToSection(section, smooth: false); else { _pinnedAt = _scroll.VerticalOffset; _pinned = _at.Section; }
+        var goal = _goal ?? new(); if (goal.Row is null) _goal = null;
+        if (goal.Top > 0) { _scroll.UpdateLayout(); _scroll.ScrollToVerticalOffset(goal.Top); _scroll.UpdateLayout(); }
+        _pinned = null; if (goal is { Row: null, Section: { } section } && _sub is null) ToSection(section, smooth: false); else { _pinnedAt = _scroll.VerticalOffset; _pinned = _at.Section; }
         MarkTab();
         var waiting = _whenShown.ToArray(); _whenShown.Clear(); foreach (var act in waiting) act();
+        if (goal.Row is not null) Arrive();
     }
     private void FinishBuild()
     {
         // The last rows are laid out by now; a page shorter than the window is shown here.
         _build!.Dispose(); _build = null; bool shown = _host.Shown == _content;
         ShowBuilt();
-        if (shown) { TidyReasons(); FitRows(); if (_lateSection is { } late) { ToSection(late, smooth: true); PointOut(late); } }
-        _lateSection = null;
-        var waiting = _whenShown.ToArray(); _whenShown.Clear(); foreach (var act in waiting) act();
+        if (shown) { TidyReasons(); FitRows(); Arrive(); }
         _entered = true; using (OwnFonts()) _pages[_at.Page].Entered?.Invoke();
         RestoreFocus();
     }
-    // A tab chosen before its section was made: gone to when the page is complete.
-    private string? _lateSection;
     private void ShowTabs() { if (_sub is null) foreach (var section in _pages[_at.Page].Sections) if (section.Shown is { } shown) _tabs.Show(section.Id, shown(S)); }
 
     private void BuildHead(PageSpec page)
@@ -620,7 +630,7 @@ public sealed partial class SettingsWindow
     {
         // The tabs still belong to the page before.
         if (Coming) return;
-        ++_navigationVersion; ToSection(section, smooth: true); PointOut(section);
+        ToSection(section, smooth: true); PointOut(section);
     }
     // The section's title turns blue for a moment each time, whether or not the page scrolled, to show where it is.
     private void PointOut(string section)
@@ -638,9 +648,11 @@ public sealed partial class SettingsWindow
 
     private void ToSection(string? id, bool smooth)
     {
+        // Not on screen, or not made yet: gone to when it is.
+        if (Coming) { _goal = new(Section: id); return; }
         if (_sections.Count == 0) return;
-        _lateSection = null;
-        if (Building && _host.Shown == _content && id is not null && !_sections.Any(section => section.Spec.Id == id)) { _lateSection = id; _at = _at with { Section = id }; _pinned = id; _pinnedAt = _scroll.VerticalOffset; MarkTab(); return; }
+        _goal = null;
+        if (Building && id is not null && !_sections.Any(section => section.Spec.Id == id)) { _goal = new(Section: id); _at = _at with { Section = id }; _pinned = id; _pinnedAt = _scroll.VerticalOffset; MarkTab(); return; }
         var target = _sections.FirstOrDefault(section => section.Spec.Id == id);
         if (target.Element is null) target = _sections[0];
         _scroll.UpdateLayout();
@@ -663,7 +675,7 @@ public sealed partial class SettingsWindow
         _gliding = true; BeginAnimation(OffsetProperty, glide);
     }
     // The wheel or a press on the page takes over from a glide under way.
-    private void ReaderScrolls() { _lateSection = null; if (_gliding) { StopScroll(); _pinned = null; } }
+    private void ReaderScrolls() { if (Coming) return; _goal = null; if (_gliding) { StopScroll(); _pinned = null; } }
     private void PageScrolled(object sender, ScrollChangedEventArgs e)
     {
         if (e.OriginalSource != _scroll) return;
@@ -688,10 +700,9 @@ public sealed partial class SettingsWindow
     private Border? _toast;
     private DispatcherTimer? _toastTimer;
     // What the toast says and can take back, the profile that was done to, and until when; null once it has gone.
-    private sealed record Said(string Text, Action? Undo, Undoing? Change, Guid Profile, DateTime Until);
+    private sealed record Said(string Text, Action? Undo, Guid Profile, DateTime Until);
     private Said? _said;
-    internal void Toast(string text, Action? undo = null) => Toast(text, undo, null);
-    private void Toast(string text, Action? undo, Undoing? change) => ShowToast(new(text, undo, change, S.CurrentProfile, DateTime.UtcNow.AddSeconds(undo is null ? 2.6 : 6)));
+    internal void Toast(string text, Action? undo = null) => ShowToast(new(text, undo, S.CurrentProfile, DateTime.UtcNow.AddSeconds(undo is null ? 2.6 : 6)));
     // The window was built again under it.
     private void KeepToast() { if (_said is { } said) { if (said.Until > DateTime.UtcNow) ShowToast(said, again: true); else _said = null; } }
     private void ShowToast(Said said, bool again = false)
@@ -712,14 +723,8 @@ public sealed partial class SettingsWindow
         _toastTimer = new DispatcherTimer { Interval = said.Until - DateTime.UtcNow is { Ticks: > 0 } left ? left : TimeSpan.Zero }; _toastTimer.Tick += (_, _) => Away(); _toastTimer.Start();
     }
 
-    // Taking back what was done to a profile no longer in use would write its values into the one in use. byRule: the profile changed
-    // as a rule began or ended; when the change that can be taken back took that rule away, the other profile is a part of it.
-    private void DropUndo(bool byRule)
-    {
-        if (_said is not { Undo: not null } said || said.Profile == S.CurrentProfile) return;
-        if (byRule && said.Change is { EndedRule: true } change) { change.After = S; _said = said with { Profile = S.CurrentProfile }; return; }
-        ForgetToast();
-    }
+    // Taking back what was done to a profile no longer in use would write its values into the one in use.
+    private void DropUndo() { if (_said is { Undo: not null } said && said.Profile != S.CurrentProfile) ForgetToast(); }
     private void ForgetToast() { _toast = null; _said = null; _toastTimer?.Stop(); _toastLayer.Children.Clear(); }
     // Screen readers hear words that have just appeared, once the page has laid them out. A live setting alone does not raise the event in WPF.
     private void Announce(TextBlock words) => Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>

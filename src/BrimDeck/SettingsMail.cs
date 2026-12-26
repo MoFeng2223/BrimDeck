@@ -72,7 +72,7 @@ public sealed partial class SettingsWindow
     }
 
     // Brings a mailbox's line into view and marks it for a moment (a notice's menu leads here).
-    internal void RevealMailbox(string key) => WhenShown(() => ShowMailbox(key), "mails");
+    internal void RevealMailbox(string key) => Reach("mails", () => ShowMailbox(key));
     private void ShowMailbox(string key)
     {
         RefreshRows();

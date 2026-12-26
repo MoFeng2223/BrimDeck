@@ -37,13 +37,7 @@ public sealed partial class SettingsWindow
                         "quota source", "usage app", "display name", "off-peak", "target", "API key", "sign in", "account", "add app"],
                     Help = () => Loc.T($"每个应用是面板中的一列，最多同时显示 {AppPresets.MaximumShownApps} 个。单击一行，可以设置它的额度来源、颜色和低峰时间。\n同一来源可以重复添加，各自登录不同的账号。已显示 {AppPresets.MaximumShownApps} 个时，新添加的应用默认不显示。",
                         $"Each app is a column of the panel; up to {AppPresets.MaximumShownApps} are shown at once. Click one to set its quota source, colors and off-peak time.\nThe same source can be added more than once, each signed in to an account of its own. With {AppPresets.MaximumShownApps} shown, a new app is added switched off."),
-                    Action = () =>
-                    {
-                        // A new app opens its page, whose settings cannot be used while the feature is off.
-                        var add = PlusButton(Loc.T("添加应用", "Add app"), AddUsageApp);
-                        _live.Add(() => { add.IsEnabled = Features.IsOn(S, SettingsPage.Usage); add.Opacity = add.IsEnabled ? 1 : .42; });
-                        return add;
-                    },
+                    Action = () => PlusButton(Loc.T("添加应用", "Add app"), AddUsageApp),
                     Rows = [AppListRow()]
                 },
                 new()

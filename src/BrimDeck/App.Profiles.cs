@@ -191,6 +191,8 @@ public partial class App
         _ruleCheckQueued = true;
         Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { _ruleCheckQueued = false; CheckProfileRules(); });
     }
+    // At once, for a change that has been applied and is to be complete: the rule it ended brings the profile back with it.
+    internal void SettleRules() { if (_ruleCheckQueued) CheckProfileRules(); }
     private void CheckProfileRules()
     {
         if (Exiting || Deck is null) return;
@@ -224,16 +226,9 @@ public partial class App
     // The rule last acted on, as it was then: one that keeps holding unedited is not acted on again, so a profile the user picked
     // meanwhile stays.
     private ProfileRule? _appliedRule;
-    // While a rule that began or ended switches them.
-    internal bool SwitchingByRule { get; private set; }
     private void RuleChanged(ProfileRule? next)
     {
         _settingsWindow?.FinishEditing();
-        SwitchingByRule = true;
-        try { ApplyRule(next); } finally { SwitchingByRule = false; }
-    }
-    private void ApplyRule(ProfileRule? next)
-    {
         var previous = _appliedRule;
         PlannerTrace.Note($"profile rule {previous?.Name ?? "-"} -> {next?.Name ?? "-"}");
         _appliedRule = next; HoldingRule = next;

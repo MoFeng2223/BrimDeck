@@ -56,7 +56,6 @@ public sealed partial class SettingsWindow
             var plus = Stroke("M 5.5,1 V 10 M 1,5.5 H 10", 11, 11, TextPrimary); var words = TextLine(Loc.T("新建样式", "New style"), 12.5);
             var add = ActionButton("", NewStyle); add.Style = (Style)FindResource("SettingsOutlineButton"); add.Content = new MarkedLine(plus, words, 6); add.MinHeight = 30; add.Padding = new Thickness(13, 0, 13, 0);
             AutomationProperties.SetName(add, words.Text);
-            _live.Add(() => { add.IsEnabled = Features.IsOn(S, SettingsPage.Notices); add.Opacity = add.IsEnabled ? 1 : .42; });
             return add;
         },
         Top = AgentStyleBar,

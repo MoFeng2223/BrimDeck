@@ -52,7 +52,7 @@ public sealed partial class SettingsWindow
                     Id = "style", Title = Loc.T("提示方式", "Notice styles"), Words = ["闪动", "常驻", "轻提示", "光效", "提示音", "声音", "提示样式", "通用", "flash", "stay", "subtle", "glow", "sound"],
                     Help = () => Loc.T("轻提示：切歌、剪贴板、配额和设备电量等简短提醒。\n闪动：新消息等普通通知，提示一次后恢复原样。\n常驻：来电、审批等需要处理的通知，处理前持续提示。",
                         "Subtle: brief notices, such as track changes, the clipboard, quotas and device batteries.\nFlash: everyday notices such as new messages, shown once.\nStay: calls, approvals and other notices that need handling, shown until handled."),
-                    Action = LevelSwitch, Rows = LevelRows()
+                    Action = LevelSwitch, ActionStays = true, Rows = LevelRows()
                 },
                 new()
                 {
