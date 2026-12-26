@@ -149,13 +149,14 @@ internal static class DownloadRouteTests
         await updates.MeasureRoutesAsync(true);
         check("speeds just measured are kept until asked for again; routes that failed are tried again", kept && server.Hosts.Count == tested * 2 + 2);
 
-        updates.Route = routes.Find(V6);
+        updates.Route = routes.Find(V6); updates.FinishSaving();
         var reopened = new AppUpdates(backend(), data);
         await reopened.CheckAsync(true); await reopened.DownloadAsync();
         check("the chosen route is remembered, and its failure names it", reopened.Route?.Id == V6 && reopened.Stage == AppUpdateStage.Available
             && reopened.Error!.Contains("gh-proxy v6") && reopened.Transfer is null);
         reopened.Route = null; await reopened.DownloadAsync();
         check("choosing automatically again downloads by GitHub", reopened.Stage == AppUpdateStage.Ready && reopened.Error is null);
+        reopened.FinishSaving();
         var file = Path.Combine(data, "update-state.json");
         File.WriteAllText(file, File.ReadAllText(file).Replace("\"Route\":\"\"", "\"Route\":\"gone.example\""));
         check("a remembered route that no longer exists chooses automatically", new AppUpdates(backend(), data).Route is null);

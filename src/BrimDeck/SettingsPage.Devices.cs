@@ -34,7 +34,7 @@ public sealed partial class SettingsWindow
             Keeps = Loc.T("恢复默认不会改变设备列表中的名称和颜色。", "The names and colors in the list of devices are kept."),
             // The devices are read while this page is open, so the list is current even with the panel collapsed.
             Entered = () => { _app.DevicesChanged -= RefreshRows; _app.DevicesChanged += RefreshRows; _app.WatchDevicesForSettings(true); },
-            Left = () => { _app.DevicesChanged -= RefreshRows; _app.WatchDevicesForSettings(false); _deviceSync.Clear(); _deviceGrids.Clear(); _deviceHeads = null; },
+            Left = () => { _app.DevicesChanged -= RefreshRows; _app.WatchDevicesForSettings(false); _devicesLater?.Stop(); _devicesLater = null; _deviceRows.Clear(); _deviceGrids.Clear(); _deviceHeads = null; },
             Sections =
             [
                 new()
@@ -74,10 +74,11 @@ public sealed partial class SettingsWindow
                                 System.Threading.ThreadPool.QueueUserWorkItem(_ => DeviceBatteryPaceStore.Save(_app.DevicePace));
                             }),
                         // Turning the estimates off keeps the readings; only this erases them, for every profile (they are one file for all).
-                        ButtonRow("devClear", Loc.T("清除历史读数", "Clear readings"), new RowButton(Loc.T("清除…", "Clear…"), () =>
+                        ButtonRow("devClear", Loc.T("清除历史读数", "Clear readings"), new RowButton(Loc.T("清除…", "Clear…"), async () =>
                         {
                             if (!Confirm(Loc.T("清除历史读数", "Clear readings"), Loc.T("将删除已保存的电量读数，之后需要重新收集一段时间才会显示估计。", "This deletes the saved battery readings. Estimates show again after a new period of collecting."), Loc.T("清除", "Clear"))) return;
-                            _app.ClearDevicePace(); Toast(Loc.T("已清除历史读数", "Readings cleared"));
+                            Toast(await _app.ClearDevicePaceAsync() ? Loc.T("已清除历史读数", "Readings cleared")
+                                : Loc.T("无法删除已保存的读数，请重试", "The saved readings could not be deleted. Try again"));
                         })).Under()
                     ]
                 },

@@ -83,6 +83,8 @@ public sealed class DeviceChoice
 public static class DeviceLists
 {
     public const int MaximumLabel = 60;
+    // How many devices the settings remember (DeckSettings.Normalize).
+    public const int MaximumRemembered = 256;
 
     // The devices whose reading the user turned off.
     public static IEnumerable<string> ReadOff(IReadOnlyList<DeviceChoice> choices)
@@ -98,6 +100,37 @@ public static class DeviceLists
     {
         foreach (var choice in choices)
             if (string.Equals(choice.Hardware, hardware, StringComparison.OrdinalIgnoreCase)) choice.Read = on;
+    }
+
+    // Remember's list with one device changed by the user; null when it would hold too many (Fit). device: as the list showed it.
+    // Come back under another key since, it is that one (Adopt); gone since and not remembered, it is kept as it was known.
+    public static List<DeviceChoice>? Edit(IReadOnlyList<DeviceBattery> all, IReadOnlyList<DeviceChoice> choices, DeviceChoice device, Action<List<DeviceChoice>, DeviceChoice> edit)
+    {
+        var listed = Remember(all, choices);
+        var one = Find(listed, device.Key) ?? (Adopt(all, [device]) is [var moved] ? Find(listed, moved.Key) : null);
+        if (one is null) listed.Add(one = device.Copy());
+        edit(listed, one);
+        return Fit(listed, choices);
+    }
+
+    // A list the settings can hold (MaximumRemembered). Devices without a setting of the user's give way, those not remembered
+    // yet first and then from the end; null when that is not enough, as no device's settings are dropped for another's.
+    public static List<DeviceChoice>? Fit(List<DeviceChoice> listed, IReadOnlyList<DeviceChoice> remembered)
+    {
+        int over = listed.Count - MaximumRemembered;
+        if (over <= 0) return listed;
+        var known = remembered.Select(choice => choice.Key).ToHashSet(StringComparer.Ordinal);
+        var plain = listed.Where(Plain).Reverse().OrderBy(choice => known.Contains(choice.Key)).Take(over).ToHashSet();
+        return plain.Count < over ? null : [.. listed.Where(choice => !plain.Contains(choice))];
+    }
+    private static bool Plain(DeviceChoice choice) => choice is { Label: null, Color: null, ChargeColor: null, WarningColor: null, CriticalColor: null, Collapsed: true, Expanded: true, Read: true };
+
+    // Puts a forgotten device back where it was, the others as they are now; null when there is no room for it any more.
+    public static List<DeviceChoice>? PutBack(IReadOnlyList<DeviceChoice> choices, DeviceChoice forgotten, int at)
+    {
+        List<DeviceChoice> listed = [.. choices.Select(choice => choice.Copy())];
+        if (Find(listed, forgotten.Key) is null) listed.Insert(Math.Clamp(at, 0, listed.Count), forgotten.Copy());
+        return Fit(listed, choices);
     }
 
     public static DeviceChoice? Find(IReadOnlyList<DeviceChoice> choices, string key)

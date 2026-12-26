@@ -1,8 +1,10 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using BrimDeck.Core;
 using BrimDeck.Native;
 
@@ -14,13 +16,19 @@ namespace BrimDeck;
 public partial class SettingsWindow
 {
     private const double DeviceRowHeight = 52;
-    // A device's words in the list as they were last built: the list is built again when they change, while a switch, the order
-    // or a reading is brought up to date in place, so a control keeps its focus and a switch its slide.
-    private string _deviceRowsKey = "";
-    private readonly Dictionary<string, Action<DeviceChoice, DeviceBattery?>> _deviceSync = [];
+    // The rows by their device's key. Look: what its words, colors and buttons were made from. A row is made again when that
+    // changes, while a switch, the order or a reading is brought up to date in place, so a control keeps its focus and a switch
+    // its slide.
+    private readonly Dictionary<string, (string Look, Border Row, Action<DeviceChoice, DeviceBattery?> Update)> _deviceRows = [];
+    // The hardware not read, for the rows' read switches.
+    private HashSet<string> _deviceReadOff = [];
     private readonly List<Grid> _deviceGrids = [];
     private Grid? _deviceHeads;
     private bool _devicesNarrow, _devicesEditing;
+    // Makes the rows still missing, or those that changed during a drag.
+    private DispatcherTimer? _devicesLater;
+    // With both switches of the feature off no device is read, not for this page either (App.UpdateDeviceDemand).
+    private bool DevicesRead => Features.IsOn(S, SettingsPage.Devices);
 
     private Grid DeviceColumns()
     {
@@ -44,7 +52,7 @@ public partial class SettingsWindow
 
     private FrameworkElement DeviceTable()
     {
-        _deviceGrids.Clear(); _deviceRowsKey = "";
+        _deviceGrids.Clear(); _deviceRows.Clear(); _devicesLater?.Stop(); _devicesLater = null;
         var heads = _deviceHeads = DeviceColumns(); heads.Height = 30;
         void Head(string title, int column, Func<string>? help = null)
         {
@@ -62,48 +70,79 @@ public partial class SettingsWindow
         var line = new Border { Child = heads, BorderBrush = UI.Brush(_palette.RowDivider), BorderThickness = new Thickness(0, 0, 0, 1) };
         var rows = new StackPanel(); var table = new StackPanel(); table.Children.Add(line); table.Children.Add(rows);
         table.SizeChanged += (_, e) => { if (e.WidthChanged && !_devicesEditing) FillDeviceRows(rows); };
-        _live.Add(() => { FillDeviceRows(rows); line.Visibility = _deviceSync.Count > 0 ? Visibility.Visible : Visibility.Collapsed; });
+        _live.Add(() => { FillDeviceRows(rows); line.Visibility = _deviceRows.Count > 0 ? Visibility.Visible : Visibility.Collapsed; });
         return table;
     }
 
     private static bool BarShowsDevices(DeckSettings settings) => settings.NotchDevices || settings.CapsuleDevices;
 
     // A row per device read now, and one per device remembered that is not connected.
-    private void FillDeviceRows(StackPanel rows)
+    private void FillDeviceRows(StackPanel rows) => FillDevices(rows, whole: false);
+    // A long list is made a few rows at a time, the room for the rest kept from the start. whole: the missing ones at once.
+    private void FillDevices(StackPanel rows, bool whole)
     {
         if (_devicesEditing) return;
+        // The rows being dragged among stay as they are until the drag ends.
+        if (_appDrag?.List == rows) { FillLater(200); return; }
         var all = _app.Devices?.All ?? []; var listed = DeviceLists.Remember(all, S.DeviceChoices);
-        DeviceBattery? Now(DeviceChoice choice) => all.FirstOrDefault(device => device.Key == choice.Key);
-        string key = string.Join("|", listed.Select(choice => $"{choice.Key}={choice.Name}={choice.Label}={choice.Color}={choice.ChargeColor}={choice.WarningColor}={choice.CriticalColor}={ReadSwitchable(Now(choice), choice)}={Now(choice) is not null}").Order(StringComparer.Ordinal))
-            + "#" + (_app.Devices?.Settled == true);
-        if (key != _deviceRowsKey || rows.Children.Count == 0)
+        _deviceReadOff = DeviceLists.ReadOff(S.DeviceChoices).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var read = all.DistinctBy(device => device.Key).ToDictionary(device => device.Key);
+        foreach (string gone in _deviceRows.Keys.Except(listed.Select(choice => choice.Key)).ToList()) Remove(gone);
+        if (listed.Count == 0)
         {
-            _deviceRowsKey = key; RememberFocus();
-            rows.Children.Clear(); _deviceSync.Clear(); _deviceGrids.RemoveAll(grid => grid != _deviceHeads);
+            string words = !DevicesRead ? Loc.T("开启设备电量后，已连接的无线设备会显示在这里。", "Connected wireless devices show here once device batteries are turned on.")
+                : _app.Devices?.Settled == true ? Loc.T("没有已连接的无线设备。连接后会自动出现在这里。", "No wireless devices connected. They show here once connected.") : Loc.T("正在查找设备…", "Looking for devices…");
+            rows.MinHeight = 0;
+            if (rows.Children is [TextBlock said] && said.Text == words) return;
+            rows.Children.Clear();
             using (OwnFonts())
             {
-                if (listed.Count == 0)
-                {
-                    var empty = TextLine(_app.Devices?.Settled == true ? Loc.T("没有已连接的无线设备。连接后会自动出现在这里。", "No wireless devices connected. They show here once connected.")
-                        : Loc.T("正在查找设备…", "Looking for devices…"), 12.5, TextSecondary);
-                    empty.TextWrapping = TextWrapping.Wrap; empty.Margin = new Thickness(0, 8, 0, 8); rows.Children.Add(empty);
-                }
-                foreach (var choice in listed) rows.Children.Add(DeviceRow(choice, Now(choice), rows));
+                var empty = TextLine(words, 12.5, TextSecondary);
+                empty.TextWrapping = TextWrapping.Wrap; empty.Margin = new Thickness(0, 8, 0, 8); rows.Children.Add(empty);
             }
-            RestoreFocus();
+            return;
         }
-        if (listed.Count == 0) return;
-        FitDeviceColumns(rows.ActualWidth, listed.Any(choice => Now(choice) is null));
-        for (int i = 0; i < listed.Count; i++)
+        if (_deviceRows.Count == 0) rows.Children.Clear();
+
+        var clock = Stopwatch.StartNew(); bool made = false, focused = false; int place = 0, ready = 0;
+        foreach (var choice in listed)
         {
-            var row = rows.Children.OfType<Border>().First(row => (string)row.Tag == listed[i].Key);
-            if (rows.Children.IndexOf(row) != i) { rows.Children.Remove(row); rows.Children.Insert(i, row); }
-            _deviceSync[listed[i].Key](listed[i], Now(listed[i]));
+            var device = read.GetValueOrDefault(choice.Key);
+            string look = string.Join('\n', choice.Name, choice.Label, choice.Color, choice.ChargeColor, choice.WarningColor, choice.CriticalColor, ReadSwitchable(device, choice), device is not null);
+            bool there = _deviceRows.TryGetValue(choice.Key, out var one);
+            if ((!there || one.Look != look && !whole) && (whole || !made || clock.ElapsedMilliseconds < 6))
+            {
+                if (there && one.Row.IsKeyboardFocusWithin) { RememberFocus(); focused = true; }
+                if (there) Remove(choice.Key);
+                using (OwnFonts()) { var (row, update) = DeviceRow(choice, device, rows); one = _deviceRows[choice.Key] = (look, row, update); }
+                there = made = true;
+            }
+            if (!there) continue;
+            if (one.Look == look) ready++;
+            if (place >= rows.Children.Count || rows.Children[place] != one.Row) { rows.Children.Remove(one.Row); rows.Children.Insert(place, one.Row); }
+            one.Update(choice, device); place++;
         }
+        if (focused) RestoreFocus();
+        FitDeviceColumns(rows.ActualWidth, listed.Any(choice => !read.ContainsKey(choice.Key)));
         UpdateDividers(rows);
+        rows.MinHeight = _deviceRows.Count < listed.Count ? listed.Count * DeviceRowHeight : 0;
+        if (ready < listed.Count) FillLater(0);
+
+        void Remove(string key)
+        {
+            if (!_deviceRows.Remove(key, out var gone)) return;
+            _deviceGrids.Remove((Grid)gone.Row.Child); rows.Children.Remove(gone.Row);
+        }
+        void FillLater(int milliseconds)
+        {
+            if (_devicesLater is not null) return;
+            var later = _devicesLater = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(milliseconds) };
+            later.Tick += (_, _) => { later.Stop(); _devicesLater = null; FillDeviceRows(rows); };
+            later.Start();
+        }
     }
 
-    private Border DeviceRow(DeviceChoice choice, DeviceBattery? device, StackPanel rows)
+    private (Border Row, Action<DeviceChoice, DeviceBattery?> Update) DeviceRow(DeviceChoice choice, DeviceBattery? device, StackPanel rows)
     {
         string name = choice.Label ?? choice.Name;
         if (name.Length == 0) name = choice.Key;
@@ -126,7 +165,7 @@ public partial class SettingsWindow
         void Detail()
         {
             if (editing) return;
-            string whole = shown is null ? Loc.T("未连接", "Not connected") : DeviceDetail(shown, true); detail.Text = shown is null || !_devicesNarrow ? whole : DeviceDetail(shown, false); detail.ToolTip = shown is null ? null : whole;
+            string whole = shown is null ? DevicesRead ? Loc.T("未连接", "Not connected") : Loc.T("未读取", "Not read") : DeviceDetail(shown, true); detail.Text = shown is null || !_devicesNarrow ? whole : DeviceDetail(shown, false); detail.ToolTip = shown is null ? null : whole;
         }
         void Finish(bool keep)
         {
@@ -136,7 +175,7 @@ public partial class SettingsWindow
             box.Visibility = Visibility.Collapsed; title.Visibility = Visibility.Visible; Detail();
             if (!keep || text == name) return;
             string? label = text.Length == 0 || text == choice.Name ? null : text;
-            EditDevices(rows, choices => DeviceLists.Find(choices, choice.Key)!.Label = label);
+            EditDevice(rows, choice, one => one.Label = label);
         }
         title.Click += (_, _) =>
         {
@@ -159,7 +198,7 @@ public partial class SettingsWindow
         var colors = MonitorThemeColors.For(S);
         void Swatch(string label, string? own, string standard, Action<DeviceChoice, string?> set, int column)
         {
-            var button = ColorSwatch(name, label, own ?? standard, own is null, value => EditDevices(rows, choices => set(DeviceLists.Find(choices, choice.Key)!, value.Length > 0 ? value : null)), applied: () => { });
+            var button = ColorSwatch(name, label, own ?? standard, own is null, value => EditDevice(rows, choice, one => set(one, value.Length > 0 ? value : null)), applied: () => { });
             button.HorizontalAlignment = HorizontalAlignment.Center; button.VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(At(button, column));
         }
@@ -178,18 +217,18 @@ public partial class SettingsWindow
             row.Children.Add(At(toggle, column));
             return toggle;
         }
-        var collapsed = Switch(Loc.T("收起时显示", "Show when collapsed"), on => EditDevices(rows, choices => DeviceLists.Find(choices, choice.Key)!.Collapsed = on), 6);
-        var expanded = Switch(Loc.T("展开时显示", "Show when expanded"), on => EditDevices(rows, choices => DeviceLists.Find(choices, choice.Key)!.Expanded = on), 7);
+        var collapsed = Switch(Loc.T("收起时显示", "Show when collapsed"), on => EditDevice(rows, choice, one => one.Collapsed = on), 6);
+        var expanded = Switch(Loc.T("展开时显示", "Show when expanded"), on => EditDevice(rows, choice, one => one.Expanded = on), 7);
         CheckBox? reading = null;
         // Only the readers that send requests or listen (DeviceReadSwitches). The switch is the hardware's: every remembered key
         // of it takes it. A device stopped for misbehaving shows off, and turned on is tried afresh (DeviceReadBook.Resume).
         if (ReadSwitchable(device, choice) is { } hardware)
-            reading = Switch(Loc.T("读取电量", "Read battery"), on => EditDevices(rows, choices =>
+            reading = Switch(Loc.T("读取电量", "Read battery"), on => EditDevices(rows, (all, saved) => DeviceLists.Edit(all, saved, choice, (choices, one) =>
             {
-                DeviceLists.Find(choices, choice.Key)!.Hardware ??= hardware;
+                one.Hardware ??= hardware;
                 DeviceLists.SetRead(choices, hardware, on);
                 if (on) DeviceReadStore.Book.Resume(hardware);
-            }), 8);
+            })), 8);
         else
         {
             var none = TextLine("—", 12.5, TextSecondary); none.HorizontalAlignment = HorizontalAlignment.Center; none.VerticalAlignment = VerticalAlignment.Center;
@@ -201,15 +240,17 @@ public partial class SettingsWindow
         {
             var forget = GlyphButton("M 1,1 L 9,9 M 9,1 L 1,9", 10, 10, Loc.T("忘记 ", "Forget ") + name, () =>
             {
-                List<DeviceChoice> before = [.. S.DeviceChoices.Select(other => other.Copy())];
-                EditDevices(rows, choices => choices.RemoveAll(other => other.Key == choice.Key));
-                Toast(Loc.T($"已忘记“{name}”", $"Forgot “{name}”"), () => Change(s => s.DeviceChoices = before));
+                int at = S.DeviceChoices.FindIndex(other => other.Key == choice.Key); if (at < 0) { RefreshRows(); return; }
+                var gone = S.DeviceChoices[at].Copy();
+                EditDevices(rows, (_, saved) => [.. saved.Where(other => other.Key != gone.Key)]);
+                // Only this device comes back: the others may have been changed since.
+                Toast(Loc.T($"已忘记“{name}”", $"Forgot “{name}”"), () => EditDevices(rows, (_, saved) => DeviceLists.PutBack(saved, gone, at)));
             });
             forget.Width = 24; forget.Height = 24; forget.HorizontalAlignment = HorizontalAlignment.Right; forget.VerticalAlignment = VerticalAlignment.Center; forget.Margin = new Thickness(0, 0, -6, 0);
             row.Children.Add(At(forget, 9));
         }
 
-        _deviceSync[choice.Key] = (current, now) =>
+        void Update(DeviceChoice current, DeviceBattery? now)
         {
             shown = now; Detail();
             syncing = true;
@@ -218,23 +259,28 @@ public partial class SettingsWindow
             syncing = false;
             // Its choice kept, while neither the notch nor the capsule shows the devices.
             collapsed.IsEnabled = BarShowsDevices(S); collapsed.Opacity = collapsed.IsEnabled ? 1 : .4;
-        };
+        }
         AttachDrag(handle, name, () => rows, DeviceRowHeight, list =>
         {
             var order = list.Children.OfType<Border>().Where(b => b.Tag is string).Select(b => (string)b.Tag).ToList();
-            EditDevices(rows, _ => { }, order);
-        });
-        return new Border { Child = row, Height = DeviceRowHeight, BorderBrush = UI.Brush(_palette.RowDivider), BorderThickness = new Thickness(0), Tag = choice.Key, RenderTransform = new TranslateTransform() };
+            EditDevices(rows, (all, saved) => DeviceLists.Fit(DeviceLists.Remember(all, saved, order), saved));
+        }, starting: () => FillDevices(rows, whole: true)); // A drag moves among the rows there are.
+        return (new Border { Child = row, Height = DeviceRowHeight, BorderBrush = UI.Brush(_palette.RowDivider), BorderThickness = new Thickness(0), Tag = choice.Key, RenderTransform = new TranslateTransform() }, Update);
     }
 
-    // Saves a change to the list: every device read now and every one remembered, in the list's order (or the one given), changed
-    // as asked; then shows it.
-    private void EditDevices(StackPanel rows, Action<List<DeviceChoice>> edit, IEnumerable<string>? order = null)
+    private void EditDevice(StackPanel rows, DeviceChoice device, Action<DeviceChoice> edit)
+        => EditDevices(rows, (all, saved) => DeviceLists.Edit(all, saved, device, (_, one) => edit(one)));
+    // Saves a change to the list, made from every device read now and the ones remembered; then shows it. Null: as many devices
+    // as can be remembered have settings of their own, so this one's are not saved.
+    private void EditDevices(StackPanel rows, Func<IReadOnlyList<DeviceBattery>, List<DeviceChoice>, List<DeviceChoice>?> edit)
     {
-        var all = _app.Devices?.All ?? [];
-        _devicesEditing = true;
-        try { Change(s => { var choices = DeviceLists.Remember(all, s.DeviceChoices, order); edit(choices); s.DeviceChoices = choices; }); }
-        finally { _devicesEditing = false; }
+        if (edit(_app.Devices?.All ?? [], S.DeviceChoices) is { } choices)
+        {
+            _devicesEditing = true;
+            try { Change(s => s.DeviceChoices = choices); }
+            finally { _devicesEditing = false; }
+        }
+        else Toast(Loc.T($"已保存 {DeviceLists.MaximumRemembered} 台设备的设置，达到上限。请先忘记不再使用的设备", $"The settings of {DeviceLists.MaximumRemembered} devices are saved, which is the limit. Forget a device you no longer use first"));
         // Out of the drag or the click that made it, so the row it came from is not replaced under the pointer.
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => { if (rows.IsLoaded) RefreshRows(); });
     }
@@ -248,7 +294,7 @@ public partial class SettingsWindow
     // where it has no switch.
     private bool? ReadState(DeviceBattery? device, DeviceChoice choice)
         => ReadSwitchable(device, choice) is { } hardware
-            ? !DeviceLists.ReadOff(S.DeviceChoices).Contains(hardware, StringComparer.OrdinalIgnoreCase) && !DeviceReadStore.Book.Stopped(hardware) : null;
+            ? !_deviceReadOff.Contains(hardware) && !DeviceReadStore.Book.Stopped(hardware) : null;
 
     // source: with the way it is read.
     private static string DeviceDetail(DeviceBattery device, bool source) => string.Join(" · ", new[] { Devices.KindName(device.Kind), source ? Devices.SourceName(device.Source) : "",
@@ -269,7 +315,7 @@ public partial class SettingsWindow
             var devices = DeviceLists.Collapsed(_app.Devices?.All ?? [], S.DeviceChoices, DeviceReadStore.Book.Stopped);
             if (devices.Count == 0)
             {
-                var words = TextLine(_app.Devices?.Settled == true ? Loc.T("没有要显示的设备", "No devices to show") : Loc.T("正在查找设备…", "Looking for devices…"), 12.5, TextSecondary);
+                var words = TextLine(_app.Devices?.Settled == true || !DevicesRead ? Loc.T("没有要显示的设备", "No devices to show") : Loc.T("正在查找设备…", "Looking for devices…"), 12.5, TextSecondary);
                 words.HorizontalAlignment = HorizontalAlignment.Center; words.VerticalAlignment = VerticalAlignment.Center;
                 return words;
             }

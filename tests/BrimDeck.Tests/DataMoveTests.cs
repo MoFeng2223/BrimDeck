@@ -354,6 +354,16 @@ static class DataMoveTests
             DataHome.Load();
             check("data returned: cleaning up deletes no data in use, " + mode, DataMove.CleanLeftover() == 0 && File.ReadAllText(file) == now && (mode == "use" || File.Exists(item)) && DataHome.Load().Leftover is null);
         }
+        // The same with a part of its own folder.
+        string there = Path.Combine(folder, "part-a"), away = Path.Combine(folder, "part-b"), clips = Path.Combine(there, "shelf.dat");
+        Directory.CreateDirectory(there);
+        File.WriteAllText(clips, "first");
+        DataHome.Save(DataHome.Places.WithPart(DataPart.Shelf, there));
+        using (new FileStream(clips, FileMode.Open, FileAccess.Read, FileShare.Read)) Move("part", DataPart.Shelf, there, away);
+        bool listed = DataHome.Load().Leftover is { Files.Count: 1 };
+        File.WriteAllText(Path.Combine(away, "shelf.dat"), "latest");
+        check("data returned: a part moved back is not cleaned up", listed && Move("part", DataPart.Shelf, away, there, "replace").Ok
+            && DataHome.Load().Leftover is null && DataMove.CleanLeftover() == 0 && File.ReadAllText(clips) == "latest");
         // The data folder is in use again, but not for a part kept apart since: its old file is still a leftover.
         string apart = Path.Combine(folder, "apart"), held = Path.Combine(a, "themes", "t.json");
         Directory.CreateDirectory(Path.GetDirectoryName(held)!);

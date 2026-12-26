@@ -40,7 +40,7 @@ internal static class ReleaseHistoryTests
         check("an update remembers the version it replaced", updated.UpdatedFrom == "1.0.0" && new AppUpdates(backend, fresh).UpdatedFrom == "1.0.0");
         backend.CurrentVersion = "1.2.0";
         check("a second update before the notes are opened keeps the earlier version", new AppUpdates(backend, fresh).UpdatedFrom == "1.0.0");
-        var seen = new AppUpdates(backend, fresh); seen.MarkNotesSeen();
+        var seen = new AppUpdates(backend, fresh); seen.MarkNotesSeen(); seen.FinishSaving();
         check("opening the notes ends the notice", seen.UpdatedFrom is null && new AppUpdates(backend, fresh).UpdatedFrom is null);
         backend.CurrentVersion = "1.3.0"; new AppUpdates(backend, fresh);
         backend.CurrentVersion = "1.1.0";

@@ -26,9 +26,9 @@ public sealed partial class SettingsWindow
                     new RowSpec("updateState", Loc.T("检查更新", "Check for updates")).Bare().Words("升级", "下载", "更新", "download", "upgrade")
                         .Body(() => { var view = CreateUpdateView(false); _live.Add(view.Refresh); return view.Root; }),
                     RouteRow(),
-                    SwitchRow("autoCheck", Loc.T("自动检查更新", "Check for updates automatically"), Outside(() => _app.Updates.AutoCheck, on => _app.Updates.AutoCheck = on, UpdateDefaults.AutoCheck))
+                    SwitchRow("autoCheck", Loc.T("自动检查更新", "Check for updates automatically"), Outside(() => _app.Updates.AutoCheck, on => _app.Updates.AutoCheck = on, UpdateDefaults.AutoCheck)).Message(() => UpdateNotSaved(file => file.AutoCheck != _app.Updates.AutoCheck))
                         .Help(Loc.T("在启动后、每 6 小时以及打开设置时检查一次。", "Checks after BrimDeck starts, every 6 hours and when the settings open.")),
-                    SwitchRow("beta", Loc.T("接收测试版更新", "Receive beta updates"), Outside(() => _app.Updates.Beta, on => _app.Updates.Beta = on, UpdateDefaults.Beta))
+                    SwitchRow("beta", Loc.T("接收测试版更新", "Receive beta updates"), Outside(() => _app.Updates.Beta, on => _app.Updates.Beta = on, UpdateDefaults.Beta)).Message(() => UpdateNotSaved(file => file.Beta != _app.Updates.Beta))
                         .After(() => _ = _app.Updates.CheckAsync(true, _app.Lifetime.Token)).Words("测试版", "beta", "预览版")
                         .Help(Loc.T("接收正式版更新的同时，也接收测试版更新。测试版可能不够稳定。切换后立即检查一次。", "Receives beta updates as well as releases. Betas may be less stable. Changing this checks for updates at once."))
                 ]
@@ -50,6 +50,11 @@ public sealed partial class SettingsWindow
             }
         ]
     };
+
+    // Under a choice about updates that could not be written to their file. differs: whether the file holds another choice.
+    private RowMessage? UpdateNotSaved(Func<AppUpdateState, bool> differs) => _app.Updates.NotSaved is { } file && differs(file)
+        ? new(Loc.T("无法保存这项设置，重新启动 BrimDeck 后会恢复为原来的选择。", "This setting could not be saved. After BrimDeck restarts it goes back to the earlier choice."), MessageKind.Bad,
+            (Loc.T("重试", "Try again"), _app.Updates.SaveAgain)) : null;
 
     // Leads to a page on the web.
     private RowSpec WebRow(string id, string title, string text, string url) => CustomRow(id, title, () => (WebLink(text, url, title + " · " + text), null));

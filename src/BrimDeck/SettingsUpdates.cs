@@ -222,7 +222,8 @@ public sealed partial class SettingsWindow
             if (_app.Updates.Routes is not { } routes) return new(new Border(), () => { });
             var (box, show) = RouteBox(_app.Updates, routes); return new(box, show);
         }
-    }.ShowIf(_ => RouteShown(_app.Updates), reason: Loc.T("有新版本可以下载时才能选择", "It can be chosen once there is a new version to download")).Words("下载慢", "加速", "镜像", "GitHub", "slow download", "mirror").Help(RouteHelp);
+    }.ShowIf(_ => RouteShown(_app.Updates), reason: Loc.T("有新版本可以下载时才能选择", "It can be chosen once there is a new version to download")).Words("下载慢", "加速", "镜像", "GitHub", "slow download", "mirror").Help(RouteHelp)
+        .Message(() => UpdateNotSaved(file => file.Route != (_app.Updates.Route?.Id ?? "")));
 
     // The route's drop-down box. Its list tests how fast each route is while it is open; choosing one moves a running download there.
     private (FrameworkElement Element, Action Refresh) RouteBox(AppUpdates updates, DownloadRoutes routes)

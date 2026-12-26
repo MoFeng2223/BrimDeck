@@ -22,6 +22,9 @@ internal sealed class ClipboardSyncAccounts
     public string DoubaoDeviceId { get; set; } = (1_000_000_000_000_000L + RandomNumberGenerator.GetInt32(1_000_000_000) * 1_000_000L + RandomNumberGenerator.GetInt32(1_000_000)).ToString();
 }
 
+// The connections could not be written to their file; what was changed about them does not hold.
+internal sealed class ClipboardSyncSaveException(Exception inner) : IOException(inner.Message, inner);
+
 // How a connection stands, for the colour of its status: not syncing, syncing, or needing the user's attention.
 internal enum SyncLevel { Idle, Active, Attention }
 
@@ -82,13 +85,14 @@ internal sealed partial class ClipboardSyncService : IDisposable
     {
         lock (_saveGate)
         {
-            Directory.CreateDirectory(Folder);
             var plain = JsonSerializer.SerializeToUtf8Bytes(Accounts);
             try
             {
+                Directory.CreateDirectory(Folder);
                 File.WriteAllBytes(_file + ".tmp", ProtectedData.Protect(plain, null, DataProtectionScope.CurrentUser));
                 File.Move(_file + ".tmp", _file, true);
             }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException) { throw new ClipboardSyncSaveException(ex); }
             finally { CryptographicOperations.ZeroMemory(plain); }
         }
     }
@@ -213,7 +217,10 @@ internal sealed partial class ClipboardSyncService : IDisposable
             catch (Exception ex) when (ex is DoubaoRequestException or InvalidDataException or System.Net.Http.HttpRequestException) { Log("doubao switch on failed: " + Describe(ex)); }
         }
         ct.ThrowIfCancellationRequested();
-        Accounts.Doubao = identity; await SaveAsync();
+        var before = Accounts.Doubao;
+        Accounts.Doubao = identity;
+        try { await SaveAsync(); }
+        catch { if (ReferenceEquals(Accounts.Doubao, identity)) Accounts.Doubao = before; throw; }
         DoubaoCapability = capability;
         Changed?.Invoke();
     }
@@ -272,19 +279,27 @@ internal sealed partial class ClipboardSyncService : IDisposable
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Log("wetype leaving the group failed: " + Describe(ex)); return false; }
     }
+    // The connection is gone once that is saved: still in the file, it would be back after a restart, so it stays and can be
+    // ended again.
     public async Task DisconnectAsync(bool doubao)
     {
         Stop(doubao);
-        if (doubao)
-        {
-            Accounts.Doubao = null;
-            DoubaoCapability = null;
-        }
+        var (account, capability, identity) = (Accounts.Doubao, DoubaoCapability, Accounts.WeType);
+        if (doubao) { Accounts.Doubao = null; DoubaoCapability = null; }
         else Accounts.WeType = new() { DeviceName = Accounts.DeviceName };
-        ApplyFileOffers();
-        _status.Remove(doubao);
-        Changed?.Invoke();
-        await SaveAsync();
+        try { await SaveAsync(); }
+        catch
+        {
+            if (doubao) { Accounts.Doubao ??= account; DoubaoCapability ??= capability; }
+            else if (!Accounts.WeType.Paired) Accounts.WeType = identity;
+            Apply();
+            throw;
+        }
+        finally
+        {
+            ApplyFileOffers();
+            Changed?.Invoke();
+        }
     }
     public void Apply()
     {

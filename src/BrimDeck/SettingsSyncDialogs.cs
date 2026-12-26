@@ -161,6 +161,8 @@ public sealed partial class SettingsWindow
         return note;
     }
 
+    private static string SyncNotSaved => Loc.T("无法保存连接信息，请检查数据文件夹后重试。", "The connection could not be saved. Check the data folder and try again.");
+
     private async Task ShowWeTypePairingAsync()
     {
         var service = _app.ClipboardSync;
@@ -211,6 +213,7 @@ public sealed partial class SettingsWindow
                     catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
                     catch (Exception ex) when (ex is OperationCanceledException or TimeoutException)
                     { SetSyncStatus(view.Status, Loc.T("那台设备没有允许关联，请重新输入。", "That device did not allow the link. Enter the code again."), true); }
+                    catch (ClipboardSyncSaveException) { SetSyncStatus(view.Status, SyncNotSaved, true); }
                     catch (HttpRequestException)
                     { SetSyncStatus(view.Status, Loc.T("无法连接微信输入法的服务器，请检查网络。", "Cannot reach WeType. Check your network."), true); }
                     catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -281,7 +284,7 @@ public sealed partial class SettingsWindow
                         view.Code.Text = "";
                         SetSyncStatus(view.Status, ex is HttpRequestException or TimeoutException
                             ? Loc.T("无法连接微信输入法的服务器，请检查网络。", "Cannot reach WeType. Check your network.")
-                            : Loc.T("关联没有完成。", "The link was not completed."), true);
+                            : ex is ClipboardSyncSaveException ? SyncNotSaved : Loc.T("关联没有完成。", "The link was not completed."), true);
                     }
                     view.Action.Content = Loc.T("重新获取", "Get a new code"); view.Action.Visibility = Visibility.Visible;
                     await ClickAsync(view.Action, token);
@@ -347,7 +350,7 @@ public sealed partial class SettingsWindow
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 SetSyncStatus(status, ex is Native.DoubaoSignInWindowClosedException or InvalidDataException or TimeoutException or InvalidOperationException
-                    ? ex.Message : Loc.T("登录没有完成，请检查网络。", "Sign-in was not completed. Check your network."), true);
+                    ? ex.Message : ex is ClipboardSyncSaveException ? SyncNotSaved : Loc.T("登录没有完成，请检查网络。", "Sign-in was not completed. Check your network."), true);
                 retry.Visibility = Visibility.Visible;
             }
         }

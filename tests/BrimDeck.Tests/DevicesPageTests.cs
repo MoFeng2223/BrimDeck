@@ -142,6 +142,28 @@ static class DevicesPageTests
             && DeviceLists.Collapsed(btNew, btShownChoices).Single(d => d.Key == "bt:AA12").Name == "Desk"
             && DeviceLists.Adopt(btNew, btShownChoices)?[0] is { Key: "bt:AA12", Collapsed: true, Color: "#224466" });
 
+        // An edit that arrives after its device went away, or came back under another key.
+        var shown = new DeviceChoice { Key = "bt:AA11", Name = "HUAWEI Mouse WYN", Kind = DeviceKind.Mouse };
+        var goneEdit = DeviceLists.Edit([], [], shown, (_, one) => one.Label = "Desk");
+        var backEdit = DeviceLists.Edit(btNew, [], shown, (_, one) => one.Label = "Desk");
+        check("Device edit: a device gone meanwhile is kept with the edit; one back under another key takes it",
+            goneEdit is [{ Key: "bt:AA11", Name: "HUAWEI Mouse WYN", Label: "Desk" }] && shown.Label is null
+            && backEdit!.Count == btNew.Count && backEdit.Single(c => c.Label is not null) is { Key: "bt:AA12", Label: "Desk" });
+
+        // At the limit no device's settings give way to another's; devices without any do.
+        static List<DeviceChoice> Many(int count, int plain) => [.. Enumerable.Range(0, count).Select(i => new DeviceChoice { Key = "m" + i, Name = "M" + i, Read = i < plain, Collapsed = i < plain })];
+        DeviceChoice fresh = new() { Key = "new", Name = "New" };
+        List<DeviceChoice>? AddTo(List<DeviceChoice> saved) => DeviceLists.Edit([new("new", "New", DeviceKind.Mouse, DeviceSource.Bluetooth, 50), new("other", "Other", DeviceKind.Mouse, DeviceSource.Bluetooth, 50)], saved, fresh, (_, one) => one.Label = "Mine");
+        var full = Many(DeviceLists.MaximumRemembered, 0);
+        var onePlain = AddTo(Many(DeviceLists.MaximumRemembered, 2))!;
+        check("Device limit: a new device is refused when every remembered one has settings, and otherwise takes a plain one's place",
+            AddTo(full) is null && AddTo(Many(DeviceLists.MaximumRemembered - 1, 0)) is { Count: DeviceLists.MaximumRemembered } room && room.Any(c => c.Label == "Mine") && room.All(c => c.Key != "other")
+            && onePlain.Count == DeviceLists.MaximumRemembered && onePlain.Any(c => c.Label == "Mine") && onePlain.Any(c => c.Key == "m0") && onePlain.All(c => c.Key is not ("m1" or "other"))
+            && DeviceLists.Edit([], full, full[^1], (_, one) => one.Label = "Mine")!.Count == full.Count);
+        var others = Many(3, 0); others[2].Label = "Since";
+        check("Device forgotten: taking it back leaves the others as they are now", DeviceLists.PutBack(others, shown, 1) is { Count: 4 } put && put[1].Key == "bt:AA11" && put[3].Label == "Since"
+            && DeviceLists.PutBack(others, others[0], 2)!.Count == 3 && DeviceLists.PutBack(full, new() { Key = "x", Label = "X" }, 1) is null);
+
         IReadOnlyList<DeviceBattery> dongle = [new("razer:1532:00C1", "Razer Viper V3 Pro", DeviceKind.Mouse, DeviceSource.Razer, 75) { Hardware = "1532:00C1" }];
         IReadOnlyList<DeviceBattery> cable = [new("razer:1532:00C0", "Razer Viper V3 Pro", DeviceKind.Mouse, DeviceSource.Razer, 78) { Hardware = "1532:00C0", Charging = true }];
         IReadOnlyList<DeviceBattery> bluetooth = [new("bt:CCDD", "Razer Viper V3 Pro", DeviceKind.Mouse, DeviceSource.Bluetooth, 76) { Address = "CCDD" }];

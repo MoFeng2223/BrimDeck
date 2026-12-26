@@ -737,8 +737,8 @@ public partial class App : Application
         monitor.GpuKeyUpgraded += (old, key) => { if (Settings.MonitorGpu == old) { Settings.MonitorGpu = key; QueueSave(); } };
         return monitor;
     }
-    // The devices are read while any panel shows the devices page or the collapsed battery reading, or the settings list them;
-    // otherwise nothing runs (DeviceBatteries lets every source go after a short linger).
+    // The devices are read while any panel shows the devices page or the collapsed battery reading, or the settings list them with
+    // the feature on; otherwise nothing runs (DeviceBatteries lets every source go after a short linger).
     internal void PresentDevices(MainWindow deck, bool page, bool strip)
     {
         if (page) _devicePages.Add(deck); else _devicePages.Remove(deck);
@@ -747,8 +747,9 @@ public partial class App : Application
     }
     private void UpdateDeviceDemand()
     {
-        // The settings page is not read for with the display off, as a panel is not (its own demand drops then).
-        var demand = _devicePages.Count + _deviceStrips.Count > 0 || _deviceSettings && !DisplayPower.Off ? DeviceDemand.Watch : DeviceDemand.None;
+        // The settings page is not read for with the display off, as a panel is not (its own demand drops then), nor with both of
+        // the feature's switches off, which promises that no device is asked.
+        var demand = _devicePages.Count + _deviceStrips.Count > 0 || _deviceSettings && !DisplayPower.Off && Features.IsOn(Settings, SettingsPage.Devices) ? DeviceDemand.Watch : DeviceDemand.None;
         if (Exiting || Devices is null && demand == DeviceDemand.None) return;
         if (Devices is null) { EnsureDevicePaceLoaded(); Devices = new DeviceBatteries(Dispatcher); Devices.UsePlan(MemoryPlan); Devices.Changed += DeviceBatteriesChanged; _deviceNotices = new DeviceNotices(this); }
         Devices.SetDemand(demand);
@@ -820,12 +821,15 @@ public partial class App : Application
         DevicePace.Observe(devices.Showing, DateTimeOffset.UtcNow);
         if (DevicePace.Dirty) ThreadPool.QueueUserWorkItem(_ => DeviceBatteryPaceStore.Save(DevicePace));
     }
-    // Clear readings in the settings: the only way the kept readings go, for every profile at once.
-    internal void ClearDevicePace()
+    // Clear readings in the settings: the only way the kept readings go, for every profile at once. False: the file could not be
+    // deleted, and the readings are kept.
+    internal async Task<bool> ClearDevicePaceAsync()
     {
-        _devicePaceLoaded = true;
-        DevicePace.Clear();
-        ThreadPool.QueueUserWorkItem(_ => DeviceBatteryPaceStore.Erase());
+        // Readings not loaded yet are not loaded once the file is gone.
+        bool loaded = _devicePaceLoaded; _devicePaceLoaded = true;
+        bool erased = await Task.Run(() => DeviceBatteryPaceStore.Erase(DevicePace));
+        if (!erased) _devicePaceLoaded = loaded;
+        return erased;
     }
     // Temperatures and drives are read for an open page with them on; also for a collapsed row showing them: the processor's and
     // the graphics adapter's temperatures for a ring showing its own, the drives for the drive reading, and their temperatures when
@@ -1026,7 +1030,7 @@ public partial class App : Application
     {
         // The notices save their last state before the settings are written for the last time.
         // A change still waiting for its timer is written too: signing out ends the app here, without ExitApplication.
-        Exiting = true; Lifetime.Cancel(); Agents?.StopLogs(); Mail?.Dispose(); Notices?.Dispose(); Agenda?.Dispose(); if (_save.IsEnabled) FlushSettings(); _trim?.Stop(); _release?.Stop(); RequestGate.Flush(); FinishWriting(); StopBackgroundUpdates();
+        Exiting = true; Lifetime.Cancel(); Agents?.StopLogs(); Mail?.Dispose(); Notices?.Dispose(); Agenda?.Dispose(); if (_save.IsEnabled) FlushSettings(); _trim?.Stop(); _release?.Stop(); RequestGate.Flush(); FinishWriting(); StopBackgroundUpdates(); Updates?.FinishSaving();
 #if MEM_BENCH
         MemBench.Uninstall();
 #endif

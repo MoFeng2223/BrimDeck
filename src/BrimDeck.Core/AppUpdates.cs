@@ -82,6 +82,12 @@ public sealed class AppUpdates
     private readonly Func<DateTimeOffset> _clock;
     private readonly SynchronizationContext? _context = SynchronizationContext.Current;
     private readonly AppUpdateState _state = new();
+    // The state is written on the thread pool, one write at a time and only the newest one waiting (SaveState).
+    private readonly Lock _saveGate = new();
+    private string? _unsaved;
+    private bool _writing;
+    private Task _write = Task.CompletedTask;
+    private AppUpdateState _stored = new();
     private readonly DateTimeOffset _started;
     private int _failures;
     private DateTimeOffset? _lastFailure, _retryUntil;
@@ -115,6 +121,7 @@ public sealed class AppUpdates
         bool ranBefore = File.Exists(_stateFile) || File.Exists(legacyFile);
         LoadState(legacyFile);
         RecordRun(ranBefore);
+        _stored = JsonSerializer.Deserialize<AppUpdateState>(JsonSerializer.Serialize(_state))!;
         LastChecked = _state.LastSuccess;
         if (backend.Routes is { } routes) routes.Changed += () => OnContext(Notify);
         var failure = backend.LastRestartFailure;
@@ -132,6 +139,9 @@ public sealed class AppUpdates
             _ => null
         };
     }
+
+    // What the file holds while the state could not be saved, for telling which choices would be lost; null once it is saved.
+    public AppUpdateState? NotSaved { get; private set; }
 
     public bool AutoCheck
     {
@@ -209,7 +219,7 @@ public sealed class AppUpdates
         int order = previous is null ? 1 : ApplicationVersion.Compare(current, previous);
         if (order > 0 && (previous is not null || ranBefore)) _state.UpdatedFrom = _state.UpdatedFrom is { Length: > 0 } earlier ? earlier : previous ?? "";
         else if (order < 0) _state.UpdatedFrom = null;
-        _state.RunVersion = current; SaveState();
+        _state.RunVersion = current; WriteState(JsonSerializer.Serialize(_state));
     }
 
     public bool IsSkipped(string? version) => version is not null && version == _state.SkippedVersion;
@@ -260,15 +270,17 @@ public sealed class AppUpdates
         Stage = AppUpdateStage.Checking; Error = null; Notify();
         try
         {
-            var release = await _backend.CheckAsync(Beta, cancellation);
-            cancellation.ThrowIfCancellationRequested();
-            // Betas were turned off while the check ran: ask again for the newest stable release instead of reporting none.
-            if (!Beta && ApplicationVersion.IsPrerelease(release?.Version))
+            AppRelease? release; bool beta;
+            // Betas turned on or off while the check ran: ask again by the choice as it is now. A stable release found while they
+            // were on is also the newest without them.
+            do
             {
-                release = await _backend.CheckAsync(false, cancellation);
+                beta = Beta;
+                release = await _backend.CheckAsync(beta, cancellation);
                 cancellation.ThrowIfCancellationRequested();
-                if (ApplicationVersion.IsPrerelease(release?.Version)) release = null;
             }
+            while (Beta != beta && (Beta || ApplicationVersion.IsPrerelease(release?.Version)));
+            if (!Beta && ApplicationVersion.IsPrerelease(release?.Version)) release = null;
             Release = release; LastChecked = _clock();
             _failures = 0; _lastFailure = null; _retryUntil = null;
             _state.LastSuccess = LastChecked; _state.AvailableVersion = release?.Version; SaveState();
@@ -350,18 +362,56 @@ public sealed class AppUpdates
             else if (File.Exists(legacyFile))
             {
                 _state.PromptedVersion = File.ReadAllText(legacyFile).Trim() is { Length: > 0 } version ? version : null;
-                if (SaveState()) File.Delete(legacyFile);
+                if (WriteState(JsonSerializer.Serialize(_state))) File.Delete(legacyFile);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
     }
 
-    private bool SaveState()
+    // Tries again what could not be saved.
+    public void SaveAgain() => SaveState();
+
+    // Waits for the state to be written, as the app exits; what could not be saved is tried once more.
+    public void FinishSaving()
+    {
+        if (NotSaved is not null) SaveState();
+        Task write; lock (_saveGate) write = _write;
+        write.Wait(TimeSpan.FromSeconds(3));
+    }
+
+    private void SaveState()
+    {
+        lock (_saveGate)
+        {
+            _unsaved = JsonSerializer.Serialize(_state);
+            if (_writing) return;
+            _writing = true; _write = Task.Run(WriteStates);
+        }
+    }
+
+    private void WriteStates()
+    {
+        while (true)
+        {
+            string state;
+            lock (_saveGate)
+            {
+                if (_unsaved is null) { _writing = false; return; }
+                state = _unsaved; _unsaved = null;
+            }
+            bool saved = WriteState(state);
+            if (saved) _stored = JsonSerializer.Deserialize<AppUpdateState>(state)!;
+            var lost = saved ? null : _stored;
+            OnContext(() => { if (NotSaved is null && lost is null) return; NotSaved = lost; Notify(); });
+        }
+    }
+
+    private bool WriteState(string state)
     {
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_stateFile)!);
-            File.WriteAllText(_stateFile + ".tmp", JsonSerializer.Serialize(_state));
+            File.WriteAllText(_stateFile + ".tmp", state);
             File.Move(_stateFile + ".tmp", _stateFile, true);
             return true;
         }

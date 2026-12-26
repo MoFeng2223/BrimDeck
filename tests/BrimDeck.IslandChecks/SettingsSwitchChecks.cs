@@ -206,6 +206,9 @@ internal static class SettingsSwitchChecks
             fill.Invoke(window, [rows]);
             Check(switches.Length >= 2 && switches[0].IsChecked == false && switches.SequenceEqual(Tree(rows).OfType<CheckBox>()),
                 "Updating a device switch replaced its row or missed the new value.");
+            CheckManyDevices(window, settings);
+            CheckPaceErase();
+            CheckSyncNotSaved(app, settings);
             CheckNavigation(window);
             CheckMoments(window, settings);
             CheckStyles(window, settings);
@@ -221,6 +224,81 @@ internal static class SettingsSwitchChecks
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
         finally { release.Set(); window.Close(); }
+    }
+
+    // As many devices as can be remembered: made a few at a time, in order, and only a changed one is made again.
+    private static void CheckManyDevices(SettingsWindow window, DeckSettings settings)
+    {
+        var fill = typeof(SettingsWindow).GetMethod("FillDeviceRows", Fields)!.CreateDelegate<Action<StackPanel>>(window);
+        settings.DeviceChoices = [.. Enumerable.Range(0, DeviceLists.MaximumRemembered).Select(i => new DeviceChoice { Key = "d" + i, Name = "Device " + i })];
+        var rows = new StackPanel();
+        fill(rows);
+        int first = rows.Children.Count;
+        Check(first is > 0 and < DeviceLists.MaximumRemembered && rows.MinHeight > 0, $"The devices were not made a few at a time ({first}).");
+        Until(() => rows.Children.Count == DeviceLists.MaximumRemembered);
+        var before = rows.Children.OfType<Border>().ToArray();
+        Check(before.Select(row => (string)row.Tag).SequenceEqual(settings.DeviceChoices.Select(device => device.Key)) && rows.MinHeight == 0, "The devices made later are out of order.");
+        settings.DeviceChoices[3].Label = "Mine";
+        (settings.DeviceChoices[0], settings.DeviceChoices[1]) = (settings.DeviceChoices[1], settings.DeviceChoices[0]);
+        var watch = Stopwatch.StartNew(); fill(rows); watch.Stop();
+        var after = rows.Children.OfType<Border>().ToArray();
+        Check(after.Length == before.Length && after[0] == before[1] && after[1] == before[0] && after[3] != before[3] && after.Skip(4).SequenceEqual(before.Skip(4)), "Renaming a device made other rows again.");
+        Console.WriteLine($"Devices: {first} at first, a change took {watch.Elapsed.TotalMilliseconds:F1} ms");
+        settings.DeviceChoices = [];
+        fill(rows);
+        Check(rows.Children is [TextBlock], "Devices no longer remembered stayed listed.");
+    }
+
+    // The readings go only once their file is deleted.
+    private static void CheckPaceErase()
+    {
+        string folder = System.IO.Directory.CreateTempSubdirectory("brim-pace-").FullName, file = System.IO.Path.Combine(folder, "device-battery-pace.json");
+        try
+        {
+            var pace = new DeviceBatteryPace(); var now = DateTimeOffset.UtcNow;
+            BrimDeck.Native.DeviceBatteryPaceStore.Start(folder);
+            pace.Observe([new DeviceBattery("m", "Mouse", DeviceKind.Mouse, DeviceSource.Hid, 50)], now);
+            BrimDeck.Native.DeviceBatteryPaceStore.Save(pace);
+            string kept = System.IO.File.ReadAllText(file);
+            bool erased;
+            using (System.IO.File.Open(file, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.Read)) erased = BrimDeck.Native.DeviceBatteryPaceStore.Erase(pace);
+            Check(!erased && System.IO.File.Exists(file) && pace.Serialize() == kept, "Readings whose file could not be deleted were reported as cleared.");
+            Check(BrimDeck.Native.DeviceBatteryPaceStore.Erase(pace) && !System.IO.File.Exists(file) && pace.Serialize() != kept, "The readings were not cleared.");
+        }
+        finally { System.IO.Directory.Delete(folder, true); }
+    }
+
+    // A sign-out that cannot be written to the accounts file leaves the account listed, as it would be after a restart.
+    private static void CheckSyncNotSaved(App app, DeckSettings settings)
+    {
+        string folder = System.IO.Directory.CreateTempSubdirectory("brim-sync-").FullName, blocker = System.IO.Path.Combine(folder, "clipboard-sync", "accounts.dat.tmp");
+        // With the shelf and syncing off, a linked WeType asks its server for nothing.
+        bool shelf = settings.ClipboardPage;
+        settings.ClipboardPage = settings.WeTypeClipboardSync = settings.DoubaoClipboardSync = settings.LanClipboardSync = false;
+        if (app.Lifetime is null) Set(app, "Lifetime", new CancellationTokenSource());
+        using var service = new ClipboardSyncService(app, folder);
+        try
+        {
+            service.Accounts.Doubao = new() { DeviceId = "1", DeviceName = "Test" };
+            service.Accounts.WeType.Paired = true;
+            service.Save();
+            System.IO.Directory.CreateDirectory(blocker);
+            foreach (bool doubao in new[] { true, false })
+            {
+                bool failed = false;
+                var ending = service.DisconnectAsync(doubao);
+                Until(() => ending.IsCompleted);
+                try { ending.GetAwaiter().GetResult(); } catch (ClipboardSyncSaveException) { failed = true; }
+                using var again = new ClipboardSyncService(app, folder);
+                Check(failed && service.Connected(doubao) && again.Connected(doubao), "A connection whose end was not saved looks ended.");
+            }
+            System.IO.Directory.Delete(blocker);
+            var ended = service.DisconnectAsync(true);
+            Until(() => ended.IsCompleted);
+            using var saved = new ClipboardSyncService(app, folder);
+            Check(!service.Connected(true) && !saved.Connected(true) && saved.Connected(false), "Ending a connection again did not end it.");
+        }
+        finally { settings.ClipboardPage = shelf; Pump(100); try { System.IO.Directory.Delete(folder, true); } catch (System.IO.IOException) { } }
     }
 
     // A Cloudy whose protocol BrimDeck does not know: its row tells why, and the music page, which shows MediaSessions.Error in

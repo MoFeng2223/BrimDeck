@@ -126,7 +126,7 @@ public sealed partial class WeTypeSyncClient(WeTypeIdentity identity, Action sav
                 {
                     var group = await GroupAsync(ct);
                     if (!group.Messages(2).Any(d => d.GetNumber(1) != identity.Uin && d.GetMessage(2).GetText(1) == peerName)) throw new InvalidDataException("Pairing peer mismatch.");
-                    identity.Paired = true; save(); return;
+                    SavePaired(); return;
                 }
                 if (result.GetNumber(2) != 0) throw new InvalidDataException("Pairing was declined or expired.");
                 await Task.Delay(1500, ct);
@@ -169,7 +169,14 @@ public sealed partial class WeTypeSyncClient(WeTypeIdentity identity, Action sav
         if (peer == 0 || peer == identity.Uin || result.GetNumber(2) != _group ||
             !group.Messages(2).Any(d => d.GetNumber(1) == peer && d.GetMessage(2).GetText(1) == name))
             throw new InvalidDataException("Pairing peer mismatch.");
-        identity.Paired = true; save();
+        SavePaired();
+    }
+    // Paired only once that is kept: a pairing lost with the next start would look connected until then.
+    private void SavePaired()
+    {
+        identity.Paired = true;
+        try { save(); }
+        catch { identity.Paired = false; throw; }
     }
     // Takes this device out of its group, so the other devices stop listing it. Command 35 with UnbindReq{1 uin, 2 platform,
     // 3 unbind_uin} was read from WeType for Windows 3.0.2.44, which sends it when a device is removed from My devices.

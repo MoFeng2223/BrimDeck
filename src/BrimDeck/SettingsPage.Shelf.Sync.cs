@@ -192,7 +192,16 @@ public sealed partial class SettingsWindow
                 default: Change(s => s.DoubaoClipboardSync = false); await service.SignOutDoubaoAsync(); _doubaoDevices = null; break;
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException) { Toast(Loc.T("无法保存更改，请重试", "The change could not be saved. Try again")); }
+        // The other side may have been told already, so syncing stays off; the connection stays listed for another try.
+        catch (ClipboardSyncSaveException)
+        {
+            Toast(kind switch
+            {
+                SyncKind.Lan => Loc.T("无法保存更改，请重试", "The change could not be saved. Try again"),
+                SyncKind.WeType => Loc.T("无法删除本机保存的关联信息，自动同步已暂停。请再次解除关联", "The link kept on this PC could not be removed, and syncing is paused. Unlink again"),
+                _ => Loc.T("无法删除本机保存的登录信息，自动同步已暂停。请再次退出登录", "The sign-in kept on this PC could not be removed, and syncing is paused. Sign out again")
+            });
+        }
         finally { _syncLeaving.Remove(kind); RefreshRows(); }
     }
 

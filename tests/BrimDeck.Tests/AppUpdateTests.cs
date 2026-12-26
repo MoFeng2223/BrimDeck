@@ -22,7 +22,7 @@ internal static class AppUpdateTests
         check("canceling dialog retains update without another prompt", service.HasUpdate && !service.ShouldPrompt(true, true));
         await service.CheckAsync(false);
         check("automatic checks are throttled", backend.Checks == 1);
-        backend.CheckResult = null;
+        backend.CheckResult = null; service.FinishSaving();
         var reopened = new AppUpdates(backend, folder); await reopened.CheckAsync(true);
         check("dismissed version is remembered after restart", reopened.HasUpdate && !reopened.ShouldPrompt(true, true));
         backend.Release = new("0.3.0", "New release", 200); await reopened.CheckAsync(true);
@@ -96,6 +96,7 @@ internal static class AppUpdateTests
         check("opening settings also honors Retry-After", backend.Checks == 7);
         backend.Failure = null; now = now.AddHours(5); await service.CheckInBackgroundAsync(true);
         check("a success resets the backoff", backend.Checks == 8 && service.NextBackgroundCheck == now + UpdateSchedule.Interval);
+        service.FinishSaving();
         var restarted = new AppUpdates(backend, folder, () => now);
         await restarted.CheckInBackgroundAsync(true); now = now.AddSeconds(90); await restarted.CheckInBackgroundAsync(true);
         check("the last success survives a restart and skips the startup check", backend.Checks == 8 && restarted.LastChecked == service.LastChecked && restarted.NoticeVersion == "0.2.0");
@@ -103,10 +104,11 @@ internal static class AppUpdateTests
         check("turning automatic checks off stops background and open-settings checks", backend.Checks == 8);
         await restarted.CheckAsync(true); restarted.SkipVersion();
         check("a skipped version hides the notice and the prompt", backend.Checks == 9 && restarted.NoticeVersion is null && !restarted.ShouldPrompt(true, true));
+        restarted.FinishSaving();
         check("the skipped version and the automatic setting persist", new AppUpdates(backend, folder, () => now) is { AutoCheck: false, NoticeVersion: null });
         backend.Release = new("0.3.0", "", 100); await restarted.CheckAsync(true);
         check("a newer version than the skipped one shows the notice again", restarted.NoticeVersion == "0.3.0");
-        backend.Release = null; await restarted.CheckAsync(true);
+        backend.Release = null; await restarted.CheckAsync(true); restarted.FinishSaving();
         check("no newer version clears the notice", restarted.NoticeVersion is null && new AppUpdates(backend, folder, () => now).NoticeVersion is null);
         var legacy = Path.Combine(folder, "legacy"); Directory.CreateDirectory(legacy);
         File.WriteAllText(Path.Combine(legacy, "update-prompt.txt"), "0.2.0");
@@ -119,9 +121,9 @@ internal static class AppUpdateTests
         var betaFolder = Path.Combine(folder, "beta");
         var betas = new AppUpdates(betaBackend, betaFolder); await betas.CheckAsync(true);
         check("checks ask for releases only until betas are turned on", betaBackend.LastBeta == false && !betas.Beta);
-        betas.Beta = true; await betas.CheckAsync(true);
+        betas.Beta = true; await betas.CheckAsync(true); betas.FinishSaving();
         check("turning betas on asks for them and is remembered", betaBackend.LastBeta == true && betas.HasUpdate && new AppUpdates(betaBackend, betaFolder).Beta);
-        betas.Beta = false;
+        betas.Beta = false; betas.FinishSaving();
         check("turning betas off withdraws a beta that was not downloaded", !betas.HasUpdate && betas.Stage == AppUpdateStage.Idle &&
             betas.NoticeVersion is null && new AppUpdates(betaBackend, betaFolder).NoticeVersion is null);
         betas.Beta = true; await betas.CheckAsync(true); await betas.DownloadAsync(); betas.Beta = false;
@@ -135,7 +137,7 @@ internal static class AppUpdateTests
             var checking = new AppUpdates(checkingBackend, checkingFolder) { Beta = true };
             var pending = checking.CheckAsync(true);
             checking.Beta = false;
-            result.SetResult(new(version, "Update notes", 100)); await pending;
+            result.SetResult(new(version, "Update notes", 100)); await pending; checking.FinishSaving();
             var restored = new AppUpdates(checkingBackend, checkingFolder);
             var expected = stable ?? (ApplicationVersion.IsPrerelease(version) ? null : version);
             if (expected is null)
@@ -146,6 +148,27 @@ internal static class AppUpdateTests
                 check($"turning betas off during a check offers stable {expected} and remembers it", checking.Release?.Version == expected &&
                     checking.Stage == AppUpdateStage.Available && checking.ShouldPrompt(true, true) && restored.NoticeVersion == expected);
         }
+
+        // The other way round: betas turned on while a check for releases runs.
+        var stableCheck = new TaskCompletionSource<AppRelease?>();
+        var lateBackend = new UpdateFixture { CheckResult = stableCheck.Task };
+        var late = new AppUpdates(lateBackend, Path.Combine(folder, "beta-on-during-check"));
+        var asking = late.CheckAsync(true);
+        late.Beta = true; var joined = late.CheckAsync(true);
+        lateBackend.CheckResult = null; lateBackend.Release = new("0.3.0-beta.1", "Update notes", 100);
+        stableCheck.SetResult(new("0.2.0", "Update notes", 100)); await asking; await joined;
+        check("turning betas on during a check asks once more, for betas", lateBackend.Checks == 2 && lateBackend.LastBeta == true && late.Release?.Version == "0.3.0-beta.1");
+
+        // The state cannot be written: a folder stands where its temporary file goes.
+        var stuck = Path.Combine(folder, "not-saved"); var blocker = Path.Combine(stuck, "update-state.json.tmp");
+        var choosing = new AppUpdates(new UpdateFixture(), stuck);
+        Directory.CreateDirectory(blocker);
+        choosing.Beta = true; choosing.AutoCheck = false; choosing.FinishSaving();
+        check("choices that could not be saved are kept for now and told", choosing is { Beta: true, AutoCheck: false, NotSaved: { Beta: false, AutoCheck: true } }
+            && new AppUpdates(new UpdateFixture(), stuck) is { Beta: false, AutoCheck: true });
+        Directory.Delete(blocker);
+        choosing.SaveAgain(); choosing.FinishSaving();
+        check("trying again saves them", choosing.NotSaved is null && new AppUpdates(new UpdateFixture(), stuck) is { Beta: true, AutoCheck: false });
 
         var failing = new TaskCompletionSource<AppRelease?>();
         var recheckBackend = new UpdateFixture { Release = new("0.2.0-beta.1", "Update notes", 100) };

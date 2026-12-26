@@ -46,18 +46,21 @@ internal static class DeviceBatteryPaceStore
         }
     }
 
-    // Clear readings in the settings: the file, and the temporary file a failed save left behind (Save does not try again).
-    public static void Erase()
+    // Clear readings in the settings: the file, the temporary file a failed save left behind, and then the readings themselves,
+    // with no save in between. False when a file could not be deleted; the readings then stay.
+    public static bool Erase(DeviceBatteryPace pace)
     {
         lock (Gate)
         {
-            if (_folder is null) return;
-            var path = Path.Combine(_folder, FileName);
-            foreach (var file in new[] { path, path + ".tmp" })
+            if (_folder is not null)
             {
-                try { if (File.Exists(file)) File.Delete(file); }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+                var path = Path.Combine(_folder, FileName);
+                try { File.Delete(path + ".tmp"); File.Delete(path); }
+                catch (DirectoryNotFoundException) { }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
             }
+            pace.Clear();
+            return true;
         }
     }
 
