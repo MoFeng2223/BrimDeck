@@ -571,8 +571,6 @@ public partial class App
         Devices?.UsePlan(plan);
         if (Media is not null) UseMediaPlan(Media, plan);
         if (plan.WarmAtStart) { WarmMonitor(); WarmPowerIfNeeded(); PageWarm.Start(Dispatcher, Settings); }
-        // Once the start (or the settings) has settled, so the panels' settings are their own.
-        if (plan.KeepReading) Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, StartKeptReadings);
         RequestTrim();
         ScheduleTidy();
     }

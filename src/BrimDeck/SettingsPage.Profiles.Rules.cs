@@ -122,7 +122,7 @@ public sealed partial class SettingsWindow
         void Identify()
         {
             string now = KnownAppName(made.Name, made.Path); if (now != name) { name = now; Name(); if (IsVisible) Soft.Enter(title, 0); }
-            if (icon.Source is null && ProcessIcons.For(made.Path) is { } picture) { icon.Source = picture; if (IsVisible) Soft.Enter(icon, 0); }
+            if (ProcessIcons.For(made.Path) is { } picture && picture != icon.Source) { bool came = icon.Source is null; icon.Source = picture; if (came && IsVisible) Soft.Enter(icon, 0); }
         }
         var controls = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center }; Grid.SetColumn(controls, 2); head.Children.Add(controls);
         foreach (var part in new FrameworkElement[] { active, enabled, remove }) controls.Children.Add(part);

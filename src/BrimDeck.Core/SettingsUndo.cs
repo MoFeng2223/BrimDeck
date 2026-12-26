@@ -7,11 +7,22 @@ namespace BrimDeck.Core;
 // except where something else has changed it since.
 public static class SettingsUndo
 {
-    // was and after: the settings before and after that change; now: as they stand.
-    public static DeckSettings TakeBack(DeckSettings now, DeckSettings was, DeckSettings after)
+    // was and after: the settings before and after that change; now: as they stand. ruled: whether a rule turns pass-through on now; what
+    // one turned on then is not the user's, and does not come back without it.
+    // Another profile may be in use by now: each profile's part is taken back in that profile, or left out once the profile is gone.
+    public static DeckSettings TakeBack(DeckSettings now, DeckSettings was, DeckSettings after, bool ruled)
     {
-        var all = Written(now); Merge(all, Written(was), Written(after));
-        var settings = all.Deserialize<DeckSettings>() ?? new(); settings.Normalize(); return settings;
+        bool kept = Profiles.Find(now, was.CurrentProfile) is not null;
+        JsonObject Changed(DeckSettings settings)
+        {
+            var all = Written(settings);
+            if (!ruled && settings.ClickThroughByRule) { all[nameof(DeckSettings.ClickThrough)] = false; all[nameof(DeckSettings.ClickThroughByRule)] = false; }
+            if (!kept) foreach (var key in all.Select(pair => pair.Key).Where(Profiles.IsProfileKey).ToList()) all.Remove(key);
+            return all;
+        }
+        var back = Written(kept ? Profiles.Switch(now, was.CurrentProfile) : now); Merge(back, Changed(was), Changed(after));
+        var settings = back.Deserialize<DeckSettings>() ?? new(); settings.Normalize();
+        return Profiles.Switch(settings, now.CurrentProfile);
     }
     private static JsonObject Written(DeckSettings settings) => JsonSerializer.SerializeToNode(settings)!.AsObject();
 

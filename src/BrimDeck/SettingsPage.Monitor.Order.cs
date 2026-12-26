@@ -293,7 +293,7 @@ public sealed partial class SettingsWindow
     private Border ExpandedSketch()
     {
         var host = KeepPreview(new Border { CornerRadius = new CornerRadius(10), Background = UI.Brush(Inset), BorderBrush = UI.Brush(_palette.CardLine), BorderThickness = new Thickness(1), Padding = new Thickness(10, 10, 10, 10 - SketchGap), Margin = new Thickness(0, 4, 0, 6) });
-        string built = ""; var faces = new List<ReadingFace>();
+        string built = ""; var faces = new List<ReadingFace>(); StackPanel? cards = null;
         void Build()
         {
             var readings = ExpandedMonitor.Normalize(S.ExpandedReadings);
@@ -314,7 +314,7 @@ public sealed partial class SettingsWindow
                 host.Child = grid;
                 return;
             }
-            var stack = new StackPanel();
+            var stack = cards = new StackPanel();
             void Swap(ExpandedItem item) => Change(s => s.ExpandedReadings = ExpandedMonitor.Swap(s.ExpandedReadings, item));
             foreach (var block in blocks)
             {
@@ -327,7 +327,7 @@ public sealed partial class SettingsWindow
                     var line = new UniformGridRow(16); foreach (var item in shown) line.Children.Add(SketchReading(item, faces));
                     inside = line;
                 }
-                stack.Children.Add(SketchBlock(block, NameOf(block), inside, parts, grip, stack, order =>
+                stack.Children.Add(SketchBlock(block, NameOf(block), inside, parts, grip, stack, () => cards, order =>
                 {
                     built = Key(order.Select(ExpandedMonitor.BlockOf));
                     Change(s => s.ExpandedReadings = ExpandedMonitor.Arrange(s.ExpandedReadings, order));
@@ -369,8 +369,9 @@ public sealed partial class SettingsWindow
     private sealed class SketchGrip { public Func<MouseEventArgs, Action?, bool>? Start; }
 
     // A block of the picture on a card of its own, named by what it shows; parts: what is inside moves by itself. moved: the shown
-    // blocks' new order (each named by its first item), after a drag or Alt+Up/Down.
-    private Border SketchBlock(IReadOnlyList<ExpandedItem> block, string name, FrameworkElement inside, bool parts, SketchGrip grip, StackPanel stack, Action<List<ExpandedItem>> moved)
+    // blocks' new order (each named by its first item), after a drag or Alt+Up/Down. cards: the blocks as they stand, built again by a
+    // change inside one of them.
+    private Border SketchBlock(IReadOnlyList<ExpandedItem> block, string name, FrameworkElement inside, bool parts, SketchGrip grip, StackPanel stack, Func<StackPanel?> cards, Action<List<ExpandedItem>> moved)
     {
         // The six dots move the whole card; so does the rest of it, but for parts inside that move by themselves.
         var dots = Grip(TextTertiary); dots.Margin = new Thickness(8, 0, 7, 0);
@@ -413,26 +414,30 @@ public sealed partial class SettingsWindow
         {
             if (from < 0) return;
             int start = from, end = target; from = -1;
-            // A change made inside the block on the way is saved after the block's own move, once it has settled.
             var after = pending; pending = null;
             if (view.IsMouseCaptured) view.ReleaseMouseCapture();
+            double shown = tops[start] + RowTransform(view).Y;
             if (commit && end != start)
             {
-                double shown = tops[start] + RowTransform(view).Y;
                 var others = blocks.Where((_, i) => i != start).ToList();
                 stack.Children.Remove(view); stack.Children.Insert(end, view);
                 double settled = others.Take(end).Sum(other => heights[Array.IndexOf(blocks, other)] + SketchGap);
                 foreach (var other in others) SetRowOffset(other, 0);
                 SetRowOffset(view, shown - settled);
-                // The block's place is saved first: the change inside it (after) builds the sketch again from the settings, and may run
-                // at once (no motion), so it must find the block's new place already there.
-                moved(Order());
-                AnimateRow(view, 0, () => { Panel.SetZIndex(view, 0); after?.Invoke(); });
+                // Its place and a change made inside it on the way are saved together. The change builds the sketch again.
+                OnceRefreshed(() => { moved(Order()); after?.Invoke(); });
+                Settle(settled);
                 return;
             }
-            foreach (var other in blocks) AnimateRow(other, 0);
-            Panel.SetZIndex(view, 0);
+            foreach (var other in blocks) if (other != view) AnimateRow(other, 0);
             after?.Invoke();
+            Settle(tops[start]);
+            // Glides from where it was let go to its place, in the sketch as it stands.
+            void Settle(double place)
+            {
+                var card = cards()?.Children.OfType<Border>().FirstOrDefault(child => Equals(child.Tag, view.Tag)) ?? view;
+                Panel.SetZIndex(card, 2); SetRowOffset(card, shown - place); AnimateRow(card, 0, () => Panel.SetZIndex(card, 0));
+            }
         }
         // Takes the whole block, pressed on it or carried on from a part inside it (grip). Held where it was pressed: a part that hands
         // its drag on after the pointer has moved, the block jumps to the pointer and follows it, rather than trailing behind.

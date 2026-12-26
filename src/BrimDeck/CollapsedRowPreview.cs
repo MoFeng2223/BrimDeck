@@ -52,7 +52,7 @@ internal static class CollapsedRowPreview
                     Add(new CompactWords(settings.MusicText == CompactMusicText.Title ? Loc.T("晴天 · 周杰伦", "Clair de Lune · Debussy") : Loc.T("正在播放的歌词", "The lyric being sung"), layout.TextFont, look.Primary) { Height = row }); break;
                 case CompactPart.Monitor:
                     // Enough to tell the part by, as with the quotas written out; the island scrolls through the rest.
-                    var strip = new MonitorStrip([.. settings.CompactReadings.Take(3)], MonitorThemeColors.Strip(settings, look), scale, false, new StripPresence(), dpi, coreDisplay: settings.CoreDisplay, free: settings.MonitorShowFree, matrixColumns: settings.CoreMatrixColumns, coreCount: 8);
+                    var strip = new MonitorStrip([.. settings.CompactReadings.Where(reading => reading.Visible).Take(3)], MonitorThemeColors.Strip(settings, look), scale, false, new StripPresence(), dpi, coreDisplay: settings.CoreDisplay, free: settings.MonitorShowFree, matrixColumns: settings.CoreMatrixColumns, coreCount: 8);
                     strip.Update(Readings, false); Add(strip, strip.PreferredWidth); break;
                 case CompactPart.Transfer: Add(CompactStacks.Tray(3, scale, dpi, look)); break;
                 case CompactPart.Devices:

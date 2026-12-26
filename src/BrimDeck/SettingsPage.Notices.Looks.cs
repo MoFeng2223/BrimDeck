@@ -151,7 +151,9 @@ public sealed partial class SettingsWindow
     private static List<(string Sound, string Label)> SoundChoices(NoticeSoundKind kind, string chosen)
     {
         var files = kind == NoticeSoundKind.Short ? s_noticeFacts?.Short : s_noticeFacts?.Loop;
-        List<(string, string)> choices = [(NoticeSounds.None, Loc.T("无", "None")), .. NoticeSounds.BuiltIn.Where(sound => sound.Kind == kind).Select(sound => (sound.Id, sound.Name)), .. (files ?? []).Select(file => (NoticeSounds.ForFile(kind, file), file))];
+        // The chosen file as it is saved, however the folder writes its name.
+        string Same(string sound) => string.Equals(sound, chosen, StringComparison.OrdinalIgnoreCase) ? chosen : sound;
+        List<(string, string)> choices = [(NoticeSounds.None, Loc.T("无", "None")), .. NoticeSounds.BuiltIn.Where(sound => sound.Kind == kind).Select(sound => (sound.Id, sound.Name)), .. (files ?? []).Select(file => (Same(NoticeSounds.ForFile(kind, file)), file))];
         if (NoticeSounds.Imported(chosen) is { } saved && files?.Contains(saved.Name, StringComparer.OrdinalIgnoreCase) != true) choices.Add((chosen, saved.Name + (files is null ? "" : Loc.T("（文件不存在）", " (missing)"))));
         return choices;
     }

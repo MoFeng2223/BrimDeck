@@ -586,7 +586,7 @@ internal static partial class SettingsSwitchChecks
         var plan = Restored(before, everything: true); var after = plan.After;
         Check(plan.Themes, "What another theme keeps was not listed.");
         Check(after.PanelTheme == PanelThemes.Dark && after.ClockStyle == new DeckSettings().ClockStyle && Changed(after).Length == 0, "Restoring everything left changes: " + string.Join(", ", Changed(after)));
-        string[] left = Differ(before, SettingsUndo.TakeBack(after, before, after));
+        string[] left = Differ(before, SettingsUndo.TakeBack(after, before, after, true));
         Check(left.Length == 0, "Taking a restore back left changes: " + string.Join(", ", left));
 
         // The words beside the quota rings are at their default without rings, and not at the one of the rings that come back.
@@ -596,7 +596,7 @@ internal static partial class SettingsSwitchChecks
         // Restoring one battery level moves the other, and both come back.
         var worn = new DeckSettings { DeviceLowPercent = 5, DeviceWarningPercent = 10 }; worn.Normalize();
         plan = window.Plan(worn, [rows.Single(row => row.Id == "devLow")], []);
-        Check(plan.After.DeviceWarningPercent > plan.After.DeviceLowPercent && Differ(worn, SettingsUndo.TakeBack(plan.After, worn, plan.After)).Length == 0, "The warning level the critical one had moved did not come back.");
+        Check(plan.After.DeviceWarningPercent > plan.After.DeviceLowPercent && Differ(worn, SettingsUndo.TakeBack(plan.After, worn, plan.After, true)).Length == 0, "The warning level the critical one had moved did not come back.");
     }
 
     // Links, the way back and the tabs, used while a page is still being built; what the window said before its page was up; a new language.

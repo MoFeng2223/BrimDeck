@@ -63,7 +63,7 @@ internal sealed class ProcessListView : RasterTextElement
     private Eased _highlightSlot = new(0, Eased.Hover * 1.25), _highlight = new(0, Eased.Hover), _chosen, _press = new(0, Eased.Hover);
     private readonly Eased[] _pillHover = [new(0, Eased.Hover), new(0, Eased.Hover), new(0, Eased.Hover), new(0, Eased.Hover)];
     // Each row's drawing, kept while its figures and its width stay the same: during a move the rows are only placed again.
-    private readonly Dictionary<string, DrawingCache<(ProcessSample, ProcessSort, bool, double, double, bool, double)>> _rowDrawings = [];
+    private readonly Dictionary<string, DrawingCache<(ProcessSample, ProcessSort, bool, double, double, ImageSource?, double)>> _rowDrawings = [];
 
     public ProcessListView(MonitorLayout layout, ProcessSort sort, Action<ProcessSort> sortChanged, Action<bool> hold, Action<ProcessSample, Rect> open,
         MonitorColors? colors = null, Action? grantNetwork = null, bool grid = false)
@@ -352,7 +352,7 @@ internal sealed class ProcessListView : RasterTextElement
             if (pressed) drawing.PushTransform(new ScaleTransform(1 - give, 1 - give, r.X + r.Width / 2, r.Y + r.Height / 2));
             if (!_rowDrawings.TryGetValue(sample.Id, out var cache)) _rowDrawings[sample.Id] = cache = new();
             // The sample (a record) stands for its figures; the sort decides which figure leads.
-            var key = (sample, Shown, detailed, r.Width, r.Height, _compactRows || ProcessIcons.For(sample.Path) is null, ppd);
+            var key = (sample, Shown, detailed, r.Width, r.Height, _compactRows ? null : ProcessIcons.For(sample.Path), ppd);
             var row = new Rect(0, 0, r.Width, r.Height);
             // A row is put on whole device pixels, so its drawing (and its text's pixels) does not depend on where it is: a row
             // moving to its new place keeps its drawing instead of having its text drawn again on every frame.
@@ -909,8 +909,10 @@ internal static class ProcessIcons
         }
         // Programs come and go over days; the cache is bounded rather than tracked.
         if (Cache.Count >= 512) Cache.Clear();
+        long now = Environment.TickCount64;
+        // Several may read the same one at once: a reading that failed leaves what another brought.
+        Cache.AddOrUpdate(path, _ => new(icon, written, now + (icon is null ? Retry : Rest)), (_, kept) => icon is not null ? new(icon, written, now + Rest) : now < kept.Until ? kept : kept with { Until = now + Retry });
         if (icon is not null) Interlocked.Increment(ref _prepared);
-        Cache[path] = icon is not null ? new(icon, written, Environment.TickCount64 + Rest) : new(known?.Icon, known?.Written ?? default, Environment.TickCount64 + Retry);
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]

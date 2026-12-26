@@ -58,8 +58,14 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         if (S.SettingsWindowWidth == size.Width && S.SettingsWindowHeight == size.Height && S.SettingsWindowMaximized == maximized) return;
         Change(s => { s.SettingsWindowWidth = size.Width; s.SettingsWindowHeight = size.Height; s.SettingsWindowMaximized = maximized; });
     }
-    // Before BrimDeck exits: a field saves what was typed in it as it loses the keyboard, and the page what goes to the disk by itself.
-    internal Task CommitTyped() { if (IsKeyboardFocusWithin) Keyboard.ClearFocus(); return _sub?.Commit?.Invoke() ?? Task.CompletedTask; }
+    // Before BrimDeck exits: a window open over this one saves as it closes, a field as it loses the keyboard, and the page what goes to
+    // the disk by itself.
+    internal Task CommitTyped()
+    {
+        foreach (var open in OwnedWindows.OfType<Window>().ToList()) open.Close();
+        if (IsKeyboardFocusWithin) Keyboard.ClearFocus();
+        return _sub?.Commit?.Invoke() ?? Task.CompletedTask;
+    }
     public SettingsWindow(App app)
     {
         _app = app;
@@ -189,8 +195,14 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         if (resource is not null) block.SetResourceReference(TextBlock.ForegroundProperty, resource);
         return block;
     }
+    // The settings were written, or could not be. A save that succeeds takes back only what a failed one said.
+    private bool _saysUnsaved;
+    internal void SettingsSaved(string? problem)
+    {
+        if (problem is not null) { SaveStatus(problem, true); _saysUnsaved = true; } else if (_saysUnsaved) SaveStatus("");
+    }
     public void SaveStatus(string message, bool error = false)
-    { _status.Text = error ? message : ""; _status.Foreground = UI.Brush(_palette.Dark ? "#F0A6AA" : "#B12E3A"); _status.Visibility = error ? Visibility.Visible : Visibility.Collapsed; }
+    { _saysUnsaved = false; _status.Text = error ? message : ""; _status.Foreground = UI.Brush(_palette.Dark ? "#F0A6AA" : "#B12E3A"); _status.Visibility = error ? Visibility.Visible : Visibility.Collapsed; }
 
     private Button ActionButton(string text, Action action, bool primary = false)
     {

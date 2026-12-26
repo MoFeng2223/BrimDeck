@@ -97,11 +97,11 @@ public sealed partial class SettingsWindow
     {
         var was = S; var outside = plan.Rows.Where(row => row.Value!.Outside).Select(row => (Row: row, Was: ValueOf(row))).ToList();
         WriteRows(plan.Rows, plan.After, [.. outside.Select(one => (one.Row, DefaultOf(one.Row)))]);
-        // The rule that switched profiles may have been among them: the profile that then comes back is part of the change.
-        _app.SettleRules();
         var after = S;
+        // A rule may have been among them. What it had done ends at once, so that the word below stands; that is not a part of the change.
+        _app.SettleRules();
         // What came along with the rows (the warning level the low one pushed, the theme's own choices) goes back with them.
-        Toast(said, () => WriteRows(plan.Rows, SettingsUndo.TakeBack(S, was, after), outside));
+        Toast(said, () => WriteRows(plan.Rows, SettingsUndo.TakeBack(S, was, after, _app.HoldingRule?.ClickThrough == true), outside));
     }
     // One line of what a restore changes: the setting, its present value and its default; Page: what it is listed under, if anything.
     internal sealed record ResetLine(SettingsPage? Page, string What, string How);

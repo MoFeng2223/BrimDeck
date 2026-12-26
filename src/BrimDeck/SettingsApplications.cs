@@ -16,11 +16,12 @@ public sealed partial class SettingsWindow
     // While a row is dragged, in a list (AppDrag) or in what SettingsSorting puts in order, the page stays as it is, so that no row is taken
     // from under the pointer. It is brought up to date once the drag has ended, and the lists still being made go on.
     private readonly List<Action> _afterDrag = [];
+    private bool _refreshAfterDrag;
     private bool Dragging => _appDrag is not null || SettingsSorting.Underway;
     private void DragEnded() => Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
     {
         if (Dragging) return;
-        if (IsLoaded) RefreshRows();
+        if (_refreshAfterDrag && IsLoaded) RefreshRows();
         var waiting = _afterDrag.ToArray(); _afterDrag.Clear(); foreach (var go in waiting) go();
     });
     private readonly Dictionary<Border, long> _appRowMotionVersions = [];

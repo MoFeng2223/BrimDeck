@@ -480,10 +480,6 @@ public partial class App : Application
         // A monitor page switched on in the smooth mode has its counters set up ahead, as at start, and a planner or weather page
         // or the island's notices switched on their code (PageWarm).
         else if (MemoryPlan.WarmAtStart) { WarmMonitor(); WarmPowerIfNeeded(); PageWarm.Start(Dispatcher, Settings); }
-        // Readings kept for a closed page (MemoryPlan.KeepReading) start their linger once the mode or the page no longer keeps them,
-        // and start for a page switched on.
-        LingerPageExtras();
-        StartKeptReadings();
         if (Settings.DeviceBatteryEstimates) EnsureDevicePaceLoaded();
         SyncDevicePaceTick();
         // What a page switched off leaves behind is let go once the settings have rested a while.
@@ -508,9 +504,10 @@ public partial class App : Application
         else if (refresh == DeckRefresh.ClickThrough) foreach (var deck in Decks.ToList()) deck.ClickThroughChanged();
         else if (refresh != DeckRefresh.None)
             foreach (var deck in Decks.ToList()) deck.RefreshPageSettings(refresh);
+        // Before what may give a notice as it takes the settings (the planner's reminders).
+        Notices.ApplySettings();
         FollowShownSettings();
         SchedulePixelShift();
-        Notices.ApplySettings();
         Agents.ApplyDesktopSettings();
         Mail.ApplySettings();
         if (dropped.Count > 0) Saves.DropKeys(dropped);
@@ -941,7 +938,6 @@ public partial class App : Application
     // scan that follows a write) took 60 ms and more, which showed as a stall after every page switch. Writes run one after
     // another in the order they were asked for, so the newest settings always land last.
     private Task<bool> _writing = Task.FromResult(true);
-    private bool _saveFailed;
     // The task says whether the file was written.
     public Task<bool> FlushSettings()
     {
@@ -954,8 +950,7 @@ public partial class App : Application
             string? error = null;
             try { Store.Write(text); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { error = Loc.T("保存失败，请检查设置目录权限。", "Saving failed. Check the permissions of the settings folder."); }
-            // A save that succeeds takes back only what a failed one said: anything else said there stays.
-            Dispatcher.BeginInvoke(() => { if (error is not null || _saveFailed) _settingsWindow?.SaveStatus(error ?? "", error is not null); _saveFailed = error is not null; });
+            Dispatcher.BeginInvoke(() => _settingsWindow?.SettingsSaved(error));
             return error is null;
         }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
     }

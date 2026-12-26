@@ -242,7 +242,9 @@ public partial class MainWindow : Window
             ScheduleClock(); _clock.Start(); StartMusic();
             if (_lead is null)
             {
-                _app.AssignDisplays(); _app.FollowShownSettings();
+                _app.AssignDisplays();
+                // With the panels of the other displays open; the start itself goes on meanwhile (App.OnStartup).
+                _ = Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, _app.FollowShownSettings);
                 RestoreLastSeen();
                 // With a previous reading already shown, let the first frames and device discovery
                 // finish before the first log scan. A manual sync meanwhile supersedes this one.

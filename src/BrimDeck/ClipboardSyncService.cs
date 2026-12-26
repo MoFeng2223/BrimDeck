@@ -289,7 +289,8 @@ internal sealed partial class ClipboardSyncService : IDisposable
     // ended again.
     public async Task DisconnectAsync(bool doubao)
     {
-        await CommitAsync(accounts => { if (doubao) accounts.Doubao = null; else accounts.WeType = new() { DeviceName = accounts.DeviceName }; });
+        var anew = new WeTypeIdentity { DeviceName = Accounts.DeviceName };
+        await CommitAsync(accounts => { if (doubao) accounts.Doubao = null; else accounts.WeType = anew; });
         Stop(doubao); if (doubao) DoubaoCapability = null;
         ApplyFileOffers();
         Changed?.Invoke();

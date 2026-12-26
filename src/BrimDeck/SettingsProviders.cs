@@ -50,15 +50,15 @@ public sealed partial class SettingsWindow
             .Help(Loc.T("开启：Antigravity 应用和 IDE 都未运行时，每次同步运行 agy -p /usage 读取额度。\n关闭：只从应用或 IDE 读取。",
                 "On: while neither the Antigravity app nor the IDE runs, runs agy -p /usage on each sync to read the quota.\nOff: reads only from the app or IDE."));
 
-        string siteFault = ""; string typedSite = "";
+        string siteFault = ""; string typedSite = ""; Action dropSite = () => { };
         bool Insecure(string site) => Uri.TryCreate(site.Trim(), UriKind.Absolute, out var typed) && ProviderCatalog.NeedsHttps(typed, S.Entry(id)?.AllowHttp == true);
         var site = new RowSpec(AppRowId(id, "site"), Loc.T("站点地址", "Site address"))
         {
             Value = OfApp(id, a => a.Site, (a, address) => a.Site = address, Site),
             Control = row =>
             {
-                var (field, box, show) = TextField(row.Title, () => Custom() ? Loc.T("可选", "Optional") : "https://", () => ValueOf(row) as string ?? "", Save, 2000);
-                AutomationProperties.SetAutomationId(box, "site-" + id.ToString("N"));
+                var (field, box, show, drop) = TextField(row.Title, () => Custom() ? Loc.T("可选", "Optional") : "https://", () => ValueOf(row) as string ?? "", Save, 2000);
+                AutomationProperties.SetAutomationId(box, "site-" + id.ToString("N")); dropSite = drop;
                 bool Save(string text)
                 {
                     if (S.Entry(id) is not { } now) return false;
@@ -107,24 +107,28 @@ public sealed partial class SettingsWindow
         // The last save, which a test waits for.
         Task<bool> saving = Task.FromResult(true);
         SecretField? only = null, secretPart = null; TextBox? idPart = null; Action showId = () => { }; bool idTyped = false, filling = false;
-        // With another source, the fields hold nothing of the one before: no key, shown or typed, no fault and no test.
-        void SourceChanged() { saving = Task.FromResult(true); keyFault = pairFault = ""; only?.Reset(); ClearPair(); forget(); }
+        // The source a key being typed is for, from its first character until it is saved: an import can give the application another
+        // while the page is open, and the key goes to none but its own.
+        ProviderId? typedFor = null;
+        // With another source, the fields hold nothing of the one before: no key, shown or typed, no address refused, no fault and no test.
+        void SourceChanged() { saving = Task.FromResult(true); keyFault = pairFault = siteFault = ""; typedFor = null; only?.Reset(); ClearPair(); dropSite(); forget(); }
+        void Typed() { typedFor ??= S.Entry(id)?.QuotaSource; Edited(); }
         key = new RowSpec(AppRowId(id, "key"), Loc.T("API 密钥", "API key"))
         {
             Control = row =>
             {
                 only = MakeSecret(row.Title, "secret-" + id.ToString("N"), () => HasKey() ? replace : Custom() ? Loc.T("可选", "Optional") : Loc.T("粘贴密钥", "Paste the key"), Read, null);
-                only.Edited += () => { if (keyFault.Length > 0) { keyFault = ""; RefreshRows(); } Edited(); };
+                only.Edited += () => { if (keyFault.Length > 0) { keyFault = ""; RefreshRows(); } Typed(); };
                 only.Left += () => Save();
                 saveKey = () => S.Entry(id) is { } now && Key(now) ? Save() : Task.FromResult(true);
-                Task<bool> Save() => only.Typed && S.Entry(id) is { } now ? saving = SaveTyped(now.QuotaSource) : saving;
+                Task<bool> Save() => only.Typed && typedFor is { } source ? saving = SaveTyped(source) : saving;
                 async Task<bool> SaveTyped(ProviderId source)
                 {
                     // Typed again while it is written, the key is saved again as that field is left.
-                    string typed = only.Text; only.Typed = false;
+                    string typed = only.Text; only.Typed = false; typedFor = null;
                     bool saved = await Write(typed, source); if (S.Entry(id)?.QuotaSource != source) return saved;
                     keyFault = saved ? "" : cannotSave;
-                    if (!saved) only.Typed = true; else if (!only.Typed) only.Clear();
+                    if (!saved) { only.Typed = true; typedFor ??= source; } else if (!only.Typed) only.Clear();
                     RefreshRows(); return saved;
                 }
                 return new(only.Frame, only.Show);
@@ -136,7 +140,7 @@ public sealed partial class SettingsWindow
 
         async Task<VolcengineArkUsage.Credentials?> ReadPair() { try { return await Read() is { Length: > 0 } saved ? VolcengineArkUsage.ParseStaticSecret(saved) : null; } catch (Exception ex) when (SaveQueue.IsFault(ex)) { return null; } }
         void ClearPair() { idTyped = false; secretPart?.Reset(); filling = true; idPart?.Clear(); filling = false; showId(); }
-        Task<bool> SavePair(bool complete) => idPart is null || secretPart is null || S.Entry(id) is not { } now || !idTyped && !secretPart.Typed ? saving : saving = SaveTypedPair(saving, complete, now.QuotaSource);
+        Task<bool> SavePair(bool complete) => idPart is null || secretPart is null || typedFor is not { } source || !idTyped && !secretPart.Typed ? saving : saving = SaveTypedPair(saving, complete, source);
         async Task<bool> SaveTypedPair(Task<bool> before, bool complete, ProviderId source)
         {
             await before; var saved = await ReadPair();
@@ -150,8 +154,8 @@ public sealed partial class SettingsWindow
                 if (complete || !idPart.IsKeyboardFocused && !secretPart.HasFocus) pairFault = Loc.T("请完整填写 AccessKey ID 和 Secret Access Key。", "Enter both AccessKey ID and Secret Access Key.");
                 RefreshRows(); return false;
             }
-            bool idBefore = idTyped, secretBefore = secretPart.Typed; idTyped = secretPart.Typed = false;
-            if (!await Write(first.Length == 0 ? "" : VolcengineArkUsage.PackStaticSecret(first, second), source)) { idTyped |= idBefore; secretPart.Typed |= secretBefore; pairFault = cannotSave; RefreshRows(); return false; }
+            bool idBefore = idTyped, secretBefore = secretPart.Typed; idTyped = secretPart.Typed = false; typedFor = null;
+            if (!await Write(first.Length == 0 ? "" : VolcengineArkUsage.PackStaticSecret(first, second), source)) { idTyped |= idBefore; secretPart.Typed |= secretBefore; typedFor ??= source; pairFault = cannotSave; RefreshRows(); return false; }
             if (S.Entry(id)?.QuotaSource == source && !idTyped && !secretPart.Typed) ClearPair();
             RefreshRows(); return true;
         }
@@ -162,7 +166,7 @@ public sealed partial class SettingsWindow
             Control = row =>
             {
                 idPart = PlainBox(row.Title, "ak-" + id.ToString("N"), 1024); var (frame, show) = FramedField(idPart, () => HasKey() ? replace : Loc.T("填写 AccessKey ID", "Enter the AccessKey ID"));
-                showId = show; idPart.TextChanged += (_, _) => { if (filling) return; idTyped = true; Edited(); }; idPart.LostKeyboardFocus += (_, _) => LeftPair();
+                showId = show; idPart.TextChanged += (_, _) => { if (filling) return; idTyped = true; Typed(); }; idPart.LostKeyboardFocus += (_, _) => LeftPair();
                 savePair = () => S.Entry(id) is { } now && Pair(now) ? SavePair(true) : Task.FromResult(true);
                 return new(frame, show);
             }
@@ -180,7 +184,7 @@ public sealed partial class SettingsWindow
                     string text = shown ? (await ReadPair())?.AccessKeyId ?? "" : ""; if (idTyped || shown != secretPart.Open || !HasKey()) return;
                     filling = true; idPart.Text = text; filling = false; showId();
                 });
-                secretPart.Edited += Edited; secretPart.Left += LeftPair;
+                secretPart.Edited += Typed; secretPart.Left += LeftPair;
                 return new(secretPart.Frame, secretPart.Show);
             }
         }.ShowIf(WithApp(id, Pair)).NotSearched()
@@ -290,7 +294,8 @@ public sealed partial class SettingsWindow
         return (frame, Show);
     }
     // save: false where the words were not taken, which then stay in the field to be put right.
-    private (Border Frame, TextBox Box, Action Show) TextField(string title, Func<string> hint, Func<string> get, Func<string, bool> save, int length)
+    // Drop: gives up what is typed and not taken.
+    private (Border Frame, TextBox Box, Action Show, Action Drop) TextField(string title, Func<string> hint, Func<string> get, Func<string, bool> save, int length)
     {
         var box = PlainBox(title, "", length); var (frame, show) = FramedField(box, hint); bool refused = false; string shown = "";
         void Show() { string now = get(); if (now != shown) refused = false; if (!refused && !(box.IsKeyboardFocusWithin && box.IsModified())) { shown = now; if (box.Text != now) box.Text = now; box.MarkClean(); } show(); }
@@ -302,17 +307,18 @@ public sealed partial class SettingsWindow
             if (!refused) box.MarkClean();
             Show();
         }
+        void Drop() { refused = false; box.Text = get(); box.MarkClean(); }
         box.LostKeyboardFocus += (_, _) => Commit();
         box.PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.Enter) { Commit(); e.Handled = true; }
-            else if (e.Key == Key.Escape && box.IsModified()) { refused = false; box.Text = get(); box.MarkClean(); e.Handled = true; }
+            else if (e.Key == Key.Escape && box.IsModified()) { Drop(); e.Handled = true; }
         };
-        return (frame, box, Show);
+        return (frame, box, Show, Drop);
     }
     private RowSpec TextRow(string id, string title, RowValue value, string hint, int length) => new(id, title)
     {
-        Value = value, Control = row => { var (frame, box, show) = TextField(title, () => hint, () => ValueOf(row) as string ?? "", text => { SetRow(row, text.Trim()); return true; }, length); AutomationProperties.SetAutomationId(box, id); return new(frame, show); }
+        Value = value, Control = row => { var (frame, box, show, _) = TextField(title, () => hint, () => ValueOf(row) as string ?? "", text => { SetRow(row, text.Trim()); return true; }, length); AutomationProperties.SetAutomationId(box, id); return new(frame, show); }
     };
 
     // A key: dots until its eye is pressed. With nothing typed, the eye shows the saved key and puts the hint back.

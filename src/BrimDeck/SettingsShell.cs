@@ -601,7 +601,9 @@ public sealed partial class SettingsWindow
     // Brings what is on screen up to date with the settings.
     internal void RefreshRows()
     {
-        if (_writing || _building || Dragging || _scroll is null || Dispatcher.HasShutdownStarted) return;
+        if (_writing || _building || _scroll is null || Dispatcher.HasShutdownStarted) return;
+        if (Dragging) { _refreshAfterDrag = true; return; }
+        _refreshAfterDrag = false;
         var live = _live;
         using (OwnFonts()) foreach (var update in live.ToArray()) if (!Bring(update)) live.Remove(update);
         if (_host.Shown == _content) { ShowTabs(); TidyReasons(); FitRows(); }
@@ -621,6 +623,8 @@ public sealed partial class SettingsWindow
     {
         // The tabs still belong to the page before.
         if (Coming) return;
+        // It comes after a page chosen at the left that has not been opened yet.
+        ++_navigationVersion; Mark(_at.Page);
         ToSection(section, smooth: true); PointOut(section);
     }
     // The section's title turns blue for a moment each time, whether or not the page scrolled, to show where it is.

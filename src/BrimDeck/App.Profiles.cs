@@ -191,7 +191,7 @@ public partial class App
         _ruleCheckQueued = true;
         Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { _ruleCheckQueued = false; CheckProfileRules(); });
     }
-    // For a change that has been applied and took every rule away: the profile the last one replaced comes back as a part of it. While any
+    // For a change that has been applied and took every rule away: the profile the last one replaced comes back at once. While any
     // rule is on, what begins or ends just then has nothing to do with the change and is left to the check that was asked for.
     internal void SettleRules() { if (_appliedRule is not null && !Settings.ProfileRules.Any(rule => rule.Enabled)) CheckProfileRules(); }
     private void CheckProfileRules()
@@ -256,6 +256,10 @@ public partial class App
     {
         Shelf.Apply(ShelfSettings());
         _clipboardNotices?.ApplySettings();
+        // Readings kept for a closed page (MemoryPlan.KeepReading) start their linger once the mode or the page no longer keeps them,
+        // and start for a page switched on.
+        LingerPageExtras();
+        StartKeptReadings();
         if (_monitorSettingsDrives) ApplyMonitorDemand(lingered: false); else UpdateMonitorExtras();
         // The planner's to-dos left on earlier days move to today once the setting says so.
         Agenda.ApplySettings();
