@@ -39,16 +39,9 @@ internal sealed partial class ClipboardSyncService
 
     public async Task SetLanPeerAsync(LanClipboardPeer? peer)
     {
+        await CommitAsync(accounts => accounts.Lan = peer);
+        // The link to the computer paired before ends, and the one to the new begins.
         StopLan();
-        var previous = Accounts.Lan;
-        Accounts.Lan = peer;
-        try { await SaveAsync(); }
-        catch
-        {
-            Accounts.Lan = previous;
-            Apply();
-            throw;
-        }
         Apply();
         Changed?.Invoke();
     }
@@ -108,11 +101,10 @@ internal sealed partial class ClipboardSyncService
                     }, stop.Token, (address, port) =>
                     {
                         // The other computer came back with another address: it is tried first from now on.
-                        peer = peer with { Address = address.ToString(), Port = port };
-                        if (!ReferenceEquals(_lanStop, stop)) return;
-                        Accounts.Lan = peer;
-                        try { Save(); }
-                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException) { }
+                        var moved = peer = peer with { Address = address.ToString(), Port = port };
+                        // Only while it is still the one paired with: the pairing may have been ended or replaced meanwhile.
+                        try { Commit(accounts => { if (accounts.Lan is { } paired && paired.Key.AsSpan().SequenceEqual(moved.Key)) accounts.Lan = moved; }); }
+                        catch (ClipboardSyncSaveException) { }
                     }).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is IOException or InvalidDataException or SocketException or AuthenticationException

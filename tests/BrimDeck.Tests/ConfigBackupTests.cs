@@ -189,19 +189,19 @@ internal static class ConfigBackupTests
         local.AgentHarnessesFound = ["claude-code", "codex"]; local.AgentHarnessesSeen = ["claude-code", "codex"];
         local.NoticeApps = [new NoticeAppRule { Key = WeChatRows.AppKey, Name = "微信", ReadContent = true },
             new NoticeAppRule { Key = DingTalkStore.AppKey, Name = "钉钉", ReadContent = true }, new NoticeAppRule { Key = FeishuBanners.AppKey, Name = "飞书", ReadContent = true }];
-        local.NoticesPausedUntil = DateTimeOffset.UtcNow.AddHours(1); local.NoticeCommandAccess = true;
+        local.NoticesPausedUntil = DateTimeOffset.UtcNow.AddHours(1); local.NoticeCommandAccess = true; local.StartupMode = StartupMode.On;
         var mailbox = new BrimDeck.Core.Mail.MailAccount { Provider = "qq", Address = "someone@qq.com", Secret = Guid.NewGuid() };
         local.MailAccounts = [mailbox];
         var thisPc = new DeckSettings { AgentHarnessesFound = ["cursor"], AgentHarnessesSeen = ["cursor"],
             NoticeApps = [new NoticeAppRule { Key = DingTalkStore.AppKey, Name = "钉钉", ReadContent = true }] };
         var localPackage = Unpack(Pack(Content(local)));
         var kept = ConfigBackup.Prepare(localPackage, thisPc, new Dictionary<string, BackupDisplay?>(), _ => false);
-        check("Import preserves local agents, WeChat/DingTalk ReadContent and the command line's reach, and clears notice pause",
+        check("Import preserves local agents, WeChat/DingTalk ReadContent and the command line's reach and the way of starting, and clears notice pause",
             ConfigBackup.ReadContentDiffers(localPackage.Settings, thisPc).Select(r => r.Name).SequenceEqual(["微信"])
             && kept.AgentHarnessesFound.SequenceEqual(["cursor"]) && kept.AgentHarnessesSeen.SequenceEqual(["cursor"])
             && kept.NoticeRule(WeChatRows.AppKey)?.ReadContent == false && kept.NoticeRule(DingTalkStore.AppKey)?.ReadContent == true
             && kept.NoticeRule(FeishuBanners.AppKey)?.ReadContent == true && kept.NoticesPausedUntil is null
-            && !kept.NoticeCommandAccess && kept.MailAccounts.Single().Secret == mailbox.Secret);
+            && !kept.NoticeCommandAccess && localPackage.Settings.StartupMode == StartupMode.On && kept.StartupMode == thisPc.StartupMode && kept.MailAccounts.Single().Secret == mailbox.Secret);
 
         // Sounds export, path safety, import merge and missing detection.
         var voiced = settings.Copy();

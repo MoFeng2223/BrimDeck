@@ -115,7 +115,7 @@ public sealed record QuotaRing(IReadOnlyList<double?> Shares, string Detail)
     // (AppEntry.QuotaTargets) is measured against it; anything else has the share its source gives.
     public static double? Used(UsageMetric metric, AppEntry? entry)
     {
-        if (TakesTarget(metric) && metric.Amount is { } amount && entry?.QuotaTargets is { } targets && targets.TryGetValue(metric.Id, out var target) && target > 0)
+        if (TakesTarget(metric) && metric.Amount is { } amount && entry?.QuotaTargets is { } targets && targets.TryGetValue(metric.Id, out var target))
             return Math.Clamp((double)((metric.Kind == MetricKind.Balance ? target - amount : amount) / target * 100), 0, 100);
         return metric.UsedPercent is { } used && double.IsFinite(used) ? Math.Clamp(used, 0, 100) : null;
     }

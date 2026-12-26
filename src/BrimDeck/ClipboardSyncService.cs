@@ -81,23 +81,32 @@ internal sealed partial class ClipboardSyncService : IDisposable
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         }
     }
-    public void Save()
+    public void Save() { lock (_saveGate) Write(Accounts); }
+    // A change of the connections holds only once it is in the file: made on a copy, that is written, and then made here. change sets
+    // values already settled, as it runs twice; what others changed meanwhile stays.
+    private void Commit(Action<ClipboardSyncAccounts> change)
     {
         lock (_saveGate)
         {
-            var plain = JsonSerializer.SerializeToUtf8Bytes(Accounts);
-            try
-            {
-                Directory.CreateDirectory(Folder);
-                File.WriteAllBytes(_file + ".tmp", ProtectedData.Protect(plain, null, DataProtectionScope.CurrentUser));
-                File.Move(_file + ".tmp", _file, true);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException) { throw new ClipboardSyncSaveException(ex); }
-            finally { CryptographicOperations.ZeroMemory(plain); }
+            var next = JsonSerializer.Deserialize<ClipboardSyncAccounts>(JsonSerializer.SerializeToUtf8Bytes(Accounts))!;
+            change(next); Write(next); change(Accounts);
         }
+    }
+    private void Write(ClipboardSyncAccounts accounts)
+    {
+        var plain = JsonSerializer.SerializeToUtf8Bytes(accounts);
+        try
+        {
+            Directory.CreateDirectory(Folder);
+            File.WriteAllBytes(_file + ".tmp", ProtectedData.Protect(plain, null, DataProtectionScope.CurrentUser));
+            File.Move(_file + ".tmp", _file, true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException) { throw new ClipboardSyncSaveException(ex); }
+        finally { CryptographicOperations.ZeroMemory(plain); }
     }
     // The same off the interface's thread: encrypting and writing wait for the disk.
     private Task SaveAsync() => Task.Run(Save);
+    private Task CommitAsync(Action<ClipboardSyncAccounts> change) => Task.Run(() => Commit(change));
     // The names WeType shows: another device may have renamed this one, or joined or left. The worker reads them itself while it runs.
     public async Task RefreshWeTypeNamesAsync()
     {
@@ -217,10 +226,7 @@ internal sealed partial class ClipboardSyncService : IDisposable
             catch (Exception ex) when (ex is DoubaoRequestException or InvalidDataException or System.Net.Http.HttpRequestException) { Log("doubao switch on failed: " + Describe(ex)); }
         }
         ct.ThrowIfCancellationRequested();
-        var before = Accounts.Doubao;
-        Accounts.Doubao = identity;
-        try { await SaveAsync(); }
-        catch { if (ReferenceEquals(Accounts.Doubao, identity)) Accounts.Doubao = before; throw; }
+        await CommitAsync(accounts => accounts.Doubao = identity);
         DoubaoCapability = capability;
         Changed?.Invoke();
     }
@@ -283,23 +289,10 @@ internal sealed partial class ClipboardSyncService : IDisposable
     // ended again.
     public async Task DisconnectAsync(bool doubao)
     {
-        Stop(doubao);
-        var (account, capability, identity) = (Accounts.Doubao, DoubaoCapability, Accounts.WeType);
-        if (doubao) { Accounts.Doubao = null; DoubaoCapability = null; }
-        else Accounts.WeType = new() { DeviceName = Accounts.DeviceName };
-        try { await SaveAsync(); }
-        catch
-        {
-            if (doubao) { Accounts.Doubao ??= account; DoubaoCapability ??= capability; }
-            else if (!Accounts.WeType.Paired) Accounts.WeType = identity;
-            Apply();
-            throw;
-        }
-        finally
-        {
-            ApplyFileOffers();
-            Changed?.Invoke();
-        }
+        await CommitAsync(accounts => { if (doubao) accounts.Doubao = null; else accounts.WeType = new() { DeviceName = accounts.DeviceName }; });
+        Stop(doubao); if (doubao) DoubaoCapability = null;
+        ApplyFileOffers();
+        Changed?.Invoke();
     }
     public void Apply()
     {

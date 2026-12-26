@@ -26,10 +26,10 @@ public sealed partial class SettingsWindow
 
     private SubSpec AppPage(AppEntry app)
     {
-        var id = app.InstanceId; var connection = ConnectionRows(app);
+        var id = app.InstanceId; var (connection, sourceChanged, commit) = ConnectionRows(app);
         return new()
         {
-            Id = id.ToString("N"), Title = app.Name, TitleNow = () => S.Entry(id)?.Name ?? app.Name, Section = "apps",
+            Id = id.ToString("N"), Title = app.Name, TitleNow = () => S.Entry(id)?.Name ?? app.Name, Section = "apps", SourceChanged = sourceChanged, Commit = commit,
             Sections =
             [
                 new() { Id = "source", Rows = SourceRows(app) },
@@ -382,9 +382,8 @@ public sealed partial class SettingsWindow
             if (text.Length > 0)
             {
                 if (!decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var typed)
-                    // As it is kept (AppEntry.Normalize).
-                    || decimal.Round(typed, 2, MidpointRounding.AwayFromZero) is not (> 0 and <= AppPresets.MaximumBalanceTarget and var rounded)) { wrong(); Show(); return; }
-                value = rounded;
+                    || AppPresets.BalanceTargetOf(typed) is not { } kept) { wrong(); Show(); return; }
+                value = kept;
             }
             put(value); Show();
         }

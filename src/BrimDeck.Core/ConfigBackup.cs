@@ -374,9 +374,10 @@ public static class ConfigBackup
             app.SecretRevision = here is not null && here.QuotaSource == app.QuotaSource && here.SecretRevision != Guid.Empty && keptKey(here) ? here.SecretRevision : Guid.Empty;
         }
         // What belongs to this PC stays as it is here: the coding agents found and heard from (their hooks are in each tool's own
-        // files), what is turned on only after its confirmation here (the command line's reach, some rows' message reading), and a pause
+        // files), what Windows does at sign-in until the import has seen to it, what is turned on only after its confirmation here (the command line's reach, some rows' message reading), and a pause
         // of the notices.
         settings.CopilotAccountId = "";
+        settings.StartupMode = current.StartupMode;
         settings.AgentDesktopOn = [.. current.AgentDesktopOn];
         settings.AgentHarnessesFound = [.. current.AgentHarnessesFound];
         settings.AgentWslFound = [.. current.AgentWslFound];

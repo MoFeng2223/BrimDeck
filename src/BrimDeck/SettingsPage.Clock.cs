@@ -150,7 +150,7 @@ public sealed partial class SettingsWindow
     private List<string> GradientStart(DeckSettings settings)
     {
         var palette = ClockPalette(settings);
-        List<List<string>> offered = [PanelThemes.ClockGradient(palette), .. palette.ClockGradients.Select(preset => preset.Stops.Select(ThemeColor.Opaque).ToList())];
+        List<List<string>> offered = [PanelThemes.ClockGradient(palette), .. palette.ClockGradients.Select(preset => preset.Stops.ToList())];
         if (_gradientStart is { } kept && kept.Theme == palette) offered.Insert(0, kept.Stops);
         var start = offered.MaxBy(stops => stops.Zip(settings.ClockGradient).Count(pair => string.Equals(pair.First, pair.Second, StringComparison.OrdinalIgnoreCase)))!;
         if (settings == S) _gradientStart = (palette, start);

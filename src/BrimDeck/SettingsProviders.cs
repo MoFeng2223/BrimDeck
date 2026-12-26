@@ -25,7 +25,7 @@ public sealed partial class SettingsWindow
         _unsavedKey = null;
     }
 
-    private List<RowSpec> ConnectionRows(AppEntry app)
+    private (List<RowSpec> Rows, Action SourceChanged, Func<Task> Commit) ConnectionRows(AppEntry app)
     {
         var id = app.InstanceId;
         // What was typed counts as saved before a test; a change of it takes the result of the test before away.
@@ -108,13 +108,7 @@ public sealed partial class SettingsWindow
         Task<bool> saving = Task.FromResult(true);
         SecretField? only = null, secretPart = null; TextBox? idPart = null; Action showId = () => { }; bool idTyped = false, filling = false;
         // With another source, the fields hold nothing of the one before: no key, shown or typed, no fault and no test.
-        var drawn = app.QuotaSource;
-        void Follow()
-        {
-            if (S.Entry(id) is not { } now || now.QuotaSource == drawn) return;
-            drawn = now.QuotaSource; saving = Task.FromResult(true); keyFault = pairFault = "";
-            only?.Reset(); ClearPair(); forget();
-        }
+        void SourceChanged() { saving = Task.FromResult(true); keyFault = pairFault = ""; only?.Reset(); ClearPair(); forget(); }
         key = new RowSpec(AppRowId(id, "key"), Loc.T("API 密钥", "API key"))
         {
             Control = row =>
@@ -128,16 +122,16 @@ public sealed partial class SettingsWindow
                 {
                     // Typed again while it is written, the key is saved again as that field is left.
                     string typed = only.Text; only.Typed = false;
-                    bool saved = await Write(typed, source); if (drawn != source) return saved;
+                    bool saved = await Write(typed, source); if (S.Entry(id)?.QuotaSource != source) return saved;
                     keyFault = saved ? "" : cannotSave;
                     if (!saved) only.Typed = true; else if (!only.Typed) only.Clear();
                     RefreshRows(); return saved;
                 }
-                return new(only.Frame, () => { Follow(); only.Show(); });
+                return new(only.Frame, only.Show);
             }
         }.ShowIf(WithApp(id, Key)).NotSearched()
-            .Message(() => { Follow(); return keyFault.Length > 0 ? new(keyFault, MessageKind.Bad) : HasKey() ? new(stored, MessageKind.Plain, (Loc.T("清除密钥", "Clear the key"), async () => { Edited(); only?.Reset(); keyFault = await Wipe() ? "" : cannotSave; RefreshRows(); }))
-                : new(S.Entry(id) is { } now ? KeyKind(now.QuotaSource) + stored : stored); });
+            .Message(() => keyFault.Length > 0 ? new(keyFault, MessageKind.Bad) : HasKey() ? new(stored, MessageKind.Plain, (Loc.T("清除密钥", "Clear the key"), async () => { Edited(); only?.Reset(); keyFault = await Wipe() ? "" : cannotSave; RefreshRows(); }))
+                : new(S.Entry(id) is { } now ? KeyKind(now.QuotaSource) + stored : stored));
         Task<bool> Wipe() => S.Entry(id) is { } now ? Write("", now.QuotaSource) : Task.FromResult(true);
 
         async Task<VolcengineArkUsage.Credentials?> ReadPair() { try { return await Read() is { Length: > 0 } saved ? VolcengineArkUsage.ParseStaticSecret(saved) : null; } catch (Exception ex) when (SaveQueue.IsFault(ex)) { return null; } }
@@ -158,7 +152,7 @@ public sealed partial class SettingsWindow
             }
             bool idBefore = idTyped, secretBefore = secretPart.Typed; idTyped = secretPart.Typed = false;
             if (!await Write(first.Length == 0 ? "" : VolcengineArkUsage.PackStaticSecret(first, second), source)) { idTyped |= idBefore; secretPart.Typed |= secretBefore; pairFault = cannotSave; RefreshRows(); return false; }
-            if (drawn == source && !idTyped && !secretPart.Typed) ClearPair();
+            if (S.Entry(id)?.QuotaSource == source && !idTyped && !secretPart.Typed) ClearPair();
             RefreshRows(); return true;
         }
         // The other field may be taking the focus this one just gave up.
@@ -170,7 +164,7 @@ public sealed partial class SettingsWindow
                 idPart = PlainBox(row.Title, "ak-" + id.ToString("N"), 1024); var (frame, show) = FramedField(idPart, () => HasKey() ? replace : Loc.T("填写 AccessKey ID", "Enter the AccessKey ID"));
                 showId = show; idPart.TextChanged += (_, _) => { if (filling) return; idTyped = true; Edited(); }; idPart.LostKeyboardFocus += (_, _) => LeftPair();
                 savePair = () => S.Entry(id) is { } now && Pair(now) ? SavePair(true) : Task.FromResult(true);
-                return new(frame, () => { Follow(); show(); });
+                return new(frame, show);
             }
         }.ShowIf(WithApp(id, Pair)).NotSearched()
             .Message(() => new(Loc.T("在控制台的“API 访问密钥”页面创建，不是调用模型的 API Key。", "Create one on the console's API access key page. It is not the API Key that calls models."), MessageKind.Plain, (Loc.T("打开密钥页面", "Open the key page"),
@@ -190,7 +184,7 @@ public sealed partial class SettingsWindow
                 return new(secretPart.Frame, secretPart.Show);
             }
         }.ShowIf(WithApp(id, Pair)).NotSearched()
-            .Message(() => { Follow(); return pairFault.Length > 0 ? new(pairFault, MessageKind.Bad) : HasKey() ? new(stored, MessageKind.Plain, (Loc.T("清除密钥", "Clear the key"), async () => { Edited(); ClearPair(); pairFault = await Wipe() ? "" : cannotSave; RefreshRows(); })) : new(stored); });
+            .Message(() => pairFault.Length > 0 ? new(pairFault, MessageKind.Bad) : HasKey() ? new(stored, MessageKind.Plain, (Loc.T("清除密钥", "Clear the key"), async () => { Edited(); ClearPair(); pairFault = await Wipe() ? "" : cannotSave; RefreshRows(); })) : new(stored));
 
         // ---- The script of a custom source ----
         Border? place = null; ICSharpCode.AvalonEdit.TextEditor? code = null; string written = "";
@@ -241,7 +235,8 @@ public sealed partial class SettingsWindow
         var test = ButtonRow(AppRowId(id, "test"), Loc.T("连接", "Connection"), new RowButton(Loc.T("测试连接", "Test connection"), Test, Enabled: () => !testing, NameNow: () => testing ? Loc.T("正在测试…", "Testing…") : Loc.T("测试连接", "Test connection")))
             .Body(() => result).ShowIf(WithApp(id, a => !ProviderCatalog.IsBuiltIn(a.QuotaSource))).NotSearched();
 
-        return [online, cli, SignInRow(app), site, http, accessId, accessKey, key, script, test, .. TargetRows(id), QoderRow(id)];
+        async Task Commit() { saveScript(); saveSite(); await saveKey(); await savePair(); }
+        return ([online, cli, SignInRow(app), site, http, accessId, accessKey, key, script, test, .. TargetRows(id), QoderRow(id)], SourceChanged, Commit);
     }
 
     // Which key a source takes, where its name alone does not say.

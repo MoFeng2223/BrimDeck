@@ -44,15 +44,14 @@ public partial class MainWindow
         bool shown = _expanded && IsMonitorPage && IsVisible && !IsSuppressed;
         bool page = shown && !DisplayPower.Unseen;
         // A row whose chosen readings all wait for their first figures has no width, yet must be read for them (StripAwaits). A row
-        // only hidden for now (the panel open) keeps its temperatures read while the sampler runs (App.UpdateMonitorExtras). A row
-        // whose only chosen reading is the battery reads the devices (UpdateDevicesDemand), not the system.
+        // only hidden for now (the panel open) keeps its temperatures read while the sampler runs (App.UpdateMonitorExtras).
         // A notice hides HoverZone, but the row must keep receiving samples, including when rebuilt
         // under a long notice. Its return snapshot is drawn before HoverZone becomes visible again.
         bool canRead = IsVisible && !IsSuppressed && !DisplayPower.Unseen;
-        bool heldStrip = canRead && StripNeedsSystem && EffectiveStyle != CompactStyle.Line && (_compactStrip is not null || StripAwaits());
+        bool heldStrip = canRead && EffectiveStyle != CompactStyle.Line && (_compactStrip is not null || StripAwaits());
         bool strip = heldStrip && !_expanded;
         // The line that opens into the capsule or the notch keeps that style's readings current too (MainWindow.Peek.cs).
-        bool ahead = canRead && !_expanded && EffectiveStyle == CompactStyle.Line && StripNeedsSystem
+        bool ahead = canRead && !_expanded && EffectiveStyle == CompactStyle.Line
             && LineIsland is { } island && Settings.ShowsMonitor(island);
         if (!shown)
         {
@@ -159,8 +158,6 @@ public partial class MainWindow
     }
     private (CompactMonitorItems Hidden, CompactMonitorItems Arriving) UpdateStripAdmission(MonitorSnapshot? snapshot)
         => _stripAdmission.Update(snapshot, Settings.CompactReadings, StripSensors);
-    // Whether the collapsed row's chosen readings need the system sampler.
-    private bool StripNeedsSystem => CompactMonitor.Visible(Settings.CompactReadings) != 0;
 
     // The page's bottom margin for a page of this height; its sides are the header's inset.
     internal static double MonitorBottom(double height) => height < 170 ? 10 : 16;

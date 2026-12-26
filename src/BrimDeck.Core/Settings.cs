@@ -424,7 +424,7 @@ public sealed class AppEntry
         ThemeColor = AppPresets.NormalizeColor(ThemeColor);
         WarningColor = AppPresets.NormalizeColor(WarningColor);
         CriticalColor = AppPresets.NormalizeColor(CriticalColor);
-        BalanceTarget = BalanceTarget is { } target && decimal.Round(target, 2, MidpointRounding.AwayFromZero) is > 0 and <= AppPresets.MaximumBalanceTarget and var rounded ? rounded : null;
+        BalanceTarget = BalanceTarget is { } target ? AppPresets.BalanceTargetOf(target) : null;
         OffPeak = [.. (OffPeak ?? []).Where(period => period is not null).Select(period => period.Normalized()).Where(period => period.Days != 0).Take(AppPresets.MaximumOffPeakPeriods)];
         OffPeakColor = AppPresets.NormalizeColor(OffPeakColor);
         OffPeakWarningColor = AppPresets.NormalizeColor(OffPeakWarningColor);
@@ -434,8 +434,8 @@ public sealed class AppEntry
         RingQuotas = QuotaRing.Slots(RingQuotas);
         CompactQuotas = (CompactQuotas ?? []).Select(id => id?.Trim() ?? "").Where(id => id.Length is > 0 and <= 500).Distinct(StringComparer.Ordinal).Take(100).ToList();
         QuotaGroupOrder = (QuotaGroupOrder ?? []).Select(group => group?.Trim() ?? "").Where(group => group.Length is > 0 and <= 100).Distinct(StringComparer.Ordinal).Take(32).ToList();
-        QuotaTargets = (QuotaTargets ?? []).Where(pair => pair.Key.Length is > 0 and <= 500 && pair.Value > 0 && pair.Value <= AppPresets.MaximumBalanceTarget).Take(32)
-            .ToDictionary(pair => pair.Key, pair => decimal.Round(pair.Value, 2, MidpointRounding.AwayFromZero));
+        QuotaTargets = (QuotaTargets ?? []).Where(pair => pair.Key.Length is > 0 and <= 500).Select(pair => (pair.Key, Amount: AppPresets.BalanceTargetOf(pair.Value))).Where(pair => pair.Amount is not null).Take(32)
+            .ToDictionary(pair => pair.Key, pair => pair.Amount!.Value);
     }
 }
 
@@ -472,6 +472,8 @@ public static class AppPresets
     // Painted half hours give at most 24 periods a day, and days with the same periods share them.
     public const int MaximumOffPeakPeriods = 7 * 24;
     public const decimal MaximumBalanceTarget = 1_000_000_000;
+    // An amount as a target keeps it, to the cent; null for one that cannot be a target.
+    public static decimal? BalanceTargetOf(decimal amount) => decimal.Round(amount, 2, MidpointRounding.AwayFromZero) is > 0 and <= MaximumBalanceTarget and var rounded ? rounded : null;
     public const double WarningPercent = 70, CriticalPercent = 90;
     // Each column needs this much width; the panel's minimum width follows the number of enabled applications.
     public const double MinimumColumnWidth = 150;

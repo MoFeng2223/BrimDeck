@@ -56,6 +56,10 @@ internal sealed class SubSpec
     public required List<SectionSpec> Sections { get; init; }
     // Under the page, in view however far it is scrolled: what is still to be saved.
     public Func<FrameworkElement>? Footer { get; init; }
+    // An application's page: it is about to read from another source, so its fields hold nothing of the one before.
+    public Action? SourceChanged { get; init; }
+    // Saves what is typed and not saved yet, and ends once it is.
+    public Func<Task>? Commit { get; init; }
 }
 
 internal sealed class SectionSpec

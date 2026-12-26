@@ -303,11 +303,16 @@ internal static partial class SettingsSwitchChecks
                 using var again = new ClipboardSyncService(app, folder);
                 Check(failed && service.Connected(doubao) && again.Connected(doubao), "A connection whose end was not saved looks ended.");
             }
+            var peer = new BrimDeck.Core.ClipboardSync.LanClipboardPeer("192.0.2.1", 1, [1], [2], null);
+            var pairing = service.SetLanPeerAsync(peer); Until(() => pairing.IsCompleted);
+            Check(pairing.Exception?.InnerException is ClipboardSyncSaveException && service.Accounts.Lan is null, "A pairing that was not saved holds until the next start.");
             System.IO.Directory.Delete(blocker);
-            var ended = service.DisconnectAsync(true);
-            Until(() => ended.IsCompleted);
+            // Two changes at once: neither writes the file without the other's.
+            var ended = service.DisconnectAsync(true); pairing = service.SetLanPeerAsync(peer);
+            Until(() => ended.IsCompleted && pairing.IsCompleted);
             using var saved = new ClipboardSyncService(app, folder);
             Check(!service.Connected(true) && !saved.Connected(true) && saved.Connected(false), "Ending a connection again did not end it.");
+            Check(service.Accounts.Lan == peer && saved.Accounts.Lan?.Address == peer.Address, "A change made while another was saved is lost.");
         }
         finally { settings.ClipboardPage = shelf; Pump(100); try { System.IO.Directory.Delete(folder, true); } catch (System.IO.IOException) { } }
     }

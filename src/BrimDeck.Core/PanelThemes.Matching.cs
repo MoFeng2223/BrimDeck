@@ -47,5 +47,5 @@ public static partial class PanelThemes
 
     // The gradient the palette's clock starts with, as the settings write colors: its own where it uses one, else its first preset.
     public static List<string> ClockGradient(PanelPalette palette)
-        => [.. (palette.Clock is { Gradient: { Count: 3 } own } clock && ParseClockColor(clock.Color) == ClockColor.Gradient ? own : palette.ClockGradients[0].Stops).Select(ThemeColor.Opaque)];
+        => [.. (palette.Clock is { Gradient: { Count: 3 } own } clock && ParseClockColor(clock.Color) == ClockColor.Gradient ? own : palette.ClockGradients[0].Stops)];
 }

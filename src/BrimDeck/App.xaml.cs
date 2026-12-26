@@ -393,6 +393,7 @@ public partial class App : Application
     internal void OpenReleaseNotes() => ShowSettings(false, notes: true);
     private void ShowSettings(bool update, bool notes = false)
     {
+        if (_leaving) return;
         if (_settingsWindow is null)
         {
             _settingsWindow = new SettingsWindow(this);
@@ -754,6 +755,13 @@ public partial class App : Application
         _devicePaceLoaded = true;
         DevicePace.Load(DeviceBatteryPaceStore.Read(), DateTimeOffset.UtcNow);
     }
+    // The same with the file read off the UI thread; it may have been loaded at once meanwhile.
+    private async Task LoadDevicePaceAsync()
+    {
+        if (_devicePaceLoaded) return;
+        string? kept = await Task.Run(DeviceBatteryPaceStore.Read);
+        if (!_devicePaceLoaded) { _devicePaceLoaded = true; DevicePace.Load(kept, DateTimeOffset.UtcNow); }
+    }
     private void UpdateDisplayPowerForDecks()
     {
         if (Exiting) return;
@@ -769,12 +777,7 @@ public partial class App : Application
         _deviceSettings = open;
         if (open)
         {
-            if (!_devicePaceLoaded)
-            {
-                string? kept = await Task.Run(DeviceBatteryPaceStore.Read);
-                if (!_devicePaceLoaded) { _devicePaceLoaded = true; DevicePace.Load(kept, DateTimeOffset.UtcNow); }
-            }
-            else await Dispatcher.Yield(DispatcherPriority.Background);
+            if (_devicePaceLoaded) await Dispatcher.Yield(DispatcherPriority.Background); else await LoadDevicePaceAsync();
         }
         UpdateDeviceDemand();
     }
@@ -818,11 +821,9 @@ public partial class App : Application
     // deleted, and the readings are kept.
     internal async Task<bool> ClearDevicePaceAsync()
     {
-        // Readings not loaded yet are not loaded once the file is gone.
-        bool loaded = _devicePaceLoaded; _devicePaceLoaded = true;
-        bool erased = await Task.Run(() => DeviceBatteryPaceStore.Erase(DevicePace));
-        if (!erased) _devicePaceLoaded = loaded;
-        return erased;
+        // Loaded first: they stay as they are when the file cannot be deleted.
+        await LoadDevicePaceAsync();
+        return await Task.Run(() => DeviceBatteryPaceStore.Erase(DevicePace));
     }
     // Temperatures and drives are read for an open page with them on; also for a collapsed row showing them: the processor's and
     // the graphics adapter's temperatures for a ring showing its own, the drives for the drive reading, and their temperatures when
@@ -940,6 +941,7 @@ public partial class App : Application
     // scan that follows a write) took 60 ms and more, which showed as a stall after every page switch. Writes run one after
     // another in the order they were asked for, so the newest settings always land last.
     private Task<bool> _writing = Task.FromResult(true);
+    private bool _saveFailed;
     // The task says whether the file was written.
     public Task<bool> FlushSettings()
     {
@@ -952,8 +954,8 @@ public partial class App : Application
             string? error = null;
             try { Store.Write(text); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { error = Loc.T("保存失败，请检查设置目录权限。", "Saving failed. Check the permissions of the settings folder."); }
-            if (error is not null || _settingsWindow is not null)
-                Dispatcher.BeginInvoke(() => { if (error is null) _settingsWindow?.SaveStatus(""); else _settingsWindow?.SaveStatus(error, true); });
+            // A save that succeeds takes back only what a failed one said: anything else said there stays.
+            Dispatcher.BeginInvoke(() => { if (error is not null || _saveFailed) _settingsWindow?.SaveStatus(error ?? "", error is not null); _saveFailed = error is not null; });
             return error is null;
         }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
     }
@@ -970,7 +972,7 @@ public partial class App : Application
     private SaveQueue? _saves;
     internal SaveQueue Saves => _saves ??= new(Secrets, () => Settings, settings =>
     {
-        // The panels have been put away by then.
+        // A save not waited for any longer (ExitPatience) ends after the panels have been put away.
         if (Exiting) { Settings = settings; QueueSave(); } else UpdateSettings(settings);
     }, KeysDropped);
     private void KeysDropped(IReadOnlyCollection<Guid> ids, Exception? fault)
@@ -978,7 +980,7 @@ public partial class App : Application
         if (fault is null) { if (Settings.DroppedKeys.RemoveAll(ids.Contains) > 0) QueueSave(); return; }
         NoticeCenter.Log(fault);
         Settings.DroppedKeys = [.. Settings.DroppedKeys.Union(ids)]; QueueSave();
-        SayAfterSave(Loc.T("无法删除不再使用的密钥或登录凭据，下次启动时会重试。请检查本机设置目录。", "A key or sign-in no longer used could not be deleted. BrimDeck tries again at its next start. Check the local settings folder."));
+        _settingsWindow?.SaveStatus(Loc.T("无法删除不再使用的密钥或登录凭据，下次启动时会重试。请检查本机设置目录。", "A key or sign-in no longer used could not be deleted. BrimDeck tries again at its next start. Check the local settings folder."), true);
     }
     // Longer than the settings window offers to take a removal back (Toast).
     private static readonly TimeSpan RemovalStays = TimeSpan.FromSeconds(10);
@@ -986,13 +988,6 @@ public partial class App : Application
     private int _removals;
     private async Task DropLater() { int removal = ++_removals; await Task.Delay(RemovalStays); if (removal == _removals && !Exiting) DropLeftKeys(); }
     private void DropLeftKeys() { if (Settings.DroppedKeys.Count > 0) Saves.DropKeys([.. Settings.DroppedKeys]); }
-    // Says it in the settings window after the save the change itself asked for, which clears the line when it is done.
-    private async void SayAfterSave(string problem)
-    {
-        if (_save.IsEnabled) _ = FlushSettings();
-        await _writing; await Dispatcher.Yield(DispatcherPriority.Background);
-        _settingsWindow?.SaveStatus(problem, true);
-    }
 
     // BrimDeck does not exit in the middle of a save (Saves): a key would be in the file without the settings that say so, or an import
     // half done. While there is one, act waits for its end, on the UI thread, and this is true; for ExitPatience at most, after which
@@ -1020,20 +1015,29 @@ public partial class App : Application
     // settings window goes at once, so the exit answers immediately. A panel that never reports back cannot hold the exit up:
     // the process ends anyway once the longest power-off would have finished.
     private bool _leaving;
-    public void ExitApplication()
+    public async void ExitApplication()
     {
-        if (Exiting) return;
+        if (_leaving) return;
+        _leaving = true;
+        // What is being typed in the settings is saved while the application still takes settings; a disk that does not answer is given up on.
+        if (_settingsWindow is { } window)
+        {
+            var typed = window.CommitTyped(); window.RememberSize(); window.Hide();
+            if (await Task.WhenAny(typed, Task.Delay(ExitPatience)) != typed) _givenUp = Saves.Last;
+        }
         // Once: a deletion that fails is left to the next start.
-        if (!_leaving) { _leaving = true; DropLeftKeys(); }
-        if (AfterSaves(ExitApplication)) return;
-        Exiting = true; Lifetime.Cancel(); _settingsWindow?.RememberSize(); FlushSettings(); Notices?.Flush(); Agenda?.Flush();
-        _settingsWindow?.Hide();
+        DropLeftKeys();
+        Leave();
+    }
+    private void Leave()
+    {
+        if (AfterSaves(Leave)) return;
+        Exiting = true; Lifetime.Cancel(); FlushSettings(); Notices?.Flush(); Agenda?.Flush();
         var decks = Decks.ToList();
         int waiting = decks.Count;
         var fallback = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(BrimDeck.MainWindow.PowerOffLength(Settings.AnimationDuration) + 500) };
         bool done = false;
-        // A key being typed is saved as the settings window goes.
-        void End() { fallback.Stop(); if (done || AfterSaves(End)) return; done = true; FinishWriting(); Shutdown(); }
+        void End() { fallback.Stop(); if (done) return; done = true; FinishWriting(); Shutdown(); }
         fallback.Tick += (_, _) => End();
         fallback.Start();
         foreach (var deck in decks) deck.PowerOff(() => { if (--waiting <= 0) End(); });

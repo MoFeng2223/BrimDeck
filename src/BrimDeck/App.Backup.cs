@@ -125,8 +125,6 @@ public partial class App
                 return next;
             });
         } while (saved != _edits);
-        // What Windows does at sign-in, until WriteImported has seen to it.
-        prepared.StartupMode = Settings.StartupMode;
         UpdateSettings(prepared);
 
         // The rest of the package follows; what cannot be written is told in the notes.

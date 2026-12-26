@@ -67,7 +67,7 @@ internal static class QuotaRingTests
         var fresh = store.Load();
         bool defaults = fresh.QuotaRingStyle == QuotaRingStyle.Single && !fresh.QuotaRingRemaining && !fresh.QuotaRingLetters;
         fresh.QuotaRingStyle = QuotaRingStyle.Nested; fresh.QuotaRingRemaining = true; fresh.QuotaRingLetters = true;
-        fresh.Apps[0].SingleRingQuota = " 每周额度 "; fresh.Apps[0].RingQuotas = ["", "b", "b", "c"]; fresh.Apps[0].QuotaTargets = new() { ["today"] = 12.345m, ["key"] = -1m };
+        fresh.Apps[0].SingleRingQuota = " 每周额度 "; fresh.Apps[0].RingQuotas = ["", "b", "b", "c"]; fresh.Apps[0].QuotaTargets = new() { ["today"] = 12.345m, ["key"] = -1m, ["cent"] = .004m };
         store.Save(fresh);
         var read = new SettingsStore(store.DirectoryPath, "0.1.0").Load();
         var copy = read.Apps[0].Copy(); copy.RingQuotas.Add("z");

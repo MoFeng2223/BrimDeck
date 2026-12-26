@@ -58,6 +58,8 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         if (S.SettingsWindowWidth == size.Width && S.SettingsWindowHeight == size.Height && S.SettingsWindowMaximized == maximized) return;
         Change(s => { s.SettingsWindowWidth = size.Width; s.SettingsWindowHeight = size.Height; s.SettingsWindowMaximized = maximized; });
     }
+    // Before BrimDeck exits: a field saves what was typed in it as it loses the keyboard, and the page what goes to the disk by itself.
+    internal Task CommitTyped() { if (IsKeyboardFocusWithin) Keyboard.ClearFocus(); return _sub?.Commit?.Invoke() ?? Task.CompletedTask; }
     public SettingsWindow(App app)
     {
         _app = app;

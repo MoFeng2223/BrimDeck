@@ -163,8 +163,8 @@ public sealed partial class SettingsWindow
     private void ChooseSource(Guid id, bool quota, ProviderId source)
     {
         if (S.Entry(id) is not { } app || (quota ? app.QuotaSource : app.UsageSource) == source) return;
-        // A sign-in under way was to the source before, and so was the key (App.UpdateSettings).
-        if (quota) { CancelSignIn(id); _loginNotes.Remove(id); }
+        // A sign-in under way was to the source before, and so were the key and what is typed.
+        if (quota) { CancelSignIn(id); _loginNotes.Remove(id); _sub?.SourceChanged?.Invoke(); }
         Change(s =>
         {
             if (s.Entry(id) is not { } now) return;
