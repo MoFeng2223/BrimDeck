@@ -133,10 +133,11 @@ public sealed partial class SettingsWindow
     }
 
     // ---- The current location ----
-    // While the page is open: what locating found, and whether it failed or still runs.
+    // While the page is open: the locating that runs, if one does, what the last one found, and whether it failed.
     private CancellationTokenSource? _weatherStop, _weatherLocate;
+    private Task _weatherRead = Task.CompletedTask;
     private City? _weatherHere;
-    private bool _weatherMissed, _weatherLocating;
+    private bool _weatherMissed;
     // Read from files off the window's thread each time the page opens, and kept for the next time: the place of an earlier run, and
     // whether QWeather's key is there (null until that is known, which counts as there).
     private static string? _weatherBefore;
@@ -151,12 +152,11 @@ public sealed partial class SettingsWindow
         if (_weatherStop is not null) return;
         _weatherStop = new(); _weatherHere = null; _weatherMissed = false; _weatherAsked = null;
         HeFengMonitor.Changed += QWeatherChecked;
-        _ = ReadWeather(_weatherStop.Token);
+        _weatherRead = ReadWeather(_weatherStop.Token); _ = LocateWeather();
     }
     private async Task ReadWeather(CancellationToken token)
     {
-        // Said from the start, as locating follows.
-        bool locate = _weatherLocating = LocatesWeather; var settings = S;
+        var settings = S;
         var (before, key) = await Task.Run(() =>
         {
             var state = WeatherData.Load(() => settings);
@@ -164,35 +164,33 @@ public sealed partial class SettingsWindow
         });
         if (token.IsCancellationRequested) return;
         (_weatherBefore, _qweatherKey) = (before, key);
-        if (locate) { _weatherLocating = false; _ = LocateWeather(); }
         RefreshRows();
     }
     private void LeaveWeather()
     {
         HeFengMonitor.Changed -= QWeatherChecked;
-        _weatherStop?.Cancel(); _weatherStop?.Dispose(); _weatherStop = null; _weatherLocate = null; _weatherLocating = false;
+        _weatherStop?.Cancel(); _weatherStop?.Dispose(); _weatherStop = null; _weatherLocate = null;
     }
     // Run with every refresh of the page: locating ends as soon as nothing asks for it any more.
     private void StopUnwantedLocating()
     {
         if (_weatherLocate is not { } locate || LocatesWeather) return;
-        _weatherLocate = null; _weatherLocating = false; locate.Cancel();
+        _weatherLocate = null; locate.Cancel();
     }
     private void QWeatherChecked(HeFengCheck _) => Dispatcher.BeginInvoke(RefreshRows);
 
     private async Task LocateWeather()
     {
-        if (_weatherStop is not { } stop || _weatherLocating || !LocatesWeather) return;
+        if (_weatherStop is not { } stop || _weatherLocate is not null || !LocatesWeather) return;
         using var locate = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
-        var token = locate.Token; var weather = S.Weather; _weatherLocate = locate;
-        _weatherLocating = true; _weatherMissed = false;
+        var token = locate.Token; var weather = S.Weather; _weatherLocate = locate; _weatherMissed = false;
         _ = Dispatcher.BeginInvoke(RefreshRows);
         City? city = null;
-        try { city = await Task.Run(() => WeatherData.LocateAsync(weather, token), token); }
+        // What an earlier run saved is loaded first.
+        try { await _weatherRead; city = await Task.Run(() => WeatherData.LocateAsync(weather, token), token); }
         catch (Exception) { }
-        if (ReferenceEquals(_weatherLocate, locate)) StopUnwantedLocating();
         if (token.IsCancellationRequested) return;
-        _weatherLocate = null; _weatherLocating = false; _weatherMissed = city is null;
+        _weatherLocate = null; _weatherMissed = city is null;
         if (city is not null) { _weatherHere = city; WeatherLive.Located(city); _weatherAsked = null; }
         RefreshRows();
     }
@@ -205,7 +203,7 @@ public sealed partial class SettingsWindow
         string how = WeatherData.LocatedByWindows ? Loc.T("由 Windows 定位确定", "Found by Windows location") : Loc.T("按网络地址估计", "Estimated from the network address");
         string full = _weatherHere?.Name ?? _weatherBefore ?? "";
         if (City.FirstOf(full) is "" or "当前位置")
-            return new(_weatherHere is not null ? Loc.T("当前位置", "Current location") + " · " + how : _weatherLocating ? Loc.T("正在定位…", "Finding the location…") : Loc.T("尚未定位", "Not located yet"));
+            return new(_weatherHere is not null ? Loc.T("当前位置", "Current location") + " · " + how : _weatherLocate is not null ? Loc.T("正在定位…", "Finding the location…") : Loc.T("尚未定位", "Not located yet"));
         var (name, parent) = WeatherView.PlaceNames(full);
         string place = parent.Length == 0 ? name : Loc.T(parent + " " + name, name + ", " + parent);
         return new(_weatherHere is not null || WeatherData.Located ? place + " · " + how : place);

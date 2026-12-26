@@ -443,11 +443,7 @@ public partial class App : Application
         {
             var next = settings.Entry(previous.InstanceId);
             if (next is null) removed.Add(previous.InstanceId);
-            else if (next.QuotaSource != previous.QuotaSource)
-            {
-                dropped.Add(previous.InstanceId);
-                if (next.SecretRevision == previous.SecretRevision) next.SecretRevision = Guid.Empty;
-            }
+            else if (next.QuotaSource != previous.QuotaSource) dropped.Add(previous.InstanceId);
         }
         settings.DroppedKeys = [.. settings.DroppedKeys.Union(removed).Union(dropped)];
         bool syncEnabled = settings.UsageAutoSync && !Settings.UsageAutoSync;
