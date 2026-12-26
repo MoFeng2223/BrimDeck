@@ -44,8 +44,7 @@ public sealed partial class SettingsWindow
                     // As wide as its words, within the widths of the other lists.
                     words.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); select.Width = Math.Clamp(Math.Ceiling(words.DesiredSize.Width) + 44, 150, 280);
                 }
-                if (!zones.IsCompleted) NameWhenRead();
-                async void NameWhenRead() { try { await zones; } catch (Exception) { } Show(); }
+                if (!zones.IsCompleted) zones.ContinueWith(_ => Dispatcher.BeginInvoke(Show), TaskScheduler.Default);
                 select.Click += async (_, _) =>
                 {
                     if (select.CloseMenu is { } close) { close(); return; }
