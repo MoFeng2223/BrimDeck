@@ -14,6 +14,8 @@ internal sealed partial class Renderer
     private async Task SettingsSpeedScene()
     {
         SettingsWindowData();
+        // As the application does when it starts; otherwise the first page with themes would pay for it.
+        Program.Call(app, "ApplyPanelTheme", [typeof(bool), typeof(bool)], true, false);
         var named = (Environment.GetEnvironmentVariable("BRIMDECK_SETTINGS_SHOTS") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(name => name.Split('/', 2)).Select(name => new SettingsPlace(Enum.Parse<BrimDeck.SettingsPage>(name[0]), Sub: name.Length > 1 ? name[1] : null)).ToList();
         var pages = named.Count > 0 ? named : [.. Enum.GetValues<BrimDeck.SettingsPage>().Append(BrimDeck.SettingsPage.Features).Select(page => new SettingsPlace(page))];
         var clock = Stopwatch.StartNew();

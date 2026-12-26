@@ -98,6 +98,8 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         Activated += (_, _) => _refreshSensors?.Invoke();
         SensorOperationChanged += RefreshSensorSettings;
         Closed += (_, _) => SensorOperationChanged -= RefreshSensorSettings;
+        // The letters that stand for applications without an icon, on several pages.
+        Loaded += (_, _) => Task.Run(NoticeLetter.Warm);
         PreviewMouseDown += (_, e) => DismissPreviewOutsideControl(e.OriginalSource);
         DismissPreviewOnCaptionPress();
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && _appDrag is not null) { EndAppDrag(false); e.Handled = true; } };
