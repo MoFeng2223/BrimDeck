@@ -278,26 +278,56 @@ public sealed record ProcessSample(int Pid, string Name, double CpuPercent, ulon
     // The app's totals are shared by all rankings. Its representative and its member order depend on the sort.
     private readonly record struct Group(ProcessSample First, ProcessSample[]? Processes, double Cpu, ulong Memory, double? Gpu, double? NetDown, double? NetUp);
 
+    private sealed class GroupAccumulator(ProcessSample first)
+    {
+        public ProcessSample First = first;
+        public List<ProcessSample>? Members;
+        public double Cpu = first.CpuPercent;
+        public decimal Memory = first.MemoryBytes;
+        public List<int>? Pids;
+        public bool HasNet = first.NetDownBytesPerSecond is not null || first.NetUpBytesPerSecond is not null;
+        public double NetDown = first.NetDownBytesPerSecond ?? 0;
+        public double NetUp = first.NetUpBytesPerSecond ?? 0;
+    }
+
     private static List<Group> Groups(IEnumerable<ProcessSample> list, GpuProcessUsage? gpu)
     {
-        var groups = new List<Group>();
-        foreach (var app in list.GroupBy(sample => sample.Id, StringComparer.OrdinalIgnoreCase))
+        var byId = new Dictionary<string, GroupAccumulator>(StringComparer.OrdinalIgnoreCase);
+        var order = new List<GroupAccumulator>();
+        foreach (var sample in list)
         {
-            var first = app.First();
-            if (app.Count() == 1) groups.Add(new(first, null, 0, 0, null, null, null));
+            string id = sample.Id;
+            if (!byId.TryGetValue(id, out var acc))
+            {
+                acc = new GroupAccumulator(sample);
+                byId[id] = acc;
+                order.Add(acc);
+            }
             else
             {
-                var processes = app.ToArray();
-                bool hasNet = false;
-                double netDown = 0, netUp = 0;
-                for (int i = 0; i < processes.Length; i++)
+                if (acc.Members is null)
                 {
-                    if (processes[i].NetDownBytesPerSecond is { } d) { hasNet = true; netDown += d; }
-                    if (processes[i].NetUpBytesPerSecond is { } u) { hasNet = true; netUp += u; }
+                    acc.Members = [acc.First, sample];
+                    if (gpu is not null) acc.Pids = [acc.First.Pid, sample.Pid];
                 }
-                groups.Add(new(first, processes, processes.Sum(p => p.CpuPercent), (ulong)processes.Sum(p => (decimal)p.MemoryBytes),
-                    gpu?.Of(processes.Select(p => p.Pid)), hasNet ? netDown : null, hasNet ? netUp : null));
+                else
+                {
+                    acc.Members.Add(sample);
+                    acc.Pids?.Add(sample.Pid);
+                }
+                acc.Cpu += sample.CpuPercent;
+                acc.Memory += sample.MemoryBytes;
+                if (sample.NetDownBytesPerSecond is { } d) { acc.HasNet = true; acc.NetDown += d; }
+                if (sample.NetUpBytesPerSecond is { } u) { acc.HasNet = true; acc.NetUp += u; }
             }
+        }
+        var groups = new List<Group>(order.Count);
+        for (int i = 0; i < order.Count; i++)
+        {
+            var acc = order[i];
+            if (acc.Members is null) groups.Add(new(acc.First, null, 0, 0, null, null, null));
+            else groups.Add(new(acc.First, acc.Members.ToArray(), acc.Cpu, (ulong)acc.Memory, gpu is not null ? gpu.Of(acc.Pids!) : null,
+                acc.HasNet ? acc.NetDown : null, acc.HasNet ? acc.NetUp : null));
         }
         return groups;
     }
