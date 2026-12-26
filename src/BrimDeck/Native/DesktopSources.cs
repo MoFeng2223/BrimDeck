@@ -351,9 +351,8 @@ public sealed class DesktopSources(MiMoAccount? mimo = null, DoubaoQuotaAccount?
         var listeners = TcpListeners.Read();
         var known = _antigravity.Where(p => Alive(p.Id, p.Started) &&
             p.Endpoints.All(e => listeners.Any(l => l.ProcessId == p.Id && l.Port == e.Port))).ToArray();
-        List<LocalEndpoint> windows = known.Length > 0
-            ? known.SelectMany(p => p.Endpoints).ToList()
-            : FromServiceFiles(listeners).SelectMany(p => p.Endpoints).ToList();
+        // Merge both so a restarted server's new service file is seen while another cached server is still alive.
+        var windows = known.SelectMany(p => p.Endpoints).Concat(FromServiceFiles(listeners).SelectMany(p => p.Endpoints)).Distinct().ToList();
         var wsl = WslEndpoints(listeners);
         return Task.FromResult<IReadOnlyList<LocalEndpoint>>(wsl.Count == 0 ? windows : [.. windows, .. wsl.Except(windows)]);
     }
