@@ -151,11 +151,11 @@ public sealed partial class SettingsWindow
     // its new place before the sketch is built again.
     // escape: where the drag leaves the pair (up or down for side by side parts, past the top or the bottom for parts one above the
     // other), it is handed on: side by side parts go back; parts one above the other that have changed places stay so, and the change
-    // is handed on with the drag (pending), to be saved when the block is let go. escapes: whether there is anything to take the drag;
-    // without it the part stays in the pair. starters: each part with how to start dragging it from
-    // a pointer pressed inside it, for a part inside to hand its drag on to it.
-    private Grid SketchPair(FrameworkElement first, FrameworkElement second, Action swap, bool vertical = false, Action<MouseEventArgs, Action?>? escape = null, Func<bool>? escapes = null,
-        Action<FrameworkElement, Action<MouseEventArgs>>? starters = null)
+    // is handed on with the drag (pending), to be saved when the block is let go. It says whether the drag was taken; when not, it goes on
+    // in the pair. starters: each part with how to start dragging it from a pointer pressed inside it, for a part inside to hand its drag
+    // on to it, which says the same.
+    private Grid SketchPair(FrameworkElement first, FrameworkElement second, Action swap, bool vertical = false, Func<MouseEventArgs, Action?, bool>? escape = null,
+        Action<FrameworkElement, Func<MouseEventArgs, bool>>? starters = null)
     {
         var pair = new Grid { Background = Brushes.Transparent };
         // Where the press was, so a part that takes over a drag follows the pointer from there rather than from where it is now.
@@ -210,13 +210,14 @@ public sealed partial class SettingsWindow
                 }
                 Slide(part, 0, () => Panel.SetZIndex(part, 0)); Slide(other, 0);
             }
-            void Begin(MouseEventArgs e)
+            bool Begin(MouseEventArgs e)
             {
-                if (settling) return;
+                if (settling) return false;
                 Place(part, Offset(part)); Place(other, Offset(other));
                 down = pressed; start = (vertical ? down.Y : down.X) - Offset(part); past = false; Panel.SetZIndex(part, 2);
-                if (!part.CaptureMouse()) { start = double.NaN; Panel.SetZIndex(part, 0); return; }
+                if (!part.CaptureMouse()) { start = double.NaN; Panel.SetZIndex(part, 0); return false; }
                 if (e is not MouseButtonEventArgs) Follow(e);
+                return true;
             }
             starters?.Invoke(part, Begin);
             part.MouseLeftButtonDown += (_, e) => { e.Handled = true; Begin(e); };
@@ -225,17 +226,16 @@ public sealed partial class SettingsWindow
                 var at = e.GetPosition(pair);
                 bool leaves = vertical ? at.Y < -8 || at.Y > pair.ActualHeight + 8
                     : Math.Abs(at.Y - down.Y) > 6 && Math.Abs(at.Y - down.Y) > Math.Abs(at.X - down.X);
-                if (escape is not null && leaves && escapes?.Invoke() != false)
+                if (escape is not null && leaves)
                 {
-                    start = double.NaN;
-                    Action? pending = null;
-                    if (vertical && past) { settling = true; pending = swap; }
-                    else { Slide(part, 0, () => Panel.SetZIndex(part, 0)); Slide(other, 0); }
-                    past = false;
-                    escape(e, pending);
-                    // Not taken on, the pointer is let go rather than held by a part that no longer follows it.
-                    if (part.IsMouseCaptured) part.ReleaseMouseCapture();
-                    return;
+                    // Over before it is handed on, so that losing the pointer to what takes it does not end it as let go.
+                    double held = start; bool changed = vertical && past; start = double.NaN;
+                    if (escape(e, changed ? swap : null))
+                    {
+                        if (changed) settling = true; else { Slide(part, 0, () => Panel.SetZIndex(part, 0)); Slide(other, 0); }
+                        return;
+                    }
+                    start = held;
                 }
                 double moved = Along(e) - start;
                 Place(part, direction > 0 ? Math.Clamp(moved, 0, Reach()) : Math.Clamp(moved, -Reach(), 0));
@@ -268,16 +268,16 @@ public sealed partial class SettingsWindow
         var rates = shown.Where(item => item != ExpandedItem.Memory).ToList();
         // A rate dragged up or down takes the network's row, which changes places with memory inside the block and, dragged on out
         // of it, takes the whole block; without memory, the rate takes the block at once.
-        Action<MouseEventArgs>? row = null;
+        Func<MouseEventArgs, bool>? row = null; bool Whole(MouseEventArgs e, Action? pending) => grip.Start?.Invoke(e, pending) == true;
         FrameworkElement network = rates.Count == 1 ? SketchRow(SketchReading(rates[0], faces))
             : SketchPair(SketchRow(SketchReading(rates[0], faces)), SketchRow(SketchReading(rates[1], faces)), () => swap(ExpandedItem.Download),
-                escape: (e, _) => { if (row is not null) row(e); else grip.Start?.Invoke(e, null); }, escapes: () => row is not null || grip.Moves);
+                escape: (e, _) => row is not null ? row(e) : Whole(e, null));
         if (!shown.Contains(ExpandedItem.Memory)) return network;
         var memory = SketchRow(SketchReading(ExpandedItem.Memory, faces));
-        void Starters(FrameworkElement part, Action<MouseEventArgs> begin) { if (part == network) row = begin; }
+        void Starters(FrameworkElement part, Func<MouseEventArgs, bool> begin) { if (part == network) row = begin; }
         return shown[0] == ExpandedItem.Memory
-            ? SketchPair(memory, network, () => swap(ExpandedItem.Memory), vertical: true, escape: (e, pending) => grip.Start?.Invoke(e, pending), escapes: () => grip.Moves, starters: Starters)
-            : SketchPair(network, memory, () => swap(ExpandedItem.Memory), vertical: true, escape: (e, pending) => grip.Start?.Invoke(e, pending), escapes: () => grip.Moves, starters: Starters);
+            ? SketchPair(memory, network, () => swap(ExpandedItem.Memory), vertical: true, escape: Whole, starters: Starters)
+            : SketchPair(network, memory, () => swap(ExpandedItem.Memory), vertical: true, escape: Whole, starters: Starters);
     }
 
     // Where the page puts the process list at the size set for it, by its own layout.
@@ -319,7 +319,7 @@ public sealed partial class SettingsWindow
             foreach (var block in blocks)
             {
                 // Memory and the network show their parts when there is more than one, to be changed round by dragging.
-                var grip = new SketchGrip { Moves = blocks.Count > 1 }; var shown = block.Where(item => readings.Any(reading => reading.Item == item && reading.Visible)).ToList();
+                var grip = new SketchGrip(); var shown = block.Where(item => readings.Any(reading => reading.Item == item && reading.Visible)).ToList();
                 bool parts = block[0] == ExpandedItem.Memory && shown.Count > 1; FrameworkElement inside;
                 if (parts) inside = MetricsInside(readings, Swap, grip, faces);
                 else
@@ -365,8 +365,8 @@ public sealed partial class SettingsWindow
 
     // How a part inside a block hands its drag on to the block: the block sets Start once it is made.
     // pending: a change made inside the block on the way (memory and the network changed round), saved when the block is let go.
-    // Moves: there is another block to change places with.
-    private sealed class SketchGrip { public Action<MouseEventArgs, Action?>? Start; public bool Moves; }
+    // Says whether it took the drag: not when it is the only block.
+    private sealed class SketchGrip { public Func<MouseEventArgs, Action?, bool>? Start; }
 
     // A block of the picture on a card of its own, named by what it shows; parts: what is inside moves by itself. moved: the shown
     // blocks' new order (each named by its first item), after a drag or Alt+Up/Down.
@@ -438,16 +438,17 @@ public sealed partial class SettingsWindow
         // its drag on after the pointer has moved, the block jumps to the pointer and follows it, rather than trailing behind.
         double press = 0;
         view.PreviewMouseLeftButtonDown += (_, e) => press = e.GetPosition(stack).Y;
-        void Begin(MouseEventArgs e)
+        bool Begin(MouseEventArgs e)
         {
             Measure();
             from = target = Array.IndexOf(blocks, view);
-            if (from < 0 || blocks.Length < 2) { from = -1; return; }
+            if (from < 0 || blocks.Length < 2) { from = -1; return false; }
             grab = press - tops[from] - RowTransform(view).Y;
             view.Focus(); Panel.SetZIndex(view, 2);
-            if (!view.CaptureMouse()) { from = -1; Panel.SetZIndex(view, 0); }
+            if (view.CaptureMouse()) return true;
+            from = -1; Panel.SetZIndex(view, 0); return false;
         }
-        grip.Start = (e, change) => { Begin(e); if (from >= 0) pending = change; else change?.Invoke(); Follow(e); };
+        grip.Start = (e, change) => { if (!Begin(e)) return false; pending = change; Follow(e); return true; };
         view.MouseLeftButtonDown += (_, e) => { Begin(e); e.Handled = true; };
         void Follow(MouseEventArgs e)
         {

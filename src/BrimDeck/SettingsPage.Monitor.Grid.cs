@@ -66,8 +66,7 @@ public sealed partial class SettingsWindow
         // A drag in progress: a tile of the board moved or resized, or a waiting reading brought in (entering).
         GridTileView? dragged = null; bool entering = false; Button? source = null;
         var dragEdges = GridEdges.None;             // None: moving
-        ExpandedGridTile? candidate = null;         // where the tile would land; none away from the board, or where the others have no room
-        ExpandedGridTile? asked = null;             // where it was last asked to land
+        ExpandedGridTile? asked = null;             // where the tile is to land, whether or not the others have room there (Place); none away from the board
         Point grab = default, start = default; Rect startRect = default;
         var scroll = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
 
@@ -180,7 +179,7 @@ public sealed partial class SettingsWindow
         // Where the tile being dragged would land: the others make way for it.
         void Arrange(ExpandedGridTile? target)
         {
-            asked = target; var placed = target is null ? null : Placed(target); candidate = target = placed is null ? null : target;
+            asked = target; var placed = target is null ? null : Placed(target); if (placed is null) target = null;
             var arranged = placed ?? GridTiles();
             SetRows(Math.Max(rows, Bottom(arranged) + 1), animate: false);
             foreach (var view in views)
@@ -226,7 +225,7 @@ public sealed partial class SettingsWindow
         // from: where on the board the press was, so an edge does not jump by the distance moved before the drag began.
         void Begin(GridTileView view, GridEdges edges, Point from)
         {
-            dragged = view; dragEdges = edges; candidate = asked = null; start = from; startRect = view.Place; grab = new Point(from.X - startRect.X, from.Y - startRect.Y);
+            dragged = view; dragEdges = edges; asked = null; start = from; startRect = view.Place; grab = new Point(from.X - startRect.X, from.Y - startRect.Y);
             foreach (var other in views) Panel.SetZIndex(other, 0);
             Panel.SetZIndex(view, 2);
             if (edges == GridEdges.None) view.Effect = new DropShadowEffect { BlurRadius = 18, ShadowDepth = 4, Direction = 270, Opacity = _palette.Dark ? .5 : .22 };
@@ -236,8 +235,8 @@ public sealed partial class SettingsWindow
         void End(bool commit)
         {
             if (dragged is not { } view) return;
-            var target = commit ? candidate : null; bool came = entering, full = commit && candidate is null && asked is not null;
-            dragged = null; candidate = asked = null; entering = false; scroll.Stop(); root.Cursor = null; ShowGhost(null); ShowHandles(null, GridEdges.None);
+            var target = commit ? asked : null; bool came = entering;
+            dragged = null; asked = null; entering = false; scroll.Stop(); root.Cursor = null; ShowGhost(null); ShowHandles(null, GridEdges.None);
             if (source is not null) { source.Opacity = 1; source = null; }
             // It stays above the others until it is in place.
             Panel.SetZIndex(view, 1);
@@ -251,10 +250,9 @@ public sealed partial class SettingsWindow
                 }
             }
             if (root.IsMouseCaptured) root.ReleaseMouseCapture();
-            if (full) NoRoom();
             if (target is null) { if (came) { views.Remove(view); tiles.Children.Remove(view); } Sync(); return; }
             Place(target);
-            if (came) view.Focus();
+            if (came && views.Contains(view)) view.Focus();
         }
         root.MouseMove += (_, _) => { if (dragged is not null && root.IsMouseCaptured) Follow(); };
         root.MouseLeftButtonUp += (_, e) => { if (dragged is not null) { e.Handled = true; End(commit: true); } };
@@ -443,7 +441,7 @@ public sealed partial class SettingsWindow
         };
         void OnReading(MonitorSnapshot _) { if (!GridDriveLetters().SequenceEqual(drives)) Sync(); }
         // Built again, the page's old board may leave after the new one has come.
-        void WatchDrives() { if (_board == root) _app.WatchMonitorGridDrives(root.IsLoaded && root.IsVisible && S.ExpandedCustomCards && S.MonitorPage); }
+        void WatchDrives() { if (_board == root) _app.WatchMonitorGridDrives(root.IsLoaded && root.IsVisible); }
         root.Loaded += (_, _) => { _board = root; _app.MonitorUpdated -= OnReading; _app.MonitorUpdated += OnReading; Sync(); WatchDrives(); };
         root.IsVisibleChanged += (_, _) => WatchDrives();
         root.Unloaded += (_, _) => { _app.MonitorUpdated -= OnReading; if (_board == root) { _board = null; _app.WatchMonitorGridDrives(false); } press = null; End(commit: false); };

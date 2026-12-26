@@ -76,7 +76,7 @@ public sealed partial class SettingsWindow
         int rowCount = 0, chosen = -1;
         bool composing = false;
         CancellationTokenSource? pending = null, resolving = null;
-        // The words the places are of. Once the box says something else they can be neither chosen nor added.
+        // The words the places are of. Once the box says something else none of them is chosen, nor can be until the new ones come (Search).
         string answered = "";
         bool Current() => box.Text.Trim() == answered;
         void Searching(bool on)
@@ -198,7 +198,7 @@ public sealed partial class SettingsWindow
 
         async Task Add(Place place)
         {
-            if (!Current() || !Addable(place) || S.WeatherCities.Count >= DeckSettings.MaxWeatherCities) return;
+            if (!Addable(place) || S.WeatherCities.Count >= DeckSettings.MaxWeatherCities) return;
             Place? ready = place;
             if (place.Latitude is null)
             {
@@ -224,17 +224,17 @@ public sealed partial class SettingsWindow
         // Up and down move the choice: a row at a time, and in the level below a line of three at a time, past the places already
         // added; Enter adds it.
         int Step(int from, bool down) => down
-            ? from < 0 ? 0 : from < rowCount ? from + 1 : from + 3 < choices.Count ? from + 3 : from
-            : from < 0 ? 0 : from <= rowCount ? from - 1 : from - 3 >= rowCount ? from - 3 : rowCount - 1;
+            ? from < rowCount ? from + 1 : from + 3 < choices.Count ? from + 3 : from
+            : from <= rowCount ? from - 1 : from - 3 >= rowCount ? from - 3 : rowCount - 1;
         box.PreviewKeyDown += (_, e) =>
         {
             // A key the input method does not take: no composition is going on.
             if (e.Key != Key.ImeProcessed) composing = false;
             if (choices.Count == 0 || full) return;
-            if (e.Key is Key.Enter or Key.Down or Key.Up && !Current()) { e.Handled = true; return; }
-            if (e.Key == Key.Enter) { if (chosen >= 0) _ = Add(choices[chosen].Place); e.Handled = true; return; }
-            if (e.Key is not (Key.Down or Key.Up)) return;
+            if (e.Key is not (Key.Enter or Key.Down or Key.Up)) return;
             e.Handled = true;
+            if (chosen < 0) return;
+            if (e.Key == Key.Enter) { _ = Add(choices[chosen].Place); return; }
             int next = chosen;
             while (true)
             {
@@ -246,7 +246,7 @@ public sealed partial class SettingsWindow
             if (next != chosen) Choose(next);
         };
 
-        if (found is not null) { box.Text = typed; box.CaretIndex = typed.Length; answered = typed.Trim(); Show(found); }
+        if (found is not null) { box.Text = typed; box.CaretIndex = typed.Length; Of(typed.Trim()); Show(found); }
         else Hint();
         // While an input method composes (the letters of pinyin stand in the box until the characters are chosen) nothing is
         // searched; the wait of 400 ms starts once the words are in. WPF raises a composition's start and updates as
@@ -271,7 +271,7 @@ public sealed partial class SettingsWindow
             pending = CancellationTokenSource.CreateLinkedTokenSource(stop);
             var token = pending.Token;
             string words = box.Text.Trim();
-            if (words.Length == 0) { answered = words; Hint(); Searching(false); list.IsHitTestVisible = true; return; }
+            if (words.Length == 0) { Of(words); Hint(); Searching(false); return; }
             Searching(true);
             try
             {
@@ -284,8 +284,9 @@ public sealed partial class SettingsWindow
             catch (OperationCanceledException) { return; }
             catch { if (!token.IsCancellationRequested) Answer(PlaceAnswer.Failed); }
             finally { if (!token.IsCancellationRequested) Searching(false); }
-            void Answer(PlaceAnswer answer) { answered = words; list.IsHitTestVisible = true; Show(answer); }
+            void Answer(PlaceAnswer answer) { Of(words); Show(answer); }
         }
+        void Of(string words) { answered = words; list.IsHitTestVisible = true; }
         return box;
     }
 

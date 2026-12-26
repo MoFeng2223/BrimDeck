@@ -2059,7 +2059,7 @@ public partial class MainWindow
             && (sweep.Rate > 0 || !targetMarquee.SweepSettled))
         { _karaokePage = page; RowFrames.Start(this, KaraokeFrame, page ? PageKaraokeRate : RowKaraokeRate); }
         if (page ? _lyricCurrent is not null && preview is null : CompactLyrics) AwaitNextLine(track);
-        MusicIndicator.Visibility = !_expanded && EffectiveStyle == CompactStyle.Line && Settings.IndicatorShowsProgress && track.State != MediaState.Stopped && track.HasTimeline ? Visibility.Visible : Visibility.Collapsed;
+        MusicIndicator.Visibility = IndicatorProgressShown ? Visibility.Visible : Visibility.Collapsed;
         // Hidden, the bar keeps its last length: setting it four times a second laid the island out again for nothing.
         if (MusicIndicator.Visibility != Visibility.Visible) return;
         // The progress runs along the indicator's own length, whatever length is set.
@@ -2773,13 +2773,15 @@ public partial class MainWindow
         _musicTick.Stop();
         if (_musicFrames) { _musicFrames = false; RowFrames.Stop(_musicTick); }
     }
+    // The song's progress on the collapsed indicator.
+    private bool IndicatorProgressShown => !_expanded && EffectiveStyle == CompactStyle.Line && Settings.IndicatorShowsProgress && _mediaTrack is { HasTimeline: true, State: not MediaState.Stopped };
     private void UpdateMusicTimer()
     {
         SyncAudioEventSubscription();
         bool musicVisible = MusicPresentationVisible, systemVisible = SystemLevelsVisible;
         _app.PresentMedia(this, PlayerLevelsVisible, systemVisible);
         _app.PresentMusicPage(this, MusicPageShown);
-        bool progressVisible = !_expanded && EffectiveStyle == CompactStyle.Line && Settings.IndicatorShowsProgress && _mediaTrack is { HasTimeline: true, State: not MediaState.Stopped };
+        bool progressVisible = IndicatorProgressShown;
         bool animations = Animates;
         // A paused song rests at the start of its line; an endless scroll would keep the window composing for hours. So does a
         // display that is off: the line rests until it is back. A title that does not fit scrolls in high contrast too (TextScrolls).
@@ -2803,7 +2805,7 @@ public partial class MainWindow
             if (!_musicTick.IsEnabled) { _lastMusicTick = DateTimeOffset.UtcNow; _musicTick.Start(); }
         }
         else StopMusicTicks();
-        if (_expanded || EffectiveStyle != CompactStyle.Line || !Settings.IndicatorShowsProgress || _mediaTrack is not { HasTimeline: true, State: not MediaState.Stopped }) MusicIndicator.Visibility = Visibility.Collapsed;
+        if (!progressVisible) MusicIndicator.Visibility = Visibility.Collapsed;
         if (!_expanded && _compactLyricDirty)
         {
             _compactLyricDirty = false;

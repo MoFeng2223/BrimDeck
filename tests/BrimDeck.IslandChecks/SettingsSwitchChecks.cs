@@ -707,9 +707,9 @@ internal static partial class SettingsSwitchChecks
         bool Locates() => (bool)typeof(SettingsWindow).GetProperty("LocatesWeather", Fields)!.GetValue(window)!;
         var under = typeof(SettingsWindow).GetField("_weatherLocate", Fields)!; var weather = Features.All.Single(feature => feature.Part == CompactPart.Weather);
         using var stop = new CancellationTokenSource(); under.SetValue(window, stop);
-        settings.WeatherPage = false; weather.SetPart(settings, true); Call(window, "StopUnwantedLocating");
+        settings.WeatherPage = false; weather.SetPart(settings, true); Call(window, "FollowLocating");
         Check(Locates() && !stop.IsCancellationRequested, "The weather shown only while collapsed is not located.");
-        weather.SetPart(settings, false); Call(window, "StopUnwantedLocating");
+        weather.SetPart(settings, false); Call(window, "FollowLocating");
         Check(!Locates() && stop.IsCancellationRequested && under.GetValue(window) is null, "The weather is located although it is off.");
         settings.WeatherPage = true;
     }

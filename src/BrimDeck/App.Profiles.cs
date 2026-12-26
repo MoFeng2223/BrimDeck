@@ -243,14 +243,22 @@ public partial class App
     private void ArrangePanels()
     {
         var styles = Decks.ToDictionary(deck => deck, deck => deck.PanelSettings.Style);
-        bool data = _dataKey != DataKey();
         AssignDisplays();
         ApplyToDecks(styles);
-        StartMedia(); UpdateMonitorExtras();
+        StartMedia();
+        FollowShownSettings();
+        var key = DataKey(); bool data = key != _dataKey; _dataKey = key;
+        if (data) _ = Deck.RefreshAutomaticallyAsync(queueIfBusy: true);
+    }
+    // What the panels share and take from every panel's settings (ShownSettings, FeatureOn), again after the settings, the displays or
+    // their profiles changed, and once the panels of the other displays are open. A new service of that kind belongs here.
+    internal void FollowShownSettings()
+    {
         Shelf.Apply(ShelfSettings());
         _clipboardNotices?.ApplySettings();
+        if (_monitorSettingsDrives) ApplyMonitorDemand(lingered: false); else UpdateMonitorExtras();
+        // The planner's to-dos left on earlier days move to today once the setting says so.
         Agenda.ApplySettings();
-        if (data) { _dataKey = DataKey(); _ = Deck.RefreshAutomaticallyAsync(queueIfBusy: true); }
     }
     private string _dataKey = "";
     // Each panel takes its settings again; one whose collapsed style changed morphs into it (MainWindow.MorphShape).

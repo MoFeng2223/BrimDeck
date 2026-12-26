@@ -501,25 +501,19 @@ public partial class App : Application
         PanelTheme.Use(settings);
         ScheduleDaylight();
         AssignDisplays();
-        // What is read for the panels depends on every panel's profile, so it follows the displays.
-        Shelf.Apply(ShelfSettings());
-        _clipboardNotices?.ApplySettings();
         ClipboardSync.Apply();
-        // A panel whose collapsed row changes asks again as it is built (PresentMonitor).
-        UpdateMonitorExtras();
         if (refresh == DeckRefresh.All) ApplyToDecks(styles);
         else if (refresh == DeckRefresh.PanelOnly) foreach (var deck in Decks.ToList()) deck.ApplySettingsKeepingRow();
         else if (refresh == DeckRefresh.ClickThrough) foreach (var deck in Decks.ToList()) deck.ClickThroughChanged();
         else if (refresh != DeckRefresh.None)
             foreach (var deck in Decks.ToList()) deck.RefreshPageSettings(refresh);
+        FollowShownSettings();
         SchedulePixelShift();
         Notices.ApplySettings();
         Agents.ApplyDesktopSettings();
         Mail.ApplySettings();
         if (dropped.Count > 0) Saves.DropKeys(dropped);
         if (removed.Count > 0) _ = DropLater();
-        // The planner's to-dos left on earlier days move to today once the setting says so (AgendaCenter.ApplySettings).
-        Agenda.ApplySettings();
         var dataKey = DataKey(); bool dataChanged = dataKey != _dataKey; _dataKey = dataKey;
         QueueSave();
         CollapsedChanged();
@@ -606,10 +600,8 @@ public partial class App : Application
         {
             _arrangePending = false;
             if (Exiting) return;
-            var styles = Decks.ToDictionary(deck => deck, deck => deck.PanelSettings.Style);
-            Displays = Native.Displays.Current(); AssignDisplays();
-            ApplyToDecks(styles);
-            StartMedia(); UpdateMonitorExtras(); Shelf.Apply(ShelfSettings()); _clipboardNotices?.ApplySettings(); Agenda.ApplySettings();
+            Displays = Native.Displays.Current();
+            ArrangePanels();
             _settingsWindow?.DisplaysChanged();
         });
     }
@@ -694,7 +686,7 @@ public partial class App : Application
     private readonly Dictionary<MainWindow, ExpandedDemand> _pageDemands = [];
     private ExpandedDemand _lastPageDemand;
     private bool _monitorSettingsDrives;
-    private bool FindDrivesForLayout => _monitorSettingsDrives && !DisplayPower.Unseen;
+    private bool FindDrivesForLayout => _monitorSettingsDrives && Settings.ExpandedCustomCards && Settings.MonitorPage && !DisplayPower.Unseen;
     internal void WatchMonitorGridDrives(bool open)
     {
         if (_monitorSettingsDrives == open) return;
