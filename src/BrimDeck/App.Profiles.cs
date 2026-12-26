@@ -75,7 +75,101 @@ public partial class App
 
     // The settings of every panel on screen; each profile once.
     internal IEnumerable<DeckSettings> ShownSettings => Decks.Select(deck => deck.PanelSettings).Distinct();
+    // The indicator's quota fill while it actually shows, by panel (PresentQuotaFill): the chosen application the fill
+    // resolved among the enabled ones.
+    private readonly Dictionary<MainWindow, AppEntry> _quotaFill = [];
+    // A small sidecar for the fill alone, separate from MainWindow's usage rounds: it never touches UsageLastSeen, prices,
+    // panel Snapshots or the global refresh queue. Results are kept only while the exact same target set still asks.
+    private readonly List<ProviderSnapshot> _fillQuotaSnapshots = [];
+    private string _fillTargetKey = "", _fillCacheKey = "";
+    private DispatcherTimer? _fillQuotaTimer;
+    private bool _fillReading, _fillDirty;
+    private CancellationTokenSource? _fillRoundCts;
+    internal bool QuotaFullWanted => ShownSettings.Any(settings => settings.QuotaWanted);
     internal bool QuotaWantedAnywhere => ShownSettings.Any(settings => settings.QuotaWanted);
+
+    // The fill's quota share: from the shared snapshots while a page or summary reads all quotas, otherwise from the
+    // sidecar's result when that result is for the exact target set showing now.
+    internal double? IndicatorFillQuota(AppEntry app, IReadOnlyList<ProviderSnapshot> shared)
+        => QuotaFullWanted ? IndicatorFillValues.Quota(app, shared)
+            : _fillCacheKey == FillKey(FillTargets()) ? IndicatorFillValues.Quota(app, _fillQuotaSnapshots) : null;
+
+    private List<AppEntry> FillTargets() => _quotaFill.Values.GroupBy(app => app.InstanceId).Select(group => group.First()).ToList();
+    private static string FillKey(IEnumerable<AppEntry> apps)
+        => string.Join(",", apps.Select(app => app.InstanceId.ToString("N") + ":" + app.ConfigurationKey).Order(StringComparer.Ordinal));
+
+    internal void PresentQuotaFill(MainWindow deck, AppEntry? app)
+    {
+        if (app is { } chosen && BrimDeck.Core.UsageService.SidecarFillSource(chosen.QuotaSource)) _quotaFill[deck] = chosen; else _quotaFill.Remove(deck);
+        SyncFillQuotaSchedule();
+    }
+
+    internal void SyncFillQuotaSchedule()
+    {
+        if (Deck is null) return; // before the first window exists
+        var targets = FillTargets();
+        string key = targets.Count == 0 ? "" : FillKey(targets);
+        bool changed = key != _fillTargetKey;
+        _fillTargetKey = key;
+        bool active = key.Length > 0 && !QuotaFullWanted && Settings.UsageAutoSync && !Exiting;
+        if (!active || changed) _fillDirty = true;
+        if (!active || changed)
+        {
+            // Revoke the queued or running round now, so one waiting on the usage lock cannot start after the fill hid or changed.
+            _fillRoundCts?.Cancel();
+            _fillRoundCts = null;
+            _fillCacheKey = "";
+            if (_fillQuotaSnapshots.Count > 0) { _fillQuotaSnapshots.Clear(); RefreshFillViews(); }
+        }
+        if (_fillQuotaTimer is null)
+        {
+            _fillQuotaTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
+            _fillQuotaTimer.Tick += async (_, _) => await ReadFillQuotasAsync();
+        }
+        if (active)
+        {
+            if (!_fillQuotaTimer.IsEnabled) _fillQuotaTimer.Start();
+            if (_fillDirty && Deck.IsLoaded) _ = ReadFillQuotasAsync();
+        }
+        else _fillQuotaTimer.Stop();
+    }
+
+    private async Task ReadFillQuotasAsync()
+    {
+        if (Exiting || Usage is null) return;
+        var targets = FillTargets();
+        string key = targets.Count == 0 ? "" : FillKey(targets);
+        if (key.Length == 0 || QuotaFullWanted || !Settings.UsageAutoSync || _fillReading) return;
+        _fillReading = true;
+        _fillDirty = false;
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(Lifetime.Token);
+        _fillRoundCts = cts;
+        try
+        {
+            var snapshots = await Usage.RefreshFillQuotasAsync(targets, cts.Token);
+            var nowTargets = FillTargets();
+            if (!cts.IsCancellationRequested && Settings.UsageAutoSync && !QuotaFullWanted && nowTargets.Count > 0 && FillKey(nowTargets) == key)
+            {
+                _fillQuotaSnapshots.Clear(); _fillQuotaSnapshots.AddRange(snapshots);
+                _fillCacheKey = key;
+                RefreshFillViews();
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
+        finally
+        {
+            _fillReading = false;
+            if (ReferenceEquals(_fillRoundCts, cts)) _fillRoundCts = null;
+            if (_fillDirty) _ = ReadFillQuotasAsync();
+        }
+    }
+
+    private void RefreshFillViews()
+    {
+        foreach (var panel in Decks.ToList()) if (panel is not null) panel.RefreshIndicatorFill();
+    }
+
     // The settings the usage is read with: the applications are shared, and they are read when any panel shows quotas.
     internal DeckSettings DataSettings()
     {
@@ -251,6 +345,7 @@ public partial class App
         AssignDisplays();
         ApplyToDecks(styles);
         StartMedia(); UpdateMonitorExtras();
+        SyncFillQuotaSchedule();
         Shelf.Apply(ShelfSettings());
         _clipboardNotices?.ApplySettings();
         if (data) { _dataKey = DataKey(); _ = Deck.RefreshAutomaticallyAsync(queueIfBusy: true); }

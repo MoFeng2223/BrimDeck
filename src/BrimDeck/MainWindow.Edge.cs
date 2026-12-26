@@ -61,10 +61,10 @@ public partial class MainWindow
             _ => (HorizontalAlignment.Center, VerticalAlignment.Top)
         };
         _grips.Upright = Turn(_frame.Upright);
-        // The line's playback progress runs along the edge; its length and thickness are set again for it.
-        MusicIndicator.ClearValue(WidthProperty); MusicIndicator.ClearValue(HeightProperty);
-        MusicIndicator.HorizontalAlignment = _frame.Across ? HorizontalAlignment.Center : HorizontalAlignment.Left;
-        MusicIndicator.VerticalAlignment = _frame.Across ? VerticalAlignment.Top : VerticalAlignment.Center;
+        // The line's fill runs along the edge; its length and thickness are set again for it.
+        IndicatorFill.ClearValue(WidthProperty); IndicatorFill.ClearValue(HeightProperty);
+        IndicatorFill.HorizontalAlignment = _frame.Across ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        IndicatorFill.VerticalAlignment = _frame.Across ? VerticalAlignment.Top : VerticalAlignment.Center;
         _compactRendered = null;
         // The row was built for the other orientation.
         if (turned) { _compactWanted = double.NaN; _compactColumn = double.NaN; }

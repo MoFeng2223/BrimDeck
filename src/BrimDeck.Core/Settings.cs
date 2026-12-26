@@ -7,6 +7,10 @@ using BrimDeck.Core.Notices;
 
 namespace BrimDeck.Core;
 
+// What the segment inside the indicator shows (DeckSettings.IndicatorFill): a percentage of one reading at a time, in the
+// theme's indicatorProgress colour. Off shows none; a file saved before this setting keeps MusicIndicatorProgress instead
+// (DeckSettings.ShownIndicatorFill). Saved as numbers, so new members go at the end.
+public enum IndicatorFillSource { Off, Music, Quota, Cpu, Memory, Gpu, Storage, Battery, Devices }
 public enum CompactStyle { Notch, Capsule, Line }
 // The screen edge the notch hangs from (DeckSettings.NotchEdge); see EdgeFrame.
 public enum ScreenEdge { Top, Bottom, Left, Right }
@@ -787,7 +791,16 @@ public sealed class DeckSettings
     // The album cover at the left of the collapsed row and on the music page; some players give no cover, only a placeholder.
     public bool MusicCompactCover { get; set; } = true;
     public bool MusicPageCover { get; set; } = true;
+    // The switch of earlier versions: on, the indicator's inner fill shows the playback progress; off, none. Null IndicatorFill
+    // keeps reading it, so files saved before the fill had sources show what they showed before; Normalize keeps the switch in
+    // step with the chosen source, so earlier versions still see the playback progress on or off as they did.
     public bool MusicIndicatorProgress { get; set; } = true;
+    public IndicatorFillSource? IndicatorFill { get; set; }
+    // Which application and which device the indicator's inner fill shows while its source is Quota or Devices
+    // (IndicatorFillValues): the application's InstanceId and the device's Key (DeviceBattery.Key). Null shows the first enabled
+    // application or the first connected device; a chosen device that is away shows nothing until it is back.
+    public Guid? IndicatorFillApp { get; set; }
+    public string? IndicatorFillDevice { get; set; }
     public bool LyricsEnabled { get; set; } = true;
     public bool MusicLyricsTranslation { get; set; }
     public bool MusicSimulatedKaraoke { get; set; }
@@ -1337,11 +1350,21 @@ public sealed class DeckSettings
     {
         if (style == CompactStyle.Notch) NotchWidth = width; else if (style == CompactStyle.Capsule) CapsuleWidth = width; else LineLength = width;
     }
-    // Media is detected for the expanded music page, the chosen style's music or equalizer, or an indicator that shows playback
-    // progress; a window rule can turn any style into the indicator.
-    [JsonIgnore] public bool MediaWanted => MusicPage || ShowsMusic(Style) || ShowsEqualizer(Style) || MusicIndicatorProgress
+    // Media is detected for the expanded music page, the chosen style's music or equalizer, or an indicator whose inner fill
+    // shows the playback progress; a window rule can turn any style into the indicator.
+    [JsonIgnore] public bool MediaWanted => MusicPage || ShowsMusic(Style) || ShowsEqualizer(Style) || ShownIndicatorFill == IndicatorFillSource.Music
         && IndicatorMayShow
         || IslandFromIndicator is { } island && (ShowsMusic(island) || ShowsEqualizer(island));
+    // The indicator's fill: the source chosen, or the old MusicIndicatorProgress switch while IndicatorFill is absent. The
+    // monitor readings and the devices ask to be read only for the source that shows them (MainWindow.IndicatorFill.cs).
+    [JsonIgnore] public IndicatorFillSource ShownIndicatorFill => IndicatorFill ?? (MusicIndicatorProgress ? IndicatorFillSource.Music : IndicatorFillSource.Off);
+    [JsonIgnore] public CompactMonitorItems IndicatorFillMonitorReads => ShownIndicatorFill switch
+    {
+        IndicatorFillSource.Cpu => CompactMonitorItems.Cpu, IndicatorFillSource.Memory => CompactMonitorItems.Memory,
+        IndicatorFillSource.Gpu => CompactMonitorItems.Gpu, IndicatorFillSource.Storage => CompactMonitorItems.Storage,
+        IndicatorFillSource.Battery => CompactMonitorItems.Charge, _ => CompactMonitorItems.None
+    };
+    [JsonIgnore] public bool IndicatorFillNeedsDevices => ShownIndicatorFill == IndicatorFillSource.Devices;
     // Whether the indicator may show: the chosen style, or a window rule, global or an app's, that turns the panel into it.
     [JsonIgnore] public bool IndicatorMayShow => Style == CompactStyle.Line || Maximized == WindowBehavior.Line || Borderless == WindowBehavior.Line
         || Exclusive == WindowBehavior.Line || Occupied == WindowBehavior.Line
@@ -1581,6 +1604,10 @@ public sealed class DeckSettings
         CompactMonitor = Core.CompactMonitor.Preset(CompactReadings) ?? CompactMonitorMode.Custom;
         CompactMonitorItems = Core.CompactMonitor.Shown(CompactReadings);
         if (!Enum.IsDefined(MusicText)) MusicText = CompactMusicText.None;
+        if (IndicatorFill is { } fill && !Enum.IsDefined(fill)) IndicatorFill = null;
+        if (IndicatorFill is { } chosen) MusicIndicatorProgress = chosen == IndicatorFillSource.Music;
+        var fillDevice = IndicatorFillDevice?.Trim();
+        IndicatorFillDevice = string.IsNullOrEmpty(fillDevice) ? null : fillDevice;
         if (!Enum.IsDefined(MusicLyricsLayout)) MusicLyricsLayout = MusicLyricsLayout.Columns;
         if (!Enum.IsDefined(MusicLyricsAlign)) MusicLyricsAlign = MusicLyricsAlign.Left;
         if (!Enum.IsDefined(MusicCaptionOrder)) MusicCaptionOrder = MusicCaptionOrder.TitleArtist;

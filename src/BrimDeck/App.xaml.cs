@@ -80,6 +80,9 @@ public partial class App : Application
     internal SystemSampler? Monitor { get; private set; }
     internal event Action<MonitorSnapshot>? MonitorUpdated;
     private readonly HashSet<MainWindow> _presentingMonitor = [], _stripMonitor = [];
+    // The readings the indicator's inner fill asks for, by panel while it shows that source (PresentMonitor): the sampler runs
+    // for them and reads exactly the one chosen (Cpu, Memory, Gpu, Storage or Charge).
+    private readonly Dictionary<MainWindow, CompactMonitorItems> _indicatorFillMonitor = [];
     // The panels whose open monitor page shows the power line (PresentMonitor): the power is read for those, and for a row that chose it.
     private readonly HashSet<MainWindow> _presentingPower = [];
     // The wireless devices' batteries, shared by every panel; created when first wanted (UpdateDeviceDemand).
@@ -215,7 +218,10 @@ public partial class App : Application
         Usage.BackgroundReadFinished += first => Dispatcher.BeginInvoke(() =>
         {
             if (Exiting || Deck is not { } deck) return;
-            _ = first ? deck.RefreshAsync(backgroundCompletion: true) : deck.RefreshAutomaticallyAsync(queueIfBusy: true, backgroundCompletion: true);
+            // Full rounds only when a page or summary asks for quotas; a fill-only background result is picked up by the
+            // fill's own sidecar tick, never by starting a full usage round (and its price/cache side effects).
+            if (first) { if (QuotaWantedAnywhere) _ = deck.RefreshAsync(backgroundCompletion: true); }
+            else _ = deck.RefreshAutomaticallyAsync(queueIfBusy: true, backgroundCompletion: true);
         });
         LastSeen = new UsageLastSeen(Path.Combine(folder, UsageLastSeen.FileName));
         WindowDrags = new WindowDrags();
@@ -518,6 +524,7 @@ public partial class App : Application
         ClipboardSync.Apply();
         // A panel whose collapsed row changes asks again as it is built (PresentMonitor).
         UpdateMonitorExtras();
+        SyncFillQuotaSchedule();
         if (refresh == DeckRefresh.All) ApplyToDecks(styles);
         else if (refresh == DeckRefresh.PanelOnly) foreach (var deck in Decks.ToList()) deck.ApplySettingsKeepingRow();
         else if (refresh == DeckRefresh.ClickThrough) foreach (var deck in Decks.ToList()) deck.ClickThroughChanged();
@@ -683,12 +690,13 @@ public partial class App : Application
     }
     // The system is read while any panel shows the monitor page open (and briefly after; see SystemSampler) or shows readings in
     // its collapsed row. Processes are listed only for an open page.
-    internal void PresentMonitor(MainWindow deck, bool page, bool strip, bool power = false, bool heldStrip = false, ExpandedDemand? demand = null)
+    internal void PresentMonitor(MainWindow deck, bool page, bool strip, bool power = false, bool heldStrip = false, ExpandedDemand? demand = null, CompactMonitorItems fill = CompactMonitorItems.None)
     {
         if (page) { _presentingMonitor.Add(deck); _pageDemands[deck] = demand ?? EveryDemand; } else { _presentingMonitor.Remove(deck); _pageDemands.Remove(deck); }
         if (power) _presentingPower.Add(deck); else _presentingPower.Remove(deck);
         if (strip) _stripMonitor.Add(deck); else _stripMonitor.Remove(deck);
         if (strip || heldStrip) _heldStrip.Add(deck); else _heldStrip.Remove(deck);
+        if (fill != CompactMonitorItems.None) _indicatorFillMonitor[deck] = fill; else _indicatorFillMonitor.Remove(deck);
         LingerPageExtras();
         ApplyMonitorDemand(lingered: false);
     }
@@ -725,7 +733,7 @@ public partial class App : Application
         // Process enumeration and per-process GPU PDH only run while a monitor page is actually open.
         var pageDemand = PageDemand();
         bool listing = _presentingMonitor.Count > 0 && (pageDemand & ExpandedDemand.Processes) != 0;
-        bool wanted = pageDemand != ExpandedDemand.None || _stripMonitor.Count > 0 || FindDrivesForLayout;
+        bool wanted = pageDemand != ExpandedDemand.None || _stripMonitor.Count > 0 || FindDrivesForLayout || _indicatorFillMonitor.Count > 0;
         if (Exiting || Monitor is null && !wanted) return;
         // The sampler reads the choice of graphics adapter on its own thread, where each part is read whole.
         Monitor ??= CreateMonitor();
@@ -752,8 +760,8 @@ public partial class App : Application
     }
     private void UpdateDeviceDemand()
     {
-        // The settings page is not read for with the display off, as a panel is not (its own demand drops then).
-        var demand = _devicePages.Count + _deviceStrips.Count > 0 || _deviceSettings && !DisplayPower.Off ? DeviceDemand.Watch : DeviceDemand.None;
+        // The settings are not read for with the display off, as a panel is not (its own demand drops then).
+        var demand = _devicePages.Count + _deviceStrips.Count > 0 || _deviceWatchers.Count > 0 && !DisplayPower.Off ? DeviceDemand.Watch : DeviceDemand.None;
         if (Exiting || Devices is null && demand == DeviceDemand.None) return;
         if (Devices is null) { EnsureDevicePaceLoaded(); Devices = new DeviceBatteries(Dispatcher); Devices.UsePlan(MemoryPlan); Devices.Changed += DeviceBatteriesChanged; _deviceNotices = new DeviceNotices(this); }
         Devices.SetDemand(demand);
@@ -770,15 +778,22 @@ public partial class App : Application
         if (Exiting) return;
         foreach (var deck in Decks.ToList()) deck.OnDisplayPowerChanged();
     }
-    // The settings' devices page lists what is connected, so it reads the devices while it is open.
-    private bool _deviceSettings;
+    // The settings' devices page and the progress fill's device list read the devices while they show, so every connected device
+    // is listed; each owner keeps its own demand, so one page closing does not stop what another still shows.
+    private readonly HashSet<object> _deviceWatchers = [];
     private DeviceNotices? _deviceNotices;
     private ClipboardNotices? _clipboardNotices;
-    internal void WatchDevicesForSettings(bool open) { _deviceSettings = open; UpdateDeviceDemand(); }
+    internal void WatchDevicesForSettings(object owner, bool open)
+    {
+        bool changed = open ? _deviceWatchers.Add(owner) : _deviceWatchers.Remove(owner);
+        if (changed) UpdateDeviceDemand();
+    }
     private void DeviceBatteriesChanged()
     {
         if (Devices is { } devices && Settings.DeviceChoices.Count > 0 && DeviceLists.Adopt(devices.All, Settings.DeviceChoices) is { } adopted)
         {
+            // Adopt moves a remembered list entry onto a same-model or same-name device that may not be the same physical one:
+            // the fill's explicit device keeps its own key and waits for that device (the fill hides while it is away).
             Settings.DeviceChoices = adopted;
             _profileSettings.Clear();
             DeviceReadSwitches.Use(Settings.DeviceChoices);
@@ -859,6 +874,8 @@ public partial class App : Application
         var held = rows.Aggregate(CompactMonitorItems.None, (items, settings) => items | Core.CompactMonitor.Shown(settings.CompactReadings));
         // A row that shows its readings is among the held ones (PresentMonitor).
         var shown = strip ? _stripMonitor.Select(deck => deck.PanelSettings).Distinct().Aggregate(CompactMonitorItems.None, (items, settings) => items | Core.CompactMonitor.Shown(settings.CompactReadings)) : CompactMonitorItems.None;
+        // What the indicator's inner fill reads (PresentMonitor): the one share its chosen source shows.
+        var fill = _indicatorFillMonitor.Count == 0 ? CompactMonitorItems.None : _indicatorFillMonitor.Values.Aggregate(CompactMonitorItems.None, (items, reads) => items | reads);
         bool Heat(CompactMonitorItems item, CompactMonitorItems among) => (among & item) != 0 && rows.Any(settings => settings.CompactReadings.FirstOrDefault(reading => reading.Item == item) is { } reading
             && reading.ShowValue && CompactFigures.Shows(reading, CompactFigures.Temperature));
         bool stripDrives = (shown & CompactMonitorItems.Storage) != 0;
@@ -868,22 +885,23 @@ public partial class App : Application
         if (Monitor is not null) { Monitor.GpuUsage = Settings.MonitorGpuUsage; Monitor.TrafficPeriod = Settings.MonitorTrafficPeriod; }
         var pageDemand = PageDemand();
         bool Page(ExpandedDemand what) => page && (pageDemand & what) != 0;
-        // The cpu, memory and network are read only when shown by an open page or by the collapsed row's chosen items.
-        Monitor?.SetReads((held & (CompactMonitorItems.Columns | CompactMonitorItems.Cpu)) != 0 || Page(ExpandedDemand.Cpu),
-            (held & CompactMonitorItems.Memory) != 0 || Page(ExpandedDemand.Memory),
+        // The cpu, memory and network are read only when shown by an open page, by the collapsed row's chosen items or by
+        // the indicator's fill.
+        Monitor?.SetReads((held & (CompactMonitorItems.Columns | CompactMonitorItems.Cpu)) != 0 || Page(ExpandedDemand.Cpu) || (fill & CompactMonitorItems.Cpu) != 0,
+            (held & CompactMonitorItems.Memory) != 0 || Page(ExpandedDemand.Memory) || (fill & CompactMonitorItems.Memory) != 0,
             (held & (CompactMonitorItems.Download | CompactMonitorItems.Upload | CompactMonitorItems.DownloadTotal | CompactMonitorItems.UploadTotal)) != 0 || Page(ExpandedDemand.Network));
         Monitor?.SetExtras(Page(ExpandedDemand.Temperatures) || Heat(CompactMonitorItems.Cpu, held) || Heat(CompactMonitorItems.Gpu, held),
-            Page(ExpandedDemand.Storage) || stripDrives || FindDrivesForLayout,
+            Page(ExpandedDemand.Storage) || stripDrives || FindDrivesForLayout || (fill & CompactMonitorItems.Storage) != 0,
             Page(ExpandedDemand.Storage) && Page(ExpandedDemand.Temperatures) || Heat(CompactMonitorItems.Storage, shown),
             // The watts (the counters, NVIDIA's helper) only for a page that shows the power line or a row that chose the reading; the battery
-            // alone also for the row's charge reading.
+            // alone also for the row's charge reading or the indicator's fill.
             (_presentingPower.Count > 0 || _pageExtras && _pagePower) && Page(ExpandedDemand.Power) && PowerKnownToExist || (shown & CompactMonitorItems.Power) != 0,
-            (shown & CompactMonitorItems.Charge) != 0,
+            (shown & CompactMonitorItems.Charge) != 0 || (fill & CompactMonitorItems.Charge) != 0,
             // The frame rate for a row that shows it, or an open page with room for its line.
             (shown & CompactMonitorItems.Frames) != 0 || Page(ExpandedDemand.Frames) && (_presentingMonitor.Any(deck => deck.PageShowsFrames) || _pageExtras && _pageFrames),
             // The graphics adapters for the page and the row's GPU reading (the power asks for them itself); also for the process list,
             // whose rows show each app's GPU.
-            Page(ExpandedDemand.Gpu) || (shown & CompactMonitorItems.Gpu) != 0 || Page(ExpandedDemand.Processes),
+            Page(ExpandedDemand.Gpu) || (shown & CompactMonitorItems.Gpu) != 0 || Page(ExpandedDemand.Processes) || (fill & CompactMonitorItems.Gpu) != 0,
             // The drives' activity for the page's drives, which show it, and for a row that shows it.
             Page(ExpandedDemand.Storage) || stripActivity,
             // Per-process network speeds only while the process list is open and sorted by Network.

@@ -62,7 +62,7 @@ public partial class MainWindow
         var parts = new IslandClip.Parts(
             IslandContent,
             ContentLayer,
-            MusicIndicator,
+            IndicatorFill,
             Compact,
             _hoverFrames,
             ExpandedContent,

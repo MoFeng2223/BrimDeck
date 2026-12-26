@@ -1932,7 +1932,8 @@ public partial class MainWindow
     private void UpdateMusicPosition()
     {
         _lyricTurn?.Stop();
-        if (_mediaTrack is not { } track || track.State == MediaState.Stopped) { MusicIndicator.Visibility = Visibility.Collapsed; return; }
+        UpdateIndicatorFill();
+        if (_mediaTrack is not { } track || track.State == MediaState.Stopped) return;
         // The expanded page's controls stay in the tree while collapsed; they are brought up to date when the panel opens.
         bool page = _expanded && IsMusicPage;
         // While the panel is expanded the compact bar is hidden: never rebuild it (FitCompactToContent / RenderCompact)
@@ -1940,7 +1941,6 @@ public partial class MainWindow
         if (_expanded && !page)
         {
             if (CompactLyrics) _compactLyricDirty = true;
-            if (MusicIndicator.Visibility != Visibility.Collapsed) MusicIndicator.Visibility = Visibility.Collapsed;
             return;
         }
         var now = DateTimeOffset.UtcNow;
@@ -2059,13 +2059,6 @@ public partial class MainWindow
             && (sweep.Rate > 0 || !targetMarquee.SweepSettled))
         { _karaokePage = page; RowFrames.Start(this, KaraokeFrame, page ? PageKaraokeRate : RowKaraokeRate); }
         if (page ? _lyricCurrent is not null && preview is null : CompactLyrics) AwaitNextLine(track);
-        MusicIndicator.Visibility = !_expanded && EffectiveStyle == CompactStyle.Line && Settings.MusicIndicatorProgress && track.State != MediaState.Stopped && track.HasTimeline ? Visibility.Visible : Visibility.Collapsed;
-        // Hidden, the bar keeps its last length: setting it four times a second laid the island out again for nothing.
-        if (MusicIndicator.Visibility != Visibility.Visible) return;
-        // The progress runs along the indicator's own length, whatever length is set.
-        double length = double.IsFinite(Collapsed.Surface.Width) ? Math.Max(0, Collapsed.Surface.Width) : 0;
-        double progress = track.HasTimeline && track.Duration > TimeSpan.Zero ? Math.Clamp(position.TotalSeconds / track.Duration.TotalSeconds, 0, 1) : 0;
-        if (_frame.Across) MusicIndicator.Height = length * progress; else MusicIndicator.Width = length * progress;
     }
     // The sweep as the lyric area draws it: without the app's animations it steps on the player's reports alone, with no
     // frames of its own carrying it between them.
@@ -2779,7 +2772,8 @@ public partial class MainWindow
         bool musicVisible = MusicPresentationVisible, systemVisible = SystemLevelsVisible;
         _app.PresentMedia(this, PlayerLevelsVisible, systemVisible);
         _app.PresentMusicPage(this, MusicPageShown);
-        bool progressVisible = !_expanded && EffectiveStyle == CompactStyle.Line && Settings.MusicIndicatorProgress && _mediaTrack is { HasTimeline: true, State: not MediaState.Stopped };
+        bool progressVisible = !_expanded && EffectiveStyle == CompactStyle.Line && Settings.ShownIndicatorFill == IndicatorFillSource.Music
+            && _mediaTrack is { HasTimeline: true, State: not MediaState.Stopped };
         bool animations = Animates;
         // A paused song rests at the start of its line; an endless scroll would keep the window composing for hours. So does a
         // display that is off: the line rests until it is back. A title that does not fit scrolls in high contrast too (TextScrolls).
@@ -2803,7 +2797,7 @@ public partial class MainWindow
             if (!_musicTick.IsEnabled) { _lastMusicTick = DateTimeOffset.UtcNow; _musicTick.Start(); }
         }
         else StopMusicTicks();
-        if (_expanded || EffectiveStyle != CompactStyle.Line || !Settings.MusicIndicatorProgress || _mediaTrack is not { HasTimeline: true, State: not MediaState.Stopped }) MusicIndicator.Visibility = Visibility.Collapsed;
+        UpdateIndicatorFill();
         if (!_expanded && _compactLyricDirty)
         {
             _compactLyricDirty = false;

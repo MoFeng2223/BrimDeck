@@ -93,7 +93,7 @@ public static partial class PanelThemes
         new("rim", "边缘描线", "Rim"),
         new("shadow", "阴影或辉光", "Shadow or glow"),
         new("indicator", "指示条", "Indicator"),
-        new("indicatorProgress", "指示条播放进度", "Indicator progress", IndicatorContrast, PanelThemeBackdrop.Indicator),
+        new("indicatorProgress", "指示条填充", "Indicator fill", IndicatorContrast, PanelThemeBackdrop.Indicator),
         new("switchFill", "页面切换底色", "Page switch background"),
         new("seekRail", "播放进度底轨", "Seek bar track"),
         new("rowDivider", "明细行分隔线", "Detail row dividers"),

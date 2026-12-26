@@ -13,7 +13,7 @@ internal static class IslandClip
     internal readonly record struct Parts(
         Panel IslandContent,
         Grid ContentLayer,
-        FrameworkElement MusicIndicator,
+        FrameworkElement IndicatorFill,
         FrameworkElement Compact,
         FrameworkElement? HoverFrames,
         FrameworkElement ExpandedContent,
@@ -51,7 +51,7 @@ internal static class IslandClip
         }
 
         // Direct children of ContentLayer besides ExpandedContent.
-        if (parts.MusicIndicator.Visibility == Visibility.Visible && parts.MusicIndicator.Opacity > 0) return IslandBorder.ClipSpec.Outline;
+        if (parts.IndicatorFill.Visibility == Visibility.Visible && parts.IndicatorFill.Opacity > 0) return IslandBorder.ClipSpec.Outline;
         if (parts.Compact.Visibility == Visibility.Visible && parts.Compact.Opacity > 0) return IslandBorder.ClipSpec.Outline;
         if (parts.HoverFrames is { Visibility: Visibility.Visible, Opacity: > 0 }) return IslandBorder.ClipSpec.Outline;
 

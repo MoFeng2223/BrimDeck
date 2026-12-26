@@ -70,7 +70,7 @@ Colors are `#RRGGBB` or `#AARRGGBB` (AA is the opacity). The minimum in brackets
 | `popup` `popupBorder` `input` `rangeFill` | Menus and pop-ups, date fields and date ranges |
 | `coverPlaceholder` `coverOutline` `scrollThumb` | A missing cover, the cover outline, scroll bars (the thumb 2:1 on the surface) |
 | `rim` `shadow` | The line along the surface's inner edge; the collapsed shadow (a bright color with no depth is a glow) |
-| `indicator` `indicatorProgress` | The Indicator and the playback progress on it (2:1) |
+| `indicator` `indicatorProgress` | The Indicator and the progress fill on it (2:1) |
 | `switchFill` `seekRail` `rowDivider` `rowHover` | The toolbar page switch, the seek bar track, model detail row dividers and hover |
 | `menuDetail` | Song titles in the playback source menu (3:1) |
 | `tooltip` `tooltipBorder` `bubble` `bubbleBorder` | Tooltips on the panel and the time bubble over the seek bar |
@@ -190,13 +190,13 @@ An unofficial fan palette. It uses colors only, no artwork, logos or fonts from 
 | Night City's violet sky | `#0A0613` → `#1C0B30` | Surface and its top-to-bottom gradient |
 | Moonlight | `#F4F0FF` / `#C9BEEB` / `#8F84BD` | Three text levels (pale lavender) |
 | Cyan neon, Lucy's hair | `#00F0FF` | Accent, focus, the tint of switches and tracks |
-| Magenta neon | `#FF2A6D` | Collapsed glow, liked song, Indicator progress |
+| Magenta neon | `#FF2A6D` | Collapsed glow, liked song, Indicator fill |
 | Cyberpunk yellow | `#FCEE0A` | Clock (seven-segment, like a HUD readout), Indicator, warning |
 | Rebecca's mint | `#3DFFB0` | The Codex column |
 | Neon gradient | cyan → violet → magenta | Rim |
 | CRT screens | 4% scan lines | Surface texture |
 
-**Check.** Primary text is above 15:1 on both gradient stops and tertiary text above 5:1; the yellow clock and warning are about 15:1 on the violet-black; the magenta progress is about 3:1 on the yellow Indicator. Every rule passes the first time, with no adjustment.
+**Check.** Primary text is above 15:1 on both gradient stops and tertiary text above 5:1; the yellow clock and warning are about 15:1 on the violet-black; the magenta fill is about 3:1 on the yellow Indicator. Every rule passes the first time, with no adjustment.
 
 The full file is [`cyberpunk-edgerunners.json`](../../src/BrimDeck.Core/Themes/cyberpunk-edgerunners.json). To start your own theme from it, choose it in settings and press "New from current theme".
 
