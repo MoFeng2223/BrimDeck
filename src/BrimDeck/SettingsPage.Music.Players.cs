@@ -52,6 +52,7 @@ public sealed partial class SettingsWindow
     }
 
     // ---- The list ----
+    private const int RowsAtOnce = 12;
     private FrameworkElement PlayerList()
     {
         var list = new StackPanel();
@@ -61,7 +62,10 @@ public sealed partial class SettingsWindow
             list.Children.Add(row);
         }
         foreach (var kind in PlayerKinds) Add(PlayerRow(kind));
-        foreach (var player in S.LyricPlayers) Add(AddedPlayerRow(player));
+        List<LyricPlayer> added = [.. S.LyricPlayers];
+        // The room for the rows that come later is there from the start.
+        if (added.Count > RowsAtOnce) list.MinHeight = (PlayerKinds.Length + added.Count) * 49 - 1;
+        Gradually(added, RowsAtOnce, player => Add(AddedPlayerRow(player)));
         return list;
     }
 
@@ -402,7 +406,7 @@ public sealed partial class SettingsWindow
     {
         if (S.IgnoredMediaApps.Count == 0) return null;
         var list = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
-        foreach (var app in S.IgnoredMediaApps.OrderBy(IsCloudyApp))
+        Gradually([.. S.IgnoredMediaApps.OrderBy(IsCloudyApp)], RowsAtOnce, app =>
         {
             string name = app.Name.Length > 0 ? app.Name : app.AppId;
             if (list.Children.Count > 0) list.Children.Add(new Border { Height = 1, Background = UI.Brush(_palette.RowDivider) });
@@ -413,7 +417,7 @@ public sealed partial class SettingsWindow
                 Toast(Loc.T($"已移除“{name}”", $"{name} removed"), () => Change(s => { if (!IsIgnored(s, app.AppId)) s.IgnoredMediaApps.Insert(Math.Clamp(at, 0, s.IgnoredMediaApps.Count), app); }));
             }, AppIconOf(app.AppId, app.Path, 16));
             line.Margin = new Thickness(0, 0, -8, 0); list.Children.Add(line);
-        }
+        });
         return list;
     }
 

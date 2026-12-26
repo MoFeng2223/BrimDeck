@@ -58,9 +58,9 @@ public sealed partial class SettingsWindow
         var found = Find(text); var list = new StackPanel();
         foreach (var hit in found)
         {
-            var title = TextLine("", 13, TextPrimary, FontWeights.SemiBold); int at = hit.Title.IndexOf(text, StringComparison.CurrentCultureIgnoreCase);
-            if (at < 0) title.Text = hit.Title;
-            else { title.Inlines.Add(hit.Title[..at]); title.Inlines.Add(new Run(hit.Title.Substring(at, text.Length)) { Foreground = UI.Brush(_palette.Link) }); title.Inlines.Add(hit.Title[(at + text.Length)..]); }
+            var title = TextLine("", 13, TextPrimary, FontWeights.SemiBold); var (at, length) = Shelf.MatchesIn(hit.Title, text).FirstOrDefault();
+            if (length == 0) title.Text = hit.Title;
+            else { title.Inlines.Add(hit.Title[..at]); title.Inlines.Add(new Run(hit.Title.Substring(at, length)) { Foreground = UI.Brush(_palette.Link) }); title.Inlines.Add(hit.Title[(at + length)..]); }
             var path = TextLine(hit.Path, 12, TextSecondary); path.Margin = new Thickness(0, 1, 0, 0); path.TextTrimming = TextTrimming.CharacterEllipsis;
             var words = new StackPanel(); words.Children.Add(title); words.Children.Add(path);
             var button = new Button { Style = (Style)FindResource("SettingsHit"), Content = words, Focusable = false }; AutomationProperties.SetName(button, hit.Title + ", " + hit.Path);

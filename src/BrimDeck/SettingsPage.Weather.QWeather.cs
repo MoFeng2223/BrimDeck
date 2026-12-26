@@ -74,8 +74,7 @@ public sealed partial class SettingsWindow
         // One save at a time, so the window closing during a test's save waits for it. False when the key could not be written.
         var saving = Task.FromResult(true);
         Task<bool> Save() => saving = SaveAfter(saving);
-        // The key file alone, off the window's thread.
-        async Task<bool> WriteKey(string typed) { await Task.Run(() => WeatherSecrets.Write(typed)); return true; }
+        Task<bool> WriteKey(string typed) => _app.Saves.Turn(async () => { await Task.Run(() => WeatherSecrets.Write(typed)); return true; });
         async Task<bool> SaveAfter(Task before)
         {
             await before;
