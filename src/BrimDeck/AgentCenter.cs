@@ -36,7 +36,8 @@ internal sealed class AgentCenter
         _speeds = new AgentSpeedWatch(prices);
         _notices = notices;
         // Known before the first report arrives: a Doubao report is heard only while its switch is on.
-        _desktopOn = notices.Settings.AgentDesktopOn.ToHashSet(StringComparer.Ordinal);
+        _listening = notices.Settings.NoticesEnabled;
+        _desktopOn = DesktopWanted();
         notices.AgentReport = ReportAsync;
         notices.AgentNoticeHeld = HoldNotice;
         notices.AgentSessionIcon = SessionIcon;
@@ -79,13 +80,35 @@ internal sealed class AgentCenter
     // clients turned on when the settings were last applied.
     private readonly Dictionary<string, CancellationTokenSource> _logs = new();
     private HashSet<string> _desktopOn = new(StringComparer.Ordinal);
+    // Whether sessions are followed: they go on and off with the notices (DeckSettings.NoticesEnabled). The switches of the tools
+    // and their hooks stay as they are meanwhile, and hold again once the notices are back.
+    private bool _listening;
+    private HashSet<string> DesktopWanted() => _listening ? _notices.Settings.AgentDesktopOn.ToHashSet(StringComparer.Ordinal) : new(StringComparer.Ordinal);
 
     // Follows the desktop clients' switches (DeckSettings.AgentDesktopOn): a client turned off has its working sessions on this PC
     // rest (one of the same tool reported from WSL, over SSH or from a container is not the client's), and the readers of the
     // records of those turned on run, the others stop.
     public void ApplyDesktopSettings()
     {
-        var on = _notices.Settings.AgentDesktopOn.ToHashSet(StringComparer.Ordinal);
+        bool was = _listening;
+        _listening = _notices.Settings.NoticesEnabled;
+        if (was && !_listening) Pause();
+        FollowDesktop(DesktopWanted());
+        if (!was && _listening) UpdateTimers();
+    }
+
+    // The notices were switched off: no report is taken from now on, so a session at work or waiting would never be told to have
+    // ended. The tools that waited for an answer here have been told already (NoticeCenter.ApplySettings).
+    private void Pause()
+    {
+        bool rested = _sessions.Rest();
+        _asks.Clear(); _starting.Clear(); _tails.Clear(); _pendingTails.Clear();
+        UpdateTimers();
+        if (rested) Changed?.Invoke();
+    }
+
+    private void FollowDesktop(HashSet<string> on)
+    {
         foreach (string id in _desktopOn.Except(on))
             foreach (var session in _sessions.All.Where(s => DesktopAgents.Owner(s.Harness) == id && s.Identity.IsDefaultLocal && Busy(s)).ToList())
                 Report(new NoticeMessage { Type = NoticeTypes.Agent, AppId = session.Harness, Session = session.Id, State = AgentSessionStates.Idle,
@@ -308,7 +331,8 @@ internal sealed class AgentCenter
 
     // How long a silent session is kept: as long as the recent notices are (DeckSettings.NoticeHistoryHours). Before that, a
     // session idle for a day is history (AgentSessions.RecordAfter).
-    private TimeSpan Keep => TimeSpan.FromHours(Math.Max(1, _notices.Settings.NoticeHistoryHours));
+    // Goes by the hub's, which a shorter time chosen in the settings reaches a little later (NoticeHub.Retain).
+    private TimeSpan Keep => _notices.Hub.Retention;
 
     private void Restore(List<AgentSession> kept)
     {
@@ -476,6 +500,8 @@ internal sealed class AgentCenter
 
     internal NoticeMessage Report(NoticeMessage message, bool fromLog = false)
     {
+        // Read or waiting for its icon as the notices were switched off.
+        if (!_listening) return NoticeProtocol.Reply(NoticeResults.Rejected, "notices-off", message.EventId);
         var identity = AgentIdentity.From(message);
         string harness = identity.Harness, id = identity.NativeSessionId, key = identity.CanonicalKey;
         var before = _sessions.Find(key);
@@ -508,8 +534,6 @@ internal sealed class AgentCenter
             return NoticeProtocol.Reply(NoticeResults.Accepted, null, message.EventId);
         }
 
-        // With notices off an approval or question still shows as waiting: the tool asks in its own window, and the collapsed
-        // row is where the user sees that it waits (the hook gets no answer here and leaves it to the tool).
         if (_sessions.Apply(message, now, out bool stateAccepted)) { DropNotices(); Changed?.Invoke(); }
         var session = _sessions.Find(key);
         if (id.Length > 0 && AgentSessions.Parse(message.State) is not null) Seen(harness, message.Distro);
@@ -636,6 +660,8 @@ internal sealed class AgentCenter
         if (notices.Count > 0) _notices.Delete(notices);
     }
 
+    // The sessions ClearRecords takes away: all but those at work or waiting for the user.
+    public int RecordCount => _sessions.RecordCount;
     public void ClearRecords()
     {
         if (!_sessions.ClearRecords()) return;
@@ -737,6 +763,7 @@ internal sealed class AgentCenter
     // The timers run only while there is a session to age, and one whose transcript is read (for a stopped turn, or for its speed).
     private void UpdateTimers()
     {
+        if (!_listening) { _age.Stop(); _watch.Stop(); return; }
         if (_sessions.Count > 0 && !_age.IsEnabled) _age.Start(); else if (_sessions.Count == 0) _age.Stop();
         bool watch = false;
         foreach (var key in _tails.Keys.ToList())

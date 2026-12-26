@@ -23,6 +23,17 @@ public sealed partial class SettingsWindow
     private static readonly AgentMoment[] AgentMoments = [AgentMoment.Start, AgentMoment.Done, AgentMoment.Approval, AgentMoment.Question];
 
     private AgentStyle StyleIn(DeckSettings settings) => settings.AgentStyles?.FirstOrDefault(style => style.Id == _agentStyleShown) ?? settings.AgentStyles?.FirstOrDefault() ?? AgentStyle.Default();
+    // The rows of the styles not shown, as pages below this one that do not open: restoring the page's defaults covers every style.
+    private const string StyleSubs = "style_";
+    private readonly Dictionary<string, SubSpec> _styleSubs = new(StringComparer.Ordinal);
+    private IEnumerable<(string Id, string Title)> AgentStyleSubs() => (S.AgentStyles ?? []).Where(style => style.Id != StyleIn(S).Id).Select(style => (StyleSubs + style.Id, StyleName(style)));
+    private SubSpec? AgentStyleSub(string id)
+    {
+        if (AgentStyleSubs().FirstOrDefault(style => style.Id == id) is not { Id: not null } found) return null;
+        if (_styleSubs.TryGetValue(id, out var described) && described.Title == found.Title) return described;
+        var rows = AgentMoments.SelectMany(moment => MomentRows(moment, id[StyleSubs.Length..])).ToList(); foreach (var row in rows) row.NotSearched();
+        return _styleSubs[id] = new() { Id = id, Title = found.Title, Section = "moments", Sections = [new() { Rows = rows }] };
+    }
     private static NoticeLevel LevelOf(AgentMomentLook look) => look.Show == AgentShow.Stay ? NoticeLevel.Persistent : NoticeLevel.Glow;
 
     private void ShowStyle(string? id)
@@ -49,7 +60,7 @@ public sealed partial class SettingsWindow
             return add;
         },
         Top = AgentStyleBar,
-        Rows = [.. AgentMoments.SelectMany(MomentRows)]
+        Rows = [.. AgentMoments.SelectMany(moment => MomentRows(moment))]
     };
 
     // ---- The styles ----
@@ -245,7 +256,7 @@ public sealed partial class SettingsWindow
     private static bool Untouched(NoticeStyle look)
     {
         var made = new NoticeStyle();
-        return look.Seconds == made.Seconds && look.Liquid == made.Liquid && look.Light == made.Light && look.Color == made.Color && look.Sound == made.Sound;
+        return look.Seconds == made.Seconds && look.EffectiveMotion == made.EffectiveMotion && look.Light == made.Light && look.Color == made.Color && look.Sound == made.Sound;
     }
 
     // Flashing and staying looks differ in their effect and the kind of their sound: switching between them starts both from the
@@ -253,15 +264,21 @@ public sealed partial class SettingsWindow
     private static void KindOf(AgentMomentLook look, AgentMoment moment)
     {
         var fresh = AgentMomentLook.Fresh(moment, look.Show);
-        look.Look.Liquid = fresh.Liquid; look.Look.Light = fresh.Light; look.Look.Sound = fresh.Sound;
+        look.Look.Motion = fresh.EffectiveMotion; look.Look.Liquid = fresh.EffectiveMotion == NoticeShapeMotion.Liquid; look.Look.Light = fresh.Light; look.Look.Sound = fresh.Sound;
     }
 
-    private IEnumerable<RowSpec> MomentRows(AgentMoment moment)
+    // of: the style the rows are of; none for the one shown.
+    private IEnumerable<RowSpec> MomentRows(AgentMoment moment, string? of = null)
     {
-        string id = "mo." + moment.ToString().ToLowerInvariant(), name = MomentName(moment);
-        AgentMomentLook Look(DeckSettings s) => StyleIn(s).Of(moment);
-        bool Open(DeckSettings s) => Look(s).Own && _momentsOpen.Contains(moment);
-        void Edit(DeckSettings s, Action<AgentMomentLook> edit) { if (s.AgentStyles?.FirstOrDefault(style => style.Id == StyleIn(s).Id) is { } style) edit(style.Of(moment)); }
+        string id = "mo." + (of is null ? "" : of + ".") + moment.ToString().ToLowerInvariant(), name = MomentName(moment);
+        AgentStyle Style(DeckSettings s) => of is null ? StyleIn(s) : s.AgentStyles?.FirstOrDefault(style => style.Id == of) ?? AgentStyle.Default();
+        AgentMomentLook Look(DeckSettings s) => Style(s).Of(moment);
+        // Not shown on the island, or as words alone: there is no effect to set.
+        bool Own(DeckSettings s) => Look(s) is { Own: true, Show: AgentShow.Flash or AgentShow.Stay };
+        bool Open(DeckSettings s) => Own(s) && _momentsOpen.Contains(moment);
+        void Edit(DeckSettings s, Action<AgentMomentLook> edit) { if (s.AgentStyles?.FirstOrDefault(style => style.Id == Style(s).Id) is { } style) edit(style.Of(moment)); }
+        // With several styles, a list of changes says which one the shown rows are of; the others are named by their page.
+        string? Named() => of is null && S.AgentStyles is { Count: > 1 } ? StyleName(StyleIn(S)) : null;
 
         // The row itself.
         var modes = MomentModes.Select((mode, i) => (i, mode)).ToArray();
@@ -285,11 +302,11 @@ public sealed partial class SettingsWindow
                 var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(send); line.Children.Add(list);
                 return new(line, () => { show(MomentMode(Look(S))); send.IsEnabled = Look(S).Show != AgentShow.None; });
             }
-        }.Note(MomentText(moment)).Words("完成提醒", "提示音", "提示样式", "Agent", "done sound");
+        }.Note(MomentText(moment)).Words("完成提醒", "提示音", "提示样式", "Agent", "done sound").Kind(Named);
 
         // What its own look is, in a few words, and the rows that set it.
-        RowSpec Sub(RowSpec row, bool wide = false) => row.Late(wide).Under().NotSearched().Within(id).Kind(name);
-        yield return Sub(new RowSpec(id + ".more", Loc.T("效果", "Effect")) { Control = _ => MomentToggle(id + ".more", moment, name) }).ShowIf(s => Look(s).Own);
+        RowSpec Sub(RowSpec row, bool wide = false) => row.Late(wide).Under().NotSearched().Within(id).Kind(() => Named() is { } style ? style + " › " + name : name);
+        yield return Sub(new RowSpec(id + ".more", Loc.T("效果", "Effect")) { Control = _ => MomentToggle(id + ".more", moment, name) }).ShowIf(Own);
 
         // While the moment has no look of its own there is nothing to restore in it.
         RowValue Of<T>(Func<AgentMomentLook, T> get, Action<AgentMomentLook, T> set, Func<DeckSettings, T> standard) => new()
@@ -331,10 +348,13 @@ public sealed partial class SettingsWindow
         if (look.Show == AgentShow.Stay && !on && look.Look.EffectiveMotion == NoticeShapeMotion.None) SetMotion(look, NoticeShapeMotion.Liquid);
     }
 
+    private const double EffectWidth = 300;
     // Opens and closes the rows of a moment's own look; the whole row takes the click.
     private RowControl MomentToggle(string id, AgentMoment moment, string name)
     {
         var words = TextLine("", 12.5, TextSecondary); words.VerticalAlignment = VerticalAlignment.Center;
+        // An imported sound may have a long name: the row's own name and the arrow keep their room.
+        words.TextTrimming = TextTrimming.CharacterEllipsis;
         var arrow = Stroke("M 1,1 L 5,5 L 9,1", 10, 6, TextSecondary); arrow.Margin = new Thickness(8, 1, 0, 0); arrow.RenderTransformOrigin = new Point(.5, .5);
         var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(words); line.Children.Add(arrow);
         void Toggle() { if (!_momentsOpen.Remove(moment)) _momentsOpen.Add(moment); RefreshRows(); }
@@ -351,6 +371,8 @@ public sealed partial class SettingsWindow
             string now = string.Join(" · ", look.Look.EffectiveMotion switch { NoticeShapeMotion.Liquid => Loc.T("液态", "Liquid"), NoticeShapeMotion.Rebound => Loc.T("回弹", "Rebound"), _ => Loc.T("无形态", "No motion") },
                 look.Look.Light ? Loc.T("有辉光", "Glow") : Loc.T("无辉光", "No glow"), sound.Length > 0 ? sound : Loc.T("无提示音", "No sound"));
             words.Text = open ? Loc.T("收起", "Close") : now; arrow.RenderTransform = open ? new ScaleTransform(1, -1) : Transform.Identity;
+            // The whole is told where it does not fit.
+            words.MaxWidth = double.PositiveInfinity; words.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); button.ToolTip = words.DesiredSize.Width > EffectWidth ? now : null; words.MaxWidth = EffectWidth;
             AutomationProperties.SetName(button, name + " · " + Loc.T("效果", "Effect") + " · " + now); AutomationProperties.SetItemStatus(button, open ? Loc.T("已展开", "Expanded") : Loc.T("已收起", "Collapsed"));
         });
     }

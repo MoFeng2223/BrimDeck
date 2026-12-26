@@ -13,8 +13,8 @@ namespace BrimDeck;
 public sealed partial class SettingsWindow
 {
     // Why the last turning on (On) or off of a tool failed, by the tool's id, until the tool is turned on or off again or the tools
-    // are looked for again.
-    private readonly Dictionary<string, (bool On, string Reason)> _agentProblems = new(StringComparer.Ordinal);
+    // are looked for again. Partly: some of its files were changed all the same.
+    private static readonly Dictionary<string, (bool On, string Reason, bool Partly)> s_agentProblems = new(StringComparer.Ordinal);
     // Set once the user looked for the tools while this window is open: the page then says what was found. The version counts the
     // lookups, as each builds the table again.
     private bool _agentsLooked;
@@ -30,17 +30,39 @@ public sealed partial class SettingsWindow
     private readonly HashSet<string> _agentWslChecked = new(StringComparer.Ordinal);
     private readonly HashSet<string> _agentWslStopped = new(StringComparer.Ordinal);
     // Per-target mutation versions and in-flight keys so stale background reads never overwrite user toggles and I/O stays off the UI thread.
-    private readonly Dictionary<string, int> _agentVersions = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, bool> _agentBusy = new(StringComparer.Ordinal);
+    // Kept for the whole of BrimDeck: a change goes on after the window that started it is closed, and the next window shows it.
+    private static readonly Dictionary<string, int> s_agentVersions = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, bool> s_agentBusy = new(StringComparer.Ordinal);
+    // What is known of these tools changed: told to the window that has the page open too, where another one started the work.
+    private static event Action<SettingsWindow, IReadOnlyList<string>>? AgentsChanged;
+    // The tools whose row was made while a change or a reading of them was under way.
+    private List<string> _agentsUnsettled = [];
     private readonly Dictionary<string, Action<bool>> _agentRows = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Action> _agentPlaces = new(StringComparer.OrdinalIgnoreCase);
     private Action? _refreshAgentHead, _refreshAgentStyles;
     private readonly HashSet<string> _agentSeenRows = new(StringComparer.Ordinal);
     private int _agentOperation;
 
+    private void WatchAgentChanges()
+    {
+        AgentsChanged -= ToldOfAgents; AgentsChanged += ToldOfAgents;
+        // Settled since, before the page listened.
+        var settled = AgentTargets().Where(target => StateOf(target) is not null).Select(target => target.Key).Append(DesktopAgents.Doubao);
+        AgentsKnown([.. _agentsUnsettled.Intersect(settled).Where(key => !s_agentBusy.ContainsKey(key))]); _agentsUnsettled = [];
+    }
+    private void ToldOfAgents(SettingsWindow from, IReadOnlyList<string> keys) { if (from != this) AgentsKnown(keys); }
+    private void TellAgents(IReadOnlyList<string> keys) { AgentsKnown(keys); AgentsChanged?.Invoke(this, keys); }
+    private void AgentsKnown(IReadOnlyList<string> keys)
+    {
+        // What went wrong shows with its card open.
+        foreach (string key in keys) if (s_agentProblems.ContainsKey(key) || s_agentHooks.TryGetValue(key, out var state) && state == HookState.Unreadable) _agentOpen.Add(key);
+        if (keys.Count > 0) RefreshAgentRows(keys);
+    }
+
     // The page is left: a result that comes later changes what is known of the tool and nothing on screen.
     private void ClearAgentRows()
     {
+        AgentsChanged -= ToldOfAgents;
         _agentOperation++; _agentMaking++; _agentsToMake.Clear();
         _agentRows.Clear(); _agentHosts.Clear(); _agentPlaces.Clear(); _agentSeenRows.Clear(); _agentGrids.Clear(); _agentOpen.Clear();
         _refreshAgentHead = _refreshAgentStyles = null;
@@ -100,7 +122,7 @@ public sealed partial class SettingsWindow
     private int _agentReading;
     // Set while the table is built again for what was just read.
     private bool _agentFactsFresh;
-    internal static void ForgetAgents() { s_agentHooks.Clear(); s_agentWslStates.Clear(); s_agentWslHasBrim.Clear(); s_doubaoState = null; s_agentPlaces = null; }
+    internal static void ForgetAgents() { s_agentHooks.Clear(); s_agentWslStates.Clear(); s_agentWslHasBrim.Clear(); s_doubaoState = null; s_agentPlaces = null; s_agentProblems.Clear(); s_agentVersions.Clear(); s_agentBusy.Clear(); }
 
     // null: not read yet.
     private HookState? StateOf(AgentTarget target) => target.IsWsl
@@ -124,10 +146,10 @@ public sealed partial class SettingsWindow
     // Reads the listed tools in Windows and, where their distribution runs, those in WSL.
     private async void ReadAgents(List<AgentTarget> targets, IReadOnlyList<DesktopAgent> desktop)
     {
-        int reading = ++_agentReading; var versions = new Dictionary<string, int>(_agentVersions, StringComparer.Ordinal);
-        var unread = targets.Where(target => target.IsWsl && !_agentWslChecked.Contains(target.Key) && !_agentBusy.ContainsKey(target.Key)).ToList();
+        int reading = ++_agentReading; var versions = new Dictionary<string, int>(s_agentVersions, StringComparer.Ordinal);
+        var unread = targets.Where(target => target.IsWsl && !_agentWslChecked.Contains(target.Key) && !s_agentBusy.ContainsKey(target.Key)).ToList();
         if (unread.Count > 0 && !_agentWslStatesLoading) LoadWslAgentStates(unread);
-        AgentHarness[] tools = [.. targets.Where(target => !target.IsWsl && !_agentBusy.ContainsKey(target.Key)).Select(target => target.Harness)];
+        AgentHarness[] tools = [.. targets.Where(target => !target.IsWsl && !s_agentBusy.ContainsKey(target.Key)).Select(target => target.Harness)];
         bool doubao = desktop.Any(tool => tool.Id == DesktopAgents.Doubao) && !DoubaoBusy;
         var facts = await Task.Run(() => ReadFacts(tools, doubao));
         if (reading == _agentReading) TakeFacts(facts, versions);
@@ -136,21 +158,23 @@ public sealed partial class SettingsWindow
     // Keeps what was read of the tools not changed meanwhile, and brings their rows up to date.
     private void TakeFacts(AgentFacts facts, Dictionary<string, int> versions)
     {
-        bool Untouched(string key) => !_agentBusy.ContainsKey(key) && _agentVersions.GetValueOrDefault(key) == versions.GetValueOrDefault(key);
+        bool Untouched(string key) => !s_agentBusy.ContainsKey(key) && s_agentVersions.GetValueOrDefault(key) == versions.GetValueOrDefault(key);
         var changed = new List<string>();
         foreach (var (key, state) in facts.Hooks)
         {
-            if (!Untouched(key) || s_agentHooks.TryGetValue(key, out var before) && before == state) continue;
+            if (!Untouched(key)) continue;
+            // Put right meanwhile, by hand or by the tool itself.
+            bool mended = s_agentProblems.TryGetValue(key, out var problem) && state == (problem.On ? HookState.Installed : HookState.Missing) && s_agentProblems.Remove(key);
+            if (!mended && s_agentHooks.TryGetValue(key, out var before) && before == state) continue;
             s_agentHooks[key] = state; changed.Add(key);
-            // What went wrong shows with its card open.
-            if (state == HookState.Unreadable) _agentOpen.Add(key);
         }
         if (s_agentPlaces?.Findable != facts.Places.Findable) changed.Add(DesktopAgents.Doubao);
         s_agentPlaces = facts.Places;
         if (facts.Doubao is { } plugin && !DoubaoBusy && Untouched(DesktopAgents.Doubao) && s_doubaoState != plugin) { s_doubaoState = plugin; changed.Add(DesktopAgents.Doubao); }
+        TellAgents(changed);
         if (_at.Page != SettingsPage.Agents || _agentRows.Count == 0 && HasAgents) return;
         _agentFactsFresh = true;
-        try { RefreshAgentRows(changed); RefreshRows(); } finally { _agentFactsFresh = false; }
+        try { RefreshRows(); } finally { _agentFactsFresh = false; }
     }
 
     private bool HasAgents => S.AgentHarnessesFound.Count > 0 || S.AgentWslFound.Count > 0;
@@ -185,7 +209,7 @@ public sealed partial class SettingsWindow
         var getRunning = AgentWslRunningDistros;
         var checkState = AgentWslHookState;
         var checkBrim = AgentWslBrimPresent;
-        var versions = targets.ToDictionary(t => t.Key, t => _agentVersions.GetValueOrDefault(t.Key), StringComparer.Ordinal);
+        var versions = targets.ToDictionary(t => t.Key, t => s_agentVersions.GetValueOrDefault(t.Key), StringComparer.Ordinal);
         Task.Run(async () =>
         {
             var running = await getRunning();
@@ -211,7 +235,7 @@ public sealed partial class SettingsWindow
                 foreach (var (key, isRunning, state, hasBrim) in task.Result)
                 {
                     if (_agentWslChecked.Add(key)) changed.Add(key);
-                    if (_agentBusy.ContainsKey(key) || _agentVersions.GetValueOrDefault(key) != versions[key]) continue;
+                    if (s_agentBusy.ContainsKey(key) || s_agentVersions.GetValueOrDefault(key) != versions[key]) continue;
                     if (!isRunning)
                     {
                         if (_agentWslStopped.Add(key)) changed.Add(key);
@@ -247,7 +271,7 @@ public sealed partial class SettingsWindow
         var discoverWsl = AgentWslDiscover;
         var checkWslState = AgentWslHookState;
         var checkWslBrim = AgentWslBrimPresent;
-        var startVersions = new Dictionary<string, int>(_agentVersions, StringComparer.Ordinal);
+        var startVersions = new Dictionary<string, int>(s_agentVersions, StringComparer.Ordinal);
         if (_at.Page == SettingsPage.Agents) RefreshRows();
 
         Task.Run(() =>
@@ -280,7 +304,7 @@ public sealed partial class SettingsWindow
             }
             var (winFound, wslFound, wslStates, wslBrims, read) = task.Result;
             _agentsLooked = true; _agentsVersion++;
-            bool Untouched(string key) => !_agentBusy.ContainsKey(key) && _agentVersions.GetValueOrDefault(key) == startVersions.GetValueOrDefault(key);
+            bool Untouched(string key) => !s_agentBusy.ContainsKey(key) && s_agentVersions.GetValueOrDefault(key) == startVersions.GetValueOrDefault(key);
             // Looking in one distribution keeps what the others had.
             bool Kept(string distro) => only is not null && !string.Equals(distro, only, StringComparison.OrdinalIgnoreCase);
             wslFound = [.. S.AgentWslFound.Where(e => Kept(e.Distro)), .. wslFound];
@@ -296,10 +320,10 @@ public sealed partial class SettingsWindow
                 if (!Untouched(key)) continue;
                 s_agentWslStates[key] = state;
                 s_agentWslHasBrim[key] = wslBrims.GetValueOrDefault(key);
-                _agentProblems.Remove(key);
+                s_agentProblems.Remove(key);
             }
             winFound ??= [.. S.AgentHarnessesFound];
-            foreach (var winId in winFound) _agentProblems.Remove(winId);
+            foreach (var winId in winFound) s_agentProblems.Remove(winId);
             _agentOpen.Clear();
             bool here = _at.Page == SettingsPage.Agents; int before = S.AgentHarnessesFound.Count + S.AgentWslFound.Count;
             int added = winFound.Except(S.AgentHarnessesFound).Count() + wslFound.Select(entry => entry.Key).Except(S.AgentWslFound.Select(entry => entry.Key)).Count();
@@ -321,41 +345,40 @@ public sealed partial class SettingsWindow
     // Only the affected tools are read back. The switch stays in its row while the file is written.
     private void TurnAgents(IEnumerable<AgentTarget> targets, bool on, bool one = false)
     {
-        var list = targets.Where(t => _agentBusy.TryAdd(t.Key, on)).ToList();
+        var list = targets.Where(t => s_agentBusy.TryAdd(t.Key, on)).ToList();
         if (list.Count == 0) return;
         int operation = ++_agentOperation;
         foreach (var target in list)
         {
-            _agentProblems.Remove(target.Key);
+            s_agentProblems.Remove(target.Key);
             _agentOpen.Remove(target.Key);
-            _agentVersions[target.Key] = _agentVersions.GetValueOrDefault(target.Key) + 1;
+            s_agentVersions[target.Key] = s_agentVersions.GetValueOrDefault(target.Key) + 1;
         }
         RefreshAgentRows(list.Select(t => t.Key));
         foreach (var batch in list.GroupBy(t => t.IsWsl)) ChangeHooks([.. batch], on, one, operation);
     }
 
-    private sealed record HookResult(AgentTarget Target, HookState State, bool HasBrim, bool StartTokens, string? Error);
+    // State: what the files say afterwards, whether or not all of them could be changed; null when they could not be read either.
+    private sealed record HookResult(AgentTarget Target, HookState? State, bool HasBrim, bool StartTokens, string? Error);
 
     private HookResult ChangeHook(AgentTarget target, bool on)
     {
-        var harness = target.Harness;
+        var harness = target.Harness; var entry = target.Wsl; string? failed; bool tokens = false;
         try
         {
-            if (target.Wsl is { } entry)
-            {
-                var error = AgentWslHookChange(entry, harness, on);
-                return error is null
-                    ? new(target, AgentWslHookState(entry, harness), AgentWslBrimPresent(entry), false, null)
-                    : new(target, default, false, false, error);
-            }
-            bool tokens = on && (harness.Id is "qoder" or "qoder-cn") && !IsOn(AgentHookState(harness));
-            var failed = AgentHookChange(harness, on);
-            return new(target, AgentHookState(harness), false, tokens, failed);
+            tokens = on && entry is null && (harness.Id is "qoder" or "qoder-cn") && !IsOn(AgentHookState(harness));
+            failed = entry is null ? AgentHookChange(harness, on) : AgentWslHookChange(entry, harness, on);
         }
-        catch (Exception ex)
+        catch (Exception ex) { failed = ex.Message; }
+        // A tool's files are changed one after another: those before the one that failed stay changed.
+        try
         {
-            return new(target, default, false, false, ex.Message);
+            var state = entry is null ? AgentHookState(harness) : AgentWslHookState(entry, harness);
+            // Files held by another program or a distribution that does not answer say nothing new.
+            if (failed is not null && state == HookState.Unreadable) return new(target, null, false, false, failed);
+            return new(target, state, entry is not null && AgentWslBrimPresent(entry), tokens, failed);
         }
+        catch (Exception ex) { return new(target, null, false, false, failed ?? ex.Message); }
     }
 
     private async void ChangeHooks(List<AgentTarget> batch, bool on, bool one, int operation)
@@ -366,21 +389,21 @@ public sealed partial class SettingsWindow
         {
             var target = result.Target;
             string key = target.Key;
-            _agentBusy.Remove(key);
-            _agentVersions[key]++;
-            if (result.Error is { } reason)
+            s_agentBusy.Remove(key);
+            s_agentVersions[key] = s_agentVersions.GetValueOrDefault(key) + 1;
+            var before = StateOf(target);
+            if (result.State is { } state)
             {
-                _agentProblems[key] = (on, reason); _agentOpen.Add(key);
-                continue;
+                if (target.IsWsl)
+                {
+                    s_agentWslStates[key] = state;
+                    s_agentWslHasBrim[key] = result.HasBrim;
+                    _agentWslChecked.Add(key);
+                    _agentWslStopped.Remove(key);
+                }
+                else s_agentHooks[key] = state;
             }
-            if (target.IsWsl)
-            {
-                s_agentWslStates[key] = result.State;
-                s_agentWslHasBrim[key] = result.HasBrim;
-                _agentWslChecked.Add(key);
-                _agentWslStopped.Remove(key);
-            }
-            else s_agentHooks[key] = result.State;
+            if (result.Error is { } reason) { s_agentProblems[key] = (on, reason, result.State == HookState.Outdated && before != HookState.Outdated); continue; }
             if (result.StartTokens) tokens.Add(target.Harness.Id);
             if (S.AgentHarnessesSeen.Contains(target.SeenKey)) _app.ForgetAgentReport(target.SeenKey);
             if (one && on && operation == _agentOperation &&
@@ -388,7 +411,7 @@ public sealed partial class SettingsWindow
                 _agentOpen.Add(key);
         }
         if (tokens.Count > 0) SwitchOnQoderTokens(tokens);
-        RefreshAgentRows(batch.Select(t => t.Key));
+        TellAgents([.. batch.Select(t => t.Key)]);
     }
 
     private void EnableWslDistro(string distro)

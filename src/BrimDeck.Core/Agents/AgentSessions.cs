@@ -921,10 +921,24 @@ public sealed class AgentSessions
 
     public void Clear() { _sessions.Clear(); _guards.Clear(); Invalidate(); }
 
+    // No more reports are taken (the notices were switched off): the sessions at work or waiting for the user rest, as those that
+    // fell silent do. True when any did.
+    public bool Rest()
+    {
+        var busy = _sessions.Values.Where(s => !Recorded(s)).ToList();
+        foreach (var session in busy) _sessions[session.Key] = Quieted(session);
+        if (busy.Count > 0) Invalidate();
+        return busy.Count > 0;
+    }
+
+    // How many sessions ClearRecords takes away.
+    public int RecordCount => _sessions.Values.Count(Recorded);
+    private static bool Recorded(AgentSession session) => session.State is not (AgentState.Working or AgentState.Approval or AgentState.Question);
+
     // The notice history was cleared: every session but those working or waiting for the user goes too. True when any went.
     public bool ClearRecords()
     {
-        var gone = _sessions.Values.Where(s => s.State is not (AgentState.Working or AgentState.Approval or AgentState.Question)).Select(s => s.Key).ToList();
+        var gone = _sessions.Values.Where(Recorded).Select(s => s.Key).ToList();
         foreach (var key in gone) { _sessions.Remove(key); _guards.Remove(key); }
         if (gone.Count > 0) Invalidate();
         return gone.Count > 0;

@@ -208,7 +208,7 @@ public sealed partial class SettingsWindow
             switches.Children.Add(TextLine(words, 12, TextSecondary)); ((FrameworkElement)switches.Children[^1]).VerticalAlignment = VerticalAlignment.Center; switches.Children.Add(toggle);
         }
         Labelled(Loc.T("岛上提示", "On the island"), Loc.T("关闭后，新邮件只进入通知页，不在岛上提示。", "When off, new mail only goes to the notices page and does not show on the island."),
-            () => NoticeSourceRules.OnIsland(S, key), () => Now()?.Enabled == true, on => Change(s => NoticeSourceRules.SetOnIsland(s, key, source, on), DeckRefresh.Notices));
+            () => NoticeSourceRules.OnIsland(S, key), () => Now()?.Enabled == true, on => ChangeRule(key, s => NoticeSourceRules.SetOnIsland(s, key, source, on)));
         Labelled(Loc.T("接收", "Receive"), Loc.T("关闭后断开这个邮箱，不再收取新邮件。凭据仍保存在本机，重新打开即可恢复。", "When off, the mailbox is disconnected and no new mail comes in. Its credential stays on this PC; turning it on again connects it."),
             () => Now()?.Enabled == true, null, on => Change(s => { if (s.MailAccounts.FirstOrDefault(account => account.Id == id) is { } saved) saved.Enabled = on; }, DeckRefresh.None));
         var cross = RemoveButton(address, () =>

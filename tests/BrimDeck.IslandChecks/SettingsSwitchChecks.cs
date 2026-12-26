@@ -49,7 +49,7 @@ internal static class SettingsSwitchChecks
         };
         var states = new Dictionary<string, HookState>();
         int reads = 0, writes = 0;
-        bool fail = false, onUiThread = false;
+        bool fail = false, partly = false, onUiThread = false;
         using var release = new ManualResetEventSlim();
         window.AgentHookState = h => { Interlocked.Increment(ref reads); return states.GetValueOrDefault(h.Id); };
         window.AgentHookChange = (h, on) =>
@@ -57,6 +57,8 @@ internal static class SettingsSwitchChecks
             Interlocked.Increment(ref writes);
             onUiThread |= window.Dispatcher.CheckAccess();
             if (!onUiThread && !release.Wait(TimeSpan.FromSeconds(5))) return "timeout";
+            // The first of two files was written, the second could not be.
+            if (partly) { states[h.Id] = HookState.Outdated; return "test failure"; }
             if (fail) return "test failure";
             states[h.Id] = on ? HookState.Installed : HookState.Missing;
             return null;
@@ -97,7 +99,11 @@ internal static class SettingsSwitchChecks
             toggle.IsChecked = false;
             Until(() => toggle.IsHitTestVisible);
             Check(toggle.IsChecked == true && writes == 2, "Failure must restore the switch without a second write.");
-            fail = false;
+            fail = false; partly = true;
+            toggle.IsChecked = false;
+            Until(() => toggle.IsHitTestVisible);
+            Check(toggle.IsChecked == true && Tree(window).OfType<TextBlock>().Any(t => t.IsVisible && t.Text == Loc.T("Hooks 只删除了一部分。请重试，或重新开启该工具。", "Only some of the hooks were removed. Try again, or turn the tool on again.")), "A tool changed in part does not say so.");
+            partly = false; writes--;
             toggle.IsChecked = false;
             Until(() => toggle.IsHitTestVisible);
             Check(toggle.IsChecked == false && writes == 3 && toggle.IsLoaded, "Turn off did not keep the switch.");
@@ -156,9 +162,40 @@ internal static class SettingsSwitchChecks
             pending.IsChecked = true;
             window.Go(new(SettingsPage.General));
             release.Set();
-            Until(() => reads > afterOpen);
-            Until(() => !pending.IsLoaded); Pump(100);
+            Until(() => reads > afterOpen && !pending.IsLoaded);
+            Pump(100);
             Check(!pending.IsLoaded && window.Place.Page == SettingsPage.General, "A late result reopened Agent settings.");
+
+            // A change started in a window closed since shows in the next one, and what comes of it too.
+            states["claude"] = HookState.Missing;
+            Reopen(); release.Reset();
+            CheckBox Claude(SettingsWindow of) => Tree(of).OfType<CheckBox>().First(b => AutomationProperties.GetName(b).EndsWith(AgentHarnesses.Find("claude")!.Name, StringComparison.Ordinal));
+            Claude(window).IsChecked = true;
+            var next = new SettingsWindow(app)
+            {
+                ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Left = -16000, Top = -16000,
+                AgentBrimPresent = window.AgentBrimPresent, AgentWslDistros = window.AgentWslDistros, AgentHookState = window.AgentHookState, AgentHookChange = window.AgentHookChange,
+                AgentWslRunningDistros = window.AgentWslRunningDistros, AppInstalled = window.AppInstalled, BrimOnPath = window.BrimOnPath, DoubaoPluginState = window.DoubaoPluginState, BrimFindable = window.BrimFindable
+            };
+            try
+            {
+                window.Go(new(SettingsPage.General)); next.Go(new(SettingsPage.Agents)); next.Show();
+                Until(() => Tree(next).OfType<CheckBox>().Count(b => b.IsVisible && AutomationProperties.GetName(b).StartsWith(turnOn, StringComparison.Ordinal)) == settings.AgentHarnessesFound.Count + settings.AgentWslFound.Count); Pump(100);
+                Check(Claude(next) is { IsChecked: true, IsHitTestVisible: false }, "A change under way does not show in the next window.");
+                release.Set();
+                Until(() => Claude(next).IsHitTestVisible);
+                Check(Claude(next).IsChecked == true && states["claude"] == HookState.Installed, "The next window was not told of the change.");
+                // Without brim.exe a tool can only be turned off.
+                next.AgentBrimPresent = () => false;
+                next.Go(new(SettingsPage.General)); next.Go(new(SettingsPage.Agents));
+                Until(() => Tree(next).OfType<CheckBox>().Any(b => b.IsVisible && AutomationProperties.GetName(b).StartsWith(turnOn, StringComparison.Ordinal) && !b.IsEnabled));
+                Check(Claude(next).IsEnabled && Tree(next).OfType<Button>().Single(b => b.Content as string == Loc.T("全部关闭", "Turn all off")).IsEnabled, "Without brim.exe the tools that are on cannot be turned off.");
+                int written = writes;
+                Claude(next).IsChecked = false;
+                Until(() => writes > written && states["claude"] == HookState.Missing);
+            }
+            finally { release.Set(); next.Close(); }
+            window.Go(new(SettingsPage.Agents)); Pump(150);
 
             var rows = new StackPanel();
             var fill = typeof(SettingsWindow).GetMethod("FillDeviceRows", Fields)!;
@@ -171,6 +208,9 @@ internal static class SettingsSwitchChecks
                 "Updating a device switch replaced its row or missed the new value.");
             CheckNavigation(window);
             CheckMoments(window, settings);
+            CheckStyles(window, settings);
+            CheckBannerNotes(window);
+            CheckPaused(app, notices, prices);
             CheckRestores(window);
             CheckRules();
             CheckPlaces(window);
@@ -327,7 +367,7 @@ internal static class SettingsSwitchChecks
         bool Seen(string id) => Row(id)?.IsVisible == true;
         bool Made(string id) => Row(id) is { } row && Tree(row).OfType<RadioButton>().Any();
         window.Go(new(SettingsPage.Agents, "moments"));
-        Until(() => Row("mo.done.more") is not null); Pump(100);
+        Until(() => Seen("mo.done.more") && Row("mo.question") is not null); Pump(100);
         Check(!Seen("mo.done.motion") && !Made("mo.done.motion"), "Closed rows built their controls.");
         var arrow = Tree(Row("mo.done.more")!).OfType<Button>().Single(b => b.IsVisible);
         arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -337,6 +377,15 @@ internal static class SettingsSwitchChecks
         arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Pump(50);
         Check(!Seen("mo.done.motion"), "Closing a moment left its rows.");
+        // An imported sound with a long name leaves the row's own name and the arrow their room.
+        var look = settings.AgentStyles[0].Done.Look; string? sound = look.Sound;
+        look.Sound = NoticeSounds.ForFile(NoticeSoundKind.Short, new string('W', 80) + ".mp3");
+        window.RefreshRows(); window.UpdateLayout();
+        var more = Row("mo.done.more")!; var title = Tree(more).OfType<TextBlock>().First(t => t.Text == Loc.T("效果", "Effect"));
+        Check(title.ActualWidth >= title.DesiredSize.Width - 1 && title.ActualWidth > 0 && arrow.TranslatePoint(new Point(arrow.ActualWidth, 0), more).X <= more.ActualWidth && (arrow.ToolTip as string)?.Contains("WWW.mp3") == true,
+            $"A long sound name pushed out the row's name or its arrow: {title.ActualWidth:0.#} of {title.DesiredSize.Width:0.#}, {arrow.TranslatePoint(new Point(arrow.ActualWidth, 0), more).X:0.#} of {more.ActualWidth:0.#}, {arrow.ToolTip}.");
+        look.Sound = sound; window.RefreshRows(); window.UpdateLayout();
+        Check(arrow.ToolTip is null, "A name that fits is told twice.");
 
         var rows = (Dictionary<string, RowSpec>)typeof(SettingsWindow).GetField("_rows", Fields)!.GetValue(window)!;
         var now = settings.Copy();
@@ -354,10 +403,70 @@ internal static class SettingsSwitchChecks
         Check(Done().Look.EffectiveMotion == NoticeShapeMotion.Liquid, "A staying look was left without an effect.");
         var before = Get("mo.done");
         Check(!Equals(before, standard), "Another way of showing counts as the default.");
+        // Turned from flashing with the rebound to staying, a look starts with that kind's own motion; told nothing of, it has none to set.
+        Set("mo.done", standard); Set("mo.done.motion", NoticeShapeMotion.Rebound); Set("mo.done", new SettingsWindow.MomentChoice(5, null));
+        Check(Done().Look.EffectiveMotion == NoticeShapeMotion.Liquid && rows["mo.done.more"].Shown!(now), "Staying kept the motion of the flash.");
+        Set("mo.done", new SettingsWindow.MomentChoice(0, null));
+        Check(!rows["mo.done.more"].Shown!(now), "A moment that does not show offers its effect.");
         Set("mo.done", standard);
         Check(Done() is { Show: AgentShow.Flash, Look: { Sound: "finish", Color: "#6CC892", Light: true } }, "The restore did not put the whole look back.");
         Set("mo.done", before);
         Check(Done() is { Show: AgentShow.Stay, Look: { Color: "#A88DEE", Light: false } }, "The restore was not undone.");
+    }
+
+    // Restoring covers every style of the agents' notices, whichever is shown, and a source's own looks put aside by it.
+    private static void CheckStyles(SettingsWindow window, DeckSettings settings)
+    {
+        object? Call(string name, params object?[] args) => typeof(SettingsWindow).GetMethods(Fields).Single(m => m.Name == name && m.GetParameters().Length == args.Length).Invoke(window, args);
+        var styles = settings.AgentStyles; var apps = settings.NoticeApps;
+        try
+        {
+            var other = AgentStyle.Default(); other.Id = "x"; other.Name = "Other"; other.Start.Show = AgentShow.None; other.Done.Look.Seconds = 8;
+            settings.AgentStyles = [AgentStyle.Default(), other];
+            var changed = ((IEnumerable<RowSpec>)Call("ChangedRows")!).ToList();
+            Check(changed.Select(row => row.Id).Order().SequenceEqual(["mo.x.done.sec", "mo.x.start"]) && ((string)Call("KindOf", changed[0], false)!).StartsWith("Other", StringComparison.Ordinal),
+                "Restoring the page leaves out a style that is not shown: " + string.Join(", ", changed.Select(row => row.Id)));
+            foreach (var row in changed) row.Value!.Set(settings, window.DefaultIn(row, settings));
+            Check(other is { Name: "Other", Start.Show: AgentShow.Text, Done.Look.Seconds: 3 } && !((IEnumerable<RowSpec>)Call("ChangedRows")!).Any(), "A style that is not shown was not restored.");
+
+            settings.NoticeApps = [new() { Key = "windows:QQ", Name = "QQ", Styles = new DeckSettings().NoticeStyles.CopyForApp() }]; settings.Normalize();
+            var rows = ((IEnumerable<RowSpec>)Call("Everything")!).Where(row => row.Id.StartsWith("na.windows:QQ.", StringComparison.Ordinal)).ToDictionary(row => row.Id["na.windows:QQ.".Length..]);
+            rows["msg.Sec"].Value!.Set(settings, 8d);
+            foreach (var row in rows.Values.Where(row => !RowValue.Same(row.Value!.Get(settings), window.DefaultIn(row, settings))).ToList()) row.Value!.Set(settings, window.DefaultIn(row, settings));
+            Check(settings.NoticeRule("windows:QQ") is { Styles: null, SavedStyles: null }, "A restored source kept its own looks aside.");
+            rows["own"].Value!.Set(settings, true); rows["msg.Sec"].Value!.Set(settings, 8d); rows["own"].Value!.Set(settings, false);
+            Check(settings.NoticeRule("windows:QQ")!.SavedStyles?.Flash.Seconds == 8, "Going back to the general looks lost the source's own.");
+        }
+        finally { settings.AgentStyles = styles; settings.NoticeApps = apps; }
+    }
+
+    // Two applications' banners changed one after the other: each says that Windows did not keep it.
+    private static void CheckBannerNotes(SettingsWindow window)
+    {
+        var set = typeof(SettingsWindow).GetMethod("SetBanner", Fields)!;
+        var notes = (Dictionary<string, string>)typeof(SettingsWindow).GetField("_bannerNotes", Fields)!.GetValue(window)!;
+        set.Invoke(window, ["QQ", false]); set.Invoke(window, ["Other", false]);
+        Until(() => notes.Count == 2);
+        set.Invoke(window, ["QQ", true]);
+        Until(() => !notes.ContainsKey("QQ")); Pump(100);
+        Check(notes.Keys.SequenceEqual(["Other"]), "A later change left what came of the one before.");
+    }
+
+    // The agents' sessions go on and off with the notices.
+    private static void CheckPaused(App app, NoticeCenter notices, Pricing prices)
+    {
+        var settings = app.Settings; bool page = settings.NoticesPage; var found = settings.AgentDesktopOn; settings.AgentDesktopOn = [];
+        var agents = new AgentCenter(notices, prices);
+        try
+        {
+            string Report(string id) => agents.Report(new() { Type = BrimDeck.Protocol.NoticeTypes.Agent, AppId = "test-tool", Session = id, State = "working", Title = "go" }).Result!;
+            Check(Report("a") == BrimDeck.Protocol.NoticeResults.Accepted && agents.All.Single().State == AgentState.Working, "A session was not taken in.");
+            settings.NoticesPage = false; agents.ApplyDesktopSettings();
+            Check(!settings.NoticesEnabled && agents.All.Single().State == AgentState.Idle && Report("b") == BrimDeck.Protocol.NoticeResults.Rejected && agents.Count == 1, "Sessions are followed with the notices off.");
+            settings.NoticesPage = true; agents.ApplyDesktopSettings();
+            Check(Report("a") == BrimDeck.Protocol.NoticeResults.Accepted && agents.All.Single().State == AgentState.Working, "Sessions are not followed again with the notices back on.");
+        }
+        finally { settings.NoticesPage = page; settings.AgentDesktopOn = found; agents.Clear(); }
     }
 
     // A restore reaches every row's default, whatever the settings require of each other, and taking it back leaves nothing changed.

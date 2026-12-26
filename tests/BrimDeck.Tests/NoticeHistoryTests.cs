@@ -50,6 +50,17 @@ internal static class NoticeHistoryTests
         check("Retention: stopped stopwatch and fired countdown retain from stop/fire time and allow snooze",
             keptStopped && hub.Find(watch.Id) is null && rang.Contains(timer) && hub.Find(timer.Id) is not null
             && timer.ReceivedAt == T0.AddHours(2) && hub.Snooze(timer.Id, NoticeClock.Snooze, T0.AddHours(2).AddMinutes(30)));
+
+        // A shorter retention waits, so that one taken back in time has dropped nothing; asking for the same again does not put it off.
+        TimeSpan week = TimeSpan.FromDays(7), day = TimeSpan.FromDays(1), wait = NoticeHub.ShorterAfter;
+        var now = T0.AddDays(2);
+        var kept = new NoticeHub { Retention = week };
+        kept.Receive(Cli("old", "o1"), T0);
+        bool waits = kept.Retain(day, now) == now + wait && !kept.Prune(now + wait - TimeSpan.FromMilliseconds(1)) && kept.Retention == week;
+        bool back = kept.Retain(week, now.AddSeconds(6)) is null && !kept.Prune(now + wait) && kept.Notices.Count == 1;
+        bool holds = kept.Retain(day, now) == now + wait && kept.Retain(day, now.AddSeconds(20)) == now + wait && kept.Prune(now + wait) && kept.Notices.Count == 0 && kept.Retention == day;
+        bool exits = kept.Retain(TimeSpan.FromHours(1), now) is not null && kept.EndRetentionWait() && kept.Retention == TimeSpan.FromHours(1) && !kept.EndRetentionWait();
+        check("Retention: a shorter one holds after a wait, at once on exit, and not at all once taken back", waits && back && holds && exits);
     }
 
     private static void Pending(Action<string, bool> check)

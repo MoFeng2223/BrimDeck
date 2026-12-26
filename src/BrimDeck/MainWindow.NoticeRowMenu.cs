@@ -191,8 +191,11 @@ public partial class MainWindow
     private void ChangeSource(string key, Action<DeckSettings> change, string said)
     {
         var settings = _app.Settings.Copy();
+        int rules = settings.NoticeApps.Count;
         change(settings);
-        _app.UpdateSettings(settings);
+        // No room for the rule the change needs (NoticeSourceRules.Full): it would be gone as soon as it is saved.
+        if (settings.NoticeApps.Count > Math.Max(rules, DeckSettings.MaxNoticeRules)) said = Loc.T($"未更改：单独设置的来源已达 {DeckSettings.MaxNoticeRules} 个", $"Not changed: {DeckSettings.MaxNoticeRules} sources are set apart already");
+        else _app.UpdateSettings(settings);
         ShowNoticeSync(said);
         HoldNoticeSaid();
     }
@@ -201,7 +204,7 @@ public partial class MainWindow
     // that the row is there.
     private void OpenSourceSettings(string key, string name, bool mail)
     {
-        if (!mail && _app.Settings.NoticeRule(key) is null)
+        if (!mail && _app.Settings.NoticeRule(key) is null && !NoticeSourceRules.Full(_app.Settings, key))
         {
             var settings = _app.Settings.Copy();
             NoticeSourceRules.List(settings, key, name);

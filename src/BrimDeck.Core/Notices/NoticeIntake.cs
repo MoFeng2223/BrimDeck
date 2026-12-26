@@ -49,9 +49,9 @@ public static class NoticeIntake
 
     // Why a message from a distribution's agent is refused, or null when it is taken: notices switched off, the distribution
     // not switched on under notices, or a message that is not valid (NoticeProtocol.Validate). A coding agent's report of its
-    // session shows on the collapsed row whether or not notices are on, as one from the pipe does.
+    // session is refused with the notices too, as one from the pipe is.
     public static string? RefusalFromAgent(NoticeMessage message, bool noticesOn, bool distroOn)
-        => !noticesOn && message.Type != NoticeTypes.Agent ? "notices-off" : !distroOn ? "distro-off" : NoticeProtocol.Validate(message, DeckTime.Zone);
+        => !noticesOn ? "notices-off" : !distroOn ? "distro-off" : NoticeProtocol.Validate(message, DeckTime.Zone);
 
     // Whether a refused message from a distribution's agent is answered: brim inside the distribution waits for the reply
     // through the agent, and hears why at once (core-M2).

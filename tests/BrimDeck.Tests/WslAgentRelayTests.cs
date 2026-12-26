@@ -215,8 +215,8 @@ internal static class WslAgentRelayTests
     {
         var report = new NoticeMessage { Type = NoticeTypes.Agent, Origin = "cli", EventId = "a1", AppId = "claude", Session = "s", State = "working" };
         var notice = new NoticeMessage { Type = NoticeTypes.Notify, Origin = "cli", EventId = "n1", Title = "t" };
-        check("WSL agent: a session's report is taken with notices switched off, as from the pipe",
-            NoticeIntake.RefusalFromAgent(report, noticesOn: false, distroOn: true) is null && NoticeIntake.RefusalFromAgent(report, true, true) is null);
+        check("WSL agent: a session's report is taken with notices on and refused with them off, as from the pipe",
+            NoticeIntake.RefusalFromAgent(report, noticesOn: false, distroOn: true) == "notices-off" && NoticeIntake.RefusalFromAgent(report, true, true) is null);
         check("WSL agent: a report from a distribution not switched on is refused, and so is one that is not valid",
             NoticeIntake.RefusalFromAgent(report, true, distroOn: false) == "distro-off" && NoticeIntake.RefusalFromAgent(new NoticeMessage { Type = NoticeTypes.Agent, Origin = "cli", EventId = "a2", AppId = "claude" }, true, true) is not null);
         check("WSL agent: a notice is still refused with notices off, before the distribution is looked at",

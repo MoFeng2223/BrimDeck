@@ -50,7 +50,7 @@ public sealed partial class SettingsWindow
 
     // ---- The rows of one look ----
     // Where a look is kept: Read gives null while there is none (an application that follows the general styles), whose rows then
-    // stand at the defaults of the general look of their kind.
+    // stand at the defaults of the general look of their kind. Edit does nothing where there is none, not even one put aside.
     private sealed record LookSource(string Id, NoticeLevel Level, Func<DeckSettings, NoticeStyle?> Read, Action<DeckSettings, Action<NoticeStyle>> Edit, DeckRefresh Refresh);
 
     // The motion, the glow with its color, how long it shows and its sound; for the subtle kind the motion and the time alone.
@@ -60,7 +60,7 @@ public sealed partial class SettingsWindow
         bool plain = look.Level == NoticeLevel.Plain, stay = look.Level == NoticeLevel.Persistent; var standard = _defaults.NoticeStyles.For(look.Level);
         RowValue Of<T>(Func<NoticeStyle, T> get, Action<NoticeStyle, T> set) => new()
         {
-            Get = s => get(look.Read(s) ?? standard), Set = (s, value) => { if (look.Read(s) is not null) look.Edit(s, style => set(style, (T)value!)); },
+            Get = s => get(look.Read(s) ?? standard), Set = (s, value) => look.Edit(s, style => set(style, (T)value!)),
             Default = _ => get(standard), Refresh = look.Refresh
         };
         // A look that stays needs something that plays again: with neither a motion nor the glow the other one comes on, which is said.

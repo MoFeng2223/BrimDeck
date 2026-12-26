@@ -1233,6 +1233,8 @@ public sealed class DeckSettings
     // MaxNoticeStay.
     public int NoticeStaySeconds { get; set; } = 60;
     public const int MinNoticeStay = 10, MaxNoticeStay = 180;
+    // The sources that can have a rule of their own (NoticeApps); more are dropped as the settings are read (NoticeSourceRules.Full).
+    public const int MaxNoticeRules = 500;
     // How loud the notices' sounds play, 0 to 100 (NoticeSounds.Gain); 0 plays none.
     public int NoticeSoundVolume { get; set; } = NoticeSounds.DefaultVolume;
     // The collapsed count of unread notices (CompactPart.Notices) shows the icons of the applications they came from before the
@@ -1326,10 +1328,10 @@ public sealed class DeckSettings
     public bool ShowsMonitor(CompactStyle style) => style switch { CompactStyle.Notch => NotchMonitor, CompactStyle.Capsule => CapsuleMonitor, _ => false };
     public bool ShowsWeather(CompactStyle style) => style switch { CompactStyle.Notch => NotchWeather, CompactStyle.Capsule => CapsuleWeather, _ => false };
     public bool ShowsDevices(CompactStyle style) => style switch { CompactStyle.Notch => NotchDevices, CompactStyle.Capsule => CapsuleDevices, _ => false };
-    // The coding agents show within the notices' part (NoticeStripAgents). The notices' count shows with the notices page off
+    // The coding agents show within the notices' part (NoticeStripAgents) and go on and off with the notices. The notices' count shows with the notices page off
     // too: the part's switch alone turns notices on (NoticesOn); opened from it, the panel then shows its first page. A form other
     // than the profile's own (one a window rule's indicator opens into) shows the count only while the profile shows notices.
-    public bool ShowsAgents(CompactStyle style) => NoticeStripAgents && ShowsNoticePart(style);
+    public bool ShowsAgents(CompactStyle style) => NoticeStripAgents && ShowsNotices(style);
     public bool ShowsNotices(CompactStyle style) => NoticesOn && ShowsNoticePart(style);
     // The planner's part needs the planner page, which a click on it opens, and a kind to show.
     public bool ShowsAgenda(CompactStyle style) => DeckPages.Shown(this, DeckPage.Agenda) && (AgendaStripEvents || AgendaStripTodos || AgendaStripNote)
@@ -1708,7 +1710,7 @@ public sealed class DeckSettings
         NoticesWidth = double.IsFinite(NoticesWidth) ? Math.Clamp(NoticesWidth, 440, 1200) : 460;
         NoticesHeight = double.IsFinite(NoticesHeight) ? Math.Clamp(NoticesHeight, 140, 400) : 280;
         NoticeListShare = NoticeColumns.Clamp(NoticeListShare);
-        NoticeApps = (NoticeApps ?? []).Where(rule => rule is not null && !string.IsNullOrWhiteSpace(rule.Key)).DistinctBy(rule => rule.Key).Take(500).ToList();
+        NoticeApps = (NoticeApps ?? []).Where(rule => rule is not null && !string.IsNullOrWhiteSpace(rule.Key)).DistinctBy(rule => rule.Key).Take(MaxNoticeRules).ToList();
         if (!NoticeAppsListed)
         {
             foreach (var listed in DefaultNoticeApps()) if (NoticeRule(listed.Key) is null) NoticeApps.Add(listed);

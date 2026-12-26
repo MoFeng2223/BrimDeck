@@ -194,13 +194,15 @@ In the "Default" style a new prompt shows as text only, and a finished turn, an 
 
 Each moment's "Send a sample" button sends the island an example notice of that moment, to see how it looks.
 
-"Restore page defaults" puts the style being shown back as described above, puts every "Island only" item back to "Notice only", and restores the layout and the items of the session figures. Tools that are on stay on, and the styles you made are kept.
+"Restore page defaults" puts every style back as described above, puts every "Island only" item back to "Notice only", and restores the layout and the items of the session figures. Tools that are on stay on, and the styles you made are kept.
 
 ## Collapsed row
 
 The notch and the capsule's "Notices" part shows the agents' sessions too by default: a round icon for each active session, the tool's own program icon (its first letter when its desktop app is not installed); a tool with several sessions shows its icon once for each, at most 5 icons in all, the session that most needs you at the right. Each icon's ring shows its own session's state: turning blue while it works; yellow, with a small shake and a "!" or "?", while it waits for an approval or an answer; green with a tick once done. The words after them say what the sessions are doing: how long the only working session has run, or how many work or wait. Nothing shows without an active session. Clicking it opens the notices page.
 
 You can switch Collapsed off for Notices in Settings › Features, or drag it to another place under "Order"; under Settings › Notices › While collapsed you can switch off "Show agent sessions", or switch on "Stack with the app icons" to stack the sessions' icons with the unread notices' app icons in one group. A finished session shows for 10 minutes; a working session that sends nothing for 30 minutes counts as ended.
+
+Agents go on and off with Notices: with both Collapsed and Expanded off for Notices in every profile, BrimDeck no longer follows the sessions or reads the tools' records on this PC, and approvals and questions are answered in the tools. The tools' switches and installed hooks stay as they are and work again once notices are back on.
 
 ## Connecting other tools
 

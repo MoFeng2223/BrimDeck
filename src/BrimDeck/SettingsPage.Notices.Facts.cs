@@ -21,6 +21,8 @@ public sealed partial class SettingsWindow
     private static Task<bool> s_bannerWrites = Task.FromResult(true);
     // What went wrong with an application's banner switch, by application id.
     private readonly Dictionary<string, string> _bannerNotes = new(StringComparer.OrdinalIgnoreCase);
+    // Counts the changes of each application's switch: what comes of an earlier one is no longer said.
+    private readonly Dictionary<string, int> _bannerChanges = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _bannersAsked = new(StringComparer.OrdinalIgnoreCase);
     // The reading under way: a later one, a change or the page's leaving makes its answer void.
     private int _factsRound;
@@ -74,12 +76,13 @@ public sealed partial class SettingsWindow
     {
         if (Center is not { } center) return;
         var registry = center.BannerRegistry; _factsRound++;
+        int change = _bannerChanges[appId] = _bannerChanges.GetValueOrDefault(appId) + 1;
         s_banners[appId] = shown; _bannerNotes.Remove(appId); RefreshRows();
         var write = s_bannerWrites = s_bannerWrites.ContinueWith(_ => NoticeBanners.SetShown(registry, appId, shown), TaskScheduler.Default);
         bool stays = await write;
-        if (!ReferenceEquals(write, s_bannerWrites)) return;
-        if (!stays) _bannerNotes[appId] = shown ? Loc.T("未能打开系统横幅，请在 Windows 设置中打开", "The system banner could not be turned on; turn it on in Windows Settings") : Loc.T("未能关闭系统横幅，请在 Windows 设置中关闭", "The system banner could not be turned off; turn it off in Windows Settings");
-        ReadNoticeFacts();
+        if (!stays && change == _bannerChanges[appId]) _bannerNotes[appId] = shown ? Loc.T("未能打开系统横幅，请在 Windows 设置中打开", "The system banner could not be turned on; turn it on in Windows Settings") : Loc.T("未能关闭系统横幅，请在 Windows 设置中关闭", "The system banner could not be turned off; turn it off in Windows Settings");
+        // Read once the last of the writes is through.
+        if (ReferenceEquals(write, s_bannerWrites)) ReadNoticeFacts();
     }
 
     // Builds the elements of a long list: the first ones at once, the rest a few at a time between other work, so that the window

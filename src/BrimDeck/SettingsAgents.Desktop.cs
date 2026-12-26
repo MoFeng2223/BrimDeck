@@ -23,7 +23,8 @@ public sealed partial class SettingsWindow
     internal Func<HookState> DoubaoPluginState = () => DoubaoPlugin.AccountState(DesktopDataDirectories.Paths());
     internal Func<bool> BrimFindable = BrimCommand.Findable;
 
-    // Doubao runs brim from its plugin, so it needs brim.exe as the hooks do; and not while its plugin is being installed.
+    // Doubao runs brim from its plugin, so turning it on needs brim.exe as the hooks do (turning it off does not); and not while its
+    // plugin is being installed.
     private static bool DesktopSwitchable(DesktopAgent tool, bool brim)
         => tool.Kind != DesktopAgentKind.AccountPlugin || brim && !DoubaoBusy;
 
@@ -34,7 +35,7 @@ public sealed partial class SettingsWindow
         lines.Children.Add(row);
         return AgentRow(tool.Id, tool.Id, tool.Name, tool.Name, row, lines,
             [AgentAnswers(row, tool.Id, tool.Name, tool.Approvals, tool.Questions, null)],
-            () => S.AgentDesktopOn.Contains(tool.Id), () => DesktopSwitchable(tool, brim),
+            () => S.AgentDesktopOn.Contains(tool.Id), () => DesktopSwitchable(tool, brim || S.AgentDesktopOn.Contains(tool.Id)),
             () => DesktopStatus(tool, S.AgentDesktopOn.Contains(tool.Id)), value => TurnDesktop([tool], value, one: true));
     }
 
@@ -149,12 +150,12 @@ public sealed partial class SettingsWindow
     // The account's plugins are read again first: with BrimDeck's among them there is nothing to install.
     private async void TurnDoubaoOn(DesktopAgent doubao, bool one, bool all)
     {
-        if (!_agentBusy.TryAdd(doubao.Id, true)) return;
-        _agentVersions[doubao.Id] = _agentVersions.GetValueOrDefault(doubao.Id) + 1; RefreshAgentRows([doubao.Id]);
+        if (!s_agentBusy.TryAdd(doubao.Id, true)) return;
+        s_agentVersions[doubao.Id] = s_agentVersions.GetValueOrDefault(doubao.Id) + 1; RefreshAgentRows([doubao.Id]);
         var state = await Task.Run(DoubaoPluginState);
-        s_doubaoState = state; _agentBusy.Remove(doubao.Id); _agentVersions[doubao.Id]++;
+        s_doubaoState = state; s_agentBusy.Remove(doubao.Id); s_agentVersions[doubao.Id] = s_agentVersions.GetValueOrDefault(doubao.Id) + 1;
         if (state != HookState.Missing) { TurnDesktopOn([doubao]); if (one) _agentOpen.Add(doubao.Id); }
-        RefreshAgentRows([doubao.Id]);
+        TellAgents([doubao.Id]);
         // Nothing is asked of a user who has gone elsewhere meanwhile.
         if (state == HookState.Missing && IsVisible && _at.Page == SettingsPage.Agents) AskInstallDoubao(all);
     }
@@ -248,7 +249,7 @@ public sealed partial class SettingsWindow
         };
         // What is left opens at once: the one step in Doubao, or how to upload by hand.
         _agentOpen.Add(DesktopAgents.Doubao);
-        RefreshAgentRows([DesktopAgents.Doubao]);
+        TellAgents([DesktopAgents.Doubao]);
     }
 
     private async void ShowDoubaoZip()
@@ -270,7 +271,7 @@ public sealed partial class SettingsWindow
         var (problem, findable) = await Task.Run(() => (BrimCommand.AddForUser(), BrimFindable()));
         if (s_agentPlaces is { } places) s_agentPlaces = places with { Findable = findable };
         _agentOpen.Add(DesktopAgents.Doubao);
-        RefreshAgentRows([DesktopAgents.Doubao]);
+        TellAgents([DesktopAgents.Doubao]);
         if (problem is not null && _at.Page == SettingsPage.Agents) Toast(Loc.T("无法修改 PATH：", "PATH could not be changed: ") + problem);
     }
 }

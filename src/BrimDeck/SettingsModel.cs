@@ -30,6 +30,8 @@ internal sealed class PageSpec
     public Func<string, SubSpec?>? MakeSub { get; init; }
     // The pages MakeSub can make now, for search.
     public Func<IEnumerable<(string Id, string Title)>>? MadeSubs { get; init; }
+    // Whether they are pages to open. Otherwise they only describe what the page shows one at a time, for restoring all of it.
+    public bool SubsOpen { get; init; } = true;
     // The feature this page sets up; while it is off its rows are unavailable, which one line at the top of the page says.
     public SettingsPage? Feature { get; init; }
     // What restoring the page's defaults leaves as it is, said in the question before it.
@@ -170,7 +172,9 @@ internal sealed class RowSpec(string id, string title)
     public string Section { get; set; } = "";
     public string? Sub { get; set; }
     // The section's title inside a page below, and what tells rows of the same name apart in search and in lists of changes.
-    public string? Of { get; set; }
+    public string? Of { get => _ofNow?.Invoke() ?? _of; set => _of = value; }
+    private string? _of;
+    private Func<string?>? _ofNow;
 
     public RowSpec Help(string text) { HelpText = () => text; return this; }
     public RowSpec Help(Func<string> text) { HelpText = text; return this; }
@@ -194,6 +198,7 @@ internal sealed class RowSpec(string id, string title)
     { Shown = shown; if (row is not null || reason is not null) ShownNeed = new(shown, row, reason); return this; }
     public RowSpec RevealBy(Action reveal) { Reveal = reveal; return this; }
     public RowSpec Kind(string name) { Of = name; return this; }
+    public RowSpec Kind(Func<string?> name) { _ofNow = name; return this; }
     public RowSpec Message(Func<RowMessage?> message) { MessageNow = message; return this; }
     // The words of the present value and of the default, in lists of what a restore changes and beside the restore button.
     public RowSpec Now(Func<string> text) { ValueNow = text; return this; }

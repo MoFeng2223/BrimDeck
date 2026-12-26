@@ -100,8 +100,8 @@ public sealed partial class SettingsWindow
                         // 0: the notices are kept in memory only.
                         ListRow("nHistory", Loc.T("通知保留时间", "Keep notices for"), [(0, Loc.T("退出时清空", "Until exit")), (1, Loc.T("1 小时", "1 hour")), (24, Loc.T("1 天", "1 day")), (72, Loc.T("3 天", "3 days")), (168, Loc.T("7 天", "7 days")), (720, Loc.T("30 天", "30 days"))],
                             s => s.NoticeHistory ? s.NoticeHistoryHours : 0, (s, v) => { s.NoticeHistory = v > 0; if (v > 0) s.NoticeHistoryHours = v; }).Words("历史", "历史记录", "隐私", "保留时间", "history")
-                            .Help(Loc.T("最多保留 500 条。", "At most 500 are kept.")).Message(HistoryTrouble),
-                        ButtonRow("nClear", Loc.T("清空通知记录", "Clear the notice history"), new RowButton(Loc.T("清空", "Clear"), ClearNotices, Enabled: () => Kept > 0, NameNow: () => Loc.T($"清空（{Kept} 条）", $"Clear ({Kept})"))).Under().Words("删除记录", "清空通知历史"),
+                            .Help(Loc.T("最多保留 500 条。缩短保留时间后，超出时间的通知约 30 秒后删除。", "At most 500 are kept. After you choose a shorter time, older notices are deleted about 30 seconds later.")).Message(HistoryTrouble),
+                        ButtonRow("nClear", Loc.T("清空通知记录", "Clear the notice history"), new RowButton(Loc.T("清空", "Clear"), ClearNotices, Enabled: () => Kept + KeptSessions > 0, NameNow: () => Loc.T("清空", "Clear") + (KeptSessions == 0 ? Loc.T($"（{Kept} 条）", $" ({Kept})") : Loc.T($"（{KeptWords()}）", $" ({KeptWords()})")))).Under().Words("删除记录", "清空通知历史"),
                         SwitchRow("nCode", Loc.T("识别验证码", "Recognize verification codes"), s => s.NoticeCodeCopy, (s, v) => s.NoticeCodeCopy = v).Refresh(DeckRefresh.Notices).Words("复制验证码", "短信验证码", "copy code")
                             .Help(Loc.T("识别邮件和应用通知里的验证码，在岛上和通知页提供“复制验证码”按钮。", "Recognizes a verification code in mail and app notices and offers a Copy code button on the island and the notices page.")),
                         SwitchRow("nCodeHide", Loc.T("遮住验证码", "Hide verification codes"), s => s.NoticeCodes, (s, v) => s.NoticeCodes = v).Refresh(DeckRefresh.Notices).Under().Need(s => s.NoticeCodeCopy, "nCode").Words("隐藏验证码")
@@ -130,6 +130,10 @@ public sealed partial class SettingsWindow
     }
 
     private int Kept => Center?.Hub.Notices.Count ?? 0;
+    // The coding agents' sessions kept with the notices; those at work or waiting for the user are not cleared.
+    private int KeptSessions => _app.Agents?.RecordCount ?? 0;
+    private string KeptWords() => string.Join(Loc.T("、", " and "), new[] { Kept > 0 ? Loc.T($"{Kept} 条通知", Loc.Count(Kept, "notice", "notices")) : "",
+        KeptSessions > 0 ? Loc.T($"{KeptSessions} 个 Agent 会话", Loc.Count(KeptSessions, "agent session", "agent sessions")) : "" }.Where(words => words.Length > 0));
 
     // The page the panel opens on when no notice asks for its own ("每次打开时显示").
     private string UsualPage() => S.DefaultPage switch
@@ -223,8 +227,8 @@ public sealed partial class SettingsWindow
 
     private void ClearNotices()
     {
-        if (Center is not { } center || !Confirm(Loc.T("清空通知记录", "Clear the notice history"), Loc.T($"将删除 BrimDeck 保存的 {Kept} 条通知，Windows 通知中心不受影响。",
-            Kept == 1 ? "This deletes the notice BrimDeck keeps. Windows' notification center is not affected." : $"This deletes the {Kept} notices BrimDeck keeps. Windows' notification center is not affected."), Loc.T("清空", "Clear"))) return;
+        if (Center is not { } center || !Confirm(Loc.T("清空通知记录", "Clear the notice history"), Loc.T($"将删除 BrimDeck 保存的 {KeptWords()}，Windows 通知中心不受影响。", $"This deletes what BrimDeck keeps: {KeptWords()}. Windows' notification center is not affected.")
+            + (_app.Agents?.Count > KeptSessions ? Loc.T("正在运行或等待处理的 Agent 会话会保留。", " Agent sessions that are working or waiting for you are kept.") : ""), Loc.T("清空", "Clear"))) return;
         center.Clear(); _app.Agents?.ClearRecords(); RefreshRows(); Toast(Loc.T("已清空", "Cleared"));
     }
 

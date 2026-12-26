@@ -23,6 +23,8 @@ internal sealed partial class NoticeCenter : IDisposable
     // A change waits this long before it is saved; a task's progress or notices marked viewed wait longer (perf-7).
     private static readonly TimeSpan SaveDelay = TimeSpan.FromSeconds(2), MinorSaveDelay = TimeSpan.FromSeconds(12);
     private readonly DispatcherTimer _maintenance = new() { Interval = TimeSpan.FromMinutes(10) };
+    // Drops what a shorter retention leaves out, once it holds (NoticeHub.Retain).
+    private readonly DispatcherTimer _shorten = new();
     // While notices are held back, checks every 15 seconds whether presentation mode or the pause has ended (neither raises an event).
     private readonly DispatcherTimer _quietCheck = new() { Interval = TimeSpan.FromSeconds(15) };
     // Ending a quiet spell waits for the Windows source to read its list once more (at most this long), so notices that
@@ -125,6 +127,7 @@ internal sealed partial class NoticeCenter : IDisposable
         _saveTimer.Tick += (_, _) => { _saveTimer.Stop(); _ = SaveAsync(); };
         // A file that could not be reached at start-up is read once it can be (core-M4).
         _maintenance.Tick += (_, _) => { Hub.Prune(DateTimeOffset.UtcNow); if (_droppedPending > 0) LogDropped(); UpdateQuiet(); if (HistoryState is NoticeHistoryState.Unavailable or NoticeHistoryState.Denied) LoadHistory(); };
+        _shorten.Tick += (_, _) => { _shorten.Stop(); Hub.EndRetentionWait(); Hub.Prune(DateTimeOffset.UtcNow); };
         _quietCheck.Tick += (_, _) => UpdateQuiet();
         _resumeLimit.Tick += (_, _) => FinishResume(int.MaxValue);
         _timeDue = new PromptTimer(_dispatcher, FireDue);
@@ -167,7 +170,7 @@ internal sealed partial class NoticeCenter : IDisposable
         _enabled = settings.NoticesEnabled;
         // BrimDeck's command line reaches it whenever it runs; with notices off only its notices are refused (HandlePipeAsync).
         if (_pipe is null) { _pipe = new NoticePipeServer(HandlePipeAsync) { Failed = Log }; _pipe.Start(); }
-        Hub.Retention = TimeSpan.FromHours(settings.NoticeHistoryHours);
+        Retain(TimeSpan.FromHours(settings.NoticeHistoryHours));
         Hub.MaxCount = NoticeHub.DefaultMaxCount;
         UseHistoryFolder(settings);
         if (!_enabled)
@@ -205,6 +208,16 @@ internal sealed partial class NoticeCenter : IDisposable
         ScheduleDue();
         SyncLoop();
         Changed?.Invoke();
+    }
+
+    // How long the notices are kept, the coding agents' sessions with them (AgentCenter.Keep). At start-up it holds at once.
+    private void Retain(TimeSpan retention)
+    {
+        if (_history is null) Hub.Retention = retention;
+        _shorten.Stop();
+        if (Hub.Retain(retention, DateTimeOffset.UtcNow) is not { } at) return;
+        var wait = at - DateTimeOffset.UtcNow;
+        _shorten.Interval = wait > TimeSpan.Zero ? wait : TimeSpan.FromMilliseconds(1); _shorten.Start();
     }
 
     // The taskbar flash source (ChatFlash): a hook window while a chat it watches is listed, nothing at all otherwise.
@@ -371,8 +384,8 @@ internal sealed partial class NoticeCenter : IDisposable
             if (windows is not null && !await windows) reply.Detail = WindowsKept;
             return new(reply);
         }
-        // An agent's session state shows on the collapsed row whether or not notices are on. Its reply may wait for the copy of
-        // the icon the report names (AgentCenter), so that what the hook sends next shows with it.
+        // An agent's session state goes with the notices: with them off, its tool works as without BrimDeck. Its reply may wait
+        // for the copy of the icon the report names (AgentCenter), so that what the hook sends next shows with it.
         if (message.Type == NoticeTypes.Agent)
         {
             // A report that names a distribution came from it through the Windows helper (its agent not running): it is that
@@ -381,6 +394,7 @@ internal sealed partial class NoticeCenter : IDisposable
             if (!string.IsNullOrWhiteSpace(message.Distro)) message.Env = NoticeIntake.FromDistro(message.Env, message.Distro.Trim());
             var reported = await _dispatcher.InvokeAsync(() =>
                 _disposed ? Task.FromResult(NoticeProtocol.Reply(NoticeResults.Rejected, "shutting-down", message.EventId))
+                : !_enabled ? Task.FromResult(NoticeProtocol.Reply(NoticeResults.Rejected, "notices-off", message.EventId))
                 : AgentReport is not { } report ? Task.FromResult(NoticeProtocol.Reply(NoticeResults.Rejected, "unknown-type", message.EventId))
                 : !Admit("agent") ? Task.FromResult(NoticeProtocol.Reply(NoticeResults.Rejected, "rate-limited", message.EventId))
                 : report(message));
@@ -1609,6 +1623,8 @@ internal sealed partial class NoticeCenter : IDisposable
         _feishu?.Dispose(); _feishu = null;
         _feishuCalls?.Dispose(); _feishuCalls = null;
         _windows.Dispose(); _wsl.Dispose();
+        // A shorter retention still waiting holds before the last save.
+        _shorten.Stop(); if (Hub.EndRetentionWait()) Hub.Prune(DateTimeOffset.UtcNow);
         _disposed = true;
         // BrimDeck exits: the senders that wait hear nothing more (their connections end with the pipe), and no timer of
         // theirs fires afterwards.

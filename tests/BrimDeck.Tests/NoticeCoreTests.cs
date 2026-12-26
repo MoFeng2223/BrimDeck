@@ -351,6 +351,9 @@ internal static class NoticeCoreTests
         bool showsStrip = strip.ShowsNotices(CompactStyle.Capsule) && !strip.ShowsNotices(CompactStyle.Notch) && !strip.ShowsAgents(CompactStyle.Line);
         strip.NotchNotices = true;
         bool agentsOn = strip.ShowsAgents(CompactStyle.Notch);
+        // An indicator that opens the panel, its page off: the notices are off, and the agents with them, in a form opened by a rule too.
+        var off = new DeckSettings { Style = CompactStyle.Line, LineOpens = IndicatorOpens.Panel, NoticesPage = false, NotchNotices = true, NoticeStripAgents = true };
+        agentsOn &= !off.NoticesOn && !off.ShowsAgents(CompactStyle.Notch);
         strip.NoticeStripAgents = false;
         var order = CompactParts.Normalize([CompactPart.Rings, CompactPart.Agents]);
         check("Pages: visibility, compact strip switches, and CompactPart.Notices/Agents order normalization",
@@ -395,6 +398,9 @@ internal static class NoticeCoreTests
         var weComOff = SettingsMigrations.Read("""{"AppVersion":"1.4.3","NoticeAppsListed":true,"NoticeApps":[{"Key":"flash:wecom","Name":"企业微信","Enabled":false}]}""");
         var full = new DeckSettings { NoticeAppsListed = true, NoticeApps = [.. Enumerable.Range(0, 500).Select(i => new NoticeAppRule { Key = "windows:" + i })] };
         full.Normalize(); full.Normalize();
+        var roomy = new DeckSettings { NoticeApps = [.. full.NoticeApps.Take(DeckSettings.MaxNoticeRules - 1)] };
+        check("Settings: a source without a rule finds the list full at its limit, one with a rule never",
+            full.NoticeApps.Count == DeckSettings.MaxNoticeRules && NoticeSourceRules.Full(full, "windows:new") && !NoticeSourceRules.Full(full, full.NoticeApps[^1].Key) && !NoticeSourceRules.Full(roomy, "windows:new"));
         var asideRead = SettingsMigrations.Read("""{"AppVersion":"1.3.3","NoticeApps":[{"Key":"flash:wechat","ReadContent":true,"SavedStyles":{"Flash":{"Seconds":5}}},{"Key":"flash:dingtalk","Styles":{},"SavedStyles":{},"Calls":false}]}""");
         check("Settings: default apps/Clock migration preserves user edits, saved styles, and Calls flag",
             populated && older.NoticeRule("windows:QQ") is null

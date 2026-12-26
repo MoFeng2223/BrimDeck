@@ -26,7 +26,8 @@ public sealed partial class SettingsWindow
             Icon = "M8 4.5V1.8H5.3M3.8 4.5H12.2A1.8 1.8 0 0 1 14 6.3V12.2A1.8 1.8 0 0 1 12.2 14H3.8A1.8 1.8 0 0 1 2 12.2V6.3A1.8 1.8 0 0 1 3.8 4.5ZM.9 9.5H2M14 9.5H15.1M6 8.3V10.3M10 8.3V10.3",
             Feature = SettingsPage.Notices, Words = [.. names, "Hooks", "审批", "AI 编程", "AI 编程工具", "approvals", "coding tools"],
             Keeps = Loc.T("恢复默认不会关闭已开启的工具，也不会删除新建的样式。", "The tools turned on stay on, and the styles you made are kept."),
-            Left = () => { ClearAgentRows(); LeaveMoments(); },
+            Entered = WatchAgentChanges, Left = () => { ClearAgentRows(); LeaveMoments(); },
+            MakeSub = AgentStyleSub, MadeSubs = AgentStyleSubs, SubsOpen = false,
             Sections =
             [
                 new()

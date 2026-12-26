@@ -72,8 +72,9 @@ public sealed partial class SettingsWindow
         var targets = AgentTargets(); var desktop = DesktopTools();
         _agentRows.Clear(); _agentHosts.Clear(); _agentPlaces.Clear(); _agentGrids.Clear(); _agentSeenRows.Clear(); _agentsToMake.Clear();
         if (!_agentFactsFresh) ReadAgents(targets, desktop);
+        _agentsUnsettled = [.. targets.Where(target => StateOf(target) is null || s_agentBusy.ContainsKey(target.Key)).Select(target => target.Key), .. desktop.Where(tool => tool.Id == DesktopAgents.Doubao && (s_doubaoState is null || DoubaoBusy || s_agentBusy.ContainsKey(tool.Id))).Select(tool => tool.Id)];
         bool brim = s_agentPlaces?.Brim != false;
-        foreach (var target in targets) if (StateOf(target) == HookState.Unreadable || _agentProblems.ContainsKey(target.Key)) _agentOpen.Add(target.Key);
+        foreach (var target in targets) if (StateOf(target) == HookState.Unreadable || s_agentProblems.ContainsKey(target.Key)) _agentOpen.Add(target.Key);
         var table = new StackPanel();
         void Add(FrameworkElement element, bool line = true)
         {
@@ -84,7 +85,7 @@ public sealed partial class SettingsWindow
         void AddTools(IEnumerable<AgentTarget> tools, bool showUser) { foreach (var target in tools) AddTool(target.Harness.Rows.Count, () => AgentToolRow(target, brim, showUser)); }
         if (!brim)
         {
-            var missing = TextLine(Loc.T("BrimDeck 目录中没有 brim.exe，无法开启。请重新安装 BrimDeck。", "brim.exe is missing from BrimDeck’s folder, so no tool can be turned on. Reinstall BrimDeck."), 12.5, _palette.Negative);
+            var missing = TextLine(Loc.T("BrimDeck 目录中没有 brim.exe，无法开启工具，已开启的工具仍可以关闭。请重新安装 BrimDeck。", "brim.exe is missing from BrimDeck’s folder, so no tool can be turned on; those that are on can still be turned off. Reinstall BrimDeck."), 12.5, _palette.Negative);
             missing.TextWrapping = TextWrapping.Wrap; missing.Margin = new Thickness(0, 4, 0, 8);
             Add(missing);
         }
@@ -218,10 +219,11 @@ public sealed partial class SettingsWindow
     {
         var head = AgentGrid(36);
         TextBlock Title(string words) { var title = TextLine(words, 12, TextSecondary); title.HorizontalAlignment = HorizontalAlignment.Left; title.VerticalAlignment = VerticalAlignment.Center; return title; }
-        bool Available(AgentTarget t) => (t.IsWsl || brim) && StateOf(t) is not null && !_agentBusy.ContainsKey(t.Key);
-        IEnumerable<AgentTarget> Hooks(bool on) => found.Where(t => IsOn(StateOf(t)) != on && Available(t));
-        List<DesktopAgent> Clients(bool on) => [.. desktop.Where(tool => S.AgentDesktopOn.Contains(tool.Id) != on && DesktopSwitchable(tool, brim))];
-        IEnumerable<AgentTarget> Outdated() => found.Where(t => StateOf(t) == HookState.Outdated && Available(t) && !_agentProblems.ContainsKey(t.Key));
+        // The hooks run brim.exe; taking them out again does not need it.
+        bool Available(AgentTarget t, bool on) => (t.IsWsl || brim || !on) && StateOf(t) is not null && !s_agentBusy.ContainsKey(t.Key);
+        IEnumerable<AgentTarget> Hooks(bool on) => found.Where(t => IsOn(StateOf(t)) != on && Available(t, on));
+        List<DesktopAgent> Clients(bool on) => [.. desktop.Where(tool => S.AgentDesktopOn.Contains(tool.Id) != on && DesktopSwitchable(tool, brim || !on))];
+        IEnumerable<AgentTarget> Outdated() => found.Where(t => StateOf(t) == HookState.Outdated && Available(t, true) && !s_agentProblems.ContainsKey(t.Key));
         void TurnAll(bool on)
         {
             TurnAgents(Hooks(on), on);
@@ -316,7 +318,7 @@ public sealed partial class SettingsWindow
         }
         string toggleLabel = target.Wsl is { } wslLabel ? $"{harness.Name} (WSL · {wslLabel.Distro})" : harness.Name;
         return AgentRow(target.Key, target.SeenKey, harness.Name, toggleLabel, row, lines, answers,
-            () => StateOf(target) is { } state ? IsOn(state) : null, () => target.IsWsl || brim,
+            () => StateOf(target) is { } state ? IsOn(state) : null, () => target.IsWsl || brim || IsOn(StateOf(target)),
             () => StateOf(target) is { } state ? AgentStatus(target, state) : AgentUnread, value => TurnAgents([target], value, one: true));
     }
 
@@ -378,12 +380,12 @@ public sealed partial class SettingsWindow
         bool updating = false, shownOnce = false; bool? shown = null;
         void Refresh(bool again)
         {
-            bool? known = isOn(); bool on = known == true, busy = _agentBusy.ContainsKey(key);
+            bool? known = isOn(); bool on = known == true, busy = s_agentBusy.ContainsKey(key);
             // A refresh of the whole page: only what the settings changed meanwhile.
             if (!again && shown == on) { foreach (var fill in answers) fill(on); return; }
             updating = true; bool arrived = toggle.Visibility != Visibility.Visible && known is not null;
             toggle.Visibility = known is null && !busy ? Visibility.Hidden : Visibility.Visible;
-            toggle.IsChecked = _agentBusy.GetValueOrDefault(key, on);
+            toggle.IsChecked = s_agentBusy.GetValueOrDefault(key, on);
             toggle.IsEnabled = enabled();
             toggle.IsHitTestVisible = !busy;
             updating = false;
@@ -416,7 +418,7 @@ public sealed partial class SettingsWindow
         void Changed(object sender, RoutedEventArgs e)
         {
             if (updating) return;
-            if (_agentBusy.TryGetValue(key, out bool pending)) { toggle.IsChecked = pending; return; }
+            if (s_agentBusy.TryGetValue(key, out bool pending)) { toggle.IsChecked = pending; return; }
             change(toggle.IsChecked == true);
         }
         toggle.Checked += Changed;
@@ -509,9 +511,15 @@ public sealed partial class SettingsWindow
         }
         string turn = Loc.T(harness.Name[^1] < 128 ? $"在 {harness.Name} 中开始一轮对话。收到会话后，此处显示“已连接”。" : $"在{harness.Name}中开始一轮对话。收到会话后，此处显示“已连接”。",
             $"start a turn in {harness.Name}. Once a session arrives, this shows “Connected”.");
-        if (_agentProblems.TryGetValue(target.Key, out var problem))
-            return new(problem.On ? Loc.T("开启失败", "Could not turn on") : Loc.T("关闭失败", "Could not turn off"), AgentDot.Bad,
-                [Paragraph(problem.Reason), Muted(FileName()), CardButtons(CardButton(Loc.T("重试", "Try again"), () => TurnAgents([target], problem.On, one: true)))]);
+        if (s_agentProblems.TryGetValue(target.Key, out var problem))
+        {
+            bool installs = target.IsWsl || !problem.On || s_agentPlaces?.Brim != false;
+            var again = CardButton(Loc.T("重试", "Try again"), () => TurnAgents([target], problem.On, one: true)); again.IsEnabled = installs;
+            List<FrameworkElement> said = [Paragraph(problem.Reason), Muted(FileName()), CardButtons(again)];
+            if (problem.Partly) said.Insert(1, Paragraph(problem.On ? Loc.T("Hooks 只加入了一部分，该工具的会话可能无法完整显示。请重试，或将其关闭。", "Only some of the hooks were added, so the tool’s sessions may not show in full. Try again, or turn the tool off.")
+                : Loc.T("Hooks 只删除了一部分。请重试，或重新开启该工具。", "Only some of the hooks were removed. Try again, or turn the tool on again.")));
+            return new(problem.On ? Loc.T("开启失败", "Could not turn on") : Loc.T("关闭失败", "Could not turn off"), AgentDot.Bad, said);
+        }
         switch (state)
         {
             case HookState.Unreadable:
@@ -519,11 +527,13 @@ public sealed partial class SettingsWindow
                     [Paragraph(Loc.T("设置文件无法读取。BrimDeck 没有修改这个文件，请检查文件内容后重新开启。", "The settings file cannot be read. BrimDeck left it as it is; check its contents, then turn the tool on again.")), Muted(FileName())]);
             case HookState.Outdated:
                 bool plugin = harness.Plugin is not null && harness.Id != "kiro";
+                var renew = CardButton(plugin ? Loc.T("更新插件", "Update plugin") : Loc.T("更新 Hooks", "Update the hooks"), () => TurnAgents([target], on: true, one: true), primary: true);
+                renew.IsEnabled = target.IsWsl || s_agentPlaces?.Brim != false;
                 return new(Loc.T("需要更新", "Needs update"), AgentDot.Caution,
                     [Paragraph(plugin ? Loc.T($"BrimDeck 的插件或安装位置已变化。更新后，{harness.Name} 将使用新版插件。",
                         $"The plugin or BrimDeck’s location changed. Update the plugin for {harness.Name}.")
                         : Loc.T("BrimDeck 的位置或 Hooks 的内容已变化。", "BrimDeck moved or the hooks changed.")),
-                    CardButtons(CardButton(plugin ? Loc.T("更新插件", "Update plugin") : Loc.T("更新 Hooks", "Update the hooks"), () => TurnAgents([target], on: true, one: true), primary: true))]);
+                    CardButtons(renew)]);
             // A distribution whose notices are off says so on its title; its tools have nothing more to say.
             case HookState.Installed when target.NeedsWslNotices(S):
                 return new("");

@@ -41,6 +41,25 @@ public sealed class NoticeHub
     }
 
     public TimeSpan Retention { get; set; } = TimeSpan.FromHours(24);
+    // A shorter retention drops nothing until this long after it was asked for: the settings can take it back meanwhile, with the
+    // button that undoes a restore (shown for six seconds) or by choosing again.
+    public static readonly TimeSpan ShorterAfter = TimeSpan.FromSeconds(30);
+    private (TimeSpan Retention, DateTimeOffset At)? _shorter;
+
+    // Asks for a retention. A longer one holds at once; a shorter one from the time returned on, which Prune goes by.
+    public DateTimeOffset? Retain(TimeSpan retention, DateTimeOffset now)
+    {
+        if (retention >= Retention) { Retention = retention; _shorter = null; }
+        else if (_shorter?.Retention != retention) _shorter = (retention, now + ShorterAfter);
+        return _shorter?.At;
+    }
+    // A shorter retention that still waits holds now (BrimDeck exits). Returns whether one did.
+    public bool EndRetentionWait()
+    {
+        if (_shorter is not { } shorter) return false;
+        Retention = shorter.Retention; _shorter = null;
+        return true;
+    }
     public int MaxCount { get; set; } = DefaultMaxCount;
     // Newest first, by when BrimDeck received them.
     public IReadOnlyList<Notice> Notices => _notices;
@@ -519,6 +538,7 @@ public sealed class NoticeHub
     public bool Prune(DateTimeOffset now, bool notify = true, Notice? keep = null)
     {
         int before = _notices.Count;
+        if (_shorter is { } shorter && now >= shorter.At) EndRetentionWait();
         var limit = now - Retention;
         // A notice ages from its last change (a timer that rang, a stopwatch stopped: core-H1). A reminder BrimDeck still has
         // to give and a stopwatch still running stay past the retention and past the count limit; beyond the limit the oldest

@@ -109,7 +109,9 @@ internal static partial class AgentHookTests
         bool revived = reviving.Apply(Report("started"), T0.AddHours(26)) && reviving.Find("claude", "s1")?.State == AgentState.Started;
         var clearing = new AgentSessions();
         clearing.Apply(Report("working", session: "w"), T0); clearing.Apply(Report("approval", session: "a"), T0); clearing.Apply(Report("done", session: "d"), T0); clearing.Apply(Report("idle", session: "i"), T0);
-        bool clearedRecords = clearing.ClearRecords() && clearing.All.Select(s => s.Id).Order().SequenceEqual(["a", "w"]) && !clearing.ClearRecords();
+        bool clearedRecords = clearing.RecordCount == 2 && clearing.ClearRecords() && clearing.RecordCount == 0 && clearing.All.Select(s => s.Id).Order().SequenceEqual(["a", "w"]) && !clearing.ClearRecords();
+        // The notices switched off: what was at work or waiting rests, how its turn ended unknown.
+        clearedRecords &= clearing.Rest() && clearing.All.All(s => s is { State: AgentState.Idle, Turns: [.., { End: AgentTurnEnd.Unknown }] }) && !clearing.Rest();
         // There is no limit on how many sessions are listed; one the page deleted leaves no notices to take along (AgentCenter).
         for (int i = 0; i < 100; i++) sessions.Apply(Report("working", session: "x" + i), T0.AddSeconds(i));
         bool unlimited = sessions.All.Count == 100 && sessions.TakeDropped().Count == 0 && sessions.Forget("claude", "x10") && sessions.TakeDropped().Count == 0;

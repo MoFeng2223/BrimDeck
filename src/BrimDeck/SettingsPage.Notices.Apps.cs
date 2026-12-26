@@ -166,8 +166,8 @@ public sealed partial class SettingsWindow
         {
             var (source, place) = made; string key = source.Key, name = source.Name; var line = Line(54);
             line.Children.Add(SourceEntry(source));
-            Put(line, 1, TableSwitch(name + " · " + Loc.T("岛上提示", "On the island"), () => NoticeSourceRules.OnIsland(S, key), () => S.NoticeReceives(key), on => Change(s => NoticeSourceRules.SetOnIsland(s, key, name, on), DeckRefresh.Notices)));
-            Put(line, 2, TableSwitch(name + " · " + Loc.T("接收", "Receive"), () => S.NoticeReceives(key), null, on => Change(s => NoticeSourceRules.SetReceives(s, key, name, on), DeckRefresh.Notices)));
+            Put(line, 1, TableSwitch(name + " · " + Loc.T("岛上提示", "On the island"), () => NoticeSourceRules.OnIsland(S, key), () => S.NoticeReceives(key), on => ChangeRule(key, s => NoticeSourceRules.SetOnIsland(s, key, name, on))));
+            Put(line, 2, TableSwitch(name + " · " + Loc.T("接收", "Receive"), () => S.NoticeReceives(key), null, on => ChangeRule(key, s => NoticeSourceRules.SetReceives(s, key, name, on))));
             if (banners)
             {
                 if (HasBanner(key)) { string appId = WindowsId(key)!; Put(line, 3, TableSwitch(name + " · " + Loc.T("系统横幅", "System banner"), () => BannerOn(appId), () => !OffInWindows(key), on => SetBanner(appId, on), () => BannerKnown(appId))); }
@@ -219,6 +219,14 @@ public sealed partial class SettingsWindow
         element.Visibility = shown; if (shown == Visibility.Visible) Soft.Enter(element, 0);
     }
 
+    // Changes a source's rule. A source that has none cannot be given one while the list is full, which is said.
+    private void ChangeRule(string key, Action<DeckSettings> edit) { if (RuleFits(key)) Change(edit, DeckRefresh.Notices); }
+    private bool RuleFits(string key)
+    {
+        if (!NoticeSourceRules.Full(S, key)) return true;
+        RefreshRows(); Toast(NoticeSourceRules.FullText); return false;
+    }
+
     // Takes a source off the list, which gives it back the default settings.
     private void Unlist(string key, string name)
     {
@@ -246,7 +254,8 @@ public sealed partial class SettingsWindow
         }
         if (_sourceSubs.TryGetValue(id, out var described) && described.Title == name) return described;
         string prefix = "na." + key + "."; bool chat = key is WeChatRows.AppKey or DingTalkPopups.AppKey or FeishuBanners.AppKey;
-        RowValue Of(Func<DeckSettings, bool> get, Action<DeckSettings, bool> set, bool standard) { var value = Bind(get, set); value.Default = _ => standard; value.Refresh = DeckRefresh.Notices; return value; }
+        Action<Action> fits = write => { if (RuleFits(key)) write(); };
+        RowValue Of(Func<DeckSettings, bool> get, Action<DeckSettings, bool> set, bool standard) { var value = Bind(get, set); value.Default = _ => standard; value.Refresh = DeckRefresh.Notices; value.Around = fits; return value; }
         RowValue Rule(Func<NoticeAppRule?, bool> get, Action<NoticeAppRule, bool> set, bool standard) => Of(s => get(s.NoticeRule(key)), (s, on) => NoticeSourceRules.Edit(s, key, name, rule => set(rule, on)), standard);
         RowSpec Received(RowSpec row) => row.Need(s => s.NoticeReceives(key), prefix + "recv");
         RowSpec OnIsland(RowSpec row) => Received(row).Need(s => NoticeSourceRules.OnIsland(s, key), prefix + "isl");
@@ -291,7 +300,7 @@ public sealed partial class SettingsWindow
         foreach (var kind in LookKinds(key, name))
         {
             var rows = LookRows(new(prefix + kind.Id + ".", kind.Level, s => kind.Shown(s) && s.NoticeRule(key)?.Styles is { } styles ? kind.Look(styles) : null,
-                (s, edit) => NoticeSourceRules.Edit(s, key, name, rule => { if (rule.Styles is { } styles) edit(kind.Pick(styles)); }), DeckRefresh.Notices), under: false);
+                (s, edit) => EditLook(s, styles => edit(kind.Pick(styles))), DeckRefresh.Notices), under: false);
             foreach (var row in rows) OnIsland(row).NotSearched();
             sections.Add(new()
             {
@@ -304,6 +313,15 @@ public sealed partial class SettingsWindow
                     return send;
                 }
             });
+        }
+        // Restoring the page goes back to the general looks first, which puts the source's own aside: what it restores of them is
+        // written there, so that choosing them again does not bring the old values back.
+        void EditLook(DeckSettings s, Action<NoticeLevelStyles> edit)
+        {
+            if (s.NoticeRule(key) is not { } rule || (rule.Styles ?? rule.SavedStyles) is not { } styles) return;
+            edit(styles);
+            // All of them restored: the next choice starts from the general looks again.
+            if (rule.Styles is null && RowValue.Same(styles, _defaults.NoticeStyles.CopyForApp())) rule.SavedStyles = null;
         }
         int step = 0;
         foreach (var (title, steps, shown) in TurnOnSteps(key))
@@ -458,7 +476,12 @@ public sealed partial class SettingsWindow
         body.Children.Add(new ScrollViewer { Style = (Style)FindResource("SettingsScrollViewer"), Content = list, Height = 320, Margin = new Thickness(0, 10, 0, 0), Focusable = false, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         var said = TextLine("", 12, _palette.Negative); said.TextWrapping = TextWrapping.Wrap; said.Margin = new Thickness(0, 10, 0, 0); said.Visibility = Visibility.Collapsed; AutomationProperties.SetLiveSetting(said, AutomationLiveSetting.Polite); body.Children.Add(said);
         void Say(string text) { said.Text = text; said.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; }
-        void List(string key, string name) => Change(s => { if (s.NoticeRule(key) is null) s.NoticeApps.Add(removed.Remove(key, out var kept) ? kept : new NoticeAppRule { Key = key, Name = name }); });
+        bool List(string key, string name)
+        {
+            if (NoticeSourceRules.Full(S, key)) { Say(NoticeSourceRules.FullText); return false; }
+            Change(s => { if (s.NoticeRule(key) is null) s.NoticeApps.Add(removed.Remove(key, out var kept) ? kept : new NoticeAppRule { Key = key, Name = name }); });
+            return true;
+        }
         FrameworkElement Item(PickItem item)
         {
             var icon = Center is { } center ? NoticeAppIcon(item.Name, item.Icon ?? AppBrandIcons.Fallback(item.Key), 22, center) : NoticeLetter.Plate(item.Name, 22, (Color)ColorConverter.ConvertFromString(_palette.Accent)); icon.Margin = new Thickness(0, 0, 10, 0); icon.VerticalAlignment = VerticalAlignment.Center;
@@ -510,7 +533,8 @@ public sealed partial class SettingsWindow
                 if (BrowseExecutable(Loc.T("选择要添加的应用", "Choose an app to add"), owner) is not { } path) return;
                 if (await Task.Run(() => NoticeSenderIds.ForExecutableAsync(path)) is not { } chosen)
                 { Say(Loc.T("无法确定这个程序发送通知时使用的应用标识。请在它发送过通知后，从“最近发送过通知”中添加。", "The app id this program sends notices under could not be found. Add it from “Sent notices lately” once it has sent a notice.")); return; }
-                string key = NoticeKeys.Windows(chosen.AppId); if (!IsCommonApp(key)) List(key, chosen.Name); Fill();
+                string key = NoticeKeys.Windows(chosen.AppId); if (!IsCommonApp(key) && !List(key, chosen.Name)) return;
+                Fill();
                 Toast(Loc.T($"已添加“{chosen.Name}”", $"{chosen.Name} added"));
             });
             file.Style = (Style)FindResource("SettingsOutlineButton"); file.HorizontalAlignment = HorizontalAlignment.Left; foot.Children.Add(file);

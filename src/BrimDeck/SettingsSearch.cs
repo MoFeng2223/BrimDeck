@@ -96,7 +96,7 @@ public sealed partial class SettingsWindow
         var subs = new Dictionary<(SettingsPage, string), string>();
         foreach (var page in _pages.Values)
         {
-            foreach (var (id, title) in page.Subs.Select(sub => (sub.Id, sub.Title)).Concat(DescribeMade(page, again: false).Select(one => (one.Key, one.Value)))) subs[(page.Id, id)] = title;
+            foreach (var (id, title) in page.Subs.Select(sub => (sub.Id, sub.Title)).Concat(page.SubsOpen ? DescribeMade(page, again: false).Select(one => (one.Key, one.Value)) : [])) subs[(page.Id, id)] = title;
             Add(page.Title, page.Words, page.Group.Length > 0 ? page.Group : Loc.T("设置", "Settings"), () => Go(new(page.Id)), 12);
             foreach (var section in page.Sections) if (section.Title.Length > 0 && section.Shown?.Invoke(S) != false) Add(section.Title, [.. section.Words, .. EarlierNames(page.Id + "/" + section.Id)], page.Title, () => Go(new(page.Id, section.Id)), 6);
             foreach (var ((_, id), title) in subs.Where(one => one.Key.Item1 == page.Id))
