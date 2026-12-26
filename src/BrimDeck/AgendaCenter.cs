@@ -118,6 +118,9 @@ internal sealed class AgendaCenter : IDisposable
     private NoticeCenter? _notices;
     // The clock reminders are worked out by, in the zone of the book's times; the README renderer may set another.
     public Func<DateTime> Clock { get; set; }
+    // Whether the planner is on in any panel or in the profile in use. Switched off, it reminds of nothing and leaves the to-dos on their days.
+    public Func<bool> Wanted { get; set; } = () => (Application.Current as App)?.FeatureOn(SettingsPage.Planner) != false;
+    private bool MovesTodos => Habits.AgendaLeftTodos == AgendaLeftTodos.Move && Wanted();
 
     // apart: the planner is kept in a folder of its own (DataHome); it is read only once that folder is there.
     public AgendaCenter(string dataFolder, Dispatcher dispatcher) : this(dataFolder, dispatcher, false) { }
@@ -289,7 +292,7 @@ internal sealed class AgendaCenter : IDisposable
         var next = Notices is not null ? AgendaReminders.Next(Reminding, now) : null;
         if (Notices is not null)
             foreach (var (_, _, at, _) in _snoozed) if (next is null || at < next) next = at;
-        if (Habits.AgendaLeftTodos == AgendaLeftTodos.Move && Book.Todos.Any(todo => !todo.Done && todo.Day is not null))
+        if (MovesTodos && Book.Todos.Any(todo => !todo.Done && todo.Day is not null))
         {
             var midnight = AgendaTime.Midnight(DateOnly.FromDateTime(now).AddDays(1)).AddSeconds(1);
             if (next is null || midnight < next) next = midnight;
@@ -304,7 +307,7 @@ internal sealed class AgendaCenter : IDisposable
     private bool Give(NoticeCenter notices, AgendaEvent time, DateTime at, DateTime now)
     {
         bool ended = time.AllDay ? time.LastDay < DateOnly.FromDateTime(now) : time.End <= now;
-        if (ended || (Application.Current as App)?.FeatureOn(SettingsPage.Planner) == false) return false;
+        if (ended || !Wanted()) return false;
         notices.Post(AgendaReminders.Notice(time, now, missed: now - at > NoticeClock.MissedLimit, _zone, Habits.AgendaSnoozeMinutes));
         return true;
     }
@@ -341,7 +344,7 @@ internal sealed class AgendaCenter : IDisposable
 
     // ---- To-dos left on earlier days ----
 
-    // The settings changed: switched to Move, what is left moves now.
+    // The settings or the panels' profiles changed: switched to Move, or the planner switched on again, what is left moves now.
     public void ApplySettings()
     {
         _movedOn = null;
@@ -352,7 +355,7 @@ internal sealed class AgendaCenter : IDisposable
     // With AgendaLeftTodos.Move, once a day: the unfinished to-dos of earlier days become today's.
     private void MoveLeftTodos()
     {
-        if (_disposed || !_loaded || Habits.AgendaLeftTodos != AgendaLeftTodos.Move) return;
+        if (_disposed || !_loaded || !MovesTodos) return;
         var today = DateOnly.FromDateTime(Clock());
         if (_movedOn == today) return;
         _movedOn = today;

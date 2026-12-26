@@ -10,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using BrimDeck;
 using BrimDeck.Core;
+using BrimDeck.Core.Agenda;
 using BrimDeck.Core.Agents;
 using BrimDeck.Core.Notices;
 using BrimDeck.Native;
@@ -219,6 +220,11 @@ internal static partial class SettingsSwitchChecks
             CheckPaused(app, notices, prices);
             CheckRestores(window);
             CheckRules();
+            CheckFeatureOff(app, window, settings);
+            CheckPlannerOff();
+            CheckPlayers(window, settings);
+            CheckDisplays(app, window, settings);
+            CheckAddCity(window);
             CheckPlaces(window);
             CheckPriceSearch(window, prices);
             CheckCloudyError(app, window);
@@ -680,6 +686,102 @@ internal static partial class SettingsSwitchChecks
         Check(On(SettingsPage.Monitor, true) && On(SettingsPage.Monitor, false, CompactPart.Monitor) && !On(SettingsPage.Monitor, false) && On(SettingsPage.Music, false, CompactPart.Equalizer), "A feature does not follow its switches.");
         Check(!On(SettingsPage.Planner, false, CompactPart.Agenda) && !On(SettingsPage.Shelf, false, CompactPart.Transfer), "A collapsed part that needs its page keeps the feature on without it.");
         Check(On(SettingsPage.Notices, false, CompactPart.Notices, CompactStyle.Line, IndicatorOpens.Notch) && !On(SettingsPage.Notices, false, CompactPart.Notices, CompactStyle.Line), "Notices count as on where nothing shows them.");
+    }
+
+    private static object? Call(SettingsWindow window, string name, params object?[] args) => typeof(SettingsWindow).GetMethod(name, Fields | BindingFlags.Static)!.Invoke(window, args);
+    private static RowSpec Row(SettingsWindow window, string id) => ((Dictionary<string, RowSpec>)typeof(SettingsWindow).GetField("_rows", Fields)!.GetValue(window)!)[id];
+    private static string? NeedOf(SettingsWindow window, string row) => ((RowNeed?)Call(window, "Blocked", Row(window, row), 0))?.Row;
+
+    // The weather is located while it is on in a panel or in the profile in use, and what is under way ends once it is off.
+    private static void CheckFeatureOff(App app, SettingsWindow window, DeckSettings settings)
+    {
+        var deck = (MainWindow)RuntimeHelpers.GetUninitializedObject(typeof(MainWindow)); typeof(MainWindow).GetField("_app", Fields)!.SetValue(deck, app); Set(app, "Deck", deck);
+        typeof(App).GetField("_otherDecks", Fields)!.SetValue(app, new Dictionary<string, MainWindow>());
+        bool Locates() => (bool)typeof(SettingsWindow).GetProperty("LocatesWeather", Fields)!.GetValue(window)!;
+        var under = typeof(SettingsWindow).GetField("_weatherLocate", Fields)!; var weather = Features.All.Single(feature => feature.Part == CompactPart.Weather);
+        using var stop = new CancellationTokenSource(); under.SetValue(window, stop);
+        settings.WeatherPage = false; weather.SetPart(settings, true); Call(window, "StopUnwantedLocating");
+        Check(Locates() && !stop.IsCancellationRequested, "The weather shown only while collapsed is not located.");
+        weather.SetPart(settings, false); Call(window, "StopUnwantedLocating");
+        Check(!Locates() && stop.IsCancellationRequested && under.GetValue(window) is null, "The weather is located although it is off.");
+        settings.WeatherPage = true;
+    }
+
+    // To-dos of earlier days stay on their days while the planner is off, and move once it is on again.
+    private static void CheckPlannerOff()
+    {
+        var folder = System.IO.Directory.CreateTempSubdirectory("brim-planner-").FullName; var habits = AgendaCenter.Habits; var before = habits.AgendaLeftTodos;
+        var today = new DateTime(2026, 12, 25, 9, 0, 0); bool on = false;
+        using var center = new AgendaCenter(folder, Dispatcher.CurrentDispatcher) { Clock = () => today, Wanted = () => on };
+        try
+        {
+            Until(() => center.ReadState is not null);
+            DateOnly Day(int day) => new(2026, 12, day);
+            string id = center.Book.AddTodo("寄合同", Day(25), today)!.Id; DateOnly? At() => center.Book.Todos.Single(todo => todo.Id == id).Day;
+            habits.AgendaLeftTodos = AgendaLeftTodos.Move;
+            today = today.AddDays(1); center.ApplySettings();
+            Check(At() == Day(25), "A to-do was moved while the planner is off.");
+            habits.AgendaLeftTodos = AgendaLeftTodos.Stay; on = true; center.ApplySettings();
+            Check(At() == Day(25), "A to-do was moved although it is to stay.");
+            habits.AgendaLeftTodos = AgendaLeftTodos.Move; on = false; today = today.AddDays(1); center.ApplySettings(); on = true; center.ApplySettings();
+            Check(At() == Day(27), "A to-do was not moved once the planner was on again.");
+        }
+        finally { habits.AgendaLeftTodos = before; center.Dispose(); System.IO.Directory.Delete(folder, true); }
+    }
+
+    // Full control counts as changed once it is on, and the timing of the lyrics needs lyrics that show.
+    private static void CheckPlayers(SettingsWindow window, DeckSettings settings)
+    {
+        settings.AppleMusicFullControl = settings.CloudyFullControl = settings.BodianFullControl = settings.NeteaseFullControl = settings.KugouFullControl = true;
+        foreach (var player in new[] { "netease", "kugou", "applemusic", "cloudy", "bodian" })
+            Check(Row(window, "fc.pl_" + player) is var row && row.Value!.Get(settings) is true && window.DefaultIn(row, settings) is false, "Full control has no default for " + player);
+        settings.AppleMusicFullControl = settings.CloudyFullControl = settings.BodianFullControl = settings.NeteaseFullControl = settings.KugouFullControl = false;
+        var was = (settings.MusicPage, settings.LyricsEnabled, settings.MusicText);
+        (settings.MusicPage, settings.LyricsEnabled, settings.MusicText) = (true, false, CompactMusicText.Title);
+        Check(NeedOf(window, "lead.pl_qqmusic") == "mpLyrics", "The timing of lyrics that do not show leads to " + NeedOf(window, "lead.pl_qqmusic"));
+        settings.MusicPage = false; Check(NeedOf(window, "lead.pl_qqmusic") == "page.Music", "With the music page off, the timing leads elsewhere.");
+        settings.MusicText = CompactMusicText.Lyrics; Check(Call(window, "Blocked", Row(window, "lead.pl_qqmusic"), 0) is null, "The timing of lyrics that show while collapsed cannot be changed.");
+        (settings.MusicPage, settings.LyricsEnabled, settings.MusicText) = was;
+    }
+
+    // What the displays' rows say is where the panels are (DisplayLayout), with a chosen display gone too; and a profile fixed to the
+    // only display left can be undone.
+    private static void CheckDisplays(App app, SettingsWindow window, DeckSettings settings)
+    {
+        DisplayInfo a = new("a", "A", "", default, true, default), b = new("b", "B", "", default, false, default); var displays = app.Displays;
+        try
+        {
+            string Says(string id) => (string)((SectionSpec)Call(window, "DisplaySection")!).Rows.Single(row => row.Id == "screen." + id).Value!.Get(settings)!;
+            bool Told(string id) => ((SectionSpec)Call(window, "DisplaySection")!).Rows.Single(row => row.Id == "screen." + id).MessageNow!() is not null;
+            settings.Display = DisplayPlacement.Chosen; Set(app, "Displays", new[] { a, b });
+            settings.DisplayMonitors = [new("b", "B")];
+            Check(Says("a") == "none" && Says("b") == "" && !Told("a"), "The chosen display's row is wrong.");
+            settings.DisplayMonitors = [new("gone", "Gone")];
+            Check(Says("a") == "" && Says("b") == "none" && Told("a") && !Told("b"), "With the chosen display gone, the primary one's row does not tell that the panel is there.");
+            Set(app, "Displays", new[] { a });
+            settings.DisplayMonitors = [new("a", "A")];
+            Check(Call(window, "DisplaySection") is null, "One display with nothing set has a section.");
+            var own = new DeckProfile { Name = "Own" }; settings.Profiles.Add(own); settings.DisplayMonitors = [new("a", "A") { Profile = own.Id }];
+            Check(Says("a") == own.Id.ToString(), "The only display's own profile cannot be undone.");
+        }
+        finally { Set(app, "Displays", displays); settings.Profiles.Clear(); settings.Display = DisplayPlacement.Primary; settings.DisplayMonitors = []; }
+    }
+
+    // Places found for the words before cannot be chosen once the box says something else.
+    private static void CheckAddCity(SettingsWindow window)
+    {
+        using var stop = new CancellationTokenSource(); var body = new StackPanel();
+        var found = new PlaceAnswer(new PlaceResults([new Place("杭州市", ["浙江省"], "中国", PlaceKind.City, 30.27, 120.16, "101210101")], []), false);
+        var box = (TextBox)Call(window, "FillAddCity", body, (Action)(() => { }), stop.Token, "杭州", found)!;
+        try
+        {
+            var list = (StackPanel)body.Children.OfType<ScrollViewer>().Single().Content;
+            bool Chosen() => list.IsHitTestVisible && ((Border)list.Children[0]).Background != Brushes.Transparent;
+            bool first = Chosen(); box.Text = "杭州湾"; bool other = Chosen(); box.Text = "杭州"; bool back = Chosen();
+            Check(first && !other && back, $"The place of the words before: chosen {first}, with other words {other}, with the same again {back}.");
+        }
+        // Before the search that follows the typing begins.
+        finally { stop.Cancel(); }
     }
 
     private static IEnumerable<DependencyObject> Tree(DependencyObject root)

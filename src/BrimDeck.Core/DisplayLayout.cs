@@ -10,6 +10,7 @@ public static class DisplayLayout
     {
         public IReadOnlyDictionary<string, Guid?> Profiles { get; init; } = new Dictionary<string, Guid?>();
         public bool Hidden { get; init; }
+        public bool Shows(string monitor) => Profiles.ContainsKey(monitor);
         public Guid? ProfileOf(string monitor) => Profiles.GetValueOrDefault(monitor);
     }
 

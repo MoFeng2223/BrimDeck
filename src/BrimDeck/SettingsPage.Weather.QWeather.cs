@@ -71,26 +71,30 @@ public sealed partial class SettingsWindow
         string? saved = null; bool unreadable = false;
         key.IsEnabled = false;
         // Saved once, when the window closes or before a test, and only what changed; the panels read again then.
-        // One save at a time, so the window closing during a test's save waits for it.
-        var saving = Task.CompletedTask;
-        Task Save() => saving = SaveAfter(saving);
-        async Task SaveAfter(Task before)
+        // One save at a time, so the window closing during a test's save waits for it. False when the key could not be written.
+        var saving = Task.FromResult(true);
+        Task<bool> Save() => saving = SaveAfter(saving);
+        // The key file alone, off the window's thread.
+        async Task<bool> WriteKey(string typed) { await Task.Run(() => WeatherSecrets.Write(typed)); return true; }
+        async Task<bool> SaveAfter(Task before)
         {
             await before;
-            bool changed = false; string typed = key.Password;
+            bool changed = false, written = true; string typed = key.Password;
             if (host.Text.Trim() != S.Weather.HeFengHost) { S.Weather.HeFengHost = host.Text.Trim(); changed = true; }
             if (saved is not null && typed != saved)
             {
-                try { await Task.Run(() => WeatherSecrets.Write(typed)); saved = typed; _qweatherKey = typed.Trim().Length > 0; changed = true; }
+                try { await WriteKey(typed); saved = typed; _qweatherKey = typed.Trim().Length > 0; changed = true; }
                 catch
                 {
+                    written = false;
                     string failed = Loc.T("密钥保存失败。请检查写入权限后重试。", "The key could not be saved. Check the write permissions and try again.");
                     MessageBox.Show(window is { IsVisible: true } ? window : this, failed);
                 }
             }
-            if (!changed) return;
+            if (!changed) return written;
             _app.QueueSave(); HeFengMonitor.Invalidate();
             foreach (var deck in _app.Decks) deck.WeatherSelectionChanged();
+            return written;
         }
         body.Children.Add(Field("API Key", key));
         var lost = TextLine(Loc.T("无法读取已保存的密钥。请检查密钥文件后重新打开设置。", "The saved key cannot be read. Check the key file, then open the settings again."), 11, TextSecondary);
@@ -111,10 +115,13 @@ public sealed partial class SettingsWindow
         _ = ReadKey();
         test.Click += async (_, _) =>
         {
-            testing = true; Ready(); await Save(); result.Text = Loc.T("正在测试…", "Testing…"); result.Foreground = UI.Brush(TextSecondary);
-            string asked = host.Text + "\n" + key.Password;
+            // The words as they are now are saved and tested. A key that could not be saved is not: the box over the window has said so.
+            string asked = host.Text + "\n" + key.Password, typed = key.Password; var weather = S.Weather.Copy(); weather.HeFengHost = host.Text.Trim();
+            testing = true; Ready(); result.Text = Loc.T("正在测试…", "Testing…"); result.Foreground = UI.Brush(TextSecondary);
+            if (!await Save()) { testing = false; Edited(); return; }
             HeFengCheck check;
-            try { check = await HeFengSource.ProbeAsync(S.Weather, _app.Lifetime.Token); }
+            // A saved key that could not be read when the window opened is tried once more.
+            try { check = await Task.Run(() => HeFengSource.ProbeAsync(weather, unreadable ? WeatherSecrets.Key : typed, _app.Lifetime.Token)); }
             catch { check = new(HeFengState.Failed, Loc.T("无法完成测试", "The test could not complete"), default); }
             testing = false; Ready();
             if (asked != host.Text + "\n" + key.Password) return;

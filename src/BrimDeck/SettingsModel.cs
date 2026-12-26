@@ -96,7 +96,12 @@ internal sealed class RowValue
 }
 
 // Something a row needs before it can be used. Row: the row to change first, which the reason names and links to.
-internal sealed record RowNeed(Func<DeckSettings, bool> Met, string? Row = null, string? Reason = null);
+// RowNow: that row where it depends on the settings as they are.
+internal sealed record RowNeed(Func<DeckSettings, bool> Met, string? Row = null, string? Reason = null)
+{
+    public string? Row { get => RowNow?.Invoke() ?? field; init; } = Row;
+    public Func<string>? RowNow { get; init; }
+}
 
 internal enum MessageKind { Plain, Good, Caution, Bad }
 // A line under a row about its present state, with links to what can be done about it.
@@ -194,6 +199,7 @@ internal sealed class RowSpec(string id, string title)
     public RowSpec Body(Func<FrameworkElement?> build, Func<object?>? key = null, bool follows = false) { BodyBuilder = build; BodyKey = key; BodyFollows = follows; return this; }
     public RowSpec Within(string row) { PartOf = row; return this; }
     public RowSpec Need(Func<DeckSettings, bool> met, string? row = null, string? reason = null) { Needs.Add(new(met, row, reason)); return this; }
+    public RowSpec NeedFrom(Func<string> row, Func<DeckSettings, bool> met, string reason) { Needs.Add(new(met, null, reason) { RowNow = row }); return this; }
     public RowSpec ShowIf(Func<DeckSettings, bool> shown, string? row = null, string? reason = null)
     { Shown = shown; if (row is not null || reason is not null) ShownNeed = new(shown, row, reason); return this; }
     public RowSpec RevealBy(Action reveal) { Reveal = reveal; return this; }

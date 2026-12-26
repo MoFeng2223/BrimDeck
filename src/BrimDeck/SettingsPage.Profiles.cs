@@ -64,14 +64,19 @@ public sealed partial class SettingsWindow
     private static string ProfileChoice(DeckSettings settings, Guid? id) => id is { } own && Profiles.Find(settings, own) is not null ? own.ToString() : InUse;
     private IEnumerable<(string, string)> ProfileChoices() => S.Profiles.Select(profile => (profile.Id.ToString(), Profiles.Name(profile)));
 
+    // The panels as they stand on the connected displays by the chosen ones, no rule counted (App.AssignDisplays counts it): with none
+    // of the chosen ones connected, the primary display shows the panel meanwhile.
+    private static DisplayLayout.Plan ChosenLayout(DeckSettings settings, IReadOnlyList<DisplayInfo> displays) => DisplayLayout.Arrange(DisplayPlacement.Chosen, settings.DisplayMonitors, null, [.. displays.Select(display => (display.Id, display.Primary))]);
+
     // The primary display only, or chosen displays, each showing the profile in use (following a switch), a profile of its own or no
     // panel. A chosen display that is not connected is listed, marked, so that it can be removed. There with two or more displays,
-    // or while a chosen one is not connected.
+    // or while a chosen one is not connected or the only one there has a profile of its own, so that both can be undone.
     private SectionSpec? DisplaySection()
     {
         var displays = _app.Displays;
         bool Missing(DeckSettings s, ChosenDisplay chosen) => s.Display == DisplayPlacement.Chosen && displays.All(display => !display.Id.Equals(chosen.Id, StringComparison.Ordinal));
-        if (displays.Count == 0 || displays.Count < 2 && !S.DisplayMonitors.Any(chosen => Missing(S, chosen))) return null;
+        bool Set(DeckSettings s) => s.Display == DisplayPlacement.Chosen && s.DisplayMonitors.Any(chosen => Missing(s, chosen) || Profiles.Find(s, chosen.Profile) is not null);
+        if (displays.Count == 0 || displays.Count < 2 && !Set(S)) return null;
         // Choosing displays starts from the primary one, showing the profile in use; some display always has a panel.
         void Seed(DeckSettings s) { if (s.DisplayMonitors.Count == 0) { var start = displays.First(display => IsMain(display, displays)); s.DisplayMonitors.Add(new ChosenDisplay(start.Id, start.Name)); } }
         var rows = new List<RowSpec>
@@ -83,7 +88,7 @@ public sealed partial class SettingsWindow
         {
             string title = DisplayName(display, displays); bool main = IsMain(display, displays);
             (string, string)[] Options() => [(InUse, InUseLabel), .. ProfileChoices(), (NoPanel, NoPanelLabel)];
-            string Shown(DeckSettings s) => s.DisplayMonitors.Count == 0 ? main ? InUse : NoPanel : s.DisplayMonitors.FirstOrDefault(chosen => chosen.Id == display.Id) is { } own ? ProfileChoice(s, own.Profile) : NoPanel;
+            string Shown(DeckSettings s) => ChosenLayout(s, displays) is var plan && plan.Shows(display.Id) ? ProfileChoice(s, plan.ProfileOf(display.Id)) : NoPanel;
             rows.Add(new RowSpec("screen." + display.Id, title)
             {
                 Value = Bind(Shown, (s, choice) =>
@@ -97,12 +102,14 @@ public sealed partial class SettingsWindow
                 {
                     var (list, show) = DropDown(title, Options, choice =>
                     {
-                        if (choice == NoPanel && S.DisplayMonitors.All(chosen => chosen.Id == display.Id)) { RefreshRows(); Toast(Loc.T("至少要有一台显示器显示面板", "At least one display must show the panel")); }
+                        if (choice == NoPanel && ChosenLayout(S, displays) is { Others.Count: 0 } only && only.Main == display.Id) { RefreshRows(); Toast(Loc.T("至少要有一台显示器显示面板", "At least one display must show the panel")); }
                         else SetRow(row, choice);
                     });
                     return new(list, () => show(ValueOf(row)));
                 }
-            }.Default(_ => main ? InUse : NoPanel).Under().NotSearched().Need(s => s.Display == DisplayPlacement.Chosen, "display", Loc.T("需要先将“显示在”设为“自选显示器”", "Set Show on to Choose displays first")));
+            }.Default(_ => main ? InUse : NoPanel).Under().NotSearched().Need(s => s.Display == DisplayPlacement.Chosen, "display", Loc.T("需要先将“显示在”设为“自选显示器”", "Set Show on to Choose displays first"))
+                .Message(() => S.DisplayMonitors.Count > 0 && S.DisplayMonitors.All(chosen => Missing(S, chosen)) && ChosenLayout(S, displays).Shows(display.Id)
+                    ? new(Loc.T("所选的显示器都没有连接，面板暂时显示在这里。重新连接后恢复原来的选择。", "None of the chosen displays is connected, so the panel shows here for now. Your choice applies again once one is.")) : null));
         }
         foreach (var gone in S.DisplayMonitors.Where(chosen => Missing(S, chosen)))
         {
@@ -120,7 +127,7 @@ public sealed partial class SettingsWindow
                 return (line, () => profile.Text = S.DisplayMonitors.FirstOrDefault(chosen => chosen.Id == gone.Id)?.Profile is { } id && Profiles.Find(S, id) is { } own ? Profiles.Name(own) : InUseLabel);
             }).Under().NotSearched().ShowIf(s => s.DisplayMonitors.Any(chosen => chosen.Id == gone.Id && Missing(s, chosen))));
         }
-        return new() { Id = "screens", Title = Loc.T("显示器", "Displays"), Rows = rows, Shown = displays.Count > 1 ? null : s => s.DisplayMonitors.Any(chosen => Missing(s, chosen)) };
+        return new() { Id = "screens", Title = Loc.T("显示器", "Displays"), Rows = rows, Shown = displays.Count > 1 ? null : Set };
     }
 
     // ---- The profiles ----

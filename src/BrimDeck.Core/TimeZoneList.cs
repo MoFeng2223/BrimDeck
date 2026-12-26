@@ -50,8 +50,7 @@ public sealed class TimeZoneList
         })]));
 
     // One zone's label, for the box while the list is closed; null for a zone this PC does not have.
-    public static string? Label(string id, CultureInfo culture, DateTimeOffset now)
-        => InLanguage(culture, () => TimeZoneInfo.TryFindSystemTimeZoneById(id, out var zone) ? new Entry(zone, NameOf(zone), []).Label(now) : null);
+    public string? Label(string id, DateTimeOffset now) => _entries.FirstOrDefault(entry => string.Equals(entry.Id, id, StringComparison.OrdinalIgnoreCase))?.Label(now);
 
     // From west to east as the offsets are now, in Windows' order where they are the same.
     public IReadOnlyList<Entry> All(DateTimeOffset now) => [.. _entries.OrderBy(entry => entry.Offset(now))];

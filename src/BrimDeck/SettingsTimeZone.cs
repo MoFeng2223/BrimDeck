@@ -26,10 +26,11 @@ public sealed partial class SettingsWindow
     private RowSpec TimeZoneRow()
     {
         string title = Loc.T("时区", "Time zone"), follow = Loc.T("跟随 Windows", "Follow Windows");
-        string Name(string id) => id.Length == 0 ? follow : TimeZoneList.Label(id, Loc.Culture, DateTimeOffset.UtcNow) ?? follow;
+        // Named from the list, which is read once; a zone this PC does not have is not followed (DeckTime). Null until the list is there.
+        string? Named(string id) => id.Length == 0 ? follow : TimeZones() is { IsCompletedSuccessfully: true, Result: var list } ? list.Label(id, DateTimeOffset.UtcNow) ?? follow : null;
         return new RowSpec("timeZone", title)
         {
-            Value = Bind(s => s.TimeZone, (s, id) => s.TimeZone = id), OptionText = id => Name(id as string ?? ""),
+            Value = Bind(s => s.TimeZone, (s, id) => s.TimeZone = id), OptionText = id => Named(id as string ?? "") ?? (string)id!,
             Control = row =>
             {
                 var zones = TimeZones(); bool waiting = false;
@@ -37,12 +38,14 @@ public sealed partial class SettingsWindow
                 var select = PickButton(title, words); AutomationProperties.SetAutomationId(select, "time-zone");
                 void Show()
                 {
-                    string text = waiting ? Loc.T("正在读取时区…", "Reading the time zones…") : Name(S.TimeZone);
+                    string text = (waiting ? null : Named(S.TimeZone)) ?? Loc.T("正在读取时区…", "Reading the time zones…");
                     if (words.Text == text) return;
                     words.Text = text;
                     // As wide as its words, within the widths of the other lists.
                     words.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); select.Width = Math.Clamp(Math.Ceiling(words.DesiredSize.Width) + 44, 150, 280);
                 }
+                if (!zones.IsCompleted) NameWhenRead();
+                async void NameWhenRead() { try { await zones; } catch (Exception) { } Show(); }
                 select.Click += async (_, _) =>
                 {
                     if (select.CloseMenu is { } close) { close(); return; }

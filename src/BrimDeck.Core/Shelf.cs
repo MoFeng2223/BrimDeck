@@ -623,13 +623,20 @@ public static class Shelf
         return text[..end];
     }
 
-    // Where the query occurs in a line, for the blue background under the match.
+    // Where the query occurs in a line, for marking the match there. As Matches finds it: "é" also matches "e" with an accent of its own,
+    // so what is matched can be shorter or longer than the query. Characters that are not seen (a soft hyphen) match nothing.
     public static IEnumerable<(int Start, int Length)> MatchesIn(string line, string query)
     {
         query = query.Trim();
         if (query.Length == 0) yield break;
-        int at = 0;
-        while (at < line.Length && (at = line.IndexOf(query, at, StringComparison.CurrentCultureIgnoreCase)) >= 0) { yield return (at, query.Length); at += query.Length; }
+        var compare = CultureInfo.CurrentCulture.CompareInfo;
+        for (int at = 0; at < line.Length;)
+        {
+            int found = compare.IndexOf(line.AsSpan(at), query, CompareOptions.IgnoreCase, out int length);
+            if (found < 0 || length == 0) yield break;
+            yield return (at + found, length);
+            at += found + length;
+        }
     }
 
     // File sizes as the Explorer shows them: whole bytes below 1 KB, then one decimal below 10 and none above.

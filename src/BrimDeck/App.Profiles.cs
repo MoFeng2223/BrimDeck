@@ -201,7 +201,8 @@ public partial class App
             var (name, path) = rules.Any(rule => rule.Enabled && rule.Trigger == ProfileTrigger.Foreground) ? ForegroundApp() : ("", "");
             holding = Profiles.Holding(rules, ProcessSnapshot.AnyRecent, name, path);
         }
-        if (holding?.Id == _appliedRule?.Id)
+        // Its target edited while it holds, a rule is acted on again.
+        if (holding?.Id == _appliedRule?.Id && holding?.Profile == _appliedRule?.Profile)
         {
             HoldingRule = holding;
             // The holding rule's pass-through choice was changed: it applies at once.
@@ -220,7 +221,8 @@ public partial class App
         UpdateSettings(settings);
         if (throughChanged) _settingsWindow?.ClickThroughChanged();
     }
-    // The rule last acted on: a rule that keeps holding is not acted on again, so a profile the user picked meanwhile stays.
+    // The rule last acted on, as it was then: one that keeps holding unedited is not acted on again, so a profile the user picked
+    // meanwhile stays.
     private ProfileRule? _appliedRule;
     // While a rule that began or ended switches them.
     internal bool SwitchingByRule { get; private set; }
@@ -235,20 +237,7 @@ public partial class App
         var previous = _appliedRule;
         PlannerTrace.Note($"profile rule {previous?.Name ?? "-"} -> {next?.Name ?? "-"}");
         _appliedRule = next; HoldingRule = next;
-        Guid? to = null, back = null;
-        if (next?.Profile is { } wanted)
-        {
-            if (wanted != Settings.CurrentProfile) { to = wanted; back = Settings.ReturnProfile ?? Settings.CurrentProfile; }
-        }
-        else if (previous?.Profile is { } was && Settings.ReturnProfile is { } home && Settings.CurrentProfile == was) to = home;
-        DeckSettings? settings = null;
-        if (to is { } target && Profiles.Find(Settings, target) is not null)
-        {
-            // A rule that follows another keeps the profile the first one replaced to come back to.
-            settings = Profiles.Switch(Settings, target);
-            settings.ReturnProfile = back;
-        }
-        settings = Profiles.RuleClickThrough(Settings, settings, next);
+        var settings = Profiles.RuleClickThrough(Settings, Profiles.RuleSwitch(Settings, previous, next), next);
         if (settings is not null) UseRuleSettings(settings);
         else ArrangePanels();
         _settingsWindow?.ProfilesChanged();
@@ -264,6 +253,7 @@ public partial class App
         StartMedia(); UpdateMonitorExtras();
         Shelf.Apply(ShelfSettings());
         _clipboardNotices?.ApplySettings();
+        Agenda.ApplySettings();
         if (data) { _dataKey = DataKey(); _ = Deck.RefreshAutomaticallyAsync(queueIfBusy: true); }
     }
     private string _dataKey = "";

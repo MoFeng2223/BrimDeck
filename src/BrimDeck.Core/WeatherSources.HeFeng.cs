@@ -41,10 +41,11 @@ public sealed class HeFengSource : IWeatherSource
     }
 
     // 手动测试：复用实况请求那条链路（含判定与状态发布），只是坐标固定北京、绕过缓存。
-    public static async Task<HeFengCheck> ProbeAsync(WeatherSettings settings, CancellationToken token)
+    // key: the one to test; the caller reads it, off the window's thread.
+    public static async Task<HeFengCheck> ProbeAsync(WeatherSettings settings, string key, CancellationToken token)
     {
         // 先判空再归一化：NormalizeHost("") 会得到 "https://"，拿它当有效 Host 会白发一个必失败的请求。
-        string rawHost = settings.HeFengHost.Trim(), key = WeatherSecrets.Key;
+        string rawHost = settings.HeFengHost.Trim(); key = key.Trim();
         if (rawHost.Length == 0 || key.Length == 0) return new(HeFengState.NotSent, Loc.T("请填写 API Host 和 API Key", "Enter the API host and the API key"), default);
         string host = NormalizeHost(rawHost);
         var context = new Context(host, key, new City("北京", 39.90, 116.41), settings, HeFengMonitor.Generation);

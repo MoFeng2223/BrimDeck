@@ -43,8 +43,7 @@ public sealed partial class SettingsWindow
         return true;
     }
 
-    // The window's body. typed and found: words already typed with what was found for them (the README renderer's scenes),
-    // searched for nothing.
+    // The window's body. typed and found: words already typed with what was found for them, for the README renderer's scenes and the checks.
     private TextBox FillAddCity(StackPanel body, Action close, CancellationToken stop, string typed = "", PlaceAnswer? found = null)
     {
         var box = new TextBox { Style = (Style)FindResource("SettingsField"), Height = 34, Padding = new Thickness(30, 0, 30, 1.8), VerticalContentAlignment = VerticalAlignment.Center };
@@ -76,7 +75,10 @@ public sealed partial class SettingsWindow
         var choices = new List<(Place Place, Action<bool> Choose, FrameworkElement Face)>();
         int rowCount = 0, chosen = -1;
         bool composing = false;
-        CancellationTokenSource? pending = null;
+        CancellationTokenSource? pending = null, resolving = null;
+        // The words the places are of. Once the box says something else they can be neither chosen nor added.
+        string answered = "";
+        bool Current() => box.Text.Trim() == answered;
         void Searching(bool on)
         {
             spinner.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
@@ -125,11 +127,11 @@ public sealed partial class SettingsWindow
                 }
                 list.Children.Add(grid);
             }
-            // The first place that can be added is chosen from the start.
-            int first = choices.FindIndex(choice => Addable(choice.Place));
-            Choose(full ? -1 : first);
+            ChooseFirst();
             results.ScrollToTop();
         }
+        // The first place that can be added is chosen from the start.
+        void ChooseFirst() => Choose(full ? -1 : choices.FindIndex(choice => Addable(choice.Place)));
 
         // A place that answers the words: its name and the levels above it, and at the right what it is (abroad its country), or
         // "已添加". The chosen one has "Enter" after that. A province is shown but not chosen; its cities are under the line.
@@ -196,17 +198,20 @@ public sealed partial class SettingsWindow
 
         async Task Add(Place place)
         {
-            if (!Addable(place) || S.WeatherCities.Count >= DeckSettings.MaxWeatherCities) return;
+            if (!Current() || !Addable(place) || S.WeatherCities.Count >= DeckSettings.MaxWeatherCities) return;
             Place? ready = place;
             if (place.Latitude is null)
             {
                 // A city of a province, or a town whose county was not among the places found: its position (and a town's
                 // county and city) come first.
+                // Other words, or another place added meanwhile, end it.
+                resolving?.Cancel();
+                using var own = resolving = CancellationTokenSource.CreateLinkedTokenSource(stop);
                 Searching(true);
-                try { ready = await PlaceFinder.Shared.ResolveAsync(place, stop); }
-                catch (OperationCanceledException) { return; }
-                finally { if (!stop.IsCancellationRequested) Searching(false); }
-                if (stop.IsCancellationRequested) return;
+                try { ready = await PlaceFinder.Shared.ResolveAsync(place, own.Token); }
+                catch (OperationCanceledException) when (own.IsCancellationRequested) { return; }
+                finally { if (ReferenceEquals(resolving, own)) resolving = null; if (!own.IsCancellationRequested) Searching(false); }
+                if (own.IsCancellationRequested) return;
                 if (ready is null) { Message(Loc.T("暂时无法添加这个地点", "This place cannot be added for now")); return; }
             }
             if (!Addable(ready) || S.WeatherCities.Count >= DeckSettings.MaxWeatherCities) return;
@@ -226,6 +231,7 @@ public sealed partial class SettingsWindow
             // A key the input method does not take: no composition is going on.
             if (e.Key != Key.ImeProcessed) composing = false;
             if (choices.Count == 0 || full) return;
+            if (e.Key is Key.Enter or Key.Down or Key.Up && !Current()) { e.Handled = true; return; }
             if (e.Key == Key.Enter) { if (chosen >= 0) _ = Add(choices[chosen].Place); e.Handled = true; return; }
             if (e.Key is not (Key.Down or Key.Up)) return;
             e.Handled = true;
@@ -240,8 +246,8 @@ public sealed partial class SettingsWindow
             if (next != chosen) Choose(next);
         };
 
-        if (found is not null) { box.Text = typed; box.CaretIndex = typed.Length; Show(found); return box; }
-        Hint();
+        if (found is not null) { box.Text = typed; box.CaretIndex = typed.Length; answered = typed.Trim(); Show(found); }
+        else Hint();
         // While an input method composes (the letters of pinyin stand in the box until the characters are chosen) nothing is
         // searched; the wait of 400 ms starts once the words are in. WPF raises a composition's start and updates as
         // PreviewTextInputStart and PreviewTextInputUpdate, and its end, the characters chosen, as PreviewTextInput.
@@ -258,11 +264,14 @@ public sealed partial class SettingsWindow
         async void Search()
         {
             pending?.Cancel(); pending?.Dispose(); pending = null;
+            // The places found before stay in sight until the new ones come, without a choice among them.
+            list.IsHitTestVisible = Current();
+            if (!Current()) { if (resolving is { } late) { late.Cancel(); Searching(false); } Choose(-1); } else if (chosen < 0) ChooseFirst();
             if (composing) return;
             pending = CancellationTokenSource.CreateLinkedTokenSource(stop);
             var token = pending.Token;
             string words = box.Text.Trim();
-            if (words.Length == 0) { Hint(); Searching(false); return; }
+            if (words.Length == 0) { answered = words; Hint(); Searching(false); list.IsHitTestVisible = true; return; }
             Searching(true);
             try
             {
@@ -270,11 +279,12 @@ public sealed partial class SettingsWindow
                 await Task.Delay(400, token);
                 var answer = await PlaceFinder.Shared.SearchAsync(words, token);
                 if (token.IsCancellationRequested) return;
-                Show(answer);
+                Answer(answer);
             }
             catch (OperationCanceledException) { return; }
-            catch { if (!token.IsCancellationRequested) Show(PlaceAnswer.Failed); }
+            catch { if (!token.IsCancellationRequested) Answer(PlaceAnswer.Failed); }
             finally { if (!token.IsCancellationRequested) Searching(false); }
+            void Answer(PlaceAnswer answer) { answered = words; list.IsHitTestVisible = true; Show(answer); }
         }
         return box;
     }

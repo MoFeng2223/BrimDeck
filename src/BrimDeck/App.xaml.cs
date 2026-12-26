@@ -613,7 +613,7 @@ public partial class App : Application
             var styles = Decks.ToDictionary(deck => deck, deck => deck.PanelSettings.Style);
             Displays = Native.Displays.Current(); AssignDisplays();
             ApplyToDecks(styles);
-            StartMedia(); UpdateMonitorExtras(); Shelf.Apply(ShelfSettings()); _clipboardNotices?.ApplySettings();
+            StartMedia(); UpdateMonitorExtras(); Shelf.Apply(ShelfSettings()); _clipboardNotices?.ApplySettings(); Agenda.ApplySettings();
             _settingsWindow?.DisplaysChanged();
         });
     }

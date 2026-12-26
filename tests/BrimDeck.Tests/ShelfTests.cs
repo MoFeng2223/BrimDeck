@@ -204,6 +204,10 @@ internal static class ShelfTests
         check("Shelf formats file sizes and performs case-insensitive search with match spans",
             Shelf.Size(512) == "512 B" && Shelf.Size(1536) == "1.5 KB" && Shelf.Size(25 * 1024 * 1024) == "25 MB" && Shelf.Size(3L * 1024 * 1024 * 1024) == "3 GB"
             && Shelf.Matches("Hello World", "world") && !Shelf.Matches("Hello", " ") && Shelf.MatchesIn("abcABC", "bc").SequenceEqual([(1, 2), (4, 2)]));
+        // "é" as one character and as "e" with an accent of its own are the same to the search; the match is as long as what stands in the line.
+        check("Shelf match spans follow the line's own characters where they are written differently from the query's, and end where nothing visible is searched",
+            Shelf.MatchesIn("Caf\u00e9 A", "e\u0301").SequenceEqual([(3, 1)]) && Shelf.MatchesIn("Cafe\u0301 A", "\u00e9").SequenceEqual([(3, 2)])
+            && Shelf.MatchesIn("AbA", "a\u00ad").SequenceEqual([(0, 1), (2, 1)]) && !Shelf.MatchesIn("AbA", "\u00ad").Any());
         Notes(check, now);
 
         var split = ShelfLayout.For(620, 220);

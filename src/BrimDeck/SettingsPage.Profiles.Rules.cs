@@ -172,8 +172,9 @@ public sealed partial class SettingsWindow
     private string DisplayUsually(DisplayInfo display, IReadOnlyList<DisplayInfo> displays)
     {
         string inUse = Loc.T("使用中的配置", "profile in use"), none = Loc.T("不显示面板", "no panel");
-        if (S.Display != DisplayPlacement.Chosen || S.DisplayMonitors.Count == 0) return IsMain(display, displays) ? inUse : none;
-        return S.DisplayMonitors.FirstOrDefault(chosen => chosen.Id == display.Id) is not { } own ? none : Profiles.Find(S, own.Profile) is { } profile ? Profiles.Name(profile) : inUse;
+        if (S.Display != DisplayPlacement.Chosen) return IsMain(display, displays) ? inUse : none;
+        var plan = ChosenLayout(S, displays);
+        return !plan.Shows(display.Id) ? none : Profiles.Find(S, plan.ProfileOf(display.Id)) is { } profile ? Profiles.Name(profile) : inUse;
     }
 
     // Adds a rule for an app with a window open, or one chosen from its executable.

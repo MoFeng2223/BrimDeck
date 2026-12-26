@@ -100,7 +100,8 @@ public sealed partial class SettingsWindow
             Size(line, "lThick", Loc.T("粗细", "Thickness"), s => s.LineThickness, (s, v) => s.LineThickness = CollapsedGeometry.RoundLineThickness(v), CollapsedLimits.LineThicknessMin, CollapsedLimits.LineThicknessMax, CollapsedLimits.LineThicknessStep)
         ];
         foreach (var row in rows) row.Words(sizes);
-        rows.Add(Of(line, SwitchRow("lineProgress", Loc.T("在指示条上显示播放进度", "Show playback progress on the indicator"), s => s.MusicIndicatorProgress, (s, v) => s.MusicIndicatorProgress = v)).Words("显示播放进度", "show playback progress"));
+        rows.Add(Of(line, SwitchRow("lineProgress", Loc.T("在指示条上显示播放进度", "Show playback progress on the indicator"), s => s.MusicIndicatorProgress, (s, v) => s.MusicIndicatorProgress = v)).Words("显示播放进度", "show playback progress")
+            .Need(s => Features.IsOn(s, SettingsPage.Music), InBar(CompactPart.Music), Loc.T("音乐和律动条都已关闭，不检测播放器", "The music and the equalizer are off, so players are not detected")));
         rows.Add(Of(line, ChoiceRow("lineOpens", Loc.T("指示条展开为", "Indicator opens"), [(IndicatorOpens.Panel, Loc.T("面板", "Panel")), (IndicatorOpens.Capsule, StyleName(capsule)), (IndicatorOpens.Notch, StyleName(notch))], s => s.LineOpens, (s, v) => s.LineOpens = v))
             .Demo("lineOpens").Words("展开为")
             .Help(Loc.T("选择胶囊或刘海时，指示条先变成胶囊或刘海，点击后再打开面板。由避让规则变成的指示条也使用这项设置。",

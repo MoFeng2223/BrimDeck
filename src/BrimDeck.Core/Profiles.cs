@@ -244,6 +244,22 @@ public static class Profiles
         return null;
     }
 
+    // New settings once next holds in place of previous (null: none), or null when the profile stays. next can be previous with another
+    // target, edited while it holds. A rule that follows another keeps the profile the first one replaced to come back to.
+    public static DeckSettings? RuleSwitch(DeckSettings current, ProfileRule? previous, ProfileRule? next)
+    {
+        Guid? to = null, back = null;
+        if (next?.Profile is { } wanted)
+        {
+            if (wanted != current.CurrentProfile) { to = wanted; back = current.ReturnProfile ?? current.CurrentProfile; }
+        }
+        else if (previous?.Profile is { } was && current.ReturnProfile is { } home && current.CurrentProfile == was) to = home;
+        if (to is not { } target || Find(current, target) is null) return null;
+        var settings = Switch(current, target);
+        settings.ReturnProfile = back == target ? null : back;
+        return settings;
+    }
+
     // Pass-through once this rule holds (null: none holds), from the current settings: a rule that asks for it turns it on, if it
     // is off; with no such rule holding, what a rule turned on goes off, and what the user chose stays. The change goes into
     // settings (a copy of current when null); null when nothing changes.

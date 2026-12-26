@@ -182,7 +182,6 @@ public sealed partial class SettingsWindow
         var island = new Grid { Width = width, Height = height, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = inPanel ? VerticalAlignment.Center : VerticalAlignment.Top };
         island.Children.Add(new Border { CornerRadius = corners, Background = Brushes.Black });
         if (backdrop != MusicBackdrop.None) island.Children.Add(new Border { CornerRadius = corners, Background = backdrop == MusicBackdrop.Cover ? Cover(.5) : MusicVisuals.CoverGlow(Color.FromRgb(0xE0, 0x78, 0xC8), dark: true, compact: !inPanel) });
-        if (backdrop == MusicBackdrop.Glow) island.Children.Add(new Border { CornerRadius = corners, Background = MusicVisuals.CoverGlow(Color.FromRgb(0xE0, 0x78, 0xC8), dark: true, compact: !inPanel) });
         var line = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = inPanel ? HorizontalAlignment.Left : HorizontalAlignment.Center, Margin = new Thickness(inPanel ? 12 : 0, 0, 0, 0) };
         line.Children.Add(new Border { Width = art, Height = art, CornerRadius = new CornerRadius(inPanel ? 5 : 4), Background = Cover(1) });
         Rectangle Words(double length, double opacity) => new() { Width = length, Height = 4, RadiusX = 2, RadiusY = 2, Fill = Brushes.White, Opacity = opacity, HorizontalAlignment = HorizontalAlignment.Left };

@@ -352,11 +352,11 @@ public partial class SettingsWindow
     private void AddMarked(InlineCollection inlines, string words, string query)
     {
         int at = 0;
-        while (query.Length > 0 && at < words.Length && words.IndexOf(query, at, StringComparison.CurrentCultureIgnoreCase) is >= 0 and var found)
+        foreach (var (start, length) in Shelf.MatchesIn(words, query))
         {
-            if (found > at) inlines.Add(new Run(words[at..found]));
-            inlines.Add(new Run(words.Substring(found, query.Length)) { Foreground = UI.Brush(_palette.Link) });
-            at = found + query.Length;
+            if (start > at) inlines.Add(new Run(words[at..start]));
+            inlines.Add(new Run(words.Substring(start, length)) { Foreground = UI.Brush(_palette.Link) });
+            at = start + length;
         }
         if (at < words.Length) inlines.Add(new Run(words[at..]));
     }

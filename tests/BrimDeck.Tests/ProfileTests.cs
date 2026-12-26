@@ -12,6 +12,22 @@ internal static class ProfileTests
         return copy;
     }
 
+    private static void RuleEdits(Action<string, bool> check)
+    {
+        // A rule's target edited while it holds: its new target applies, and still back to the profile in use before the rule.
+        var plain = new DeckSettings(); plain.Normalize(); var three = Concat(plain, "B", out var second); three = Concat(three, "C", out var third);
+        var home = three.CurrentProfile; ProfileRule To(Guid? profile) => new() { Name = "Game", Profile = profile };
+        var held = Profiles.RuleSwitch(three, null, To(second))!; var edited = Profiles.RuleSwitch(held, To(second), To(third))!; var ended = Profiles.RuleSwitch(edited, To(third), null)!;
+        var toHome = Profiles.RuleSwitch(held, To(second), To(home))!; var none = Profiles.RuleSwitch(held, To(second), To(null))!;
+        // The user picked another profile meanwhile (ReturnProfile is gone): the rule's end leaves it, an edit goes from there.
+        var picked = Profiles.Switch(held, third); picked.ReturnProfile = null; var again = Profiles.RuleSwitch(picked, To(second), To(home))!;
+        check("Rule target edited while it holds: applied at once, back to the first profile when it ends, and the user's own choice stays",
+            (held.CurrentProfile, held.ReturnProfile) == (second, home) && (edited.CurrentProfile, edited.ReturnProfile) == (third, home) && (ended.CurrentProfile, ended.ReturnProfile) == (home, null)
+            && (toHome.CurrentProfile, toHome.ReturnProfile) == (home, null) && (none.CurrentProfile, none.ReturnProfile) == (home, null)
+            && Profiles.RuleSwitch(picked, To(second), null) is null && Profiles.RuleSwitch(picked, To(second), To(null)) is null && (again.CurrentProfile, again.ReturnProfile) == (home, third)
+            && Profiles.RuleSwitch(held, To(second), To(Guid.NewGuid())) is null);
+    }
+
     internal static void Run(Action<string, bool> check)
     {
         // Regression: missing or unreadable settings must still start with one current profile so Profiles.Keep does not throw.
@@ -181,6 +197,8 @@ internal static class ProfileTests
             && !Profiles.Switch(partial, partial.Profiles[1].Id).ClockSeconds
             && upgraded.NotchEqualizer && !oldProfile.NotchEqualizer && oldProfile.EqualizerColor == ClockColor.White
             && !Profiles.Find(upgraded, oldProfileId)!.Values!.ContainsKey("MusicCoverColor"));
+
+        RuleEdits(check);
 
         // Rule-driven ClickThrough lifecycle and user override preservation.
         var throughRule = new ProfileRule { Name = "Game", ClickThrough = true };

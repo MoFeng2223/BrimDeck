@@ -311,6 +311,18 @@ internal static class CompactReadingTests
             && !new DeckSettings { MusicPage = false, NotchMusic = false, NotchEqualizer = false, MusicIndicatorProgress = false }.MediaWanted
             && !new DeckSettings().ShowsEqualizer(CompactStyle.Line));
 
+        // The indicator's progress alone (by its style or by a window rule) does not look for players once the music is off as a whole.
+        DeckSettings Indicator(bool part, bool equalizer, bool progress = true) => new() { Style = CompactStyle.Line, MusicPage = false, NotchMusic = part, CapsuleMusic = part, NotchEqualizer = equalizer, CapsuleEqualizer = equalizer, MusicIndicatorProgress = progress };
+        var ruled = Indicator(false, false); ruled.Style = CompactStyle.Notch; ruled.Maximized = WindowBehavior.Line;
+        check("MediaWanted: the indicator's progress counts while the music part or the equalizer is on, and not with all of them off",
+            Indicator(true, false).MediaWanted && Indicator(false, true).MediaWanted && !Indicator(false, false).MediaWanted && !ruled.MediaWanted && !Indicator(true, true, progress: false).MediaWanted);
+
+        DeckSettings Lyric(bool page, bool pageLyrics, bool part, CompactMusicText text) => new() { MusicPage = page, LyricsEnabled = pageLyrics, NotchMusic = part, MusicText = text, Maximized = WindowBehavior.Normal, Borderless = WindowBehavior.Normal, Exclusive = WindowBehavior.Normal, Occupied = WindowBehavior.Normal };
+        var opens = Lyric(false, true, true, CompactMusicText.Lyrics); opens.Style = CompactStyle.Line; opens.LineOpens = IndicatorOpens.Notch;
+        check("Lyrics show on the page with both of its switches, or in the collapsed music, also where an indicator opens into it",
+            Lyric(true, true, false, CompactMusicText.Title).ShowsLyrics && !Lyric(true, false, true, CompactMusicText.Title).ShowsLyrics && !Lyric(false, true, false, CompactMusicText.Lyrics).ShowsLyrics
+            && Lyric(false, false, true, CompactMusicText.Lyrics).ShowsLyrics && opens.ShowsLyrics);
+
         var settings = new DeckSettings { Style = CompactStyle.Capsule };
         settings.SetCompactOrder(CompactStyle.Capsule, [CompactPart.Music, CompactPart.Monitor, CompactPart.Rings]);
         var copy = settings.Copy(); copy.SetCompactOrder(CompactStyle.Capsule, standard);

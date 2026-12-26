@@ -1352,11 +1352,16 @@ public sealed class DeckSettings
     {
         if (style == CompactStyle.Notch) NotchWidth = width; else if (style == CompactStyle.Capsule) CapsuleWidth = width; else LineLength = width;
     }
+    // The indicator shows how far the song is, unless the music is switched off as a whole: its page, its part and the equalizer.
+    [JsonIgnore] public bool IndicatorShowsProgress => MusicIndicatorProgress && (MusicPage || NotchMusic || CapsuleMusic || NotchEqualizer || CapsuleEqualizer);
     // Media is detected for the expanded music page, the chosen style's music or equalizer, or an indicator that shows playback
     // progress; a window rule can turn any style into the indicator.
-    [JsonIgnore] public bool MediaWanted => MusicPage || ShowsMusic(Style) || ShowsEqualizer(Style) || MusicIndicatorProgress
+    [JsonIgnore] public bool MediaWanted => MusicPage || ShowsMusic(Style) || ShowsEqualizer(Style) || IndicatorShowsProgress
         && IndicatorMayShow
         || IslandFromIndicator is { } island && (ShowsMusic(island) || ShowsEqualizer(island));
+    // Whether lyrics show: on the music page, or in the collapsed music of the chosen style or of the one an indicator opens into.
+    [JsonIgnore] public bool ShowsLyrics => MusicPage && LyricsEnabled || ShowsCompactLyrics;
+    [JsonIgnore] public bool ShowsCompactLyrics => MusicText == CompactMusicText.Lyrics && (ShowsMusic(Style) || IslandFromIndicator is { } island && ShowsMusic(island));
     // Whether the indicator may show: the chosen style, or a window rule, global or an app's, that turns the panel into it.
     [JsonIgnore] public bool IndicatorMayShow => Style == CompactStyle.Line || Maximized == WindowBehavior.Line || Borderless == WindowBehavior.Line
         || Exclusive == WindowBehavior.Line || Occupied == WindowBehavior.Line

@@ -86,6 +86,10 @@ public sealed partial class SettingsWindow
         _ => null
     };
 
+    // The notices' collapsed switch is on but counts for nothing: the indicator opens the panel (DeckSettings.NoticesOn).
+    private static bool NoticesIdle(DeckSettings s) => s.NotchNotices && !s.NoticesOn;
+    private static string NoticesIdleReason => Loc.T("指示条直接展开为面板时，“收起时”不起作用。需要开启“展开时”才能收到通知。", "Collapsed has no effect while the indicator opens the panel. Turn on Expanded to get notices.");
+
     private const double SwitchColumn = 110, SwitchTail = 126;
     private FrameworkElement FeatureTable()
     {
@@ -143,8 +147,8 @@ public sealed partial class SettingsWindow
             {
                 foreach (var update in updates) update();
                 bool any = changed().Count > 0; restore.Visibility = any ? Visibility.Visible : Visibility.Hidden; if (any) restore.ToolTip = Loc.T("恢复默认：", "Restore default: ") + Said();
-                var blocked = Blocked(rows[0]); bool idle = feature.Part == CompactPart.Notices && S.NotchNotices && !S.NoticesOn;
-                string why = idle ? Loc.T("指示条直接展开为面板时，“收起时”不起作用。需要开启“展开时”才能收到通知。", "Collapsed has no effect while the indicator opens the panel. Turn on Expanded to get notices.")
+                var blocked = Blocked(rows[0]); bool idle = feature.Part == CompactPart.Notices && NoticesIdle(S);
+                string why = idle ? NoticesIdleReason
                     : blocked is null ? "" : CollapsedWord + Loc.T("：", ": ") + (blocked.Row == InPanel(feature.Page ?? default) ? Loc.T("需要先开启“展开时”", "turn on Expanded first") : ReasonOf(blocked));
                 reason.Visibility = why.Length > 0 ? Visibility.Visible : Visibility.Collapsed; title.Margin = new Thickness(0, why.Length > 0 ? 6 : 0, 0, 0);
                 if (why == shown) return;

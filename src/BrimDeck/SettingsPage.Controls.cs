@@ -89,7 +89,7 @@ public sealed partial class SettingsWindow
                     Rows =
                     [
                         HotkeyRow(HotkeyKind.NextPage), HotkeyRow(HotkeyKind.PreviousPage),
-                        HotkeyRow(HotkeyKind.Notices).Need(s => s.NoticesEnabled, InPanel(DeckPage.Notices), Loc.T("“通知”的“收起时”和“展开时”都已关闭", "Notices are off for both Collapsed and Expanded")),
+                        HotkeyRow(HotkeyKind.Notices).Need(s => s.NoticesEnabled || !NoticesIdle(s), InPanel(DeckPage.Notices), NoticesIdleReason).Need(s => s.NoticesEnabled, InPanel(DeckPage.Notices), Loc.T("“通知”的“收起时”和“展开时”都已关闭", "Notices are off for both Collapsed and Expanded")),
                         OpenRow("pageHk", Loc.T("直接打开某个页面", "Open a certain page"), () => new(SettingsPage.Controls, "pageKeys", "pages"), () =>
                         {
                             int set = Enumerable.Range(0, 10).Count(place => S.Hotkey(HotkeyKind.Page1 + place).Length > 0);

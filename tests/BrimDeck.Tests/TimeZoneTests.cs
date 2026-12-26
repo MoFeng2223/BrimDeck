@@ -223,7 +223,7 @@ static class TimeZoneTests
             all.Zip(all.Skip(1)).All(pair => pair.First.Offset(Evening) <= pair.Second.Offset(Evening)) && all.All(entry => entry.Name.Length > 0 && !entry.Name.StartsWith("(UTC"))
             && Ids("纽约") is ["Eastern Standard Time"] && Ids(" new york ") is ["Eastern Standard Time"] && Ids("上海") is ["China Standard Time"] && Ids("tokyo")[0] == Tokyo
             && Ids("+9").Contains(Tokyo) && chinese.Find("+9", Evening).All(entry => entry.Offset(Evening) == TimeSpan.FromHours(9)) && Ids("没有这个地方").Length == 0 && Ids("").Length == all.Count
-            && TimeZoneList.Label(Tokyo, CultureInfo.GetCultureInfo(Loc.English), Evening)!.StartsWith("UTC+09:00") && TimeZoneList.Label("Nowhere", CultureInfo.InvariantCulture, Evening) is null);
+            && chinese.Label(Tokyo, Evening)!.StartsWith("UTC+09:00  ") && chinese.Label("Nowhere", Evening) is null);
         check("Time zone offset: signed hours, minutes and prefixes are read; unsigned, too large and broken ones are not",
             TimeZoneList.ParseOffset("+9") == TimeSpan.FromHours(9) && TimeZoneList.ParseOffset("utc -5") == TimeSpan.FromHours(-5) && TimeZoneList.ParseOffset("GMT+5:30") == new TimeSpan(5, 30, 0)
             && TimeZoneList.ParseOffset("-0330") == -new TimeSpan(3, 30, 0) && TimeZoneList.ParseOffset("+14") == TimeSpan.FromHours(14)

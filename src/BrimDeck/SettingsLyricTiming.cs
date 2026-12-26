@@ -37,15 +37,13 @@ public sealed partial class SettingsWindow
         }
             .Help(Loc.T("正数让歌词提前出现，负数让歌词延后出现。对这个播放器的所有歌曲生效，不改变播放进度。", "Positive numbers show the lyrics earlier, negative numbers later. It applies to every song of this player and does not move the playback."))
             .Refresh(DeckRefresh.LyricLead).NotSearched()
-            .Need(s => s.MusicPage || s.ShowsMusic(s.Style) && s.MusicText == CompactMusicText.Lyrics, InPanel(DeckPage.Music), Loc.T("展开和收起时都没有显示歌词", "Lyrics show neither when expanded nor when collapsed"))
+            .NeedFrom(() => S.MusicPage ? "mpLyrics" : InPanel(DeckPage.Music), s => s.ShowsLyrics, Loc.T("展开和收起时都没有显示歌词", "Lyrics show neither when expanded nor when collapsed"))
             .Need(_ => !_untimedLeads.Contains(id), null, Loc.T("这个播放器没有提供播放进度，歌词不能随歌曲滚动，调整后不会生效。", "This player does not report its progress, so its lyrics cannot follow the song and this setting has no effect."))
             .Body(() => live = new LyricLive(this, name, plays, untimed => { if (untimed ? _untimedLeads.Add(id) : _untimedLeads.Remove(id)) RefreshRows(); }), follows: true);
     }
 
     // The players' songs as they are now. The rendering of this page for checking puts its own in their place.
     internal Func<IReadOnlyList<MediaTrack>>? PlayingTracks;
-    // Whether lyrics show anywhere: on the music page or in the collapsed row.
-    private bool LyricsShown => S.MusicPage && S.LyricsEnabled || S.ShowsMusic(S.Style) && S.MusicText == CompactMusicText.Lyrics;
 
     // The line of this player's song as it is now, with its sweep, between the ones before and after it, and how far the song is. While
     // the panel shows this player it is the panel's own line (MainWindow.CurrentLyricNow), so it is what the setting changes. Several
@@ -146,7 +144,7 @@ public sealed partial class SettingsWindow
         {
             var tracks = _window.PlayingTracks?.Invoke() ?? _window._app.Media?.Tracks ?? [];
             var track = tracks.Where(song => song.State != Core.MediaState.Stopped && _plays(song)).OrderByDescending(song => song.State == Core.MediaState.Playing).FirstOrDefault();
-            if (track is null || !_window.LyricsShown) { Forget(); return null; }
+            if (track is null || !_window.S.ShowsLyrics) { Forget(); return null; }
             var now = DateTimeOffset.UtcNow;
             string key = string.Join("\n", track.Id, track.SongKey, track.SongId, track.EmbeddedLyrics);
             // An artist or album that comes later leaves the song's lyrics as they are.

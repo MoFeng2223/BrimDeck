@@ -180,7 +180,8 @@ public sealed partial class SettingsWindow
     private RowSpec FullControlRow(FullControl control, string name)
     {
         var kind = control.Kind;
-        var value = Bind(_ => FullControlOn(control), SetFullControl(kind)); value.Refresh = DeckRefresh.None;
+        // What is on is told by the player's file too, which settings at their defaults know nothing of.
+        var value = Bind(_ => FullControlOn(control), SetFullControl(kind)); value.Refresh = DeckRefresh.None; value.Default = _ => false;
         var row = NeedsPanel(new RowSpec("fc." + PlayerSub(kind), FullControlName) { Value = value, IsSwitch = true, Control = _ => FullControlSwitch(control) }, DeckPage.Music)
             .Message(() => control.Text.Length > 0 ? new(control.Text, control.Mood) : null).NotSearched().After(_app.StartMedia);
         row.Help(kind switch
