@@ -83,6 +83,7 @@ public sealed partial class SettingsWindow
         {
             line.Visibility = SensorService && PawnIo is null ? Visibility.Collapsed : Visibility.Visible;
             line.Text = !SensorService ? Loc.T("未启用时，也会读取正在运行的 HWiNFO（需打开共享内存）或 LibreHardwareMonitor（需打开远程网页服务）。", "While it is off, a running HWiNFO (with shared memory on) or LibreHardwareMonitor (with its remote web server on) is read too.")
+                : !Features.IsOn(S, SettingsPage.Monitor) ? Loc.T("系统监控已关闭，当前不读取。", "The system monitor is off, so nothing is read now.")
                 : Loc.T("当前读数：", "Reading now: ") + (_sensorReading is { } reading ? reading.Text : Loc.T("读取中…", "reading…"));
             line.Foreground = UI.Brush(SensorService && _sensorReading is { Read: false } ? _palette.Negative : TextSecondary);
         });
@@ -156,7 +157,14 @@ public sealed partial class SettingsWindow
         };
     }
 
-    private void InstallPawnIo() => _ = ChangePawnIoAsync(true);
+    private void InstallPawnIo()
+    {
+        if (Confirm(Loc.T("安装 PawnIO", "Install PawnIO"),
+            Loc.T("PawnIO 是第三方开源内核驱动，用于从处理器读取温度和功耗。将通过 WinGet 安装，Windows 可能请求管理员确认；没有 WinGet 时打开官方下载页。之后可以在这里卸载。",
+                "PawnIO is an open-source kernel driver by another developer, used to read the processor's temperature and power. WinGet installs it, and Windows may ask an administrator to confirm; without WinGet, its official download page opens. It can be uninstalled here later."),
+            Loc.T("安装", "Install"), danger: false))
+            _ = ChangePawnIoAsync(true);
+    }
 
     private static Task ChangePawnIoAsync(bool install)
     {
@@ -175,7 +183,14 @@ public sealed partial class SettingsWindow
         _ = ChangePawnIoAsync(false);
     }
 
-    private void EnableSensors() => _ = RunSensorSetupAsync(SensorOperation.Service, Native.SensorSetup.EnableAsync);
+    private void EnableSensors()
+    {
+        if (Confirm(Loc.T("启用传感器服务", "Turn on the sensor service"),
+            Loc.T("将下载传感器服务和 PawnIO 模块，并安装为以系统账户运行的 Windows 服务，Windows 会请求管理员确认。服务只读取处理器的温度和功耗，不需要时自行退出。之后可以在这里停用并删除。",
+                "Downloads the sensor service and PawnIO's modules and installs them as a Windows service under the system account; Windows asks an administrator to confirm. The service only reads the processor's temperature and power, and stops by itself when it is not needed. It can be turned off and removed here later."),
+            Loc.T("启用", "Turn on"), danger: false))
+            _ = RunSensorSetupAsync(SensorOperation.Service, Native.SensorSetup.EnableAsync);
+    }
 
     private void DisableSensors()
     {

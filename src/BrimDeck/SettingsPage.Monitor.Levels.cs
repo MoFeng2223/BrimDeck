@@ -185,13 +185,16 @@ public sealed partial class SettingsWindow
 
     // A track with two knobs, the warning number's at the left and the critical one's at the right, colored after each in its level's
     // color. A long range (the network's) is laid out by its cube root, so the small numbers have room. A press takes the nearer knob.
+    // The critical knob's way starts one knob further right than the other's and ends as much further, so the two never cover each other
+    // however close their numbers are.
     private sealed class LimitSlider : Grid
     {
-        private const double Knob = 14;
+        private const double Knob = 14, Apart = Knob + 2;
         private readonly double _most; private readonly string _unit;
         private readonly Func<bool, double> _number; private readonly Func<MonitorLimitChoice> _choice; private readonly Action<bool, double, MonitorLimitChoice> _set;
         private readonly LimitKnob[] _knobs; private readonly Border[] _rails;
-        private (bool Critical, MonitorLimitChoice From)? _held;
+        // Grab: how far from the knob's middle it was taken.
+        private (bool Critical, MonitorLimitChoice From, double Grab)? _held;
         private bool Rooted => _most > 500;
 
         // number: the present warning (false) or critical number; set: a new one, over the choice as the drag began.
@@ -222,18 +225,21 @@ public sealed partial class SettingsWindow
             double number = share * share * share * _most, step = number < 20 ? 1 : number < 100 ? 5 : number < 500 ? 10 : 50;
             return Math.Round(number / step) * step;
         }
-        private double Under(double x) => At((x - Knob / 2) / Math.Max(1, ActualWidth - Knob));
+        private double Way => Math.Max(1, ActualWidth - Knob - Apart);
+        // Where a knob's middle stands, and the number a middle there stands for.
+        private double Middle(bool critical) => Knob / 2 + (critical ? Apart : 0) + Share(Number(critical)) * Way;
+        private double Under(bool critical, double x) => At((x - Knob / 2 - (critical ? Apart : 0)) / Way);
 
         private void Press(double x)
         {
-            double at = Share(Under(x)), warning = Share(Number(false)), critical = Share(Number(true));
-            bool upper = Math.Abs(at - critical) < Math.Abs(at - warning) || Math.Abs(at - critical) == Math.Abs(at - warning) && at > critical;
-            _knobs[upper ? 1 : 0].Focus(); _held = (upper, _choice());
+            bool upper = Math.Abs(x - Middle(true)) < Math.Abs(x - Middle(false)); double off = x - Middle(upper);
+            // Taken by itself, a knob stays until the pointer moves; beside it, it comes to the pointer.
+            _knobs[upper ? 1 : 0].Focus(); _held = (upper, _choice(), Math.Abs(off) <= Knob / 2 ? off : 0);
             if (!CaptureMouse()) { _held = null; return; }
-            Drag(_held.Value, x);
+            if (_held.Value.Grab != off) Drag(_held.Value, x);
         }
-        private void Drag((bool Critical, MonitorLimitChoice From) held, double x)
-        { var (low, high) = Range(held.Critical); if (Math.Clamp(Under(x), low, high) is var next && next != Number(held.Critical)) _set(held.Critical, next, held.From); }
+        private void Drag((bool Critical, MonitorLimitChoice From, double Grab) held, double x)
+        { var (low, high) = Range(held.Critical); if (Math.Clamp(Under(held.Critical, x - held.Grab), low, high) is var next && next != Number(held.Critical)) _set(held.Critical, next, held.From); }
         // One step along, by what the track can show where it is laid out by its cube root.
         public void Step(bool critical, int way)
         {
@@ -250,10 +256,10 @@ public sealed partial class SettingsWindow
         }
         private void Place()
         {
-            double room = Math.Max(0, ActualWidth - Knob), warning = Share(Number(false)) * room, critical = Share(Number(true)) * room;
-            void Rail(int index, double from, double to) { _rails[index].Margin = new Thickness(Knob / 2 + from, 0, 0, 0); _rails[index].Width = Math.Max(0, to - from); }
-            Rail(0, 0, warning); Rail(1, warning, critical); Rail(2, critical, room);
-            _knobs[0].Margin = new Thickness(warning, 0, 0, 0); _knobs[1].Margin = new Thickness(critical, 0, 0, 0);
+            double warning = Middle(false), critical = Middle(true);
+            void Rail(int index, double from, double to) { _rails[index].Margin = new Thickness(from, 0, 0, 0); _rails[index].Width = Math.Max(0, to - from); }
+            Rail(0, Knob / 2, warning); Rail(1, warning, critical); Rail(2, critical, ActualWidth - Knob / 2);
+            _knobs[0].Margin = new Thickness(warning - Knob / 2, 0, 0, 0); _knobs[1].Margin = new Thickness(critical - Knob / 2, 0, 0, 0);
         }
     }
     // One knob, moved by the arrow keys and read as a slider.

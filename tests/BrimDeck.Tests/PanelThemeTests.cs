@@ -181,6 +181,13 @@ internal static class PanelThemeTests
 
         var roundedFile = PanelThemes.LoadFolder(Folder("rounded", ("rounded.json", """{ "formatVersion": 1, "id": "rounded", "base": "night-owl", "clock": { "style": "Rounded" } }"""))).Single();
         var rounded = PanelThemes.Build("rounded", new PanelThemeFile { Base = "night-owl", Clock = new PanelThemeClock { Style = "rounded" } });
+        var gradients = PanelThemes.LoadFolder(Folder("gradients",
+            ("used.json", """{ "formatVersion": 1, "id": "used", "base": "dark", "clock": { "color": "gradient", "gradient": ["#aabbcc", "#223344", "#334455"] } }"""),
+            ("unused.json", """{ "formatVersion": 1, "id": "unused", "base": "dark", "clock": { "color": "cyan", "gradient": ["#aabbcc", "#223344", "#334455"] } }"""))).ToDictionary(theme => theme.Id, PanelThemes.Resolve);
+        var gradientSettings = new DeckSettings(); PanelThemes.ApplyClock(gradients["used"], gradientSettings); gradientSettings.Normalize();
+        check("The clock's default gradient is the theme's own where its clock uses one, else its first preset",
+            gradientSettings.ClockGradient.SequenceEqual(["#AABBCC", "#223344", "#334455"]) && PanelThemes.ClockGradient(gradients["used"]).SequenceEqual(gradientSettings.ClockGradient)
+            && PanelThemes.ClockGradient(gradients["unused"]).SequenceEqual(new DeckSettings().ClockGradient));
         var roundedSettings = new DeckSettings(); PanelThemes.ApplyClock(rounded, roundedSettings);
         check("Rounded clock style preserves enum order, loads from theme files and round-trips through FillTemplate",
             (int)ClockStyle.Rounded == 10 && (int)ClockStyle.Pixel == 9 && roundedFile.Error is null && roundedSettings.ClockStyle == ClockStyle.Rounded

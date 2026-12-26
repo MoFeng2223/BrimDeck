@@ -35,8 +35,9 @@ public static class ExpandedGrid
     }
 
     // Adds, moves or resizes a tile. The proposed tile has priority over existing occupants; only tiles that overlap it
-    // are relocated, to the nearest free cells.
-    public static List<ExpandedGridTile> Place(IEnumerable<ExpandedGridTile> tiles, ExpandedGridTile tile)
+    // are relocated, to the nearest free cells. Null when one of them finds no room in the grid's rows: a tile is never dropped to
+    // make way for another.
+    public static List<ExpandedGridTile>? Place(IEnumerable<ExpandedGridTile> tiles, ExpandedGridTile tile)
     {
         ArgumentNullException.ThrowIfNull(tiles);
         ArgumentNullException.ThrowIfNull(tile);
@@ -48,13 +49,14 @@ public static class ExpandedGrid
         var others = current.Where(existing => !SameReading(existing, target)).ToLookup(existing => Overlaps(existing, target));
         List<ExpandedGridTile> priority = [target, .. others[false], .. others[true]];
         var placed = PlaceCore(priority);
+        if (placed.Count < priority.Count) return null;
         var byReading = placed.ToDictionary(Key);
 
         // Keep the caller's established collection order; the coordinates carry the visual order.
         var result = new List<ExpandedGridTile>(current.Count + (oldIndex < 0 ? 1 : 0));
         foreach (var existing in current)
-            if (byReading.TryGetValue(Key(existing), out var updated)) result.Add(updated);
-        if (oldIndex < 0 && byReading.TryGetValue(Key(target), out var added)) result.Add(added);
+            result.Add(byReading[Key(existing)]);
+        if (oldIndex < 0) result.Add(byReading[Key(target)]);
         return result;
     }
 

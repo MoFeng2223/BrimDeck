@@ -30,6 +30,24 @@ public sealed class PanelThemeDraft(string themeId)
         return copy;
     }
 
+    // What is still to be saved once saved, a copy of this draft, has been written: what was changed meanwhile. A change taken back
+    // meanwhile is in the file now, so it becomes a change to what the theme had before (before: the theme without the draft).
+    // themeId: the theme it was written into.
+    public PanelThemeDraft Since(PanelThemeDraft saved, PanelPalette before, string themeId)
+    {
+        var rest = new PanelThemeDraft(themeId);
+        void Keep<T>(Dictionary<string, T> now, Dictionary<string, T> written, Dictionary<string, T> into, Func<string, T> had) where T : notnull
+        {
+            foreach (var (key, value) in now) if (!written.TryGetValue(key, out var done) || !done.Equals(value)) into[key] = value;
+            foreach (var (key, value) in written) if (!now.ContainsKey(key) && had(key) is var own && !own.Equals(value)) into[key] = own;
+        }
+        Keep(Colors, saved.Colors, rest.Colors, key => before.WrittenColors[key].ToString());
+        Keep(Apps, saved.Apps, rest.Apps, key => before.WrittenApps[key].ToString());
+        Keep(Effects, saved.Effects, rest.Effects, key => PanelThemes.Effect(before.Effects, key));
+        Keep(_motionStyles, saved._motionStyles, rest._motionStyles, key => (key switch { "hover" => before.Motion.Hover.ToString(), "press" => before.Motion.Press.ToString(), _ => before.Motion.Focus.ToString() }).ToLowerInvariant());
+        return rest;
+    }
+
     // null takes the change back.
     public void SetColor(PanelThemeFile file, string key, ThemeColor? value) { Set(Colors, Own(file.Colors, key), key, value); Version++; }
     public void SetApp(PanelThemeFile file, string key, ThemeColor? value) { Set(Apps, Own(file.Apps, key), key, value); Version++; }

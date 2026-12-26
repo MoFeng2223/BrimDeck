@@ -74,6 +74,18 @@ public static partial class PanelThemes
             .ThenBy(entry => entry.Theme.Path, StringComparer.OrdinalIgnoreCase).Select(entry => entry.Theme);
     }
 
+    // What deleting a theme moves to the Recycle Bin: its file, or its folder for a theme.json in a subfolder. The themes folder itself is
+    // never the answer, though a theme.json can lie right in it, and a file elsewhere gives null.
+    public static string? DeletionTarget(string folder, string path)
+    {
+        static string Whole(string at) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(at));
+        static bool Same(string? a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        string root = Whole(folder), file = Whole(path);
+        if (Path.GetDirectoryName(file) is not { } parent) return null;
+        if (Same(parent, root)) return file;
+        return Same(Path.GetFileName(file), "theme.json") && Same(Path.GetDirectoryName(parent), root) ? parent : null;
+    }
+
     // Why a theme file cannot be used, or null. Colors that only need adjusting are not problems (see Build).
     private static string? FileProblem(PanelThemeFile file, string id)
     {

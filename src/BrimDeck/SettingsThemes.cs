@@ -40,7 +40,8 @@ public sealed partial class SettingsWindow
         string stamp = ThemeFolderStamp();
         if (stamp == known) return null;
         var themes = PanelTheme.ReadFolder();
-        foreach (var theme in themes) if (theme.Usable) PanelThemes.Resolve(theme);
+        // What the cards ask of each theme first is worked out here too.
+        foreach (var theme in themes) if (theme.Usable) PanelLook.Signature(theme, PanelThemes.Resolve(theme));
         return new(stamp, themes);
     }
     private void TakeThemes(ThemesFolder read) { _themeStamp = read.Stamp; _app.ThemesRead(read.Themes); RefreshRows(); }
@@ -76,9 +77,11 @@ public sealed partial class SettingsWindow
         OptionWords = [.. PanelThemes.BuiltIns.Select(theme => theme.DisplayName), Loc.T("跟随系统", "System")], Control = ThemeCards
     }.Stacked().Words("皮肤", "换肤", "浅色", "深色", "当前主题", "更多主题", "skin", "current theme", "more themes");
 
+    // Shows: what its card (Card) shows; null until it is made.
+    private sealed class OwnPlace(Border element) { public Border Element { get; } = element; public object? Shows; public OptionCard? Card; }
     private RowControl ThemeCards(RowSpec row)
     {
-        var panel = new StackPanel(); List<(string Id, OptionCard Card)> marks = [], ownMarks = [];
+        var panel = new StackPanel(); List<(string Id, OptionCard Card)> marks = [];
         CardGrid Cards(string title, FrameworkElement? action = null)
         {
             var head = new DockPanel { Height = 30, Margin = new Thickness(0, panel.Children.Count == 0 ? 0 : 6, 0, 0) };
@@ -109,34 +112,48 @@ public sealed partial class SettingsWindow
         var own = Cards(Loc.T("自定义", "Custom"), actions);
         var facts = new StackPanel { Margin = new Thickness(0, 6, 0, 0) }; panel.Children.Add(facts);
 
-        IReadOnlyList<PanelThemeInfo>? listed = null; object? told = null;
-        static (string, string, string?, string) Shown(PanelThemeInfo theme) => (theme.Id, theme.DisplayName, theme.Path, theme.Usable ? PanelLook.Signature(theme, PanelThemes.Resolve(theme)) : "");
+        IReadOnlyList<PanelThemeInfo>? listed = null; object? told = null; int round = 0;
+        // Each own theme keeps its place in the grid, by its file, and its card as long as it shows the same.
+        var places = new Dictionary<string, OwnPlace>(StringComparer.OrdinalIgnoreCase); var adding = new Border { MinHeight = OptionCardHeight };
+        static (string, string, string) Shown(PanelThemeInfo theme) => (theme.Id, theme.DisplayName, PanelLook.Signature(theme, PanelThemes.Resolve(theme)));
+        void List(List<PanelThemeInfo> themes)
+        {
+            foreach (var gone in places.Keys.Except(themes.Select(theme => theme.Path!), StringComparer.OrdinalIgnoreCase).ToList()) { own.Children.Remove(places[gone].Element); places.Remove(gone); }
+            var due = new Queue<(OwnPlace Place, PanelThemeInfo Theme, object Shows)>();
+            for (int i = 0; i < themes.Count; i++)
+            {
+                if (!places.TryGetValue(themes[i].Path!, out var place)) places[themes[i].Path!] = place = new(new Border { MinHeight = OptionCardHeight });
+                var shows = Shown(themes[i]); if (!shows.Equals(place.Shows)) due.Enqueue((place, themes[i], shows));
+                if (i < own.Children.Count && own.Children[i] == place.Element) continue;
+                own.Children.Remove(place.Element); own.Children.Insert(i, place.Element);
+            }
+            // The card that makes a theme stands at the end, where the new theme takes its place.
+            if (adding.Parent is null) own.Children.Add(adding);
+            // One card at a time, each with its miniature, between the frames: a folder can hold any number of themes. A card that changed
+            // stays until the new one is there.
+            int turn = ++round;
+            void Next()
+            {
+                // The folder was read again meanwhile.
+                if (turn != round) return;
+                if (!due.TryDequeue(out var next)) { adding.Child ??= NewThemeCard(); return; }
+                var (place, theme, shows) = next; bool focused = place.Element.IsKeyboardFocusWithin; if (focused) RememberFocus();
+                var card = Make(theme.Id, theme.DisplayName, theme); card.Mark(theme.Id == ShownTheme().Chosen);
+                place.Element.Child = OwnThemeCard(card.Button, theme); place.Shows = shows; place.Card = card; if (focused) RestoreFocus();
+                Later(Next);
+            }
+            Later(Next);
+            // Miniatures of themes no longer there are let go.
+            var kept = themes.Select(theme => theme.Id).ToHashSet();
+            foreach (var key in _themePreviews.Keys.Where(key => !PanelThemes.IsBuiltIn(key) && key != PanelThemes.SystemId && !kept.Contains(key)).ToList()) _themePreviews.Remove(key);
+        }
         return new(panel, () =>
         {
             var users = PanelTheme.UserThemes;
-            // Read again without a change to what the cards show, they stay.
-            if (!ReferenceEquals(users, listed) && (listed is null || !users.Select(Shown).SequenceEqual(listed.Select(Shown))))
-            {
-                // As the page opens they come after it; a list made again while it is seen is there at once.
-                bool opening = listed is null;
-                listed = users; RememberFocus(); ownMarks.Clear(); own.Children.Clear();
-                // In the order they were added, so a new theme takes the place of the card that made it, at the end.
-                var themes = PanelThemes.InAddedOrder(users.Where(theme => theme.Usable)).ToList(); own.Expected = themes.Count + 1;
-                void Add(int at)
-                {
-                    // The folder was read again meanwhile.
-                    if (!ReferenceEquals(users, listed)) return;
-                    if (at == themes.Count) { own.Children.Add(NewThemeCard()); return; }
-                    var theme = themes[at]; var card = Make(theme.Id, theme.DisplayName, theme); card.Mark(theme.Id == ShownTheme().Chosen);
-                    ownMarks.Add((theme.Id, card)); own.Children.Add(OwnThemeCard(card.Button, theme));
-                }
-                for (int i = 0; i <= themes.Count; i++) if (!opening) Add(i); else { int at = i; Later(() => Add(at)); }
-                RestoreFocus();
-                // Miniatures of themes no longer there are let go.
-                foreach (var key in _themePreviews.Keys.Where(key => !PanelThemes.IsBuiltIn(key) && key != PanelThemes.SystemId && themes.All(theme => theme.Id != key)).ToList()) _themePreviews.Remove(key);
-            }
+            if (!ReferenceEquals(users, listed)) { listed = users; List([.. users.Where(theme => theme.Usable)]); }
             var now = ShownTheme();
-            foreach (var (id, card) in marks.Concat(ownMarks)) card.Mark(id == now.Chosen);
+            foreach (var (id, card) in marks) card.Mark(id == now.Chosen);
+            foreach (var place in places.Values) if (place.Shows is (string id, string, string)) place.Card!.Mark(id == now.Chosen);
             var facing = (now, users, PanelTheme.DraftOf(now.Theme.Id)?.Count);
             if (facing.Equals(told)) return;
             told = facing; facts.Children.Clear();
@@ -229,11 +246,13 @@ public sealed partial class SettingsWindow
         AutomationProperties.SetName(create, Loc.T("以当前主题新建主题", "New theme from current theme"));
         return create;
     }
-    // Chooses a theme file just written to the folder, keeping what was changed under the theme being left.
-    private void ChooseOwnTheme(string path)
+    // Chooses a theme file just written to the folder, keeping what was changed under the theme being left. Its id, or null where the file
+    // cannot be used.
+    private string? ChooseOwnTheme(string path)
     {
         var id = PanelTheme.UserThemes.FirstOrDefault(t => t.Usable && string.Equals(t.Path, path, StringComparison.OrdinalIgnoreCase))?.Id;
         if (id is not null) Change(s => { var kept = ThemeChoices.From(s); ChooseTheme(s, id); kept.ApplyTo(s); });
+        return id;
     }
 
     // A user theme's card with what only a user's theme has. Its name renames the theme when clicked: a text box takes its place, Enter
@@ -294,13 +313,13 @@ public sealed partial class SettingsWindow
         return cell;
     }
 
-    // A theme in its own folder (theme.json) takes the folder with it; a single file goes alone. The theme in use gives way to the dark
+    // A theme in its own folder (theme.json) takes the folder with it; a single file goes alone (PanelThemes.DeletionTarget). The theme in use gives way to the dark
     // theme first, and the theme's saved choices go with it.
     private async Task DeleteOwnTheme(PanelThemeInfo theme)
     {
         var path = theme.Path!;
-        var target = string.Equals(Path.GetFileName(path), "theme.json", StringComparison.OrdinalIgnoreCase) ? Path.GetDirectoryName(path)! : path;
-        if (!await Task.Run(() => Native.RecycleBin.Send(target))) { SaveStatus(Loc.T("无法删除主题文件：", "Could not delete the theme file: ") + target, true); return; }
+        if (PanelThemes.DeletionTarget(PanelTheme.Folder, path) is not { } target || !await Task.Run(() => Native.RecycleBin.Send(target)))
+        { SaveStatus(Loc.T("无法删除主题文件：", "Could not delete the theme file: ") + path, true); return; }
         string id = theme.Id;
         PanelTheme.Discard(id);
         Change(s =>

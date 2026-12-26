@@ -41,7 +41,8 @@ internal static class PanelTheme
     // Any thread may read the folder.
     public static IReadOnlyList<PanelThemeInfo> ReadFolder()
     {
-        try { return PanelThemes.LoadFolder(Folder); }
+        // In the order they were added, as they are listed; the files' times are read here too.
+        try { return [.. PanelThemes.InAddedOrder(PanelThemes.LoadFolder(Folder))]; }
         catch (Exception ex) when (ex is not OutOfMemoryException) { return []; }
     }
     // The folder as it was just read (App.ThemesRead), which the next reload takes instead of reading it again.
@@ -73,6 +74,14 @@ internal static class PanelTheme
         if (!_drafts.TryGetValue(theme.Id, out var draft)) _drafts[theme.Id] = draft = new PanelThemeDraft(theme.Id);
         edit(draft);
         if (draft.IsEmpty) Discard(theme.Id);
+    }
+    // The theme's changes as they were (saved) are in the file of the theme named by into, itself or a new one: what was changed since
+    // stays unsaved there.
+    public static void DraftSaved(PanelThemeInfo theme, PanelThemeDraft saved, string into)
+    {
+        var rest = (_drafts.GetValueOrDefault(theme.Id) ?? new(theme.Id)).Since(saved, PanelThemes.Resolve(theme), into);
+        Discard(theme.Id); Discard(into);
+        if (!rest.IsEmpty) _drafts[into] = rest;
     }
     // Drops the theme's unsaved changes: they were saved, given up, or the theme was deleted.
     public static void Discard(string id)

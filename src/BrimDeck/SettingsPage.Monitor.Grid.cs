@@ -66,7 +66,8 @@ public sealed partial class SettingsWindow
         // A drag in progress: a tile of the board moved or resized, or a waiting reading brought in (entering).
         GridTileView? dragged = null; bool entering = false; Button? source = null;
         var dragEdges = GridEdges.None;             // None: moving
-        ExpandedGridTile? candidate = null;         // where the tile would land; none away from the board
+        ExpandedGridTile? candidate = null;         // where the tile would land; none away from the board, or where the others have no room
+        ExpandedGridTile? asked = null;             // where it was last asked to land
         Point grab = default, start = default; Rect startRect = default;
         var scroll = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
 
@@ -76,9 +77,13 @@ public sealed partial class SettingsWindow
             Change(s => s.ExpandedGridTiles = next); ShowMonitorPage();
             if (frames) AskFrameAccess();
         }
+        // What a drag shows and what letting go saves: null where the grid has no room for every tile, which leaves it as it is.
+        List<ExpandedGridTile>? Placed(ExpandedGridTile tile) => ExpandedGrid.Place(GridTiles(), tile);
+        void NoRoom() => Toast(Loc.T($"放不下：网格最多 {ExpandedGrid.MaxRows} 行，请先移出或缩小其他方块", $"No room: the grid has at most {ExpandedGrid.MaxRows} rows. Remove or shrink another tile first"));
         void Place(ExpandedGridTile tile)
         {
-            var old = GridTiles(); var next = ExpandedGrid.Place(old, tile);
+            var old = GridTiles();
+            if (Placed(tile) is not { } next) { NoRoom(); Sync(); return; }
             if (old.SequenceEqual(next)) Sync(); else Save(next);
         }
         void Remove(ExpandedGridTile tile)
@@ -175,8 +180,8 @@ public sealed partial class SettingsWindow
         // Where the tile being dragged would land: the others make way for it.
         void Arrange(ExpandedGridTile? target)
         {
-            candidate = target;
-            var arranged = target is null ? GridTiles() : ExpandedGrid.Place(GridTiles(), target);
+            asked = target; var placed = target is null ? null : Placed(target); candidate = target = placed is null ? null : target;
+            var arranged = placed ?? GridTiles();
             SetRows(Math.Max(rows, Bottom(arranged) + 1), animate: false);
             foreach (var view in views)
                 if (view != dragged) Put(view, RectOf(arranged.FirstOrDefault(tile => ExpandedGrid.SameReading(tile, view.Tile)) ?? view.Tile), animate: true);
@@ -191,13 +196,13 @@ public sealed partial class SettingsWindow
             {
                 var place = new Rect(new Point(at.X - grab.X, at.Y - grab.Y), startRect.Size); Put(view, place, animate: false);
                 // Away from the board nothing makes way, and letting go puts the tile back where it was.
-                if (at.X < -24 || at.X > board.ActualWidth + 24 || at.Y < -24 || at.Y > board.ActualHeight + 24) { if (candidate is not null) Arrange(null); return; }
+                if (at.X < -24 || at.X > board.ActualWidth + 24 || at.Y < -24 || at.Y > board.ActualHeight + 24) { if (asked is not null) Arrange(null); return; }
                 var target = ExpandedGrid.Constrain(tile with
                 {
                     Column = Math.Clamp((int)Math.Round(place.X / (ColumnWidth() + GridGap)), 0, ExpandedGrid.ColumnCount - tile.Columns),
                     Row = Math.Clamp((int)Math.Round(place.Y / (GridRowHeight + GridGap)), 0, Math.Max(0, rows - 1))
                 });
-                if (target != candidate) Arrange(target);
+                if (target != asked) Arrange(target);
                 return;
             }
 
@@ -215,13 +220,13 @@ public sealed partial class SettingsWindow
             var sized = ExpandedGrid.Constrain(tile with { Column = dragEdges.HasFlag(GridEdges.Left) ? right - columns : tile.Column, Columns = columns, Rows = high });
             // From the top edge the bottom stays where it was.
             if (dragEdges.HasFlag(GridEdges.Top)) sized = sized with { Row = Math.Max(0, bottom - sized.Rows) };
-            if (sized != candidate) Arrange(sized);
+            if (sized != asked) Arrange(sized);
         }
 
         // from: where on the board the press was, so an edge does not jump by the distance moved before the drag began.
         void Begin(GridTileView view, GridEdges edges, Point from)
         {
-            dragged = view; dragEdges = edges; candidate = null; start = from; startRect = view.Place; grab = new Point(from.X - startRect.X, from.Y - startRect.Y);
+            dragged = view; dragEdges = edges; candidate = asked = null; start = from; startRect = view.Place; grab = new Point(from.X - startRect.X, from.Y - startRect.Y);
             foreach (var other in views) Panel.SetZIndex(other, 0);
             Panel.SetZIndex(view, 2);
             if (edges == GridEdges.None) view.Effect = new DropShadowEffect { BlurRadius = 18, ShadowDepth = 4, Direction = 270, Opacity = _palette.Dark ? .5 : .22 };
@@ -231,8 +236,8 @@ public sealed partial class SettingsWindow
         void End(bool commit)
         {
             if (dragged is not { } view) return;
-            var target = commit ? candidate : null; bool came = entering;
-            dragged = null; candidate = null; entering = false; scroll.Stop(); root.Cursor = null; ShowGhost(null); ShowHandles(null, GridEdges.None);
+            var target = commit ? candidate : null; bool came = entering, full = commit && candidate is null && asked is not null;
+            dragged = null; candidate = asked = null; entering = false; scroll.Stop(); root.Cursor = null; ShowGhost(null); ShowHandles(null, GridEdges.None);
             if (source is not null) { source.Opacity = 1; source = null; }
             // It stays above the others until it is in place.
             Panel.SetZIndex(view, 1);
@@ -246,6 +251,7 @@ public sealed partial class SettingsWindow
                 }
             }
             if (root.IsMouseCaptured) root.ReleaseMouseCapture();
+            if (full) NoRoom();
             if (target is null) { if (came) { views.Remove(view); tiles.Children.Remove(view); } Sync(); return; }
             Place(target);
             if (came) view.Focus();
@@ -437,7 +443,7 @@ public sealed partial class SettingsWindow
         };
         void OnReading(MonitorSnapshot _) { if (!GridDriveLetters().SequenceEqual(drives)) Sync(); }
         // Built again, the page's old board may leave after the new one has come.
-        void WatchDrives() { if (_board == root) _app.WatchMonitorGridDrives(root.IsLoaded && root.IsVisible && S.ExpandedCustomCards); }
+        void WatchDrives() { if (_board == root) _app.WatchMonitorGridDrives(root.IsLoaded && root.IsVisible && S.ExpandedCustomCards && S.MonitorPage); }
         root.Loaded += (_, _) => { _board = root; _app.MonitorUpdated -= OnReading; _app.MonitorUpdated += OnReading; Sync(); WatchDrives(); };
         root.IsVisibleChanged += (_, _) => WatchDrives();
         root.Unloaded += (_, _) => { _app.MonitorUpdated -= OnReading; if (_board == root) { _board = null; _app.WatchMonitorGridDrives(false); } press = null; End(commit: false); };

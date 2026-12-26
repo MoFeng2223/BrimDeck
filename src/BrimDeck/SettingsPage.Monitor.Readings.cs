@@ -32,7 +32,8 @@ public sealed partial class SettingsWindow
             {
                 Value = Bind<List<CompactReading>>(s => [.. s.CompactReadings.Select(PlainReading)], (s, readings) => s.CompactReadings = [.. readings.Select(reading => reading.Copy())])
             }, CompactPart.Monitor).Body(ReadingList, follows: true).DefaultText(Loc.T("初始的内容与顺序", "The first choice and order")).Now(() => Loc.T("已修改内容或顺序", "Changed"))
-                .Message(() => Reading(S, CompactMonitorItems.Frames).Visible ? FrameMessage() : null)
+                .Message(() => ReadingShown(CompactMonitorItems.Frames) && FrameMessage() is { } frames ? frames : !OneReading ? null
+                    : new(Loc.T("至少保留一项。全部不显示时，请关闭系统监控的“收起时”。", "At least one stays. To show none, turn off System monitor for Collapsed."), MessageKind.Plain, (Loc.T("前往", "Go there"), () => Go(new(SettingsPage.Features, Row: InBar(CompactPart.Monitor))))))
                 .Words([.. CompactMonitor.Order.Select(ReadingName), "排序", "网速", "占用", "温度", "硬盘", "显示数值", "盘符", "监控项", "显存", "order", "figures", "drive letters", "VRAM"]),
         ];
     }
@@ -94,6 +95,9 @@ public sealed partial class SettingsWindow
         CompactMonitorItems.Charge => Loc.T("本机电池", "This PC's battery"), CompactMonitorItems.Frames => Loc.T("帧率", "Frame rate"),
         CompactMonitorItems.Battery => Loc.T("设备电量", "Device batteries"), _ => "CPU"
     };
+    // What the strip shows: with none chosen in settings saved before one had to stay, the CPU.
+    private bool ReadingShown(CompactMonitorItems item) => (CompactMonitor.Shown(S.CompactReadings) & item) != 0;
+    private bool OneReading => System.Numerics.BitOperations.IsPow2((int)CompactMonitor.Shown(S.CompactReadings));
     private static CompactReading Reading(DeckSettings settings, CompactMonitorItems item) => settings.CompactReadings.First(reading => reading.Item == item);
 
     private static string? ReadingHelp(CompactMonitorItems item) => item switch
@@ -135,14 +139,22 @@ public sealed partial class SettingsWindow
         if (CompactMonitor.HasValueChoice(item) || item == CompactMonitorItems.Storage)
         {
             var figure = Switch(Loc.T("显示数值 ", "Show figure ") + name, 3, reading => reading.ShowValue, on => Edit(reading => reading.ShowValue = on));
-            refresh.Add(() => figure.IsEnabled = Reading(S, item).Visible);
+            refresh.Add(() => figure.IsEnabled = ReadingShown(item));
         }
         else
         {
             var none = TextLine("—", 12.5, TextTertiary); none.HorizontalAlignment = HorizontalAlignment.Center; none.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(none, 3); row.Children.Add(none);
         }
         // Only a frame rate the user turns on asks for permission.
-        Switch(Loc.T("显示 ", "Show ") + name, 4, reading => reading.Visible, on => { Edit(reading => reading.Visible = on); if (on && item == CompactMonitorItems.Frames) AskFrameAccess(); });
+        var shown = Switch(Loc.T("显示 ", "Show ") + name, 4, _ => ReadingShown(item), on =>
+        {
+            // The one shown because none was chosen is chosen now, so it does not leave as another comes.
+            Change(s => { if (CompactMonitor.Visible(s.CompactReadings) == CompactMonitorItems.None) Reading(s, CompactMonitorItems.Cpu).Visible = true; Reading(s, item).Visible = on; });
+            if (on && item == CompactMonitorItems.Frames) AskFrameAccess();
+        });
+        // The last one stays: the strip is switched off as a whole.
+        ToolTipService.SetShowOnDisabled(shown, true);
+        refresh.Add(() => { shown.IsEnabled = !(OneReading && ReadingShown(item)); shown.ToolTip = shown.IsEnabled ? null : Loc.T("至少保留一项。", "At least one stays."); });
         // Dropped in a new place, the strip takes the new order at once.
         AttachDrag(handle, name, () => rows, ReadingRowHeight, list => Change(s => s.CompactReadings = SettingsSorting.Reorder(s.CompactReadings, reading => reading.Item, list)));
         return new Border { Child = row, Height = ReadingRowHeight, BorderBrush = UI.Brush(_palette.RowDivider), BorderThickness = new Thickness(0), Tag = item, RenderTransform = new TranslateTransform() };
@@ -180,14 +192,14 @@ public sealed partial class SettingsWindow
             {
                 summary.Text = (reading.OnlyHighest ? Loc.T("占用最高", "Busiest") + " · " : "") + string.Join(" ", CompactEngines.Of(reading).Select(GpuEngines.Short));
                 select.ToolTip = role + Loc.T("：", ": ") + (reading.OnlyHighest ? Loc.T("占用最高的一个，", "the busiest of ") : "") + string.Join(Loc.T("、", ", "), CompactEngines.Of(reading).Select(GpuEngines.Label));
-                select.IsEnabled = reading.Visible;
+                select.IsEnabled = ReadingShown(item);
                 return;
             }
             var figures = string.Join(Loc.T("、", ", "), CompactFigures.Of(reading).Select(FigureName));
             summary.Text = drives ? (reading.OnlyHighest ? HighestName(reading.Gauge ?? DriveGauge.Space) : string.Join(" ", CompactSources.Of(reading))) + " · " + figures : figures;
             // A ring set to show no figure shows none of these either.
-            select.IsEnabled = reading.Visible && (drives || reading.ShowValue);
-            select.ToolTip = select.IsEnabled ? role + Loc.T("：", ": ") + summary.Text : reading.Visible ? Loc.T("先打开“显示数值”。", "Switch Value on first.") : null;
+            select.IsEnabled = ReadingShown(item) && (drives || reading.ShowValue);
+            select.ToolTip = select.IsEnabled ? role + Loc.T("：", ": ") + summary.Text : ReadingShown(item) ? Loc.T("先打开“显示数值”。", "Switch Value on first.") : null;
         });
 
         IReadOnlyList<StorageDrive>? listed = _app.Monitor?.Latest?.Storage is { Count: > 0 } latest ? latest : null;
@@ -348,17 +360,23 @@ public sealed partial class SettingsWindow
         }
         // The menu is filled before it opens: filled as it opened, it grew while dropping into place (Soft.Enter), and WPF placed
         // it again with the drop's offset, six DIPs below its button.
-        if (drives && listed is null)
+        bool reading = false;
+        void ReadDrives()
         {
-            // Nothing read the drives yet: they are read once here, off the UI thread, while the page is open.
+            // Nothing read the drives yet: they are read once here, off the UI thread, while the page is open. Not with the readings
+            // switched off, when the menu cannot be opened.
+            if (!drives || listed is not null || reading || !S.NotchMonitor) return;
+            reading = true;
             var reader = new Native.StorageReader();
             reader.Start(false);
             reader.Pending.ContinueWith(_ => Dispatcher.BeginInvoke(() => { listed = reader.Listed; if (menu.IsOpen) Fill(); }));
         }
+        ReadDrives();
         // The menu sits right against its button rather than the app list's four DIPs below it.
         select.Click += (_, _) =>
         {
             if (menu.IsOpen) return;
+            ReadDrives();
             using (OwnFonts()) Fill();
             FitMenuToScreen(select, menu, surface);
             menu.VerticalOffset = 0;
@@ -375,7 +393,7 @@ public sealed partial class SettingsWindow
             icon => Change(s => Reading(s, CompactMonitorItems.Frames).Figures = icon ? null : []));
         list.ToolTip = Loc.T("在帧率前显示所统计程序的图标；不显示时用显示器图标。程序名称在展开页显示。",
             "Shows the icon of the program counted before the frame rate; without it, a screen. The program's name shows on the expanded page.");
-        refresh.Add(() => { var reading = Reading(S, CompactMonitorItems.Frames); show(CompactFrames.Of(reading).Contains(CompactFrames.Icon)); list.IsEnabled = reading.Visible; list.Opacity = list.IsEnabled ? 1 : .42; });
+        refresh.Add(() => { var reading = Reading(S, CompactMonitorItems.Frames); show(CompactFrames.Of(reading).Contains(CompactFrames.Icon)); list.IsEnabled = ReadingShown(CompactMonitorItems.Frames); list.Opacity = list.IsEnabled ? 1 : .42; });
         return list;
     }
 
@@ -389,10 +407,11 @@ public sealed partial class SettingsWindow
         if (_grantingFrames) return new(Loc.T("正在授权…", "Allowing…"));
         if (_frameAccess is not { } access || access == Native.FrameAccess.Allowed) return null;
         if (access != Native.FrameAccess.Missing) return new(Loc.T("帧率已授权，重新登录 Windows 后显示。", "The frame rate is allowed; it shows after you sign in to Windows again."), MessageKind.Good);
-        return _framesGrantFailure is { } failure ? new(Loc.T("授权失败：", "Could not allow: ") + failure, MessageKind.Bad, (Loc.T("重新授权", "Try again"), () => _ = GrantFrameAccessAsync()))
-            : new(Loc.T("读取帧率需要授权。", "Reading the frame rate needs permission."), MessageKind.Caution, (Loc.T("授权", "Allow"), () => _ = GrantFrameAccessAsync()));
+        return _framesGrantFailure is { } failure ? new(Loc.T("授权失败：", "Could not allow: ") + failure, MessageKind.Bad, (Loc.T("重新授权", "Try again"), AskFrameAccess))
+            : new(Loc.T("读取帧率需要授权。", "Reading the frame rate needs permission."), MessageKind.Caution, (Loc.T("授权", "Allow"), AskFrameAccess));
     }
-    // A frame rate switched on without permission asks for it at once; declined, the switch stays on and its line offers it again.
+    // Every way to the permission comes through here, where what it changes is said first. A frame rate switched on without permission
+    // asks for it at once; declined, the switch stays on and its line offers it again.
     private void AskFrameAccess() => _ = AskFrameAccessAsync();
     private async Task AskFrameAccessAsync()
     {

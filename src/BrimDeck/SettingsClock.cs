@@ -35,8 +35,9 @@ public sealed partial class SettingsWindow
         var canvas = new Canvas { Width = 24, Height = 24 }; canvas.Children.Add(path);
         return new Viewbox { Width = 12, Height = 12, Child = canvas, IsHitTestVisible = false };
     }
-    // Opens the color picker under the button with the color as it is when clicked; "默认" restores the fallback.
-    private void AttachClockPicker(ButtonBase target, Func<string> current, string fallback, Action<string> apply)
+    private void AttachClockPicker(ButtonBase target, Func<string> current, string standard, Action<string> apply) => AttachClockPicker(target, current, () => standard, apply);
+    // Opens the color picker under the button with the color as it is when clicked; "默认" restores the standard one.
+    private void AttachClockPicker(ButtonBase target, Func<string> current, Func<string> standard, Action<string> apply)
     {
         var popup = new Popup { PlacementTarget = target, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, VerticalOffset = 4 };
         popup.Opened += (_, _) => target.IsHitTestVisible = false;
@@ -44,7 +45,7 @@ public sealed partial class SettingsWindow
         popup.Closed += (_, _) => target.IsHitTestVisible = true;
         target.Click += (_, _) =>
         {
-            var color = current();
+            string color = current(), fallback = standard();
             popup.Child = ColorPicker(color, string.Equals(color, fallback, StringComparison.OrdinalIgnoreCase), value => { popup.IsOpen = false; PopupMotion.AfterClose(() => apply(value.Length > 0 ? value : fallback)); });
             popup.IsOpen = true;
         };

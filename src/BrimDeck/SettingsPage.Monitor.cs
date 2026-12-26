@@ -64,7 +64,9 @@ public sealed partial class SettingsWindow
     private async Task LookAtMonitorAsync(int look)
     {
         // The monitor's own adapters are used while it reads them.
-        bool list = _app.Monitor?.Latest?.Gpus is not { Count: > 0 };
+        // With the monitor switched off only what is installed is looked at: no hardware is read, and the service is not started.
+        bool On() => Features.IsOn(S, SettingsPage.Monitor);
+        bool list = On() && _app.Monitor?.Latest?.Gpus is not { Count: > 0 };
         var (sensors, stops, access, adapters) = await Task.Run(() => ((Native.SensorSetup.PawnIoVersion, Native.SensorSetup.ServiceInstalled), Native.SensorGuard.Stops, Native.FramePermission.Current(),
             !list ? null : Native.GpuAdapters.Read().Adapters.Values.Where(adapter => !adapter.Software).OrderBy(adapter => GpuReadings.Rank(adapter.Kind)).ThenBy(adapter => adapter.Name, StringComparer.Ordinal)
                 .Select(adapter => new GpuFound(adapter.Key, adapter.LegacyKey, adapter.Name, adapter.Luid, adapter.Kind, false)).ToList()));
@@ -73,7 +75,7 @@ public sealed partial class SettingsWindow
         _sensors = sensors; _sensorStops = stops; _frameAccess = access; _adapters = adapters ?? _adapters;
         if (sensors.PawnIoVersion is null) _uninstallFailure = null; else _installFailure = null;
         if (changed) RefreshRows();
-        if (!sensors.ServiceInstalled || sensors.PawnIoVersion is null) { _sensorReading = null; return; }
+        if (!sensors.ServiceInstalled || sensors.PawnIoVersion is null || !On()) { _sensorReading = null; return; }
         // The service answers last, as it may have to start first.
         SensorReport? report = null;
         try { report = await Task.Run(Native.SensorClient.ReadOnce); } catch (Exception ex) when (ex is not OutOfMemoryException) { Native.MonitorLog.Note("sensor service", ex); }
@@ -83,12 +85,13 @@ public sealed partial class SettingsWindow
     }
 
     // A row about the expanded page: while it is changed here the panel shows the page, as with the page's size.
-    private RowSpec OnMonitorPage(RowSpec row)
+    private RowSpec OnMonitorPage(RowSpec row) => NeedsPanel(ShowsOnMonitorPage(row), DeckPage.Monitor);
+    private RowSpec ShowsOnMonitorPage(RowSpec row)
     {
         var make = row.Control!;
         row.Control = spec => KeepPreviewOn(make(spec));
         // A restored row changes without its own control, and leaves the panel as it is.
-        return NeedsPanel(row, DeckPage.Monitor).After(() => { if (Keyboard.FocusedElement is DependencyObject at && (bool)at.GetValue(PreviewControlProperty)) ShowMonitorPage(); });
+        return row.After(() => { if (Keyboard.FocusedElement is DependencyObject at && (bool)at.GetValue(PreviewControlProperty)) ShowMonitorPage(); });
     }
     private void ShowMonitorPage()
     {

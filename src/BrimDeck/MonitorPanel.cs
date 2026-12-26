@@ -163,7 +163,7 @@ public partial class MainWindow
     private bool StripNeedsSystem => CompactMonitor.Shown(Settings.CompactReadings) != 0;
 
     // The page's bottom margin for a page of this height; its sides are the header's inset.
-    private static double MonitorBottom(double height) => height < 170 ? 10 : 16;
+    internal static double MonitorBottom(double height) => height < 170 ? 10 : 16;
     // The step the page is built for, kept while a resize stays within MonitorLayout.Hysteresis of it.
     private ExpandedPlan? _monitorPlan;
     private sealed record PlanSize(double Width, double Height, int Drives, int Power, MonitorMain Main);

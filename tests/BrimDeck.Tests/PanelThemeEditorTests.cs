@@ -159,5 +159,25 @@ internal static class PanelThemeEditorTests
         check("SaveDraftAsNew preserves base appearance with draft overrides",
             savedTheme.Usable && savedTheme.File.Base == "dracula" && savedPalette.Effects.ShadowBlur == 30
             && PanelThemes.Tokens.All(token => savedPalette[token.Key] == draculaPalette[token.Key]));
+
+        // The draft is edited on while a copy of it is being saved: one color stays, one changes again, one is taken back, one is new.
+        var editing = new PanelThemeDraft("dracula");
+        editing.SetColor(dracula.File, "surface", C("#101010")); editing.SetColor(dracula.File, "accent", C("#202020")); editing.SetEffect(dracula.File, "shadowBlur", 30); editing.SetMotionStyle(dracula.File, "focus", "ring");
+        var savedCopy = editing.Copy();
+        check("A draft saved without further edits leaves nothing unsaved", editing.Since(savedCopy, draculaPalette, "copy") is { IsEmpty: true, ThemeId: "copy" });
+        editing.SetColor(dracula.File, "accent", C("#303030")); editing.SetEffect(dracula.File, "shadowBlur", null); editing.SetApp(dracula.File, "claude", C("#AA5500"));
+        var rest = editing.Since(savedCopy, draculaPalette, "copy");
+        check("Edits made while a draft is saved stay unsaved, one taken back as a change to the value before",
+            rest.Count == 3 && rest.Colors["accent"] == "#303030" && rest.Apps["claude"] == "#AA5500" && rest.Effects["shadowBlur"] == draculaPalette.Effects.ShadowBlur);
+
+        // What deleting a theme takes with it, which is never the folder of them all.
+        string themes = Path.Combine(root, "themes"), inFolder = Path.Combine(themes, "mine", "theme.json");
+        check("Deleting a theme takes its file, or its own folder, and never the themes folder",
+            PanelThemes.DeletionTarget(themes, Path.Combine(themes, "other.json")) == Path.Combine(themes, "other.json")
+            && PanelThemes.DeletionTarget(themes + Path.DirectorySeparatorChar, Path.Combine(themes, "Theme.json")) == Path.Combine(themes, "Theme.json")
+            && PanelThemes.DeletionTarget(themes, inFolder) == Path.Combine(themes, "mine")
+            && PanelThemes.DeletionTarget(themes, Path.Combine(themes, "mine", "other.json")) is null
+            && PanelThemes.DeletionTarget(themes, Path.Combine(themes, "mine", "..", "..", "theme.json")) is null
+            && PanelThemes.DeletionTarget(Path.Combine(themes, "mine"), Path.Combine(themes, "theme.json")) is null);
     }
 }

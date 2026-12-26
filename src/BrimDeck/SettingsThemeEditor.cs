@@ -276,7 +276,7 @@ public sealed partial class SettingsWindow
         if (ShownTheme() is not { CanEdit: true, Theme: { Path: { } path } theme } || PanelTheme.DraftOf(theme.Id) is not { } draft) return;
         var changes = draft.Copy();
         if (!await SaveTheme(() => File.WriteAllText(path, PanelThemes.WriteDraft(File.ReadAllText(path), changes)))) return;
-        PanelTheme.Discard(theme.Id); RefreshRows(); ThemeSaved(Loc.T($"已保存到“{theme.DisplayName}”", $"Saved to {theme.DisplayName}"));
+        PanelTheme.DraftSaved(theme, changes, theme.Id); RefreshRows(); ThemeSaved(Loc.T($"已保存到“{theme.DisplayName}”", $"Saved to {theme.DisplayName}"));
     }
 
     // Saves the current theme with its changes as a new theme of the user's and switches to it.
@@ -285,7 +285,8 @@ public sealed partial class SettingsWindow
         if (ShownTheme() is not { CanEdit: true, Theme: var theme } || PanelTheme.DraftOf(theme.Id) is not { } draft) return;
         var changes = draft.Copy(); string created = "";
         if (!await SaveTheme(() => created = PanelThemes.SaveDraftAsNew(PanelTheme.Folder, theme, changes))) return;
-        PanelTheme.Discard(theme.Id); ChooseOwnTheme(created); RefreshRows(); ThemeSaved(Loc.T($"已保存并切换到“{PanelTheme.ShownTheme.DisplayName}”", $"Saved, and switched to {PanelTheme.ShownTheme.DisplayName}"));
+        if (ChooseOwnTheme(created) is { } id) PanelTheme.DraftSaved(theme, changes, id);
+        RefreshRows(); ThemeSaved(Loc.T($"已保存并切换到“{PanelTheme.ShownTheme.DisplayName}”", $"Saved, and switched to {PanelTheme.ShownTheme.DisplayName}"));
     }
     private bool _savingTheme;
     private async Task<bool> SaveTheme(Action write)

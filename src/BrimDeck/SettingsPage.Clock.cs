@@ -32,7 +32,7 @@ public sealed partial class SettingsWindow
                         ColorRow("clockColor", Loc.T("颜色", "Color"), [ClockColor.White, ClockColor.Amber, ClockColor.Cyan, ClockColor.Pink, ClockColor.Lime, ClockColor.Gradient, ClockColor.Cover, ClockColor.Custom], () => ColorSwatchFill(ClockColor.White),
                             s => s.ClockColor, (s, color) => s.ClockColor = color, s => s.ClockCustomColor, (s, color) => s.ClockCustomColor = color).Default(s => ThemeClock(s) is var clock && clock.ClockColor == ClockColor.Custom ? new PickedColor(ClockColor.Custom, clock.ClockCustomColor) : new PickedColor(clock.ClockColor, "")).Words("时间颜色"),
                         ClockGradientRow("clockGradient", gradient).Under().ShowIf(s => s.ClockColor == ClockColor.Gradient, "clockColor", Loc.T("需要先将“颜色”设为“渐变”", "Set Color to Gradient first")),
-                        CustomRow("clockStops", Loc.T("渐变的颜色", "Gradient colors"), ClockStops).Under().ShowIf(s => s.ClockColor == ClockColor.Gradient, "clockColor", Loc.T("需要先将“颜色”设为“渐变”", "Set Color to Gradient first")).Words("起始颜色", "中间颜色", "结束颜色"),
+                        CustomRow("clockStops", Loc.T("渐变的颜色", "Gradient colors"), ClockStops, Bind<List<string>>(s => s.ClockGradient, (s, stops) => s.ClockGradient = [.. stops])).Default(GradientStart).Within("clockGradient").DefaultText(Loc.T("所选预设的颜色", "The chosen preset's colors")).Now(() => string.Join(" ", S.ClockGradient)).Under().ShowIf(s => s.ClockColor == ClockColor.Gradient, "clockColor", Loc.T("需要先将“颜色”设为“渐变”", "Set Color to Gradient first")).Words("起始颜色", "中间颜色", "结束颜色"),
                         SwitchRow("hour24", Loc.T("24 小时制", "24-hour clock"), s => s.Clock24Hour, (s, on) => s.Clock24Hour = on).Words("12 小时制", "上午", "下午", "AM", "PM"),
                         SwitchRow("seconds", Loc.T("显示秒数", "Show seconds"), s => s.ClockSeconds, (s, on) => s.ClockSeconds = on),
                         SwitchRow("date", Loc.T("显示日期", "Show date"), s => s.ClockDate, (s, on) => s.ClockDate = on)
@@ -54,9 +54,10 @@ public sealed partial class SettingsWindow
     private DeckSettings ThemeClock(DeckSettings settings)
     {
         var clock = NewDefaults();
-        PanelThemes.ApplyClock(settings.PanelTheme == S.PanelTheme ? PanelTheme.Current : PanelThemes.Resolve(PanelTheme.Find(settings.PanelTheme)), clock);
+        PanelThemes.ApplyClock(ClockPalette(settings), clock);
         return clock;
     }
+    private PanelPalette ClockPalette(DeckSettings settings) => settings.PanelTheme == S.PanelTheme ? PanelTheme.Current : PanelThemes.Resolve(PanelTheme.Find(settings.PanelTheme));
 
     private ClockFace ClockAsSet(ClockStyle style, double scale, bool date = true) => new(style, S.Clock24Hour, S.ClockSeconds, ClockFace.Palette(S, _app.PreviewDeck.CoverColor), DeckTime.Clock, scale, date: date ? ClockDate.Of(S) : null)
         { Dpi = VisualTreeHelper.GetDpi(this).DpiScaleX };
@@ -131,7 +132,8 @@ public sealed partial class SettingsWindow
         return cards;
     }
 
-    // The current theme's gradients. Its first one is the default; switching themes carries a chosen one over to the new theme's.
+    // The current theme's gradients. The one its clock starts with is the default (PanelThemes.ClockGradient);
+    // switching themes carries a chosen one over to the new theme's.
     private RowSpec ClockGradientRow(string id, string title)
     {
         int At(object? stops) => PanelTheme.Current.ClockGradients.ToList().FindIndex(preset => preset.Stops.SequenceEqual((IEnumerable<string>)stops!, StringComparer.OrdinalIgnoreCase));
@@ -140,9 +142,21 @@ public sealed partial class SettingsWindow
             Value = Bind<List<string>>(s => s.ClockGradient, (s, stops) => s.ClockGradient = [.. stops]), OptionText = now => At(now) is >= 0 and var at ? PanelTheme.Current.ClockGradients[at].DisplayName : Loc.T("自定义", "Custom"), OptionWords = [.. PanelTheme.Current.ClockGradients.Select(preset => preset.DisplayName)],
             Control = row => Swatches(title, [.. PanelTheme.Current.ClockGradients.Select((preset, i) => new Swatch(i, preset.DisplayName, () => ClockFace.Fill([.. preset.Stops.Select(ClockFace.Parse)])))], () => At(S.ClockGradient),
                 chosen => SetRow(row, PanelTheme.Current.ClockGradients[(int)chosen!].Stops.ToList()), null, () => "", "", _ => { })
-        }.Default(_ => PanelTheme.Current.ClockGradients[0].Stops.ToList());
+        }.Default(s => PanelThemes.ClockGradient(ClockPalette(s)));
     }
-    // The three colors of the gradient in use, each with the color picker, whose default is that of the theme's first gradient.
+    // The gradient the colors in use were chosen from, which each of them goes back to: the one that has the most of them. Once none is
+    // left of it, the last one known on this theme.
+    private (PanelPalette Theme, List<string> Stops)? _gradientStart;
+    private List<string> GradientStart(DeckSettings settings)
+    {
+        var palette = ClockPalette(settings);
+        List<List<string>> offered = [PanelThemes.ClockGradient(palette), .. palette.ClockGradients.Select(preset => preset.Stops.Select(ThemeColor.Opaque).ToList())];
+        if (_gradientStart is { } kept && kept.Theme == palette) offered.Insert(0, kept.Stops);
+        var start = offered.MaxBy(stops => stops.Zip(settings.ClockGradient).Count(pair => string.Equals(pair.First, pair.Second, StringComparison.OrdinalIgnoreCase)))!;
+        if (settings == S) _gradientStart = (palette, start);
+        return start;
+    }
+    // The three colors of the gradient in use, each with the color picker, whose default is that of the gradient it was chosen from.
     private (FrameworkElement, Action?) ClockStops()
     {
         var line = new StackPanel { Orientation = Orientation.Horizontal }; var buttons = new List<Button>();
@@ -151,7 +165,7 @@ public sealed partial class SettingsWindow
             int at = buttons.Count;
             var words = TextLine(name, 12.5, TextSecondary); words.VerticalAlignment = VerticalAlignment.Center; words.Margin = new Thickness(at == 0 ? 0 : 14, 0, 6, 0); line.Children.Add(words);
             var stop = new Button { Style = (Style)FindResource("SettingsColorButton") }; AutomationProperties.SetName(stop, Loc.T($"渐变的{name}颜色", $"Gradient {name.ToLowerInvariant()} color"));
-            AttachClockPicker(stop, () => S.ClockGradient[at], PanelTheme.Current.ClockGradients[0].Stops[at], color => Change(s => s.ClockGradient[at] = color));
+            AttachClockPicker(stop, () => S.ClockGradient[at], () => GradientStart(S)[at], color => Change(s => s.ClockGradient[at] = color));
             buttons.Add(stop); line.Children.Add(stop);
         }
         return (line, () => { for (int i = 0; i < buttons.Count; i++) buttons[i].Foreground = UI.Brush(S.ClockGradient[i]); });

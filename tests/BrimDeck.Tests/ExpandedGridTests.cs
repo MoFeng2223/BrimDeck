@@ -61,7 +61,7 @@ internal static class ExpandedGridTests
             new(ExpandedItem.Gpu, null, 1, 0, 1, 1),
             new(ExpandedItem.Memory, null, 0, 1, 1, 1)
         ]);
-        var moved = ExpandedGrid.Place(initial, new(ExpandedItem.Cpu, null, 0, 1, 2, 2));
+        var moved = ExpandedGrid.Place(initial, new(ExpandedItem.Cpu, null, 0, 1, 2, 2))!;
         var cpu = moved.Single(tile => tile.Item == ExpandedItem.Cpu);
         var gpu = moved.Single(tile => tile.Item == ExpandedItem.Gpu);
         var memory = moved.Single(tile => tile.Item == ExpandedItem.Memory);
@@ -73,14 +73,24 @@ internal static class ExpandedGridTests
 
         // Memory dropped over the download, beside the process list: the download looks for room, and the list stays although it comes later.
         var beside = ExpandedGrid.Place([new(ExpandedItem.Memory, null, 0, 0, 2, 1), new(ExpandedItem.Download, null, 2, 0, 1, 1), new(ExpandedItem.Processes, null, 3, 0, 1, 4)],
-            new(ExpandedItem.Memory, null, 1, 0, 2, 1));
+            new(ExpandedItem.Memory, null, 1, 0, 2, 1))!;
         check("Expanded grid: a covered tile finds room among the uncovered ones, which stay",
             beside.Single(tile => tile.Item == ExpandedItem.Processes) is { Column: 3, Row: 0 } && beside.Single(tile => tile.Item == ExpandedItem.Download) is { Row: 0, Column: 0 });
 
-        var added = ExpandedGrid.Place(moved, new(ExpandedItem.Storage, "e:", 1, 0, 1, 1));
+        var added = ExpandedGrid.Place(moved, new(ExpandedItem.Storage, "e:", 1, 0, 1, 1))!;
         check("Expanded grid: adding a tile normalizes its drive identity and relocates the existing occupant",
             added.Single(tile => tile.Item == ExpandedItem.Storage) is { Letter: "E:", Column: 1, Row: 0 }
             && added.Single(tile => tile.Item == ExpandedItem.Gpu) is { Column: 0, Row: 0 });
+
+        // A drive in every tenth row leaves the ten-row list no other place than its own: covering it is refused whole. With one drive
+        // less there are ten free rows, and the list moves into them.
+        List<ExpandedGridTile> tight = [new(ExpandedItem.Processes, null, 0, 0, 4, 10), .. Enumerable.Range(0, 12).Select(i => new ExpandedGridTile(ExpandedItem.Storage, (char)('C' + i) + ":", 0, 10 * (i + 1), 1, 1)),
+            new(ExpandedItem.Cpu, null, 0, 127, 1, 1)];
+        var over = new ExpandedGridTile(ExpandedItem.Cpu, null, 0, 9, 1, 1);
+        var freed = ExpandedGrid.Place(tight.Where(tile => tile.Letter != "D:"), over);
+        check("Expanded grid: a move that leaves another tile without room is refused, and none is dropped",
+            ExpandedGrid.Place(tight, over) is null && ExpandedGrid.Place(tight, over with { Row = 11 })?.Count == tight.Count
+            && freed?.Count == tight.Count - 1 && freed.Single(tile => tile.Item == ExpandedItem.Processes) is { Row: 11, Rows: 10 });
 
         // The page shows only the columns and rows in use: a layout in the middle two columns, from the third row, fills it.
         var (trimmed, columns) = ExpandedGrid.Trim([new(ExpandedItem.Memory, null, 1, 2, 1, 1), new(ExpandedItem.Cpu, null, 2, 2, 1, 2), new(ExpandedItem.Upload, null, 1, 4, 1, 1)]);
