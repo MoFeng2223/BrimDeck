@@ -86,7 +86,8 @@ public sealed partial class SettingsWindow
             "These apps' messages can show on the island. QQ and Telegram need to be switched to Windows notifications in their own settings; for WeChat, DingTalk and Feishu, choose how their messages are noticed; WeCom is noticed by its taskbar flash. Open a row to see how."));
         var rows = new List<FrameworkElement> { AppColumns(windows: true) };
         foreach (var app in CommonApps()) rows.Add(NoticeAppRow(center, app.Key, app.Name, windows: true, app));
-        GroupShown([.. rows]);
+        var commonHost = Collect(() => GroupShown([.. rows]));
+        Target.Children.Add(Anchor("notices.apps.rules", commonHost));
     }
 
     // The applications set apart from the rest: added from the ones that have sent notices, each with its own island, receive and

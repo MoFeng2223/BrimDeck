@@ -49,7 +49,7 @@ public sealed partial class SettingsWindow
             Grid.SetColumn(chips, 1); line.Children.Add(chips);
             shown.Children.Add(line);
         }
-        Group(new StackPanel { Margin = new Thickness(0, 12, 0, 12), Children = { SettingLabel(layout), cards } }, shown);
+        AnchorGroup("notices.agents.figures", new StackPanel { Margin = new Thickness(0, 12, 0, 12), Children = { SettingLabel(layout), cards } }, shown);
     }
 
     private ToggleButton FigureChip(AgentFigure figure, string title)

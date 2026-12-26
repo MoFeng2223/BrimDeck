@@ -268,7 +268,7 @@ public partial class MainWindow : Window
         };
         AttachMusicGestures();
         // A right click in a text box gives its editing menu instead of the settings (OfferTextMenu).
-        MouseRightButtonUp += (_, e) => { if (_moveArmed) { CancelMove(); e.Handled = true; return; } if (OfferTextMenu(e) || !_expanded || !Settings.RightClickSettings) return; _app.OpenSettings(); e.Handled = true; };
+        MouseRightButtonUp += (_, e) => { if (_moveArmed) { CancelMove(); e.Handled = true; return; } if (OfferTextMenu(e) || !_expanded || !Settings.RightClickSettings) return; _app.OpenSettingsPage(ContextualSettingsPage(_page)); e.Handled = true; };
         // A pinned panel is not closed by Esc; Esc still ends what it ends inside the panel (a search, an edit).
         PreviewKeyDown += (_, e) => { if (e.Key != Key.Escape) return; if (!_expandPinned) { SetExpanded(false, keyboard: true); e.Handled = true; } else if (ShelfEscape() || AgendaEscape() || NoticeSearchEscape()) e.Handled = true; };
         // A scale change moves the window to a rectangle Windows suggests; the island is centred again.
@@ -1812,10 +1812,23 @@ public partial class MainWindow : Window
         if (_expanded && !_pressedOutside && NearGrips(screenPoint) && Environment.TickCount64 - _leftAt < GripHold) { _leave.Stop(); _leave.Interval = TimeSpan.FromMilliseconds(120); _leave.Start(); return; }
         _leave.Stop(); SetExpanded(false);
     }
+    private static int ContextualSettingsPage(DeckPage page) => page switch
+    {
+        DeckPage.Music => BrimDeck.Core.SettingsCenter.SettingsCatalog.PageMusicStyle,
+        DeckPage.Monitor => BrimDeck.Core.SettingsCenter.SettingsCatalog.PageMonitor,
+        DeckPage.Clipboard => BrimDeck.Core.SettingsCenter.SettingsCatalog.PageShelfLayout,
+        DeckPage.Weather => BrimDeck.Core.SettingsCenter.SettingsCatalog.PageWeather,
+        DeckPage.Devices => BrimDeck.Core.SettingsCenter.SettingsCatalog.PageDevices,
+        DeckPage.Notices => BrimDeck.Core.SettingsCenter.SettingsCatalog.PageNoticesGeneral,
+        DeckPage.Agenda => BrimDeck.Core.SettingsCenter.SettingsCatalog.PageAgenda,
+        _ => BrimDeck.Core.SettingsCenter.SettingsCatalog.PageUsage,
+    };
     private void Settings_Click(object sender, RoutedEventArgs e)
     {
         if (_app.Updates.NoticeVersion is not null) _app.OpenUpdateSettings();
         else if (_app.Updates.UpdatedFrom is not null) _app.OpenReleaseNotes();
+        else if ((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift && _expanded)
+            _app.OpenSettingsPage(ContextualSettingsPage(_page));
         else _app.OpenSettings();
     }
     // The usage read never waits for the price catalog: the amounts show as soon as the usage is in, and again when prices arrive.

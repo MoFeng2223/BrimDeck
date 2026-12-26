@@ -266,7 +266,7 @@ public sealed partial class SettingsWindow
         var add = AddAppButton(Loc.T("添加播放器", "Add player"), LyricPlayerMenu, Loc.T("添加播放器", "Add player"));
         SectionTitle(Loc.T("其他播放器", "Other players"), add, () => Loc.T("添加上方没有列出的播放器后，可以调整它的歌词时间。\n没有媒体播放时，点击音乐页上的图标可以打开它。\n浏览器中所有网页的播放使用同一项设置。",
             "Add a player that is not listed above to adjust its lyrics timing.\nWhile nothing plays, its icon on the music page opens it.\nA browser uses one setting for all its pages."));
-        Group(_lyricPlayersHost = new Border { Child = LyricPlayerRows() });
+        AnchorGroup("music.players.lyricTiming", _lyricPlayersHost = new Border { Child = LyricPlayerRows() });
     }
     // Only this list is built again after a change: the listed players' switches may have a restart or a restore under way.
     private void RefreshLyricPlayers()
