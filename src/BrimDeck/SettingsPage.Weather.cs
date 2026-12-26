@@ -229,7 +229,7 @@ public sealed partial class SettingsWindow
         }
         void Fill()
         {
-            if (_appDrag is not null || rows.Children.OfType<Border>().Select(row => (City)row.Tag).SequenceEqual(S.WeatherCities)) return;
+            if (rows.Children.OfType<Border>().Select(row => (City)row.Tag).SequenceEqual(S.WeatherCities)) return;
             rows.Children.Clear();
             foreach (var city in S.WeatherCities)
             {

@@ -25,7 +25,7 @@ public partial class SettingsWindow
     private readonly List<Grid> _deviceGrids = [];
     private Grid? _deviceHeads;
     private bool _devicesNarrow, _devicesEditing;
-    // Makes the rows still missing, or those that changed during a drag.
+    // Makes the rows still missing.
     private DispatcherTimer? _devicesLater;
     // With both switches of the feature off no device is read, not for this page either (App.UpdateDeviceDemand).
     private bool DevicesRead => Features.IsOn(S, SettingsPage.Devices);
@@ -77,13 +77,11 @@ public partial class SettingsWindow
     private static bool BarShowsDevices(DeckSettings settings) => settings.NotchDevices || settings.CapsuleDevices;
 
     // A row per device read now, and one per device remembered that is not connected.
-    private void FillDeviceRows(StackPanel rows) => FillDevices(rows, whole: false);
-    // A long list is made a few rows at a time, the room for the rest kept from the start. whole: the missing ones at once.
-    private void FillDevices(StackPanel rows, bool whole)
+    // A long list is made a few rows at a time, the room for the rest kept from the start. The table's width and its own turns ask for
+    // this too, not only the page (RefreshRows), which waits for a drag to end by itself.
+    private void FillDeviceRows(StackPanel rows)
     {
-        if (_devicesEditing) return;
-        // The rows being dragged among stay as they are until the drag ends.
-        if (_appDrag?.List == rows) { FillLater(200); return; }
+        if (_devicesEditing || Dragging) return;
         var all = _app.Devices?.All ?? []; var listed = DeviceLists.Remember(all, S.DeviceChoices);
         _deviceReadOff = DeviceLists.ReadOff(S.DeviceChoices).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var read = all.DistinctBy(device => device.Key).ToDictionary(device => device.Key);
@@ -110,7 +108,7 @@ public partial class SettingsWindow
             var device = read.GetValueOrDefault(choice.Key);
             string look = string.Join('\n', choice.Name, choice.Label, choice.Color, choice.ChargeColor, choice.WarningColor, choice.CriticalColor, ReadSwitchable(device, choice), device is not null);
             bool there = _deviceRows.TryGetValue(choice.Key, out var one);
-            if ((!there || one.Look != look && !whole) && (whole || !made || clock.ElapsedMilliseconds < 6))
+            if ((!there || one.Look != look) && (!made || clock.ElapsedMilliseconds < 6))
             {
                 if (there && one.Row.IsKeyboardFocusWithin) { RememberFocus(); focused = true; }
                 if (there) Remove(choice.Key);
@@ -126,17 +124,17 @@ public partial class SettingsWindow
         FitDeviceColumns(rows.ActualWidth, listed.Any(choice => !read.ContainsKey(choice.Key)));
         UpdateDividers(rows);
         rows.MinHeight = _deviceRows.Count < listed.Count ? listed.Count * DeviceRowHeight : 0;
-        if (ready < listed.Count) FillLater(0);
+        if (ready < listed.Count) FillLater();
 
         void Remove(string key)
         {
             if (!_deviceRows.Remove(key, out var gone)) return;
             _deviceGrids.Remove((Grid)gone.Row.Child); rows.Children.Remove(gone.Row);
         }
-        void FillLater(int milliseconds)
+        void FillLater()
         {
             if (_devicesLater is not null) return;
-            var later = _devicesLater = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(milliseconds) };
+            var later = _devicesLater = new DispatcherTimer(DispatcherPriority.Background);
             later.Tick += (_, _) => { later.Stop(); _devicesLater = null; FillDeviceRows(rows); };
             later.Start();
         }
@@ -261,7 +259,7 @@ public partial class SettingsWindow
             collapsed.IsEnabled = BarShowsDevices(S); collapsed.Opacity = collapsed.IsEnabled ? 1 : .4;
         }
         AttachDrag(handle, name, () => rows, DeviceRowHeight, list => EditDevices(rows, (all, saved) =>
-            DeviceLists.Fit(SettingsSorting.Reorder(DeviceLists.Remember(all, saved), one => one.Key, list), saved)), starting: () => FillDevices(rows, whole: true)); // A drag moves among the rows there are.
+            DeviceLists.Fit(SettingsSorting.Reorder(DeviceLists.Remember(all, saved), one => one.Key, list), saved)));
         return (new Border { Child = row, Height = DeviceRowHeight, BorderBrush = UI.Brush(_palette.RowDivider), BorderThickness = new Thickness(0), Tag = choice.Key, RenderTransform = new TranslateTransform() }, Update);
     }
 

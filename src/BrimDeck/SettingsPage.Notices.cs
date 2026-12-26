@@ -152,15 +152,17 @@ public sealed partial class SettingsWindow
         LeaveNoticeSources();
         if (Center is { } center) center.Changed += SettingsChanged;
         if (_app.Mail is { } mail) mail.Changed += SettingsChanged;
-        Activated += ReadWindowsAgain;
-        _bannerNotes.Clear(); _bannersAsked.Clear(); _brimAdded = false; _brimProblem = ""; ReadNoticeFacts();
+        _bannerNotes.Clear(); _bannersAsked.Clear(); _brimAdded = false; _brimProblem = ""; WatchNoticeFacts();
     }
     private void LeaveNoticeSources()
     {
         if (Center is { } center) center.Changed -= SettingsChanged;
         if (_app.Mail is { } mail) mail.Changed -= SettingsChanged;
-        Activated -= ReadWindowsAgain; _factsRound++; _factsAgain = false;
+        LeaveNoticeFacts();
     }
+    // Also for the coding agents' page, whose sounds can be files of the sounds folder.
+    private void WatchNoticeFacts() { Activated -= ReadWindowsAgain; Activated += ReadWindowsAgain; ReadNoticeFacts(); }
+    private void LeaveNoticeFacts() { Activated -= ReadWindowsAgain; _factsRound++; _factsAgain = false; }
     private void ReadWindowsAgain(object? sender, EventArgs e) => ReadNoticeFacts();
 
     // While Windows does not let BrimDeck read notifications: first on the page, as it holds back every Windows application.

@@ -27,7 +27,7 @@ public sealed partial class SettingsWindow
 
     // The reading itself, on a background thread.
     private static void LearnApp(string path) { if (path.Length == 0) return; Describe(path); ProcessIcons.Prepare(path); }
-    private static bool AppKnown(string path) => path.Length == 0 || AppDescriptions.TryGetValue(path, out var known) && Environment.TickCount64 < known.Until;
+    private static bool AppKnown(string path) => path.Length == 0 || ProcessIcons.Ready(path) && AppDescriptions.TryGetValue(path, out var known) && Environment.TickCount64 < known.Until;
 
     private static string Describe(string path)
     {
@@ -37,16 +37,11 @@ public sealed partial class SettingsWindow
         {
             written = System.IO.File.GetLastWriteTimeUtc(path);
             if (known is not null && known.Written == written)
-            {
-                if (ProcessIcons.For(path) is null) ProcessIcons.Forget(path);
-                AppDescriptions[path] = known with { Until = Environment.TickCount64 + FactsRest }; return known.Description;
-            }
+            { AppDescriptions[path] = known with { Until = Environment.TickCount64 + FactsRest }; return known.Description; }
             var text = FileVersionInfo.GetVersionInfo(path).FileDescription?.Trim();
             if (!string.IsNullOrEmpty(text) && text.Length <= 40) description = text;
         }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or ArgumentException) { description = known?.Description ?? ""; written = default; }
-        // An icon that is known stays while the file cannot be read.
-        if (known is not null && written != default || ProcessIcons.For(path) is null) ProcessIcons.Forget(path);
         if (AppDescriptions.Count >= FactsKept) AppDescriptions.Clear();
         AppDescriptions[path] = new(description, written, Environment.TickCount64 + (written == default ? FactsRetry : FactsRest));
         return description;

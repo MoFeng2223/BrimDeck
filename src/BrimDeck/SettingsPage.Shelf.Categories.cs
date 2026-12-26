@@ -87,17 +87,16 @@ public sealed partial class SettingsWindow
     private Button IconAction(string icon, string name, Action act, bool last = true)
     { var button = GlyphButton(icon, 16, 16, name, act); button.Width = 28; button.Height = 28; button.VerticalAlignment = VerticalAlignment.Center; if (last) button.Margin = new Thickness(4, 0, -9, 0); return button; }
 
-    // How many entries each category holds: counted for all of them in one pass, and again after a change. A page counts for itself, as
-    // changes are heard of only while one of these pages is open.
-    private readonly Dictionary<ShelfSide, (object Page, ShelfData Data, int Version, Dictionary<Guid, int> Counts)> _shelfCounts = [];
+    // How many entries each category holds: counted for all of them in one pass, and again after a change.
+    private readonly Dictionary<ShelfSide, (int Version, Dictionary<Guid, int> Counts)> _shelfCounts = [];
     private int CountIn(ShelfSide side, Guid id)
     {
-        if (!_shelfCounts.TryGetValue(side, out var kept) || kept.Page != _content || kept.Data != ShelfData || kept.Version != _shelfVersion)
+        if (!_shelfCounts.TryGetValue(side, out var kept) || kept.Version != _app.Shelf.Version)
         {
             var counts = new Dictionary<Guid, int>();
             foreach (var held in side == ShelfSide.Clipboard ? ShelfData.Clips.Select(clip => clip.Categories) : ShelfData.Files.Select(file => file.Categories))
                 for (int i = 0; i < held.Count; i++) if (held.IndexOf(held[i]) == i) counts[held[i]] = counts.GetValueOrDefault(held[i]) + 1;
-            _shelfCounts[side] = kept = (_content, ShelfData, _shelfVersion, counts);
+            _shelfCounts[side] = kept = (_app.Shelf.Version, counts);
         }
         return kept.Counts.GetValueOrDefault(id);
     }
@@ -295,8 +294,8 @@ public sealed partial class SettingsWindow
             count = Count; list.Live.Add(() => Count(false));
             async void Count(bool typing)
             {
-                if (counted == _shelfVersion) return;
-                counted = _shelfVersion; looking?.Cancel(); var stop = (looking = new()).Token;
+                if (counted == _app.Shelf.Version) return;
+                counted = _app.Shelf.Version; looking?.Cancel(); var stop = (looking = new()).Token;
                 if (ShelfRules.Problem(category.Rule, side) is not null)
                 {
                     words.Text = clips ? Loc.T("现有记录暂不计算：请先改正正则表达式。", "The entries here are not counted until the regular expression is corrected.") : Loc.T("现有文件暂不计算：请先改正正则表达式。", "The files here are not counted until the regular expression is corrected.");

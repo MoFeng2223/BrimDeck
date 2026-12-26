@@ -24,7 +24,6 @@ public sealed partial class SettingsWindow
         var rest = new RestOfList(this, Next, () => UpdateDividers(list)); _live.Add(Fill); return list;
         void Fill()
         {
-            if (_appDrag is not null) return;
             foreach (var gone in rows.Keys.Except(S.Apps.Select(app => app.InstanceId)).ToList()) rows.Remove(gone);
             foreach (var made in rows.Values) made.Update();
             List<UIElement> wanted = S.Apps.Count == 0 ? [none] : [.. S.Apps.Where(app => rows.ContainsKey(app.InstanceId)).Select(app => rows[app.InstanceId].Row)];
@@ -34,7 +33,7 @@ public sealed partial class SettingsWindow
         }
         bool Next()
         {
-            int at = _appDrag is not null ? -1 : S.Apps.FindIndex(app => !rows.ContainsKey(app.InstanceId)); if (at < 0) return false;
+            int at = S.Apps.FindIndex(app => !rows.ContainsKey(app.InstanceId)); if (at < 0) return false;
             var made = rows[S.Apps[at].InstanceId] = UsageAppRow(S.Apps[at], () => list); made.Update(); list.Children.Insert(at, made.Row);
             return rows.Count < S.Apps.Count;
         }

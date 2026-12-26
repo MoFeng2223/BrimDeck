@@ -19,11 +19,15 @@ internal sealed class SettingsSorting
     private const double Threshold = 4, Overhang = 8, ScrollEdge = 36;
     private readonly Panel _list;
     private readonly bool _wraps;
-    // Runs after the order changed: true. After a press or a drag that changed nothing: false, as the list may have waited for its end.
+    // Runs after the order changed: true. After a press or a drag that changed nothing: false.
     private readonly Action<bool> _ended;
     private readonly Dictionary<FrameworkElement, long> _motions = [];
     private long _motion;
-    private Drag? _drag;
+    private Drag? _drag { get; set { field = value; if (value is not null) s_dragging = this; else if (s_dragging == this) s_dragging = null; } }
+    // One item is dragged at a time, as there is one pointer. A press counts, before anything moves.
+    private static SettingsSorting? s_dragging;
+    public static bool Underway => s_dragging is not null;
+    public static event Action? Ended;
     private readonly DispatcherTimer _follow;
 
     private sealed class Drag(FrameworkElement item, FrameworkElement handle, Point start, Vector grab)
@@ -148,7 +152,7 @@ internal sealed class SettingsSorting
     public void End(bool commit, bool animate = true)
     {
         if (_drag is not { } drag) return;
-        _drag = null; _follow.Stop();
+        _drag = null; _follow.Stop(); Ended?.Invoke();
         if (drag.Handle.IsMouseCaptured) drag.Handle.ReleaseMouseCapture();
         if (!drag.Moving) { _ended(false); return; }
         bool changed = commit && drag.Target != drag.From;

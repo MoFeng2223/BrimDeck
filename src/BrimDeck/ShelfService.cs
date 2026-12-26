@@ -46,6 +46,10 @@ internal sealed class ShelfService : IDisposable
     public string DataFile => _file;
     public string? SetAsidePath => Data.SetAside is { } name ? Path.Combine(_pictures, name) : null;
     public ShelfData Data { get; private set; } = new();
+    // Goes up with every change of the entries and categories, said (Changed) or not: what was worked out from all of them holds for one
+    // version.
+    public int Version { get; private set; }
+    private void Altered(bool said = true) { Version++; if (said) Changed?.Invoke(); }
     // A copy was recorded, an entry changed, files were added: the panels show the page again.
     public event Action? Changed;
     // Only a successfully captured copy, never a history edit or replay.
@@ -134,7 +138,7 @@ internal sealed class ShelfService : IDisposable
         RecentCopies.Store.Link(copy, entry.Id);
         // The categories whose rules it meets take it, the same text copied again too.
         ShelfRules.Apply(Data, entry);
-        Changed?.Invoke();
+        Altered();
         CopyCaptured?.Invoke(entry);
         // Unless the history is kept past an exit, it goes when BrimDeck exits and when it next starts, so a copy that is only history
         // has nothing to keep on disk: saving it turned the whole list into bytes, on this thread, after every copy. A picture
@@ -155,7 +159,7 @@ internal sealed class ShelfService : IDisposable
             Data.Clips.Remove(same);
             same.Copied = now;
             Data.Clips.Insert(0, same);
-            Changed?.Invoke();
+            Altered();
             QueueSave();
         }
         return true;
@@ -257,8 +261,8 @@ internal sealed class ShelfService : IDisposable
         if (Shelf.Expired(Data, settings.ClipboardKeepFor, DateTimeOffset.Now) is { Count: > 0 } gone) Remove(gone, raise);
     }
 
-    public void Raise() => Changed?.Invoke();
-    public void Edited() { Changed?.Invoke(); QueueSave(); }
+    public void Raise() => Altered();
+    public void Edited() { Altered(); QueueSave(); }
 
     public void Remove(IEnumerable<ClipEntry> entries, bool raise = true)
     {
@@ -279,7 +283,7 @@ internal sealed class ShelfService : IDisposable
         }
         if (ids.Count > 0) Data.Clips.RemoveAll(clip => ids.Contains(clip.Id));
         if (filesToDelete.Count > 0) QueueFileIo(() => DeleteFiles(filesToDelete));
-        if (raise) Changed?.Invoke();
+        Altered(raise);
         QueueSave();
     }
 
@@ -539,7 +543,7 @@ internal sealed class ShelfService : IDisposable
         }
         _retry.Stop(); _blocked = ShelfTrouble.None; _blockedShown = false;
         var since = Data;
-        Data = data;
+        Data = data; Version++;
         bool save = late || data.SetAside is not null;
         // The user has deleted the damaged list: there is nothing left to tell.
         if (SetAsidePath is { } aside && !File.Exists(aside)) data.SetAside = null;

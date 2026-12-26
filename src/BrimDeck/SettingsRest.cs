@@ -12,8 +12,8 @@ public sealed partial class SettingsWindow
     private Func<bool> ThisPage() { var page = _content; return () => _content == page && PresentationSource.FromVisual(this) is not null; }
 
     // What a list still has to make. next makes one row and says whether more are to come; made is called after each turn. The turns go
-    // on while wanted holds, by default while the page they began on is open. A list whose rows must not change for now (one of them is
-    // dragged) has next say no, and calls Go again when it is brought up to date afterwards.
+    // on while wanted holds, by default while the page they began on is open. While a row of the page is dragged they
+    // wait for the drag to end.
     private sealed class RestOfList(SettingsWindow window, Func<bool> next, Action? made = null, Func<bool>? wanted = null)
     {
         private readonly Func<bool> _wanted = wanted ?? window.ThisPage();
@@ -23,11 +23,13 @@ public sealed partial class SettingsWindow
         public void Go(double time = LaterTurn) { if (!_asked) Turn(window.IsVisible ? time : double.PositiveInfinity); }
         private void Turn(double time)
         {
+            if (window.Dragging) { _asked = true; window._afterDrag.Add(Again); return; }
             var clock = Stopwatch.StartNew(); bool more;
             using (window.OwnFonts()) { do more = next(); while (more && clock.Elapsed.TotalMilliseconds < time); made?.Invoke(); }
             if (!more) return;
             _asked = true;
-            window.Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { _asked = false; if (_wanted()) Turn(LaterTurn); });
+            window.Dispatcher.BeginInvoke(DispatcherPriority.Background, Again);
         }
+        private void Again() { _asked = false; if (_wanted()) Turn(LaterTurn); }
     }
 }

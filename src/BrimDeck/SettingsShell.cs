@@ -601,7 +601,7 @@ public sealed partial class SettingsWindow
     // Brings what is on screen up to date with the settings.
     internal void RefreshRows()
     {
-        if (_writing || _building || _scroll is null || Dispatcher.HasShutdownStarted) return;
+        if (_writing || _building || Dragging || _scroll is null || Dispatcher.HasShutdownStarted) return;
         var live = _live;
         using (OwnFonts()) foreach (var update in live.ToArray()) if (!Bring(update)) live.Remove(update);
         if (_host.Shown == _content) { ShowTabs(); TidyReasons(); FitRows(); }

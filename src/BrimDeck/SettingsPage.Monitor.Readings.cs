@@ -74,8 +74,7 @@ public sealed partial class SettingsWindow
         _live.Add(() =>
         {
             foreach (var update in refresh) update();
-            // Restored or changed elsewhere, the rows take the new order; while one is dragged they are left alone.
-            if (_appDrag is not null) return;
+            // Restored or changed elsewhere, the rows take the new order.
             var order = S.CompactReadings.Select(reading => reading.Item).ToList();
             if (rows.Children.OfType<Border>().Select(row => (CompactMonitorItems)row.Tag).SequenceEqual(order)) return;
             var byItem = rows.Children.OfType<Border>().ToDictionary(row => (CompactMonitorItems)row.Tag); rows.Children.Clear();

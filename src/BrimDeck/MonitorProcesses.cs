@@ -869,24 +869,31 @@ internal sealed class ProcessCard : SmoothBorder
     }
 }
 
-// The icons of executables, read once per path on the sampler's thread (Prepare) and taken from the cache on the UI thread
-// (For), which never waits for the shell. A failed read is remembered as no icon.
+// The icons of executables, read in the background (Prepare: the sampler's thread, the settings, the players) and taken from the cache
+// on the UI thread (For), which never waits for the shell. After a while the file is looked at again, sooner without an icon, and its
+// icon read again if it was written since (an update); the one known shows meanwhile, and stays when it cannot be read.
 internal static class ProcessIcons
 {
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, ImageSource?> Cache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Kept> Cache = new(StringComparer.OrdinalIgnoreCase);
+
+    // Until: in Environment.TickCount64.
+    private sealed record Kept(ImageSource? Icon, DateTime Written, long Until);
+    private const long Rest = 10 * 60_000, Retry = 60_000;
 
     public static void Clear() => Cache.Clear();
-    // How many icons were read (Prepare, past the cache), for telling whether a list gained any.
+    // How many icons came, for telling whether a list gained any.
     public static int Prepared => Volatile.Read(ref _prepared);
     private static int _prepared;
-    public static ImageSource? For(string? path) => !string.IsNullOrEmpty(path) && Cache.TryGetValue(path, out var icon) ? icon : null;
-
-    // Has the icon read again: the file changed, or the first reading may have failed.
-    public static void Forget(string path) => Cache.TryRemove(path, out _);
+    public static ImageSource? For(string? path) => !string.IsNullOrEmpty(path) && Cache.TryGetValue(path, out var kept) ? kept.Icon : null;
+    // Whether Prepare has nothing to read now.
+    public static bool Ready(string path) => Cache.TryGetValue(path, out var kept) && Environment.TickCount64 < kept.Until;
     public static void Prepare(string? path)
     {
-        if (string.IsNullOrEmpty(path) || Cache.ContainsKey(path)) return;
-        Interlocked.Increment(ref _prepared);
+        if (string.IsNullOrEmpty(path) || Ready(path)) return;
+        var known = Cache.GetValueOrDefault(path); DateTime written = default;
+        try { written = System.IO.File.GetLastWriteTimeUtc(path); }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { }
+        if (known?.Icon is not null && known.Written == written) { Cache[path] = known with { Until = Environment.TickCount64 + Rest }; return; }
         ImageSource? icon = null;
         var info = new ShellFileInfo();
         // The 32 px icon is drawn at 16 DIP, so it stays sharp on scaled displays.
@@ -902,7 +909,8 @@ internal static class ProcessIcons
         }
         // Programs come and go over days; the cache is bounded rather than tracked.
         if (Cache.Count >= 512) Cache.Clear();
-        Cache[path] = icon;
+        if (icon is not null) Interlocked.Increment(ref _prepared);
+        Cache[path] = icon is not null ? new(icon, written, Environment.TickCount64 + Rest) : new(known?.Icon, known?.Written ?? default, Environment.TickCount64 + Retry);
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]

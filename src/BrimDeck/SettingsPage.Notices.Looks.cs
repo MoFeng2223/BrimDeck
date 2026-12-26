@@ -125,7 +125,6 @@ public sealed partial class SettingsWindow
             Value = value, OptionText = now => Name((string)now!), OptionWords = [.. NoticeSounds.BuiltIn.Where(sound => sound.Kind == Kind()).Select(sound => sound.Name)],
             Control = row =>
             {
-                if (s_noticeFacts is null) ReadNoticeFacts();
                 string Now() => (string)ValueOf(row)!;
                 var (list, show) = DropDown(title, () => Choices(Now()), async picked =>
                 {

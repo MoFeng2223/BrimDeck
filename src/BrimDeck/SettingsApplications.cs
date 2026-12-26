@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
 using BrimDeck.Core;
 
 namespace BrimDeck;
@@ -12,6 +13,16 @@ namespace BrimDeck;
 public sealed partial class SettingsWindow
 {
     private AppDrag? _appDrag;
+    // While a row is dragged, in a list (AppDrag) or in what SettingsSorting puts in order, the page stays as it is, so that no row is taken
+    // from under the pointer. It is brought up to date once the drag has ended, and the lists still being made go on.
+    private readonly List<Action> _afterDrag = [];
+    private bool Dragging => _appDrag is not null || SettingsSorting.Underway;
+    private void DragEnded() => Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+    {
+        if (Dragging) return;
+        if (IsLoaded) RefreshRows();
+        var waiting = _afterDrag.ToArray(); _afterDrag.Clear(); foreach (var go in waiting) go();
+    });
     private readonly Dictionary<Border, long> _appRowMotionVersions = [];
     private long _appRowMotionVersion;
     // A drag in a list of rows of one height (the app list, the collapsed readings); Reordered saves the rows' new order.
@@ -179,7 +190,7 @@ public sealed partial class SettingsWindow
     internal void EndAppDrag(bool commit, bool animate = true)
     {
         if (_appDrag is not { } drag) return;
-        _appDrag = null;
+        _appDrag = null; DragEnded();
         if (drag.Handle.IsMouseCaptured) drag.Handle.ReleaseMouseCapture();
         var list = drag.List;
         var positions = drag.Rows.Select((row, i) => (row, y: i * drag.Height + RowTransform(row).Y)).ToArray();
@@ -196,7 +207,5 @@ public sealed partial class SettingsWindow
             AnimateRow(row, 0, () => { if (_appDrag?.Row != row) ResetDragAppearance(row); }, animate);
         }
         if (changed) drag.Reordered(list);
-        // What waited for the drag to end (rows still to make, devices that came) follows.
-        SettingsChanged();
     }
 }

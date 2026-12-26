@@ -288,17 +288,14 @@ public sealed partial class SettingsWindow
     // ---- The saved list ----
     private ShelfData ShelfData => _app.Shelf.Data;
     private bool _shelfWatching, _shelfStale;
-    // Goes up with every change of the entries and categories, for what is worked out from all of them (the counts, a rule's matches).
-    private int _shelfVersion;
 
     // Copies and changes made on the panel show here while the page is open.
     private void EnterShelf()
     {
         EnterSync();
         if (_shelfWatching) return;
-        // What was counted before is counted anew: a change until now was not heard of.
-        _shelfWatching = true; _shelfVersion++;
-        _app.Shelf.Changed += ShelfDataChanged; LostKeyboardFocus += ShelfFocusLost; PreviewMouseLeftButtonUp += ShelfMouseUp;
+        _shelfWatching = true;
+        _app.Shelf.Changed += RefreshRows; LostKeyboardFocus += ShelfFocusLost; PreviewMouseLeftButtonUp += ShelfMouseUp;
     }
     private void LeaveShelf()
     {
@@ -306,9 +303,8 @@ public sealed partial class SettingsWindow
         _openCategory = null; _namingCategory = null; _shelfStale = false;
         if (!_shelfWatching) return;
         _shelfWatching = false;
-        _app.Shelf.Changed -= ShelfDataChanged; LostKeyboardFocus -= ShelfFocusLost; PreviewMouseLeftButtonUp -= ShelfMouseUp;
+        _app.Shelf.Changed -= RefreshRows; LostKeyboardFocus -= ShelfFocusLost; PreviewMouseLeftButtonUp -= ShelfMouseUp;
     }
-    private void ShelfDataChanged() { _shelfVersion++; RefreshRows(); }
     private void ShelfFocusLost(object sender, KeyboardFocusChangedEventArgs e) => CatchUp();
     private void ShelfMouseUp(object sender, MouseButtonEventArgs e) => CatchUp();
     // A list that waited (ShelfList) follows after the click that ended the typing, so that the button under the pointer is still there for it.
@@ -325,7 +321,7 @@ public sealed partial class SettingsWindow
         private Panel? _rows;
         // The rows made before anything else: those down to the one that has the focus, which it goes back to.
         private int _least;
-        private bool Busy => window._appDrag is not null || Mouse.LeftButton == MouseButtonState.Pressed || Mouse.Captured is not null || window._shownPopups.Count > 0
+        private bool Busy => Mouse.LeftButton == MouseButtonState.Pressed || Mouse.Captured is not null || window._shownPopups.Count > 0
             || Keyboard.FocusedElement is TextBox typing && Host.IsAncestorOf(typing);
         // The list shows an edit already, as the control that made it does.
         public void Took() => _shown = shape();
@@ -352,7 +348,7 @@ public sealed partial class SettingsWindow
             int next = 0, live = Live.Count; RestOfList? rest = null; var here = window.ThisPage(); _rows = rows;
             _rest = rest = new RestOfList(window, () =>
             {
-                if (next == make.Count || window._appDrag is not null) return false;
+                if (next == make.Count) return false;
                 rows.Children.Add(make[next++]()); return next < make.Count;
             }, () =>
             {

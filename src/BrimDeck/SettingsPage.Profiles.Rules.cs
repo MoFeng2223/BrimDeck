@@ -38,20 +38,19 @@ public sealed partial class SettingsWindow
         var list = new StackPanel(); var lines = new Dictionary<Guid, (Border Element, Action Update, Action Identify)>(); bool first = true; Border? added = null; var here = ThisPage();
         var sorting = new SettingsSorting(list, wraps: false, changed =>
         {
-            if (changed) Change(s => s.ProfileRules = SettingsSorting.Reorder(s.ProfileRules, rule => rule.Id, list)); else RefreshRows();
+            if (changed) Change(s => s.ProfileRules = SettingsSorting.Reorder(s.ProfileRules, rule => rule.Id, list));
         }) { Lifted = (item, up) => { var line = (Border)item; line.Background = up ? UI.Brush(Inset) : Brushes.Transparent; line.CornerRadius = new CornerRadius(up ? 8 : 0); } };
         // A long list is made a few lines at a time, the room for the rest kept from the start.
         var rest = new RestOfList(this, Next, Settle);
         void Fill()
         {
-            if (sorting.Dragging) return;
             foreach (var gone in lines.Keys.Except(S.ProfileRules.Select(rule => rule.Id)).ToList()) lines.Remove(gone);
             foreach (var id in lines.Keys) Show(id);
             Place(); rest.Go();
         }
         bool Next()
         {
-            if (sorting.Dragging || S.ProfileRules.Find(rule => !lines.ContainsKey(rule.Id)) is not { } rule) return false;
+            if (S.ProfileRules.Find(rule => !lines.ContainsKey(rule.Id)) is not { } rule) return false;
             lines[rule.Id] = RuleLine(rule, sorting); added = lines[rule.Id].Element; Show(rule.Id); Place();
             return lines.Count < S.ProfileRules.Count;
         }
