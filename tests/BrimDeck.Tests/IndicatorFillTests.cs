@@ -131,6 +131,28 @@ internal static class IndicatorFillTests
             && IndicatorFillValues.Device([stale], null) is null
             && IndicatorFillValues.Device([stale, buds], buds.Key)?.Key == buds.Key
             && IndicatorFillValues.Device([stale, buds], null)?.Key == buds.Key);
+        // Eased followSmall: tiny playback ticks every 250 ms only shift the target of an ongoing move and never restart its clock.
+        var paced = new Eased(0.3);
+        paced.Set(0.7, true, 100);
+        bool movingInsideWindow = false, movingAfterDeadline = true;
+        double lastShare = 0.7;
+        for (int i = 1; i <= 8; i++)
+        {
+            double t = 100 + 0.25 * i;
+            lastShare += 0.0012;
+            bool returned = paced.Set(lastShare, true, t, Eased.Seconds, followSmall: true);
+            if (i == 1) movingInsideWindow = returned && paced.Moving(100.4);
+            if (i == 2) movingAfterDeadline = returned || paced.Moving(t);
+        }
+        check("Indicator fill: tiny playback ticks do not extend an ongoing fill easing past its 0.42 s deadline",
+            movingInsideWindow && !movingAfterDeadline && !paced.Moving(101) && Math.Abs(paced.At(102) - lastShare) < 1e-9);
+        var unPaced = new Eased(0.3);
+        unPaced.Set(0.7, true, 100);
+        double unPacedShare = 0.7;
+        for (int i = 1; i <= 4; i++) { unPacedShare += 0.0012; unPaced.Set(unPacedShare, true, 100 + 0.25 * i); }
+        check("Indicator fill: default Eased.Set still re-anchors mid-move targets for other controls",
+            unPaced.Moving(101.2) && !unPaced.Moving(101.43));
+
         check("Indicator fill: one device's charge is its own (earbuds by their lowest bud) and none without a reading",
             Near(IndicatorFillValues.DeviceCharge(buds), .35)
             && Near(IndicatorFillValues.DeviceCharge(mouse), .82)
@@ -217,6 +239,8 @@ internal static class IndicatorFillTests
             ownCacheField.SetValue(service, null);
             check("Indicator fill: Antigravity fill never starts the CLI, never shows CLI-only cache, never changes the shared CLI flag, and uses non-CLI cache",
                 cliCacheHidden && localCacheShown);
+            check("Indicator fill: Antigravity sidecar uses only restricted cached discovery, never the full background-scan discovery",
+                desktop.AntigravityDiscoveryCalls == 0 && desktop.AntigravityCachedCalls >= 4);
 
             // Qoder: no daemon, desktop sign-in or IDE read and no background task is created; only unexpired metrics show,
             // and the shared kept cache is left unfiltered.
@@ -257,16 +281,43 @@ internal static class IndicatorFillTests
             await cacheService.RefreshFillQuotasAsync([new AppEntry { QuotaSource = ProviderId.Kimi }]);
             check("Indicator fill: the sidecar never deletes or overwrites on-disk quota cache files",
                 File.Exists(kimiCacheFile) && File.ReadAllText(kimiCacheFile) == "sentinel-cache-content");
+
+            // ReleaseAll retries: revoked when quota demand returns (or cancelled), still completed while release demand holds.
+            var accountField = typeof(UsageService).GetField("_cursorAccount", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            gate.Wait();
+            try
+            {
+                accountField.SetValue(service, "keep-me");
+                service.ReleaseAll();
+                bool immediateSkippedWhileBusy = Equals(accountField.GetValue(service), "keep-me");
+                service.CancelReleaseRetries();
+                check("Indicator fill: a busy ReleaseAll leaves the lock-guarded cache for its retry and honours immediate revocation",
+                    immediateSkippedWhileBusy);
+            }
+            finally { gate.Release(); }
+            await Task.Delay(TimeSpan.FromSeconds(6.2));
+            check("Indicator fill: a revoked ReleaseAll retry never clears caches after its delay", Equals(accountField.GetValue(service), "keep-me"));
+            gate.Wait();
+            try
+            {
+                accountField.SetValue(service, "clear-me");
+                service.ReleaseAll();
+            }
+            finally { gate.Release(); }
+            await Task.Delay(TimeSpan.FromSeconds(6.2));
+            check("Indicator fill: an unrevoked ReleaseAll retry still clears the lock-guarded cache once the gate is free",
+                Equals(accountField.GetValue(service), ""));
         }
         finally { try { Directory.Delete(root, recursive: true); } catch (IOException) { } }
     }
 
     private sealed class FillDesktop : IDesktopSources
     {
-        public int AntigravityCliCalls, QoderDesktopSignInCalls;
+        public int AntigravityCliCalls, QoderDesktopSignInCalls, AntigravityDiscoveryCalls, AntigravityCachedCalls;
         public string? ReadCursorToken(string database) => null;
         public string? ReadQoderDesktopSignIn(string folder) { QoderDesktopSignInCalls++; return null; }
-        public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) => Task.FromResult<IReadOnlyList<LocalEndpoint>>([]);
+        public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) { AntigravityDiscoveryCalls++; return Task.FromResult<IReadOnlyList<LocalEndpoint>>([]); }
+        public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityCachedAsync(CancellationToken cancellation) { AntigravityCachedCalls++; return Task.FromResult<IReadOnlyList<LocalEndpoint>>([]); }
         public Task<AntigravityCliResult> ReadAntigravityCliResultAsync(CancellationToken cancellation)
         { AntigravityCliCalls++; return Task.FromResult(new AntigravityCliResult(AntigravityCliStatus.Failed)); }
     }

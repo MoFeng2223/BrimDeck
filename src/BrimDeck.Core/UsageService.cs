@@ -14,6 +14,10 @@ public interface IDesktopSources
     GrokBotSignIn ReadGrokBotDesktop(DataLocations locations) => new(false, "");
     string? ReadCursorToken(string database);
     Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation);
+    // The indicator fill sidecar's restricted Antigravity discovery: only already-known endpoints or service files on disk,
+    // with no WSL scan task, no wsl.exe start and no background WMI query. Implementations that only offer the full discovery
+    // may keep the default; DesktopSources provides the restricted one.
+    Task<IReadOnlyList<LocalEndpoint>> FindAntigravityCachedAsync(CancellationToken cancellation) => FindAntigravityAsync(cancellation);
     Task<string?> ReadAntigravityCliAsync(CancellationToken cancellation) => Task.FromResult<string?>(null);
     async Task<AntigravityCliResult> ReadAntigravityCliResultAsync(CancellationToken cancellation)
     {
@@ -228,6 +232,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     public async Task<List<ProviderSnapshot>> RefreshAsync(DeckSettings settings, CancellationToken cancellation = default, DateTime? usageStart = null,
         Action<IReadOnlyList<ProviderSnapshot>>? progress = null, bool backgroundCompletion = false)
     {
+        CancelReleaseRetries();
         await _gate.WaitAsync(cancellation);
         try
         {
@@ -1486,7 +1491,8 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
 
     private async Task ReadAntigravityAsync(ProviderSnapshot snapshot, DateTimeOffset now, DateTimeOffset start, CancellationToken ct, CancellationToken lifetime, bool localOnly = false)
     {
-        var endpoints = await desktop.FindAntigravityAsync(ct);
+        // A fill-only read (localOnly) never starts endpoint discovery's background WSL scans, wsl.exe or background tasks.
+        var endpoints = localOnly ? await desktop.FindAntigravityCachedAsync(ct) : await desktop.FindAntigravityAsync(ct);
         if (endpoints.Count > 0)
         {
             var ports = new HashSet<int>();
@@ -2884,6 +2890,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     // Evicts cached readers and SQLite results for providers no longer required by current settings.
     public void PruneDisabled(DeckSettings settings)
     {
+        CancelReleaseRetries();
         var required = settings.RequiredProviders;
         foreach (var id in _logs.Keys)
             if (!required.Contains(id)) _logs.TryRemove(id, out _);
@@ -2905,11 +2912,23 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     }
 
     // Releases all in-memory log, SQLite, conversation, and transient token caches (e.g. when Usage page is disabled or during memory reclamation).
-    public void ReleaseAll() => ReleaseAll(attempt: 0);
+    // Monotonic generation of the release-all demand: a newer ReleaseAll supersedes older retries, and
+    // CancelReleaseRetries invalidates them when quotas are wanted again.
+    private long _releaseGeneration;
 
-    private void ReleaseAll(int attempt)
+    public void ReleaseAll()
     {
-        if (Volatile.Read(ref _isDisposed) != 0) return;
+        long generation = Interlocked.Increment(ref _releaseGeneration);
+        ReleaseAll(attempt: 0, generation);
+    }
+
+    // Quota pages or summaries want quotas again: pending ReleaseAll retries must not wipe the caches they build back up.
+    public void CancelReleaseRetries() => Interlocked.Increment(ref _releaseGeneration);
+
+    private void ReleaseAll(int attempt, long generation)
+    {
+        // A superseded or cancelled retry never touches caches (lock-free ones included), not only when disposed.
+        if (Volatile.Read(ref _isDisposed) != 0 || Volatile.Read(ref _releaseGeneration) != generation) return;
         _logs.Clear();
         _sqliteCache.Clear();
         QianwenUsage.ClearConsoleTokens();
@@ -2918,6 +2937,8 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         {
             try
             {
+                // Re-check the demand under the lock right before clearing.
+                if (Volatile.Read(ref _releaseGeneration) != generation) return;
                 _antigravity.Clear();
                 _cursorDays.Clear();
                 _cursorAccount = "";
@@ -2929,13 +2950,17 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         else if (attempt < 4)
         {
             // Busy (for example a quota fill sidecar holds the lock): retry the lock-guarded cleanup a few times at increasing
-            // delays instead of dropping it until the next trim; Dispose cancels the pending delay at once.
+            // delays instead of dropping it until the next trim; Dispose or a return of quota demand cancels the delay's effect.
             _ = Task.Run(async () =>
             {
                 try { await Task.Delay(TimeSpan.FromSeconds(5 * (attempt + 1) * (attempt + 1)), _disposed.Token); }
                 catch (OperationCanceledException) { return; }
                 catch (ObjectDisposedException) { return; }
-                try { if (Volatile.Read(ref _isDisposed) == 0) ReleaseAll(attempt + 1); }
+                try
+                {
+                    if (Volatile.Read(ref _isDisposed) == 0 && Volatile.Read(ref _releaseGeneration) == generation)
+                        ReleaseAll(attempt + 1, generation);
+                }
                 catch (ObjectDisposedException) { }
             }, CancellationToken.None);
         }

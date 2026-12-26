@@ -48,7 +48,7 @@ public partial class MainWindow
         double now = Eased.Now;
         bool moving;
         if (!_indicatorFillHas) { _indicatorFillShare = new Eased(value); _indicatorFillHas = true; moving = false; }
-        else moving = _indicatorFillShare.Set(value, Animates && !_islandCovered && IsVisible && _app.MemoryPlan.Smoothing != CompactSmoothing.Off, now);
+        else moving = _indicatorFillShare.Set(value, Animates && !_islandCovered && IsVisible && _app.MemoryPlan.Smoothing != CompactSmoothing.Off, now, Eased.Seconds, followSmall: true);
         if (moving)
         {
             RowFrames.Start(_indicatorFillFrames, IndicatorFillFrame, FillEaseRate);
