@@ -66,7 +66,7 @@ internal static class AgentShowTests
                 settings.NoticeStaySeconds = 45;
                 var shown = Show(Ask(), settings);
                 var level = show switch { AgentShow.None => NoticeLevel.Silent, AgentShow.Flash => NoticeLevel.Glow, AgentShow.Text => NoticeLevel.Plain, _ => NoticeLevel.Persistent };
-                bool ownLook = mine && show != AgentShow.Text;
+                bool ownLook = mine && show is AgentShow.Flash or AgentShow.Stay;
                 bool styled = ownLook
                     ? shown.Style.Seconds == 7 && shown.Style.Liquid && !shown.Style.Light && shown.Style.Color == "#6CC892" && shown.Style.Sound == ""
                     : ReferenceEquals(shown.Style, settings.NoticeStyles.For(level));

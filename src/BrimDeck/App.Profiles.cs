@@ -191,8 +191,9 @@ public partial class App
         _ruleCheckQueued = true;
         Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { _ruleCheckQueued = false; CheckProfileRules(); });
     }
-    // At once, for a change that has been applied and is to be complete: the rule it ended brings the profile back with it.
-    internal void SettleRules() { if (_ruleCheckQueued) CheckProfileRules(); }
+    // For a change that has been applied and took every rule away: the profile the last one replaced comes back as a part of it. While any
+    // rule is on, what begins or ends just then has nothing to do with the change and is left to the check that was asked for.
+    internal void SettleRules() { if (_appliedRule is not null && !Settings.ProfileRules.Any(rule => rule.Enabled)) CheckProfileRules(); }
     private void CheckProfileRules()
     {
         if (Exiting || Deck is null) return;

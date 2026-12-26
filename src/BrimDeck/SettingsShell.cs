@@ -357,7 +357,7 @@ public sealed partial class SettingsWindow
     {
         // What was said over the page goes with it. Said before the first page is up, it stays (a settings file that could not be read).
         if (_host.Shown is not null) SaveStatus("");
-        StopBuild(); _whenShown.Clear();
+        StopBuild(); _whenShown.Clear(); _later.Clear();
         if (_entered && _pages.TryGetValue(_at.Page, out var page)) page.Left?.Invoke();
         _entered = false;
         EndAppDrag(false, false);
@@ -479,7 +479,7 @@ public sealed partial class SettingsWindow
             var panel = new StackPanel { Margin = new Thickness(0, first ? 6 : 40, 0, 0) }; TextBlock? title = null; first = false; int from = _live.Count;
             using (new Collecting(this, panel))
             {
-                if (section.Title.Length > 0) title = SectionHeading(section.Title, ActionOf(page, section), section.Help);
+                if (section.Title.Length > 0) title = SectionHeading(section.Title, section.Action?.Invoke(), section.Help);
                 try
                 {
                     if (section.Top is { } top) panel.Children.Add(top());
@@ -500,15 +500,6 @@ public sealed partial class SettingsWindow
             _live.Add(settle);
         }
         void Update(List<Action> live, int from) { for (int i = from; i < live.Count; i++) if (!Bring(live[i])) live.RemoveAt(i--); }
-    }
-    // What stands at the right of a section's title cannot be used while the page's feature is off, as its rows cannot (Blocked).
-    private FrameworkElement? ActionOf(PageSpec page, SectionSpec section)
-    {
-        var action = section.Action?.Invoke();
-        if (action is null || section.ActionStays || page.Feature is not { } feature) return action;
-        var gate = new Border { Child = action };
-        _live.Add(() => { gate.IsEnabled = Features.IsOn(S, feature); gate.Opacity = gate.IsEnabled ? 1 : .42; });
-        return gate;
     }
     // Runs a part's update; false where it failed, which is not to be tried again on every change.
     private bool Bring(Action update)

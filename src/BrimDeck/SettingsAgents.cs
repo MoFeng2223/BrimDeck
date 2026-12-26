@@ -33,27 +33,19 @@ public sealed partial class SettingsWindow
     // Kept for the whole of BrimDeck: a change goes on after the window that started it is closed, and the next window shows it.
     private static readonly Dictionary<string, int> s_agentVersions = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, bool> s_agentBusy = new(StringComparer.Ordinal);
-    // What is known of these tools changed: told to the window that has the page open too, where another one started the work.
-    private static event Action<SettingsWindow, IReadOnlyList<string>>? AgentsChanged;
-    // The tools whose row was made while a change or a reading of them was under way.
-    private List<string> _agentsUnsettled = [];
+    // What is known of these tools changed: told to every window, as another one may have started the work.
+    private static event Action<IReadOnlyList<string>>? AgentsChanged;
     private readonly Dictionary<string, Action<bool>> _agentRows = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Action> _agentPlaces = new(StringComparer.OrdinalIgnoreCase);
     private Action? _refreshAgentHead, _refreshAgentStyles;
     private readonly HashSet<string> _agentSeenRows = new(StringComparer.Ordinal);
     private int _agentOperation;
 
-    private void WatchAgentChanges()
-    {
-        AgentsChanged -= ToldOfAgents; AgentsChanged += ToldOfAgents;
-        // Settled since, before the page listened.
-        var settled = AgentTargets().Where(target => StateOf(target) is not null).Select(target => target.Key).Append(DesktopAgents.Doubao);
-        AgentsKnown([.. _agentsUnsettled.Intersect(settled).Where(key => !s_agentBusy.ContainsKey(key))]); _agentsUnsettled = [];
-    }
-    private void ToldOfAgents(SettingsWindow from, IReadOnlyList<string> keys) { if (from != this) AgentsKnown(keys); }
-    private void TellAgents(IReadOnlyList<string> keys) { AgentsKnown(keys); AgentsChanged?.Invoke(this, keys); }
+    // Heard from the window's start to its end: a row made later reads what is known by then, one made before is told.
+    private static void TellAgents(IReadOnlyList<string> keys) => AgentsChanged?.Invoke(keys);
     private void AgentsKnown(IReadOnlyList<string> keys)
     {
+        if (_at.Page != SettingsPage.Agents) return;
         // What went wrong shows with its card open.
         foreach (string key in keys) if (s_agentProblems.ContainsKey(key) || s_agentHooks.TryGetValue(key, out var state) && state == HookState.Unreadable) _agentOpen.Add(key);
         if (keys.Count > 0) RefreshAgentRows(keys);
@@ -62,7 +54,6 @@ public sealed partial class SettingsWindow
     // The page is left: a result that comes later changes what is known of the tool and nothing on screen.
     private void ClearAgentRows()
     {
-        AgentsChanged -= ToldOfAgents;
         _agentOperation++; _agentsToMake.Clear();
         _agentRows.Clear(); _agentHosts.Clear(); _agentPlaces.Clear(); _agentSeenRows.Clear(); _agentGrids.Clear(); _agentOpen.Clear();
         _refreshAgentHead = _refreshAgentStyles = null;

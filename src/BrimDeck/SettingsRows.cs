@@ -69,6 +69,12 @@ public sealed partial class SettingsWindow
     }
 
     // ---- Whether it can be used ----
+    // A button beside a section's title that has no use while the feature is off.
+    private FrameworkElement WhileOn(SettingsPage feature, FrameworkElement button)
+    {
+        _live.Add(() => { button.IsEnabled = Features.IsOn(S, feature); button.Opacity = button.IsEnabled ? 1 : .42; });
+        return button;
+    }
     // The first thing a row still needs. A row whose own condition is another row that cannot be used either is held up by the same thing.
     private RowNeed? Blocked(RowSpec row, int depth = 0)
     {
@@ -319,6 +325,8 @@ public sealed partial class SettingsWindow
     }
 
     // Brings a row into view and marks it for a moment. One that is not shown now leads to what has to be changed first.
+    // Not on the page now, with nothing to say why and no way to bring it there: another row has its place (the size of each weather style).
+    private bool OutOfReach(RowSpec row) => row.Shown?.Invoke(S) == false && row.ShownNeed is null && row.Reveal is null;
     private void RevealRow(string id)
     {
         if (!_rows.TryGetValue(id, out var row)) return;
@@ -426,7 +434,13 @@ public sealed partial class SettingsWindow
             buttons.Add((value, button)); panel.Children.Add(button);
         }
         var border = SegmentBorder(panel); border.Margin = new Thickness(0);
-        return (border, now => { filling = true; foreach (var (value, button) in buttons) button.IsChecked = Equals(value, now); filling = false; });
+        return (border, now =>
+        {
+            // The new choice before the others are taken off, so that there is none only where nothing matches.
+            filling = true; foreach (var (value, button) in buttons) if (Equals(value, now)) button.IsChecked = true;
+            foreach (var (value, button) in buttons) if (!Equals(value, now)) button.IsChecked = false;
+            filling = false;
+        });
     }
 
     // A drop-down list. options is asked again each time the list opens and on each refresh, for choices that depend on other settings;

@@ -33,7 +33,9 @@ public sealed class NoticeStyle
 
     public double Seconds { get; set; } = DefaultSeconds;
     public NoticeShapeMotion? Motion { get; set; }
-    public bool Liquid { get; set; }
+    // What versions before Motion wrote and still read. It fills a motion that is not set and is otherwise what the motion says, so it stays
+    // after Motion.
+    public bool Liquid { get => Motion == NoticeShapeMotion.Liquid; set => Motion ??= value ? NoticeShapeMotion.Liquid : NoticeShapeMotion.None; }
     public bool Light { get; set; } = true;
     public string Color { get; set; } = "";
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -49,7 +51,7 @@ public sealed class NoticeStyle
     public string Custom => IsCustom ? Color : CustomColor is { Length: > 0 } kept ? kept : DefaultCustom;
 
     [System.Text.Json.Serialization.JsonIgnore]
-    public NoticeShapeMotion EffectiveMotion => Motion ?? (Liquid ? NoticeShapeMotion.Liquid : NoticeShapeMotion.None);
+    public NoticeShapeMotion EffectiveMotion => Motion ?? NoticeShapeMotion.None;
 
     public NoticeStyle Copy() => (NoticeStyle)MemberwiseClone();
 
@@ -78,7 +80,6 @@ public sealed class NoticeStyle
         if (!allowLight) Light = false;
         if (requireVisual && motion == NoticeShapeMotion.None && !Light) Light = true;
         Motion = motion;
-        Liquid = motion == NoticeShapeMotion.Liquid;
         var color = (Color ?? "").Trim();
         Color = color == AppColor ? AppColor : AppPresets.NormalizeColor(color);
         if (Replaced.TryGetValue(Color, out var replacement)) Color = replacement;
@@ -96,7 +97,7 @@ public sealed class NoticeLevelStyles
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public NoticeStyle? Text { get; set; } = DefaultText();
     public NoticeStyle Flash { get; set; } = new();
-    public NoticeStyle Stay { get; set; } = new() { Motion = NoticeShapeMotion.Liquid, Liquid = true };
+    public NoticeStyle Stay { get; set; } = new() { Motion = NoticeShapeMotion.Liquid };
     public NoticeStyle? Call { get; set; }
 
     // The look of a level; Lively, the older name of level 2, is Flash.
@@ -116,7 +117,7 @@ public sealed class NoticeLevelStyles
         if (own) Text = null;
         else (Text ??= DefaultText()).Normalize(allowLiquid: false, allowLight: false, requireVisual: false);
         Flash ??= new();
-        Stay ??= new() { Motion = NoticeShapeMotion.Liquid, Liquid = true };
+        Stay ??= new() { Motion = NoticeShapeMotion.Liquid };
         Flash.Normalize(allowLiquid: true, allowLight: true, requireVisual: false);
         Stay.Normalize(allowLiquid: true, allowLight: true, requireVisual: true);
         Call?.Normalize(allowLiquid: true, allowLight: true, requireVisual: true);

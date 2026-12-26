@@ -36,8 +36,8 @@ public sealed class AgentMomentLook
     internal void Normalize()
     {
         if (!Enum.IsDefined(Show)) Show = AgentShow.None;
-        // Words alone have no look of their own.
-        if (Show == AgentShow.Text) Own = false;
+        // What is not shown, or shown as words alone, has no look of its own; what was set for one is kept.
+        if (Show is AgentShow.None or AgentShow.Text) Own = false;
         Look ??= new();
         Look.Normalize(allowLiquid: true, allowLight: true, requireVisual: Show == AgentShow.Stay);
         StaySeconds = StaySteps.MinBy(step => Math.Abs(step - StaySeconds));

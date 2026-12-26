@@ -14,60 +14,6 @@ namespace BrimDeck;
 // as controls of a form, importing a sound, a source's icon and a switch in a table's column.
 public sealed partial class SettingsWindow
 {
-    // The list of a look's sounds, for the coding agents' moments; label names it for screen readers. An imported file added to the
-    // folder meanwhile shows when the list opens.
-    private ComboBox SoundCombo(NoticeLevel level, NoticeStyle style, Action<Action<NoticeStyle>> edit, string label, double width = 200)
-    {
-        if (_app.Notices is not { } center) return new ComboBox { Width = width, Style = (Style)FindResource("SettingsCombo"), IsEnabled = false };
-        var kind = NoticeSounds.KindOf(level) ?? NoticeSoundKind.Short;
-        string chosen = NoticeSounds.Of(style.Sound, level);
-        var choices = new List<(string Sound, string Label)>();
-        var combo = new ComboBox { Width = width, Style = (Style)FindResource("SettingsCombo") };
-        AutomationProperties.SetName(combo, label);
-        bool filling = false; int picks = 0;
-        int Shown() => Math.Max(0, choices.FindIndex(choice => string.Equals(choice.Sound, chosen, StringComparison.OrdinalIgnoreCase)));
-        void Show() { filling = true; combo.SelectedIndex = Shown(); filling = false; }
-        void Fill()
-        {
-            var next = SoundChoices(kind, chosen);
-            if (next.SequenceEqual(choices)) return;
-            choices.Clear(); choices.AddRange(next);
-            var labels = choices.Select(choice => choice.Label).ToList();
-            labels.Add(Loc.T("导入文件…", "Import a file…"));
-            filling = true; combo.ItemsSource = labels; filling = false;
-            Show();
-        }
-        Fill();
-        // The folder is read in the background: the list opens with what was known last.
-        if (s_noticeFacts is null) ReadNoticeFacts();
-        combo.DropDownOpened += (_, _) => { Fill(); ReadNoticeFacts(); };
-        combo.SelectionChanged += async (_, _) =>
-        {
-            int picked = combo.SelectedIndex;
-            if (filling || picked < 0) return;
-            int pick = ++picks;
-            if (picked < choices.Count)
-            {
-                string sound = choices[picked].Sound;
-                if (string.Equals(sound, chosen, StringComparison.OrdinalIgnoreCase)) return;
-                chosen = sound;
-                center.Sounds.Once(sound);
-                edit(s => s.Sound = sound);
-                return;
-            }
-            // "Import a file…" is not a choice to keep: the row shows the saved sound again while the file is picked.
-            Show();
-            // One chosen meanwhile stays.
-            if (await ImportSoundAsync(center, kind) is not { } imported || pick != picks) return;
-            chosen = imported;
-            center.Sounds.Once(imported);
-            edit(s => s.Sound = imported);
-            Fill();
-            Show();
-        };
-        return combo;
-    }
-
     // Lets the user pick an audio file and copies it into the folder of the group the sound is for; the sound that names the
     // copy, or null when nothing was imported (a message says why). A file that is in the group's folder already, or was
     // imported into the group before, is not copied again.

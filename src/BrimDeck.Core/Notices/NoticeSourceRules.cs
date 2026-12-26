@@ -27,11 +27,6 @@ public static class NoticeSourceRules
     // A program that sends through brim, from Windows or from WSL.
     public static bool ProgramSource(string appKey) => appKey.StartsWith("cli:", StringComparison.Ordinal) || appKey.StartsWith("wsl:", StringComparison.Ordinal);
 
-    // Whether the source has no rule and cannot be given one, the list being as long as the settings keep it.
-    public static bool Full(DeckSettings settings, string appKey) => settings.NoticeApps.Count >= DeckSettings.MaxNoticeRules && settings.NoticeRule(appKey) is null;
-    public static string FullText => Loc.T($"单独设置的通知来源已达到 {DeckSettings.MaxNoticeRules} 个。请先在“通知”设置中移除不再需要的来源。",
-        $"{DeckSettings.MaxNoticeRules} notice sources already have settings of their own. Remove one you no longer need in the Notices settings first.");
-
     public static MailAccount? MailAccountOf(DeckSettings settings, string appKey) => settings.MailAccounts.FirstOrDefault(account => account.AppKey == appKey);
 
     // Changes a source's rule, adding it for a source that had none; a rule that no longer differs from having none goes, so the

@@ -75,7 +75,7 @@ public sealed partial class SettingsWindow
         (NoticeShapeMotion, string)[] motions = [(NoticeShapeMotion.None, Loc.T("无", "None")), (NoticeShapeMotion.Liquid, Loc.T("液态", "Liquid")), (NoticeShapeMotion.Rebound, Loc.T("回弹", "Rebound"))];
         var motion = ChoiceRow(look.Id + "Motion", Loc.T("形态", "Motion"), plain ? [motions[0], motions[2]] : motions, Of(style => plain && style.EffectiveMotion != NoticeShapeMotion.Rebound ? NoticeShapeMotion.None : style.EffectiveMotion, (style, value) =>
         {
-            style.Motion = value; style.Liquid = value == NoticeShapeMotion.Liquid;
+            style.Motion = value;
             if (plain) style.Light = false; else if (stay && value == NoticeShapeMotion.None) style.Light = true;
         })).Around(Kept).Words("通知动画", "水波", "弹跳", "animation");
         var time = ScaleRow(look.Id + "Sec", Loc.T("停留时间", "Shown for"), Of(style => style.Seconds, (style, value) => style.Seconds = NoticeStyle.Move(style.Seconds, value)), NoticeStyle.SecondsSteps[0], NoticeStyle.SecondsSteps[^1], .5, Loc.T("秒", "s")).Words("显示多久", "通知时长", "消失太快", "duration");
@@ -83,12 +83,12 @@ public sealed partial class SettingsWindow
         var light = SwitchRow(look.Id + "Light", Loc.T("辉光", "Glow"), Of(Lit, (style, value) =>
         {
             style.Light = value;
-            if (stay && !value && style.EffectiveMotion == NoticeShapeMotion.None) { style.Motion = NoticeShapeMotion.Liquid; style.Liquid = true; }
+            if (stay && !value && style.EffectiveMotion == NoticeShapeMotion.None) style.Motion = NoticeShapeMotion.Liquid;
         })).Around(Kept).Words("发光", "背光", "光晕", "光效", "backlight");
         var color = GlowColorRow(look, Of(style => style.Color, (style, value) => { style.Color = value; if (style.IsCustom) style.CustomColor = value; }));
         color.Need(s => Lit(look.Read(s) ?? standard), look.Id + "Light");
         if (under) color.Under();
-        var sound = SoundRow(look, Of(style => NoticeSounds.Of(style.Sound, look.Level), (style, value) => style.Sound = value));
+        var sound = SoundRow(look.Id + "Sound", () => look.Level, Of(style => NoticeSounds.Of(style.Sound, look.Level), (style, value) => style.Sound = value));
         return stay ? [motion, light, color, sound] : [motion, light, color, time, sound];
     }
 
@@ -112,26 +112,29 @@ public sealed partial class SettingsWindow
     // The sound of a notice that flashes (played once) or stays (a loop): none, a built-in one of its kind, a file in the sounds
     // folder, or a file to import into it. Choosing one plays it once. Importing takes a while: a sound chosen meanwhile, here or by a
     // restore, stays, and one that comes after the page was left is not played.
+    // level: how the notice shows, which a coding agent's moment can change; of: whose sound it is now, where the same row stands for several.
     private readonly Dictionary<string, int> _soundPicks = new(StringComparer.Ordinal);
-    private RowSpec SoundRow(LookSource look, RowValue value)
+    private RowSpec SoundRow(string id, Func<NoticeLevel> level, RowValue value, Func<string>? of = null)
     {
-        const string import = "+"; var kind = NoticeSounds.KindOf(look.Level) ?? NoticeSoundKind.Short; string title = Loc.T("提示音", "Sound"), id = look.Id + "Sound";
+        const string import = "+"; string title = Loc.T("提示音", "Sound");
+        NoticeSoundKind Kind() => NoticeSounds.KindOf(level()) ?? NoticeSoundKind.Short;
         string Name(string sound) => sound.Length == 0 ? Loc.T("无", "None") : NoticeSounds.BuiltIn.FirstOrDefault(one => one.Id == sound)?.Name ?? NoticeSounds.Imported(sound)?.Name ?? sound;
-        (string Value, string Name)[] Choices(string chosen) => [.. SoundChoices(kind, chosen), (import, Loc.T("导入文件…", "Import a file…"))];
+        (string Value, string Name)[] Choices(string chosen) => [.. SoundChoices(Kind(), chosen), (import, Loc.T("导入文件…", "Import a file…"))];
         return new RowSpec(id, title)
         {
-            Value = value, OptionText = now => Name((string)now!), OptionWords = [.. NoticeSounds.BuiltIn.Where(sound => sound.Kind == kind).Select(sound => sound.Name)],
+            Value = value, OptionText = now => Name((string)now!), OptionWords = [.. NoticeSounds.BuiltIn.Where(sound => sound.Kind == Kind()).Select(sound => sound.Name)],
             Control = row =>
             {
+                if (s_noticeFacts is null) ReadNoticeFacts();
                 string Now() => (string)ValueOf(row)!;
                 var (list, show) = DropDown(title, () => Choices(Now()), async picked =>
                 {
-                    int pick = _soundPicks[id] = _soundPicks.GetValueOrDefault(id) + 1; string before = Now(); var here = ThisPage();
+                    int pick = _soundPicks[id] = _soundPicks.GetValueOrDefault(id) + 1; var before = (of?.Invoke(), Kind(), Now()); var here = ThisPage();
                     if (picked == import)
                     {
                         // Not a choice to keep: the list shows the saved sound again while the file is picked.
                         await Dispatcher.Yield(DispatcherPriority.Background); RefreshRows();
-                        if (Center is not { } center || await ImportSoundAsync(center, kind) is not { } imported || _soundPicks[id] != pick || Now() != before) return;
+                        if (Center is not { } center || await ImportSoundAsync(center, before.Item2) is not { } imported || _soundPicks[id] != pick || (of?.Invoke(), Kind(), Now()) != before) return;
                         picked = imported;
                     }
                     SetRow(row, picked); if (here()) Hear(id, picked, Loc.T($"正在试听“{Name(picked)}”", $"Playing {Name(picked)}"));
@@ -139,7 +142,7 @@ public sealed partial class SettingsWindow
                 return new(list, () => show(Now()));
             }
         }.Words("声音", "铃声", "静音", "换提示音", "ringtone")
-            .Help((look.Level == NoticeLevel.Persistent ? Loc.T("选择后试听一次。常驻的提示音循环播放，直到提示消失。", "Plays once when chosen. A Stay sound loops until the notice goes.") : Loc.T("选择后试听一次。闪动的提示音只播放一次。", "Plays once when chosen. A Flash sound plays once."))
+            .Help((level() == NoticeLevel.Persistent ? Loc.T("选择后试听一次。常驻的提示音循环播放，直到提示消失。", "Plays once when chosen. A Stay sound loops until the notice goes.") : Loc.T("选择后试听一次。闪动的提示音只播放一次。", "Plays once when chosen. A Flash sound plays once."))
                 + Loc.T("列表末尾可以导入自己的提示音。", " A file of your own can be imported at the end of the list."))
             .Message(() => HeardAt(id));
     }

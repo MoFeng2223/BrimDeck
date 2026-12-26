@@ -42,7 +42,7 @@ public sealed partial class SettingsWindow
     };
 
     private void MonitorEntered() { _refreshSensors = LookAtMonitor; LookAtMonitor(); }
-    private void MonitorLeft() { _refreshSensors = null; _monitorLook++; _later.Clear(); }
+    private void MonitorLeft() { _refreshSensors = null; _monitorLook++; }
 
     // A row's control made once the page stands (Later).
     private RowControl Later(Func<RowControl> make)

@@ -32,12 +32,12 @@ public static class NoticeLevels
         };
     }
 
-    // What the island plays. subdued: the notice shows beyond the rate limit, so it shows as a plain one. liquid: the style of a
-    // notice's level asks for the liquid (NoticeStyle.Liquid); null for an item without a style (a track change),
-    // where Lively plays the liquid and Glow the backlight alone. light: the style asks for the backlight (NoticeStyle.Light);
+    // What the island plays. subdued: the notice shows beyond the rate limit, so it shows as a plain one. motion: what the style of
+    // a notice's level asks for (NoticeStyle.Motion); null for an item without a style (a track change), where Lively and a notice that
+    // stays play the liquid and Glow the backlight alone. light: the style asks for the backlight (NoticeStyle.Light);
     // false with the liquid plays the liquid alone. The indicator has no room for words: a plain notice lights its line once,
     // without the bloom.
-    public static NoticeEffect Effect(NoticeLevel level, bool subdued, IslandForm form, bool? liquid = null, bool light = true, NoticeShapeMotion? motion = null)
+    public static NoticeEffect Effect(NoticeLevel level, bool subdued, IslandForm form, bool light = true, NoticeShapeMotion? motion = null)
     {
         var effective = subdued ? NoticeLevel.Plain : level;
         if (effective == NoticeLevel.Plain)
@@ -52,8 +52,7 @@ public static class NoticeLevels
         // rebound: the backlight alone).
         if (effective == NoticeLevel.Persistent)
         {
-            var stay = motion ?? (liquid is false ? NoticeShapeMotion.None : NoticeShapeMotion.Liquid);
-            return stay switch
+            return (motion ?? NoticeShapeMotion.Liquid) switch
             {
                 NoticeShapeMotion.Liquid => light ? NoticeEffect.Liquid : NoticeEffect.LiquidOnly,
                 NoticeShapeMotion.Rebound when form != IslandForm.Line => light ? NoticeEffect.ReboundGlow : NoticeEffect.Rebound,
@@ -71,8 +70,6 @@ public static class NoticeLevels
                 _ => light ? NoticeEffect.Glow : (form == IslandForm.Line ? NoticeEffect.Brighten : NoticeEffect.Still)
             };
         }
-        if (liquid is { } chosen)
-            return !chosen ? (light ? NoticeEffect.Glow : (form == IslandForm.Line ? NoticeEffect.Brighten : NoticeEffect.Still)) : light ? NoticeEffect.Liquid : NoticeEffect.LiquidOnly;
         return effective == NoticeLevel.Lively ? NoticeEffect.Liquid : NoticeEffect.Glow;
     }
 

@@ -195,7 +195,7 @@ internal sealed partial class IslandNotice : Window
         if (!_held) _restedSince = _deck.HoverCountingSince;
         bool part = PartOf(item) is not null;
         var effect = NoticeLevels.Effect(item.Level, item.Subdued, _deck.Collapsed.Style switch { CompactStyle.Notch => IslandForm.Notch, CompactStyle.Capsule => IslandForm.Capsule, _ => IslandForm.Line },
-            item.Style?.Liquid, item.Style?.Light ?? true, item.Style?.EffectiveMotion);
+            item.Style?.Light ?? true, item.Style?.EffectiveMotion);
         bool quickFade = MotionAllowed && effect is NoticeEffect.Rebound or NoticeEffect.ReboundGlow && !part && !_deck.Frame.Across;
         // The island sprang to this notice's width and the next one does not spring: it springs back first (SpringBackForNext).
         if (IsVisible && _reboundUsed && !part && !quickFade && (_leaving && _reboundPhase == ReboundPhase.Exit || !_leaving && _item is not null && _part is null))
@@ -984,7 +984,7 @@ internal sealed partial class IslandNotice : Window
 
     // What the shown item plays on this island (NoticeLevels.Effect): a notice that shows beyond the rate limit plays as a plain one.
     private NoticeEffect Played => _item is { } item
-        ? NoticeLevels.Effect(item.Level, item.Subdued, Form, item.Style?.Liquid, item.Style?.Light ?? true, item.Style?.EffectiveMotion)
+        ? NoticeLevels.Effect(item.Level, item.Subdued, Form, item.Style?.Light ?? true, item.Style?.EffectiveMotion)
         : NoticeEffect.Still;
 
     // The backlight's color: the one chosen for levels 2 and 3 (white, the application's or a swatch), white for level 1.

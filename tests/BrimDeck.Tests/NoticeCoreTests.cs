@@ -397,15 +397,13 @@ internal static class NoticeCoreTests
         var changedClock = SettingsMigrations.Read($$"""{"AppVersion":"1.3.3","NoticeAppsListed":true,"NoticeApps":[{"Key":"{{clock}}","Name":"时钟","Enabled":false}]}""");
         var weComOff = SettingsMigrations.Read("""{"AppVersion":"1.4.3","NoticeAppsListed":true,"NoticeApps":[{"Key":"flash:wecom","Name":"企业微信","Enabled":false}]}""");
         var full = new DeckSettings { NoticeAppsListed = true, NoticeApps = [.. Enumerable.Range(0, 500).Select(i => new NoticeAppRule { Key = "windows:" + i })] };
-        full.Normalize(); full.Normalize();
-        var roomy = new DeckSettings { NoticeApps = [.. full.NoticeApps.Take(DeckSettings.MaxNoticeRules - 1)] };
-        check("Settings: a source without a rule finds the list full at its limit, one with a rule never",
-            full.NoticeApps.Count == DeckSettings.MaxNoticeRules && NoticeSourceRules.Full(full, "windows:new") && !NoticeSourceRules.Full(full, full.NoticeApps[^1].Key) && !NoticeSourceRules.Full(roomy, "windows:new"));
+        full.Normalize(); NoticeSourceRules.SetReceives(full, "windows:new", "New", false); full.Normalize();
+        check("Settings: a source set apart after hundreds of others keeps its rule", full.NoticeApps.Count == 502 && !full.NoticeReceives("windows:new"));
         var asideRead = SettingsMigrations.Read("""{"AppVersion":"1.3.3","NoticeApps":[{"Key":"flash:wechat","ReadContent":true,"SavedStyles":{"Flash":{"Seconds":5}}},{"Key":"flash:dingtalk","Styles":{},"SavedStyles":{},"Calls":false}]}""");
         check("Settings: default apps/Clock migration preserves user edits, saved styles, and Calls flag",
             populated && older.NoticeRule("windows:QQ") is null
             && listedClock.NoticeReceives(WeComApp.AppKey) && !weComOff.NoticeReceives(WeComApp.AppKey) && weComOff.NoticeApps.Count == 1
-            && full.NoticeReceives(WeComApp.AppKey) && full.NoticeApps.Count == 500
+            && full.NoticeReceives(WeComApp.AppKey)
             && listedClock.NoticeRule(clock) is null && listedClock.NoticeClockUnlisted && changedClock.NoticeRule(clock) is { Enabled: false }
             && asideRead.NoticeRule("flash:wechat") is { Calls: true, Styles: null, SavedStyles.Flash.Seconds: 5 }
             && asideRead.NoticeRule("flash:dingtalk") is { Calls: false, Styles: not null, SavedStyles: null });

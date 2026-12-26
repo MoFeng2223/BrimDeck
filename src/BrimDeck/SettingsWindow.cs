@@ -96,8 +96,8 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         Deactivated += (_, _) => { EndAppDrag(false); QueuePreviewDismissal(); };
         // Back from PawnIO's installer or uninstaller: the enhanced sensors page shows what changed.
         Activated += (_, _) => _refreshSensors?.Invoke();
-        SensorOperationChanged += RefreshSensorSettings;
-        Closed += (_, _) => SensorOperationChanged -= RefreshSensorSettings;
+        SensorOperationChanged += RefreshSensorSettings; AgentsChanged += AgentsKnown;
+        Closed += (_, _) => { SensorOperationChanged -= RefreshSensorSettings; AgentsChanged -= AgentsKnown; };
         // The letters that stand for applications without an icon, on several pages.
         Loaded += (_, _) => Task.Run(NoticeLetter.Warm);
         PreviewMouseDown += (_, e) => DismissPreviewOutsideControl(e.OriginalSource);
@@ -118,7 +118,7 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         _app.Updates.Changed += UpdatesChanged;
         Native.SensorGuard.Changed += SensorStopsChanged;
         SizeChanged += (_, _) => FitPriceTable();
-        Closed += (_, _) => { LeavePage(); _later.Clear(); ForgetToast(); WatchThemeFolder(false); EndAppDrag(false, false); _updateOpenGeneration++; _app.Updates.Changed -= UpdatesChanged; Native.SensorGuard.Changed -= SensorStopsChanged; SystemEvents.UserPreferenceChanged -= SystemThemeChanged; _app.Prices.Changed -= PricesChanged; if (!_app.Exiting) { _app.PreviewDeck.Preview(false); _app.FlushSettings(); } };
+        Closed += (_, _) => { LeavePage(); ForgetToast(); WatchThemeFolder(false); EndAppDrag(false, false); _updateOpenGeneration++; _app.Updates.Changed -= UpdatesChanged; Native.SensorGuard.Changed -= SensorStopsChanged; SystemEvents.UserPreferenceChanged -= SystemThemeChanged; _app.Prices.Changed -= PricesChanged; if (!_app.Exiting) { _app.PreviewDeck.Preview(false); _app.FlushSettings(); } };
         StateChanged += (_, _) =>
         {
             UpdateCaption();

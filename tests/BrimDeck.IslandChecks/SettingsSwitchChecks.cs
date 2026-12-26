@@ -513,7 +513,7 @@ internal static partial class SettingsSwitchChecks
             var other = AgentStyle.Default(); other.Id = "x"; other.Name = "Other"; other.Start.Show = AgentShow.None; other.Done.Look.Seconds = 8;
             settings.AgentStyles = [AgentStyle.Default(), other];
             var changed = ((IEnumerable<RowSpec>)Call("ChangedRows")!).ToList();
-            Check(changed.Select(row => row.Id).Order().SequenceEqual(["mo.x.done.sec", "mo.x.start"]) && ((string)Call("KindOf", changed[0], false)!).StartsWith("Other", StringComparison.Ordinal),
+            Check(changed.Select(row => row.Id).Order().SequenceEqual(["mo.x.done.sec", "mo.x.start"]) && ((List<SettingsWindow.ResetLine>)Call("LinesOf", window.Plan(settings, changed, []), true)!).All(line => line.What.StartsWith("Other", StringComparison.Ordinal)),
                 "Restoring the page leaves out a style that is not shown: " + string.Join(", ", changed.Select(row => row.Id)));
             foreach (var row in changed) row.Value!.Set(settings, window.DefaultIn(row, settings));
             Check(other is { Name: "Other", Start.Show: AgentShow.Text, Done.Look.Seconds: 3 } && !((IEnumerable<RowSpec>)Call("ChangedRows")!).Any(), "A style that is not shown was not restored.");
@@ -523,7 +523,7 @@ internal static partial class SettingsSwitchChecks
             rows["msg.Sec"].Value!.Set(settings, 8d);
             foreach (var row in rows.Values.Where(row => !RowValue.Same(row.Value!.Get(settings), window.DefaultIn(row, settings))).ToList()) row.Value!.Set(settings, window.DefaultIn(row, settings));
             Check(settings.NoticeRule("windows:QQ") is { Styles: null, SavedStyles: null }, "A restored source kept its own looks aside.");
-            rows["own"].Value!.Set(settings, true); rows["msg.Sec"].Value!.Set(settings, 8d); rows["own"].Value!.Set(settings, false);
+            rows["own"].Value!.Set(settings, new SettingsWindow.OwnLooks(true)); rows["msg.Sec"].Value!.Set(settings, 8d); rows["own"].Value!.Set(settings, new SettingsWindow.OwnLooks(false));
             Check(settings.NoticeRule("windows:QQ")!.SavedStyles?.Flash.Seconds == 8, "Going back to the general looks lost the source's own.");
         }
         finally { settings.AgentStyles = styles; settings.NoticeApps = apps; }

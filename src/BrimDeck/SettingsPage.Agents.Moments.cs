@@ -39,8 +39,6 @@ public sealed partial class SettingsWindow
     private void ShowStyle(string? id)
     {
         if (id == _agentStyleShown) return;
-        // What could still be taken back was of the style shown before.
-        ForgetToast();
         _agentStyleShown = id; RefreshRows();
     }
     private void LeaveMoments() { _momentsOpen.Clear(); if (_agentStyleShown is not null) ShowStyle(null); }
@@ -56,7 +54,7 @@ public sealed partial class SettingsWindow
             var plus = Stroke("M 5.5,1 V 10 M 1,5.5 H 10", 11, 11, TextPrimary); var words = TextLine(Loc.T("新建样式", "New style"), 12.5);
             var add = ActionButton("", NewStyle); add.Style = (Style)FindResource("SettingsOutlineButton"); add.Content = new MarkedLine(plus, words, 6); add.MinHeight = 30; add.Padding = new Thickness(13, 0, 13, 0);
             AutomationProperties.SetName(add, words.Text);
-            return add;
+            return WhileOn(SettingsPage.Notices, add);
         },
         Top = AgentStyleBar,
         Rows = [.. AgentMoments.SelectMany(moment => MomentRows(moment))]
@@ -238,7 +236,7 @@ public sealed partial class SettingsWindow
     {
         switch (mode)
         {
-            case 0: look.Show = AgentShow.None; break;
+            case 0: look.Show = AgentShow.None; look.Own = false; break;
             case 1: look.Show = AgentShow.Text; look.Own = false; break;
             case 2: look.Show = AgentShow.Flash; look.Own = false; break;
             case 3: look.Show = AgentShow.Stay; look.Own = false; break;
@@ -263,7 +261,7 @@ public sealed partial class SettingsWindow
     private static void KindOf(AgentMomentLook look, AgentMoment moment)
     {
         var fresh = AgentMomentLook.Fresh(moment, look.Show);
-        look.Look.Motion = fresh.EffectiveMotion; look.Look.Liquid = fresh.EffectiveMotion == NoticeShapeMotion.Liquid; look.Look.Light = fresh.Light; look.Look.Sound = fresh.Sound;
+        look.Look.Motion = fresh.EffectiveMotion; look.Look.Light = fresh.Light; look.Look.Sound = fresh.Sound;
     }
 
     // of: the style the rows are of; none for the one shown.
@@ -272,9 +270,7 @@ public sealed partial class SettingsWindow
         string id = "mo." + (of is null ? "" : of + ".") + moment.ToString().ToLowerInvariant(), name = MomentName(moment);
         AgentStyle Style(DeckSettings s) => of is null ? StyleIn(s) : s.AgentStyles?.FirstOrDefault(style => style.Id == of) ?? AgentStyle.Default();
         AgentMomentLook Look(DeckSettings s) => Style(s).Of(moment);
-        // Not shown on the island, or as words alone: there is no effect to set.
-        bool Own(DeckSettings s) => Look(s) is { Own: true, Show: AgentShow.Flash or AgentShow.Stay };
-        bool Open(DeckSettings s) => Own(s) && _momentsOpen.Contains(moment);
+        bool Open(DeckSettings s) => Look(s).Own && _momentsOpen.Contains(moment);
         void Edit(DeckSettings s, Action<AgentMomentLook> edit) { if (s.AgentStyles?.FirstOrDefault(style => style.Id == Style(s).Id) is { } style) edit(style.Of(moment)); }
         // With several styles, a list of changes says which one the shown rows are of; the others are named by their page.
         string? Named() => of is null && S.AgentStyles is { Count: > 1 } ? StyleName(StyleIn(S)) : null;
@@ -305,7 +301,7 @@ public sealed partial class SettingsWindow
 
         // What its own look is, in a few words, and the rows that set it.
         RowSpec Sub(RowSpec row, bool wide = false) => row.Late(wide).Under().NotSearched().Within(id).Kind(() => Named() is { } style ? style + " › " + name : name);
-        yield return Sub(new RowSpec(id + ".more", Loc.T("效果", "Effect")) { Control = _ => MomentToggle(id + ".more", moment, name) }).ShowIf(Own);
+        yield return Sub(new RowSpec(id + ".more", Loc.T("效果", "Effect")) { Control = _ => MomentToggle(id + ".more", moment, name) }).ShowIf(s => Look(s).Own);
 
         // While the moment has no look of its own there is nothing to restore in it.
         RowValue Of<T>(Func<AgentMomentLook, T> get, Action<AgentMomentLook, T> set, Func<DeckSettings, T> standard) => new()
@@ -329,7 +325,8 @@ public sealed partial class SettingsWindow
             .Need(s => Look(s).Look.Light, id + ".light").ShowIf(Open);
         yield return Sub(ScaleRow(id + ".sec", Loc.T("停留时间", "Shown for"), Of(look => look.Look.Seconds, (look, seconds) => look.Look.Seconds = NoticeStyle.Move(look.Look.Seconds, seconds), _ => made.Seconds),
             NoticeStyle.SecondsSteps[0], NoticeStyle.SecondsSteps[^1], .5, Loc.T("秒", "s")), wide: true).ShowIf(s => Open(s) && Look(s).Show == AgentShow.Flash);
-        yield return Sub(MomentSoundRow(id + ".sound", Of(look => NoticeSounds.Of(look.Look.Sound, LevelOf(look)), (look, sound) => look.Look.Sound = sound, s => NoticeSounds.Of(Fresh(s).Sound, LevelOf(Look(s)))), () => Look(S))).ShowIf(Open);
+        yield return Sub(SoundRow(id + ".sound", () => LevelOf(Look(S)), Of(look => NoticeSounds.Of(look.Look.Sound, LevelOf(look)), (look, sound) => look.Look.Sound = sound, s => NoticeSounds.Of(Fresh(s).Sound, LevelOf(Look(s)))), () => Style(S).Id)
+            .Help(Loc.T("选择后试听一次。闪动的提示音只播放一次，常驻的提示音循环播放，直到提示消失。列表末尾可以导入自己的提示音。", "Plays once when chosen. A Flash sound plays once; a Stay sound loops until the notice goes. A file of your own can be imported at the end of the list."))).ShowIf(Open);
         yield return Sub(ListRow<int>(id + ".stay", Loc.T("最长停留时间", "Stays at most"), () => [.. AgentMomentLook.StaySteps.Select(seconds => (seconds, StayText(seconds)))],
             Of(look => look.StaySeconds, (look, seconds) => look.StaySeconds = seconds, _ => AgentMomentLook.DefaultStaySeconds)))
             .Help(Loc.T("超过此时间仍未处理时，提示从岛上移除，并保留在通知页。", "Not handled by then, the notice leaves the island and stays on the notices page.")).ShowIf(s => Open(s) && Look(s).Show == AgentShow.Stay);
@@ -338,7 +335,7 @@ public sealed partial class SettingsWindow
     private static (NoticeShapeMotion, string)[] MotionNames => [(NoticeShapeMotion.None, Loc.T("无", "None")), (NoticeShapeMotion.Liquid, Loc.T("液态", "Liquid")), (NoticeShapeMotion.Rebound, Loc.T("回弹", "Rebound"))];
     private static void SetMotion(AgentMomentLook look, NoticeShapeMotion motion)
     {
-        look.Look.Motion = motion; look.Look.Liquid = motion == NoticeShapeMotion.Liquid;
+        look.Look.Motion = motion;
         if (look.Show == AgentShow.Stay && motion == NoticeShapeMotion.None) look.Look.Light = true;
     }
     private static void SetGlow(AgentMomentLook look, bool on)
@@ -390,31 +387,6 @@ public sealed partial class SettingsWindow
         };
     }
 
-    // The sounds are those of the kind the moment shows as: the list is made again when that, or the sound, changed elsewhere.
-    private RowSpec MomentSoundRow(string id, RowValue value, Func<AgentMomentLook> look)
-    {
-        string title = Loc.T("提示音", "Sound");
-        return new RowSpec(id, title)
-        {
-            Value = value, OptionText = now => SoundName((string)now!) is { Length: > 0 } sound ? sound : Loc.T("无", "None"),
-            Control = row =>
-            {
-                var holder = new Border(); (NoticeLevel, string)? shown = null;
-                return new(holder, () =>
-                {
-                    var level = LevelOf(look()); var now = (level, (string)ValueOf(row)!);
-                    if (shown == now) return;
-                    shown = now;
-                    var list = SoundCombo(level, look().Look, edit =>
-                    {
-                        var chosen = look().Look.Copy(); edit(chosen); string sound = NoticeSounds.Of(chosen.Sound, level);
-                        shown = (level, sound); SetRow(row, sound);
-                    }, title);
-                    list.Height = 30; list.FontSize = 12.5; list.Width = 150; holder.Child = list;
-                });
-            }
-        }.Help(Loc.T("选择后试听一次。闪动的提示音只播放一次，常驻的提示音循环播放，直到提示消失。列表末尾可以导入自己的提示音。", "Plays once when chosen. A Flash sound plays once; a Stay sound loops until the notice goes. A file of your own can be imported at the end of the list."));
-    }
     // Empty for no sound.
     private static string SoundName(string sound) => NoticeSounds.BuiltIn.FirstOrDefault(one => one.Id == sound)?.Name ?? NoticeSounds.Imported(sound)?.Name ?? sound;
 }

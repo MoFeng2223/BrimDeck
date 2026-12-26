@@ -135,7 +135,7 @@ internal static class NoticeLevelTests
             && NoticeLevels.Effect(NoticeLevel.Plain, true, IslandForm.Capsule) == NoticeEffect.Still
             && NoticeLevels.Effect(NoticeLevel.Plain, true, IslandForm.Line, motion: NoticeShapeMotion.Rebound) == NoticeEffect.Brighten
             && forms.All(f => NoticeLevels.Effect(NoticeLevel.Glow, false, f) == NoticeEffect.Glow && NoticeLevels.Effect(NoticeLevel.Persistent, false, f) == NoticeEffect.Liquid)
-            && forms.All(f => NoticeLevels.Effect(NoticeLevel.Glow, false, f, liquid: true, light: false) == NoticeEffect.LiquidOnly)
+            && forms.All(f => NoticeLevels.Effect(NoticeLevel.Glow, false, f, light: false, motion: NoticeShapeMotion.Liquid) == NoticeEffect.LiquidOnly)
             && shapeForms.All(f => NoticeLevels.Effect(NoticeLevel.Glow, false, f, light: true, motion: NoticeShapeMotion.Rebound) == NoticeEffect.ReboundGlow)
             && shapeForms.All(f => NoticeLevels.Effect(NoticeLevel.Glow, false, f, light: false, motion: NoticeShapeMotion.Rebound) == NoticeEffect.Rebound)
             && NoticeLevels.Effect(NoticeLevel.Glow, false, IslandForm.Line, light: true, motion: NoticeShapeMotion.Rebound) == NoticeEffect.Glow

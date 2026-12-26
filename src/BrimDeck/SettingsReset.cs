@@ -107,9 +107,11 @@ public sealed partial class SettingsWindow
     internal sealed record ResetLine(SettingsPage? Page, string What, string How);
     private List<ResetLine> LinesOf(ResetPlan plan, bool byPage)
     {
+        // Every source has a page of its own: their titles are asked for once.
+        var titles = plan.Rows.Where(row => row.Sub is not null).Select(row => row.Page).Distinct().ToDictionary(page => page, page => SubTitles(_pages[page]).DistinctBy(sub => sub.Id).ToDictionary(sub => sub.Id, sub => sub.Title));
         var lines = (byPage ? plan.Rows.OrderBy(row => row.Page) : plan.Rows.AsEnumerable()).Select(row =>
         {
-            string kind = KindOf(row, inside: _sub is not null && !byPage), title = row.TitleNow?.Invoke() ?? row.Title;
+            string kind = KindOf(row, _sub is not null && !byPage || row.Sub is not { } sub ? null : titles[row.Page].GetValueOrDefault(sub)), title = row.TitleNow?.Invoke() ?? row.Title;
             return new ResetLine(byPage ? row.Page : null, kind.Length > 0 ? kind + " › " + title : title, NowWords(row) + " → " + DefaultWords(row, plan.After));
         }).ToList();
         if (plan.Themes) lines.Add(new(null, Loc.T("其他面板主题中选择的应用颜色和时间样式", "App colors and clocks chosen under other panel themes"), Loc.T("已修改 → 主题自带", "Changed → the theme's own")));
@@ -145,11 +147,7 @@ public sealed partial class SettingsWindow
         return panel;
     }
 
-    private string? SubTitle(RowSpec row) => _pages[row.Page].Subs.FirstOrDefault(sub => sub.Id == row.Sub)?.Title ?? _pages[row.Page].MadeSubs?.Invoke().FirstOrDefault(sub => sub.Id == row.Sub).Title;
+    private static IEnumerable<(string Id, string Title)> SubTitles(PageSpec page) => page.Subs.Select(sub => (sub.Id, sub.Title)).Concat(page.MadeSubs?.Invoke() ?? []);
     // What tells rows of the same name apart: the page below they are on, and the group within it.
-    private string KindOf(RowSpec row, bool inside = false)
-    {
-        string? below = inside || row.Sub is null ? null : SubTitle(row);
-        return string.Join(" › ", new[] { below, row.Of }.Where(part => !string.IsNullOrEmpty(part)));
-    }
+    private static string KindOf(RowSpec row, string? below) => string.Join(" › ", new[] { below, row.Of }.Where(part => !string.IsNullOrEmpty(part)));
 }

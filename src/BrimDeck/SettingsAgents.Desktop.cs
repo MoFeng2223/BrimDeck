@@ -25,17 +25,17 @@ public sealed partial class SettingsWindow
 
     // Doubao runs brim from its plugin, so turning it on needs brim.exe as the hooks do (turning it off does not); and not while its
     // plugin is being installed.
-    private static bool DesktopSwitchable(DesktopAgent tool, bool brim)
-        => tool.Kind != DesktopAgentKind.AccountPlugin || brim && !DoubaoBusy;
+    private static bool DesktopSwitchable(DesktopAgent tool, bool on)
+        => tool.Kind != DesktopAgentKind.AccountPlugin || (!on || HasBrim) && !DoubaoBusy;
 
-    private FrameworkElement DesktopToolRow(DesktopAgent tool, bool brim)
+    private FrameworkElement DesktopToolRow(DesktopAgent tool)
     {
         var row = AgentNameRow(tool.Id, tool.Name, tool.Components);
         var lines = new StackPanel();
         lines.Children.Add(row);
         return AgentRow(tool.Id, tool.Id, tool.Name, tool.Name, row, lines,
             [AgentAnswers(row, tool.Id, tool.Name, tool.Approvals, tool.Questions, null)],
-            () => S.AgentDesktopOn.Contains(tool.Id), () => DesktopSwitchable(tool, brim || S.AgentDesktopOn.Contains(tool.Id)),
+            () => S.AgentDesktopOn.Contains(tool.Id), () => DesktopSwitchable(tool, !S.AgentDesktopOn.Contains(tool.Id)),
             () => DesktopStatus(tool, S.AgentDesktopOn.Contains(tool.Id)), value => TurnDesktop([tool], value, one: true));
     }
 

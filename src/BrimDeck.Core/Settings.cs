@@ -1233,8 +1233,6 @@ public sealed class DeckSettings
     // MaxNoticeStay.
     public int NoticeStaySeconds { get; set; } = 60;
     public const int MinNoticeStay = 10, MaxNoticeStay = 180;
-    // The sources that can have a rule of their own (NoticeApps); more are dropped as the settings are read (NoticeSourceRules.Full).
-    public const int MaxNoticeRules = 500;
     // How loud the notices' sounds play, 0 to 100 (NoticeSounds.Gain); 0 plays none.
     public int NoticeSoundVolume { get; set; } = NoticeSounds.DefaultVolume;
     // The collapsed count of unread notices (CompactPart.Notices) shows the icons of the applications they came from before the
@@ -1720,7 +1718,7 @@ public sealed class DeckSettings
         NoticesWidth = double.IsFinite(NoticesWidth) ? Math.Clamp(NoticesWidth, 440, 1200) : 460;
         NoticesHeight = double.IsFinite(NoticesHeight) ? Math.Clamp(NoticesHeight, 140, 400) : 280;
         NoticeListShare = NoticeColumns.Clamp(NoticeListShare);
-        NoticeApps = (NoticeApps ?? []).Where(rule => rule is not null && !string.IsNullOrWhiteSpace(rule.Key)).DistinctBy(rule => rule.Key).Take(MaxNoticeRules).ToList();
+        NoticeApps = (NoticeApps ?? []).Where(rule => rule is not null && !string.IsNullOrWhiteSpace(rule.Key)).DistinctBy(rule => rule.Key).ToList();
         if (!NoticeAppsListed)
         {
             foreach (var listed in DefaultNoticeApps()) if (NoticeRule(listed.Key) is null) NoticeApps.Add(listed);
@@ -1728,8 +1726,7 @@ public sealed class DeckSettings
         }
         if (!NoticeWeComListed)
         {
-            // First, so that a list already at its limit of 500 does not lose it again at the next load.
-            if (NoticeRule(WeComApp.AppKey) is null) NoticeApps.Insert(0, DefaultNoticeApps().First(rule => rule.Key == WeComApp.AppKey));
+            if (NoticeRule(WeComApp.AppKey) is null) NoticeApps.Add(DefaultNoticeApps().First(rule => rule.Key == WeComApp.AppKey));
             NoticeWeComListed = true;
         }
         foreach (var rule in NoticeApps)

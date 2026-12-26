@@ -54,13 +54,16 @@ public sealed partial class SettingsWindow
 
     private static T At<T>(T element, int column) where T : UIElement { Grid.SetColumn(element, column); return element; }
 
+    // Whether brim.exe is there, as far as is known. The hooks run it, so turning a tool on needs it and turning it off does not; a tool in
+    // WSL has a brim of its own.
+    private static bool HasBrim => s_agentPlaces?.Brim != false;
+    private static bool CanTurn(AgentTarget target, bool on) => !on || target.IsWsl || HasBrim;
+
     private FrameworkElement AgentTable()
     {
         var targets = AgentTargets(); var desktop = DesktopTools();
         _agentRows.Clear(); _agentHosts.Clear(); _agentPlaces.Clear(); _agentGrids.Clear(); _agentSeenRows.Clear(); _agentsToMake.Clear();
         if (!_agentFactsFresh) ReadAgents(targets, desktop);
-        _agentsUnsettled = [.. targets.Where(target => StateOf(target) is null || s_agentBusy.ContainsKey(target.Key)).Select(target => target.Key), .. desktop.Where(tool => tool.Id == DesktopAgents.Doubao && (s_doubaoState is null || DoubaoBusy || s_agentBusy.ContainsKey(tool.Id))).Select(tool => tool.Id)];
-        bool brim = s_agentPlaces?.Brim != false;
         foreach (var target in targets) if (StateOf(target) == HookState.Unreadable || s_agentProblems.ContainsKey(target.Key)) _agentOpen.Add(target.Key);
         var table = new StackPanel();
         void Add(FrameworkElement element, bool line = true)
@@ -69,8 +72,8 @@ public sealed partial class SettingsWindow
             table.Children.Add(element);
         }
         void AddTool(int apps, Func<FrameworkElement> make) { var place = new Border { MinHeight = 52 + (apps > 1 ? apps * 32 + 4 : 0) }; Add(place); _agentsToMake.Enqueue((place, make)); }
-        void AddTools(IEnumerable<AgentTarget> tools, bool showUser) { foreach (var target in tools) AddTool(target.Harness.Rows.Count, () => AgentToolRow(target, brim, showUser)); }
-        if (!brim)
+        void AddTools(IEnumerable<AgentTarget> tools, bool showUser) { foreach (var target in tools) AddTool(target.Harness.Rows.Count, () => AgentToolRow(target, showUser)); }
+        if (!HasBrim)
         {
             var missing = TextLine(Loc.T("BrimDeck 目录中没有 brim.exe，无法开启工具，已开启的工具仍可以关闭。请重新安装 BrimDeck。", "brim.exe is missing from BrimDeck’s folder, so no tool can be turned on; those that are on can still be turned off. Reinstall BrimDeck."), 12.5, _palette.Negative);
             missing.TextWrapping = TextWrapping.Wrap; missing.Margin = new Thickness(0, 4, 0, 8);
@@ -82,13 +85,13 @@ public sealed partial class SettingsWindow
         {
             bool showWslUser = targets.Where(t => t.Wsl is not null).GroupBy(t => (t.Wsl!.Distro, t.Harness.Id)).Any(g => g.Count() > 1);
             var distros = (s_agentPlaces?.Distros ?? []).Concat(targets.Where(t => t.IsWsl).Select(t => t.Wsl!.Distro)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            if (any) Add(AgentHead(targets, brim, desktop), !brim);
+            if (any) Add(AgentHead(targets, desktop), !HasBrim);
             // The tools by where they are: Windows, then each WSL distribution, so that what is done for a distribution shows by it.
             var windows = targets.Where(t => !t.IsWsl).ToList();
             if (any && distros.Count > 0) Add(AgentPlace("Windows"));
             AddTools(windows, showWslUser);
             // The desktop clients after the tools with hooks, each with its own switch as they have (SettingsAgents.Desktop.cs).
-            foreach (var tool in desktop) AddTool(1, () => DesktopToolRow(tool, brim));
+            foreach (var tool in desktop) AddTool(1, () => DesktopToolRow(tool));
             if (any && windows.Count == 0 && desktop.Count == 0) Add(AgentPlaceLine(Loc.T("未找到支持的工具", "No supported tool was found")));
             foreach (var distro in distros)
             {
@@ -202,22 +205,20 @@ public sealed partial class SettingsWindow
     }
 
     // The head: how many tools, the columns' titles, and what can be done for all of them.
-    private FrameworkElement AgentHead(List<AgentTarget> found, bool brim, IReadOnlyList<DesktopAgent> desktop)
+    private FrameworkElement AgentHead(List<AgentTarget> found, IReadOnlyList<DesktopAgent> desktop)
     {
         var head = AgentGrid(36);
         TextBlock Title(string words) { var title = TextLine(words, 12, TextSecondary); title.HorizontalAlignment = HorizontalAlignment.Left; title.VerticalAlignment = VerticalAlignment.Center; return title; }
-        // The hooks run brim.exe; taking them out again does not need it.
-        bool Available(AgentTarget t, bool on) => (t.IsWsl || brim || !on) && StateOf(t) is not null && !s_agentBusy.ContainsKey(t.Key);
+        bool Available(AgentTarget t, bool on) => CanTurn(t, on) && StateOf(t) is not null && !s_agentBusy.ContainsKey(t.Key);
         IEnumerable<AgentTarget> Hooks(bool on) => found.Where(t => IsOn(StateOf(t)) != on && Available(t, on));
-        List<DesktopAgent> Clients(bool on) => [.. desktop.Where(tool => S.AgentDesktopOn.Contains(tool.Id) != on && DesktopSwitchable(tool, brim || !on))];
+        List<DesktopAgent> Clients(bool on) => [.. desktop.Where(tool => S.AgentDesktopOn.Contains(tool.Id) != on && DesktopSwitchable(tool, on))];
         IEnumerable<AgentTarget> Outdated() => found.Where(t => StateOf(t) == HookState.Outdated && Available(t, true) && !s_agentProblems.ContainsKey(t.Key));
         void TurnAll(bool on)
         {
             TurnAgents(Hooks(on), on);
             TurnDesktop(Clients(on), on, all: on);
         }
-        bool UpdateDoubao() => brim && S.AgentDesktopOn.Contains(DesktopAgents.Doubao) && s_doubaoState == HookState.Outdated &&
-            s_doubaoInstall is not (DoubaoInstall.Installing or DoubaoInstall.Updating);
+        bool UpdateDoubao() => s_doubaoState == HookState.Outdated && desktop.Any(tool => tool.Id == DesktopAgents.Doubao && S.AgentDesktopOn.Contains(tool.Id) && DesktopSwitchable(tool, on: true));
         Button HeadAction(string words, Action act, double left, double right)
         {
             var button = ActionButton(words, act); button.FontSize = 12; button.Padding = new Thickness(7, 4, 7, 4); button.Margin = new Thickness(left - 8, 0, right - 8, 0); button.VerticalAlignment = VerticalAlignment.Center;
@@ -276,7 +277,7 @@ public sealed partial class SettingsWindow
         "On the island: Answer on the island or in the tool; the first answer counts.\nIsland only: Answered on the island only; the tool shows no prompt of its own. After the notice leaves the island, answer it on the notices page; if it is not answered within 30 minutes, the tool shows its prompt.\nNotice only: The island only tells you; answer in the tool.\nNo notice: The tool does not report it, so the island shows nothing.\nAn item with an arrow lets you choose between “Notice only” and “Island only”.");
 
     // One tool: its row, the rows of its apps where they answer differently, and its card while open.
-    private FrameworkElement AgentToolRow(AgentTarget target, bool brim, bool showWslUser)
+    private FrameworkElement AgentToolRow(AgentTarget target, bool showWslUser)
     {
         var harness = target.Harness;
         var forms = harness.Rows;
@@ -305,7 +306,7 @@ public sealed partial class SettingsWindow
         }
         string toggleLabel = target.Wsl is { } wslLabel ? $"{harness.Name} (WSL · {wslLabel.Distro})" : harness.Name;
         return AgentRow(target.Key, target.SeenKey, harness.Name, toggleLabel, row, lines, answers,
-            () => StateOf(target) is { } state ? IsOn(state) : null, () => target.IsWsl || brim || IsOn(StateOf(target)),
+            () => StateOf(target) is { } state ? IsOn(state) : null, () => CanTurn(target, !IsOn(StateOf(target))),
             () => StateOf(target) is { } state ? AgentStatus(target, state) : AgentUnread, value => TurnAgents([target], value, one: true));
     }
 
@@ -500,8 +501,7 @@ public sealed partial class SettingsWindow
             $"start a turn in {harness.Name}. Once a session arrives, this shows “Connected”.");
         if (s_agentProblems.TryGetValue(target.Key, out var problem))
         {
-            bool installs = target.IsWsl || !problem.On || s_agentPlaces?.Brim != false;
-            var again = CardButton(Loc.T("重试", "Try again"), () => TurnAgents([target], problem.On, one: true)); again.IsEnabled = installs;
+            var again = CardButton(Loc.T("重试", "Try again"), () => TurnAgents([target], problem.On, one: true)); again.IsEnabled = CanTurn(target, problem.On);
             List<FrameworkElement> said = [Paragraph(problem.Reason), Muted(FileName()), CardButtons(again)];
             if (problem.Partly) said.Insert(1, Paragraph(problem.On ? Loc.T("Hooks 只加入了一部分，该工具的会话可能无法完整显示。请重试，或将其关闭。", "Only some of the hooks were added, so the tool’s sessions may not show in full. Try again, or turn the tool off.")
                 : Loc.T("Hooks 只删除了一部分。请重试，或重新开启该工具。", "Only some of the hooks were removed. Try again, or turn the tool on again.")));
@@ -515,7 +515,7 @@ public sealed partial class SettingsWindow
             case HookState.Outdated:
                 bool plugin = harness.Plugin is not null && harness.Id != "kiro";
                 var renew = CardButton(plugin ? Loc.T("更新插件", "Update plugin") : Loc.T("更新 Hooks", "Update the hooks"), () => TurnAgents([target], on: true, one: true), primary: true);
-                renew.IsEnabled = target.IsWsl || s_agentPlaces?.Brim != false;
+                renew.IsEnabled = CanTurn(target, on: true);
                 return new(Loc.T("需要更新", "Needs update"), AgentDot.Caution,
                     [Paragraph(plugin ? Loc.T($"BrimDeck 的插件或安装位置已变化。更新后，{harness.Name} 将使用新版插件。",
                         $"The plugin or BrimDeck’s location changed. Update the plugin for {harness.Name}.")

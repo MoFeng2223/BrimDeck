@@ -105,7 +105,7 @@ public sealed partial class SettingsWindow
         foreach (var row in _rows.Values.ToList())
         {
             string? sub = null;
-            if (!row.Searched || row.Title.Length == 0 || row.SearchedShown && row.Shown?.Invoke(S) == false || row.Sub is { } below && !subs.TryGetValue((row.Page, below), out sub)) continue;
+            if (!row.Searched || row.Title.Length == 0 || OutOfReach(row) || row.Sub is { } below && !subs.TryGetValue((row.Page, below), out sub)) continue;
             var page = _pages[row.Page]; string? section = page.Sections.FirstOrDefault(one => one.Id == row.Section)?.Title;
             string path = string.Join(" › ", new[] { page.Title, section, sub, row.Of }.Where(part => !string.IsNullOrEmpty(part)).Distinct());
             if (row.Shown?.Invoke(S) == false && row.ShownNeed is { } need) path += " · " + ReasonOf(need);
