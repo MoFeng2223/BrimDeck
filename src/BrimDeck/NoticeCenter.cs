@@ -519,7 +519,6 @@ internal sealed partial class NoticeCenter : IDisposable
     // A session's icon (AgentCenter.SessionIcon); set once at start.
     public Func<string, string, string?>? AgentSessionIcon { get; set; }
 
-    // The icon a coding agent's session shows: the one its reports gave it, else its tool's own (AgentIcons); null for none.
     // A session's project by the session's key (AgentCenter); set once at start.
     public Func<string, string?>? AgentSessionProject { get; set; }
 
@@ -527,6 +526,7 @@ internal sealed partial class NoticeCenter : IDisposable
     private NoticeInput WithProject(NoticeInput input)
         => input is { AgentSessionKey: { } key, Context.Length: > 0 } && AgentSessionProject?.Invoke(key) is { Length: > 0 } project ? input with { Context = project } : input;
 
+    // The icon a coding agent's session shows: the one its reports gave it, else its tool's own (AgentIcons); null for none.
     public string? AgentIcon(string harness, string session) => AgentSessionIcon is { } icon ? icon(harness, session) : AgentIcons.Ref(harness);
 
     // The icon of a notice of an agent's session (an approval or a question, a finished turn, a start), by its key; null for
