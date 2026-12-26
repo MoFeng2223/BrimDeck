@@ -75,7 +75,7 @@ public sealed partial class SettingsWindow
         var star = Stroke("M 8,1.6 L 9.9,5.6 L 14.3,6.2 L 11.1,9.2 L 11.9,13.6 L 8,11.5 L 4.1,13.6 L 4.9,9.2 L 1.7,6.2 L 6.1,5.6 Z", 16, 15, "#E8B04B"); star.Fill = UI.Brush("#E8B04B");
         PlaceIn(row, star, 0, 1); star.Margin = new Thickness(0, 0, CategoryColor - 32, 0);
         var under = TextLine("", 12, TextSecondary); under.TextTrimming = TextTrimming.CharacterEllipsis; under.Margin = new Thickness(0, 2, 0, 0);
-        list.Live.Add(() => under.Text = CountWords(ShelfSide.Clipboard, FavoriteClips().Count()) + Loc.T(" · 一直保留，不能删除", " · always kept, cannot be deleted"));
+        list.Live.Add(() => under.Text = CountWords(ShelfSide.Clipboard, CountIn(ShelfSide.Clipboard, ShelfData.Favorites)) + Loc.T(" · 一直保留，不能删除", " · always kept, cannot be deleted"));
         PlaceIn(row, new StackPanel { Children = { TextLine(Loc.T("常用", "Favorites"), 14), under }, VerticalAlignment = VerticalAlignment.Center }, 0, 2);
         PlaceIn(row, PlainButton(Loc.T("查看内容", "Show contents"), () => Go(new(SettingsPage.Shelf, Sub: PhrasesPage))), 0, 3);
         return row;
@@ -87,7 +87,20 @@ public sealed partial class SettingsWindow
     private Button IconAction(string icon, string name, Action act, bool last = true)
     { var button = GlyphButton(icon, 16, 16, name, act); button.Width = 28; button.Height = 28; button.VerticalAlignment = VerticalAlignment.Center; if (last) button.Margin = new Thickness(4, 0, -9, 0); return button; }
 
-    private int CountIn(ShelfSide side, Guid id) => side == ShelfSide.Clipboard ? ShelfData.Clips.Count(clip => clip.Categories.Contains(id)) : ShelfData.Files.Count(file => file.Categories.Contains(id));
+    // How many entries each category holds: counted for all of them in one pass, and again after a change. A page counts for itself, as
+    // changes are heard of only while one of these pages is open.
+    private readonly Dictionary<ShelfSide, (object Page, ShelfData Data, int Version, Dictionary<Guid, int> Counts)> _shelfCounts = [];
+    private int CountIn(ShelfSide side, Guid id)
+    {
+        if (!_shelfCounts.TryGetValue(side, out var kept) || kept.Page != _content || kept.Data != ShelfData || kept.Version != _shelfVersion)
+        {
+            var counts = new Dictionary<Guid, int>();
+            foreach (var held in side == ShelfSide.Clipboard ? ShelfData.Clips.Select(clip => clip.Categories) : ShelfData.Files.Select(file => file.Categories))
+                for (int i = 0; i < held.Count; i++) if (held.IndexOf(held[i]) == i) counts[held[i]] = counts.GetValueOrDefault(held[i]) + 1;
+            _shelfCounts[side] = kept = (_content, ShelfData, _shelfVersion, counts);
+        }
+        return kept.Counts.GetValueOrDefault(id);
+    }
     private static string CountWords(ShelfSide side, int count, bool whole = false)
     {
         string number = count > CountShown && !whole ? CountShown.ToString(CultureInfo.InvariantCulture) + "+" : count.ToString(whole ? "N0" : "0", CultureInfo.CurrentCulture);
@@ -159,7 +172,7 @@ public sealed partial class SettingsWindow
             under.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             if (under.DesiredSize.Width <= under.ActualWidth + .5 && CountIn(side, category.Id) <= CountShown) e.Handled = true;
         };
-        list.Live.Add(() =>
+        void Line()
         {
             bool wrong = ShelfRules.Problem(category.Rule, side) is not null; int count = CountIn(side, category.Id);
             string adds = wrong ? Loc.T("规则有误", "the rule has a mistake") : ShelfRules.Active(category.Rule, side) ? Loc.T("自动：", "adds: ") + ShelfRules.Summary(category.Rule!, side)
@@ -169,14 +182,15 @@ public sealed partial class SettingsWindow
             under.SetResourceReference(TextBlock.ForegroundProperty, wrong ? "SettingsError" : "SettingsTextSecondary");
             bool shown = _openCategory == category.Id;
             rule.Content = shown ? Loc.T("收起规则", "Close") : Loc.T("自动规则", "Auto-add"); AutomationProperties.SetItemStatus(rule, shown ? Loc.T("已展开", "Expanded") : Loc.T("已收起", "Collapsed"));
-        });
+        }
+        list.Live.Add(Line);
 
         var body = new StackPanel(); body.Children.Add(row);
-        if (open) body.Children.Add(RuleEditor(side, category, list));
+        if (open) body.Children.Add(RuleEditor(side, category, list, Line));
         var border = new Border { Child = body, Height = open ? double.NaN : CategoryRowHeight, BorderBrush = UI.Brush(_palette.RowDivider), Tag = category.Id, RenderTransform = new TranslateTransform() };
-        AttachDrag(handle, category.Name, () => { list.Finish(); return rows; }, CategoryRowHeight, sorted =>
+        AttachDrag(handle, category.Name, () => rows, CategoryRowHeight, sorted =>
         {
-            Shelf.Reorder(ShelfData, side, [.. sorted.Children.OfType<Border>().Select(one => (Guid)one.Tag)]);
+            Shelf.Reorder(ShelfData, side, [.. SettingsSorting.Reorder([.. ShelfData.OwnCategories(side)], one => one.Id, sorted).Select(one => one.Id)]);
             Edited();
         }, () => CloseRules(rows, list));
         return border;
@@ -234,13 +248,13 @@ public sealed partial class SettingsWindow
         return combo;
     }
 
-    private Border RuleEditor(ShelfSide side, ShelfCategory category, ShelfList list)
+    private Border RuleEditor(ShelfSide side, ShelfCategory category, ShelfList list, Action line)
     {
         bool clips = side == ShelfSide.Clipboard; var conditions = category.Rule?.Conditions ?? [];
         var box = new StackPanel();
-        int counted = -1, asked = 0;
-        // An edit the editor shows already; the row's line and the count follow at once, and while typing before it is saved.
-        void Typed() { list.Took(); counted = -1; foreach (var update in list.Live) update(); }
+        int counted = -1; CancellationTokenSource? looking = null; Action<bool>? count = null;
+        // An edit the editor shows already; the row's line follows at once, before it is saved, and the count when the typing rests.
+        void Typed() { list.Took(); line(); counted = -1; count?.Invoke(true); }
         void Saved() { counted = -1; list.Took(); _app.Shelf.Edited(); }
 
         // ---- The first line: how the conditions combine ----
@@ -278,10 +292,11 @@ public sealed partial class SettingsWindow
                     : Loc.T($"现有文件中有 {outside} 个符合，尚未放进这个分类", outside == 1 ? "1 file already here meets it and is not in this category" : $"{outside} files already here meet it and are not in this category");
                 put.IsEnabled = outside > 0;
             }
-            list.Live.Add(async () =>
+            count = Count; list.Live.Add(() => Count(false));
+            async void Count(bool typing)
             {
                 if (counted == _shelfVersion) return;
-                counted = _shelfVersion; int mine = ++asked;
+                counted = _shelfVersion; looking?.Cancel(); var stop = (looking = new()).Token;
                 if (ShelfRules.Problem(category.Rule, side) is not null)
                 {
                     words.Text = clips ? Loc.T("现有记录暂不计算：请先改正正则表达式。", "The entries here are not counted until the regular expression is corrected.") : Loc.T("现有文件暂不计算：请先改正正则表达式。", "The files here are not counted until the regular expression is corrected.");
@@ -289,20 +304,21 @@ public sealed partial class SettingsWindow
                 }
                 // The count shown stays until the new one is here; an older one that comes after it is dropped.
                 if (words.Text.Length == 0) { words.Text = Loc.T("正在查找符合的内容…", "Looking for what meets it…"); put.IsEnabled = false; }
-                int outside = (await OutsideAsync(side, category)).Count;
-                if (mine == asked) Say(outside);
-            });
+                if (typing) { await Task.Delay(200); if (stop.IsCancellationRequested) return; }
+                int outside = (await OutsideAsync(side, category, stop)).Count;
+                if (!stop.IsCancellationRequested) Say(outside);
+            }
         }
         return new Border { Child = box, Background = UI.Brush(Inset), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(CategoryHandle, 0, 0, 10) };
     }
     // The categories of each entry that meets the rule and is not in the category. Looked for off this thread, in a copy of the list and
     // the rule as they are now: a regular expression over a long history takes its time, and a file's kind may be asked of its drive.
-    private Task<List<List<Guid>>> OutsideAsync(ShelfSide side, ShelfCategory category)
+    private Task<List<List<Guid>>> OutsideAsync(ShelfSide side, ShelfCategory category, CancellationToken stop = default)
     {
         if (category.Rule is null) return Task.FromResult<List<List<Guid>>>([]);
         var now = new ShelfCategory { Id = category.Id, Rule = JsonSerializer.Deserialize<ShelfRule>(JsonSerializer.Serialize(category.Rule)) };
         var data = new ShelfData { Clips = [.. ShelfData.Clips], Files = [.. ShelfData.Files] };
-        return Task.Run(() => side == ShelfSide.Clipboard ? ShelfRules.Outside(data, now).Select(clip => clip.Categories).ToList() : ShelfRules.OutsideFiles(data, now).Select(file => file.Categories).ToList());
+        return Task.Run(() => side == ShelfSide.Clipboard ? ShelfRules.Outside(data, now, stop).Select(clip => clip.Categories).ToList() : ShelfRules.OutsideFiles(data, now, stop).Select(file => file.Categories).ToList());
     }
     private async void PutIn(ShelfSide side, ShelfCategory category)
     {

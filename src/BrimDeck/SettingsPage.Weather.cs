@@ -221,7 +221,7 @@ public sealed partial class SettingsWindow
         }
         void Fill()
         {
-            if (rows.Children.OfType<Border>().Select(row => (City)row.Tag).SequenceEqual(S.WeatherCities)) return;
+            if (_appDrag is not null || rows.Children.OfType<Border>().Select(row => (City)row.Tag).SequenceEqual(S.WeatherCities)) return;
             rows.Children.Clear();
             foreach (var city in S.WeatherCities)
             {
@@ -240,7 +240,7 @@ public sealed partial class SettingsWindow
                 rows.Children.Add(new Border { Child = line, Tag = city, RenderTransform = new TranslateTransform(), BorderBrush = UI.Brush(_palette.RowDivider), Background = Brushes.Transparent });
                 AttachDrag(grip, city.Name, () => rows, CityRowHeight, list =>
                 {
-                    var current = S.WeatherCities.ElementAtOrDefault(S.WeatherSelected); var order = list.Children.OfType<Border>().Select(row => (City)row.Tag).ToList();
+                    var current = S.WeatherCities.ElementAtOrDefault(S.WeatherSelected); var order = SettingsSorting.Reorder(S.WeatherCities, one => one, list);
                     Write(order, current is null ? -1 : order.IndexOf(current));
                 });
             }

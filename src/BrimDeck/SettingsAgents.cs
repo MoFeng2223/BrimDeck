@@ -63,7 +63,7 @@ public sealed partial class SettingsWindow
     private void ClearAgentRows()
     {
         AgentsChanged -= ToldOfAgents;
-        _agentOperation++; _agentMaking++; _agentsToMake.Clear();
+        _agentOperation++; _agentsToMake.Clear();
         _agentRows.Clear(); _agentHosts.Clear(); _agentPlaces.Clear(); _agentSeenRows.Clear(); _agentGrids.Clear(); _agentOpen.Clear();
         _refreshAgentHead = _refreshAgentStyles = null;
     }

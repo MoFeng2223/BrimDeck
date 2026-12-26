@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.IO;
 using System.Windows.Threading;
 using BrimDeck.Core;
@@ -26,6 +25,8 @@ public sealed partial class SettingsWindow
     private readonly HashSet<string> _bannersAsked = new(StringComparer.OrdinalIgnoreCase);
     // The reading under way: a later one, a change or the page's leaving makes its answer void.
     private int _factsRound;
+    // One reading at a time: those asked for meanwhile become one more after it.
+    private bool _factsReading, _factsAgain;
 
     // How the settings learn whether an application is installed (by its Start menu entry) and whether brim is found in a terminal,
     // and how they add BrimDeck's folder to PATH; the rendering of this page for checking puts its own in their place, so that it
@@ -37,15 +38,24 @@ public sealed partial class SettingsWindow
     private async void ReadNoticeFacts()
     {
         if (Center is not { } center) return;
+        if (_factsReading) { _factsAgain = true; return; }
+        _factsReading = true;
+        try { do { _factsAgain = false; await ReadNoticeFacts(center); } while (_factsAgain); }
+        finally { _factsReading = false; }
+    }
+    private async Task ReadNoticeFacts(NoticeCenter center)
+    {
         int round = ++_factsRound; var registry = center.BannerRegistry; string sounds = center.SoundFolder;
-        string[] banners = [.. ListedApps().Select(app => app.Key).Append(NoticeKeys.Windows(TelegramApp.StoreId)).Where(HasBanner).Select(key => WindowsId(key)!)];
+        // Those listed, and those a row asked for: no row asks for one that is being read.
+        _bannersAsked.UnionWith(ListedApps().Select(app => app.Key).Append(NoticeKeys.Windows(TelegramApp.StoreId)).Where(HasBanner).Select(key => WindowsId(key)!));
+        string[] banners = [.. _bannersAsked];
         var (installed, onPath) = (AppInstalled, BrimOnPath);
         await s_bannerWrites;
         var apps = ShellAppIcon.RunOnStaAsync(() => new[] { "QQ", TelegramApp.InstalledId, TelegramApp.StoreId }.Where(installed).ToHashSet(StringComparer.Ordinal));
         var rest = await Task.Run(() =>
         {
             if (s_noticeFacts is null) NoticeLetter.Warm();
-            var shown = banners.Distinct(StringComparer.OrdinalIgnoreCase).Select(appId =>
+            var shown = banners.Select(appId =>
             {
                 try { return (appId, NoticeBanners.Shown(registry, appId)); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return (appId, null); }
@@ -61,11 +71,17 @@ public sealed partial class SettingsWindow
         RefreshRows();
     }
 
-    // One not asked for yet (an application added while the page is open) is read soon after.
+    // One not asked for yet (an application added while the page is open) is read soon after, with any others asked for by then. While
+    // the page is still coming up nothing is read for it: the page reads them all as it is entered.
+    private bool _bannersWaiting;
     private bool BannerKnown(string appId)
     {
         if (s_banners.ContainsKey(appId)) return true;
-        if (_bannersAsked.Add(appId)) Dispatcher.BeginInvoke(DispatcherPriority.Background, ReadNoticeFacts);
+        if (_bannersAsked.Add(appId) && _entered && !_bannersWaiting)
+        {
+            _bannersWaiting = true;
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { _bannersWaiting = false; if (_at.Page == SettingsPage.Notices) ReadNoticeFacts(); });
+        }
         return false;
     }
     private static bool BannerOn(string appId) => s_banners.GetValueOrDefault(appId) == true;
@@ -85,24 +101,18 @@ public sealed partial class SettingsWindow
         if (ReferenceEquals(write, s_bannerWrites)) ReadNoticeFacts();
     }
 
-    // Builds the elements of a long list: the first ones at once, the rest a few at a time between other work, so that the window
-    // answers meanwhile. The rest stop once the list they belong to is no longer wanted.
-    private void Gradually<T>(IReadOnlyList<T> items, int atOnce, Action<T> build, Func<bool> wanted)
+    // Builds the elements of a long list: the first ones at once, the rest a few at a time (RestOfList). wanted: until when, for a list
+    // that does not stand on the page.
+    private void Gradually<T>(IReadOnlyList<T> items, int atOnce, Action<T> build, Func<bool>? wanted = null)
     {
         foreach (var item in items.Take(atOnce)) build(item);
-        var live = _live;
-        void Next(int at)
+        if (items.Count <= atOnce) return;
+        var live = _live; int at = atOnce, had = live.Count;
+        new RestOfList(this, () =>
         {
-            if (at < items.Count) Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
-            {
-                if (!wanted()) return;
-                var clock = Stopwatch.StartNew(); var before = _live; int had = live.Count; _live = live;
-                try { using (OwnFonts()) do build(items[at++]); while (at < items.Count && clock.ElapsedMilliseconds < 5); }
-                finally { _live = before; }
-                for (int i = had; i < live.Count; i++) live[i]();
-                Next(at);
-            });
-        }
-        Next(atOnce);
+            var before = _live; _live = live;
+            try { build(items[at++]); } finally { _live = before; }
+            return at < items.Count;
+        }, () => { for (; had < live.Count; had++) live[had](); }, wanted).Go(0);
     }
 }

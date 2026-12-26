@@ -31,8 +31,4 @@ internal static class Features
     // Whether the part's switch takes effect: the file transfer's count and the planner's part need their page (DeckSettings.ShowsTransfer, ShowsAgenda).
     public static bool ShowsCollapsed(DeckSettings settings, CompactPart part) => All.First(feature => feature.Part == part).InPart(settings)
         && (part != CompactPart.Transfer || settings.ClipboardPage && settings.ShelfShown != ShelfShown.Clipboard) && (part != CompactPart.Agenda || settings.AgendaPage);
-
-    // The whole order after those of its items that show were put in another one: the others keep their places.
-    public static List<T> Reorder<T>(IReadOnlyList<T> whole, IReadOnlyList<T> shown)
-    { var next = new Queue<T>(shown); return [.. whole.Select(item => shown.Contains(item) ? next.Dequeue() : item)]; }
 }

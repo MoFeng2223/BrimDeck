@@ -175,7 +175,7 @@ public sealed partial class SettingsWindow
             }
             if (!source.Common) { var cross = RemoveButton(name, () => Unlist(key, name)); cross.HorizontalAlignment = HorizontalAlignment.Right; cross.Margin = new Thickness(0, 0, -7, 0); Put(line, banners ? 4 : 3, cross); }
             place.Child = line; Fit(table.ActualWidth > 0 ? table.ActualWidth : 800);
-        }, () => table.IsDescendantOf(_content));
+        });
         return table;
     }
 
@@ -515,7 +515,7 @@ public sealed partial class SettingsWindow
                 var found = group.Items.Where(item => filter.Length == 0 || item.Shown.Contains(filter, StringComparison.CurrentCultureIgnoreCase) || item.Detail.Contains(filter, StringComparison.CurrentCultureIgnoreCase)).ToList();
                 if (found.Count == 0 && filter.Length > 0) continue;
                 any = true; var heading = TextLine(group.Title, 12, TextTertiary); heading.Margin = new Thickness(11, list.Children.Count == 0 ? 2 : 12, 0, 4); list.Children.Add(heading);
-                var place = new StackPanel(); list.Children.Add(place); Gradually(found, 8, item => place.Children.Add(Item(item)), () => fill == filled);
+                var place = new StackPanel(); list.Children.Add(place); Gradually(found, 8, item => place.Children.Add(Item(item)), () => fill == filled && PresentationSource.FromVisual(list) is not null);
                 if (found.Count == 0) Note(group.None);
             }
             if (!any) Note(Loc.T($"没有找到“{filter}”。", $"Nothing called “{filter}”."));

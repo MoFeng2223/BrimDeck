@@ -149,7 +149,7 @@ public sealed partial class SettingsWindow
                     cards.Children.Add(card);
                     var place = (DiagramPlace)card.Content;
                     if (!soon) place.Child = preview(value);
-                    else Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { if (place.Child is not null) return; using (OwnFonts()) place.Child = preview(value); Soft.Enter(place.Child, 0); });
+                    else Later(() => { if (place.Child is not null) return; place.Child = preview(value); Soft.Enter(place.Child, 0); });
                 }
                 return new(cards, () =>
                 {
@@ -269,8 +269,10 @@ public sealed partial class SettingsWindow
     {
         var unread = S.ClipboardExcluded.Where(ClipboardExclusions.IsPath).Where(path => !AppKnown(path)).ToList();
         if (unread.Count == 0) return;
+        // The page may still be coming up when they are in.
+        var here = ThisPage();
         await Task.Run(() => { foreach (var path in unread) LearnApp(path); });
-        if (!_shelfWatching) return;
+        if (!here()) return;
         _excludedNamed++; RefreshRows();
     }
     private void ExcludedAppMenu(Button anchor)
@@ -286,7 +288,7 @@ public sealed partial class SettingsWindow
     // ---- The saved list ----
     private ShelfData ShelfData => _app.Shelf.Data;
     private bool _shelfWatching, _shelfStale;
-    // Goes up with every change of the entries and categories, for what is worked out from all of them (a rule's matches).
+    // Goes up with every change of the entries and categories, for what is worked out from all of them (the counts, a rule's matches).
     private int _shelfVersion;
 
     // Copies and changes made on the panel show here while the page is open.
@@ -294,7 +296,8 @@ public sealed partial class SettingsWindow
     {
         EnterSync();
         if (_shelfWatching) return;
-        _shelfWatching = true;
+        // What was counted before is counted anew: a change until now was not heard of.
+        _shelfWatching = true; _shelfVersion++;
         _app.Shelf.Changed += ShelfDataChanged; LostKeyboardFocus += ShelfFocusLost; PreviewMouseLeftButtonUp += ShelfMouseUp;
     }
     private void LeaveShelf()
@@ -315,12 +318,10 @@ public sealed partial class SettingsWindow
     // types, drags or picks in it; what changes by itself (counts, times) is brought up to date in place by Live.
     private sealed class ShelfList(SettingsWindow window, Func<string> shape, Action<ShelfList> build)
     {
-        // Rows are made for about this long at a time, the first of them at once and the others as the interface is idle.
-        private const double Spell = 8;
         public StackPanel Host { get; } = new();
         public List<Action> Live { get; } = [];
         private string? _shown;
-        private Action<double>? _more;
+        private RestOfList? _rest;
         private Panel? _rows;
         // The rows made before anything else: those down to the one that has the focus, which it goes back to.
         private int _least;
@@ -333,12 +334,13 @@ public sealed partial class SettingsWindow
             if (_shown is null || _shown != shape() && !Busy) { Build(); return; }
             if (_shown != shape()) window._shelfStale = true;
             foreach (var update in Live.ToList()) update();
+            _rest?.Go();
         }
         public void Build()
         {
             _shown = shape();
             window.RememberFocus();
-            _more = null; _least = 1 + (_rows?.Children.OfType<UIElement>().ToList().FindIndex(row => row.IsKeyboardFocusWithin) ?? -1); _rows = null;
+            _rest = null; _least = 1 + (_rows?.Children.OfType<UIElement>().ToList().FindIndex(row => row.IsKeyboardFocusWithin) ?? -1); _rows = null;
             using (window.OwnFonts()) { Host.Children.Clear(); Live.Clear(); build(this); foreach (var update in Live.ToList()) update(); }
             window.RestoreFocus();
         }
@@ -347,22 +349,21 @@ public sealed partial class SettingsWindow
         // that nothing below it moves. added: called after each part.
         public void Fill(Panel rows, IReadOnlyList<Func<UIElement>> make, double rowHeight, Action? added = null)
         {
-            int next = 0, least = Math.Max(1, _least); Action<double> more = null!; _rows = rows;
-            _more = more = spell =>
+            int next = 0, live = Live.Count; RestOfList? rest = null; var here = window.ThisPage(); _rows = rows;
+            _rest = rest = new RestOfList(window, () =>
             {
-                var clock = Stopwatch.StartNew(); int live = Live.Count;
-                using (window.OwnFonts())
-                    while (next < make.Count && (next < least || clock.Elapsed.TotalMilliseconds < spell)) rows.Children.Add(make[next++]());
-                for (int i = live; i < Live.Count; i++) Live[i]();
+                if (next == make.Count || window._appDrag is not null) return false;
+                rows.Children.Add(make[next++]()); return next < make.Count;
+            }, () =>
+            {
+                for (; live < Live.Count; live++) Live[live]();
                 added?.Invoke();
                 rows.Margin = new Thickness(0, 0, 0, (make.Count - next) * rowHeight);
-                if (next == make.Count) { _more = null; return; }
-                window.Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { if (_more == more && window._shelfWatching) more(Spell); });
-            };
-            more(Spell);
+                if (next == make.Count) _rest = null;
+            }, () => _rest == rest && here());
+            while (next < Math.Min(_least, make.Count)) rows.Children.Add(make[next++]());
+            rest.Go();
         }
-        // The rows still to come at once: before one is moved.
-        public void Finish() => _more?.Invoke(double.PositiveInfinity);
     }
     private FrameworkElement ShowList(ShelfList list) { _live.Add(list.Refresh); return list.Host; }
 

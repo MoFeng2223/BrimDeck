@@ -188,7 +188,7 @@ public sealed partial class SettingsWindow
             var none = TextLine(Loc.T("没有开启任何功能", "Nothing is switched on"), 12, TextSecondary); none.Margin = new Thickness(0, 4, 0, 6);
             var sorting = new SettingsSorting(list, wraps: true, changed =>
             {
-                if (changed) SetRow(row, Features.Reorder(get(S), [.. list.Children.OfType<SortItem>().Select(chip => (T)chip.Tag)])); else RefreshRows();
+                if (changed) SetRow(row, SettingsSorting.Reorder(get(S), item => item, list)); else RefreshRows();
             }) { Lifted = (item, up) => { var chip = (SortItem)item; chip.SetResourceReference(Border.BorderBrushProperty, up || chip.IsMouseOver ? "SettingsInputBorder" : "SettingsBorder"); } };
             SortItem Chip(T item)
             {

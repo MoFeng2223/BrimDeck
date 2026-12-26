@@ -144,11 +144,7 @@ public sealed partial class SettingsWindow
         // Only a frame rate the user turns on asks for permission.
         Switch(Loc.T("显示 ", "Show ") + name, 4, reading => reading.Visible, on => { Edit(reading => reading.Visible = on); if (on && item == CompactMonitorItems.Frames) AskFrameAccess(); });
         // Dropped in a new place, the strip takes the new order at once.
-        AttachDrag(handle, name, () => rows, ReadingRowHeight, list =>
-        {
-            var order = list.Children.OfType<Border>().Where(b => b.Tag is CompactMonitorItems).Select(b => (CompactMonitorItems)b.Tag).ToArray();
-            Change(s => s.CompactReadings = [.. order.Select(id => Reading(s, id))]);
-        });
+        AttachDrag(handle, name, () => rows, ReadingRowHeight, list => Change(s => s.CompactReadings = SettingsSorting.Reorder(s.CompactReadings, reading => reading.Item, list)));
         return new Border { Child = row, Height = ReadingRowHeight, BorderBrush = UI.Brush(_palette.RowDivider), BorderThickness = new Thickness(0), Tag = item, RenderTransform = new TranslateTransform() };
     }
 

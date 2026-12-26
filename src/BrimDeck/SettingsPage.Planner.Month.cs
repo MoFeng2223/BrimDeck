@@ -109,8 +109,9 @@ public sealed partial class SettingsWindow
         var names = new UniformGrid { Columns = 7, Height = 22 }; var grid = new UniformGrid { Columns = 7, Rows = 6, Height = height * 6 };
         var stack = new StackPanel { Width = cell * 7, HorizontalAlignment = HorizontalAlignment.Center }; stack.Children.Add(head); stack.Children.Add(names); stack.Children.Add(grid);
         var frame = new Border { Child = stack, Background = UI.Brush(Inset), CornerRadius = new CornerRadius(9), Padding = new Thickness(14, 8, 14, 12), Margin = new Thickness(0, 2, 0, 10) };
-        var weekdays = new List<TextBlock>(); var cells = new List<MonthCell>(); MonthAsked? asked = null; MonthShown? shown = null; bool making = false, ready = false;
+        var weekdays = new List<TextBlock>(); var cells = new List<MonthCell>(); MonthAsked? asked = null; MonthShown? shown = null; bool ready = false;
         FrameworkElement[] filled = [title, names, grid]; foreach (var part in filled) part.Opacity = 0;
+        var rest = new RestOfList(this, MakeCell, ShowCells);
         void Draw(AgendaLocale locale, MonthShown month)
         {
             shown = month; title.Text = AgendaText.Month(month.Month);
@@ -124,17 +125,17 @@ public sealed partial class SettingsWindow
             var order = AgendaCalendar.Weekdays(locale.WeekStart).ToList();
             for (int i = 0; i < 7; i++) weekdays[i].Text = Loc.IsEnglish ? AgendaText.Weekday(order[i]) : AgendaText.Weekday(order[i])[1..];
             if (ready) for (int i = 0; i < 42; i++) cells[i].Show(month.Days[i], month.Under);
-            else if (!making) { making = true; Dispatcher.BeginInvoke(DispatcherPriority.Background, MakeCells); }
+            else rest.Go();
         }
         // The days are made a few at a time, and the month appears with the last of them.
-        void MakeCells()
+        bool MakeCell()
         {
-            if (_at.Page != SettingsPage.Planner) return;
-            var turn = System.Diagnostics.Stopwatch.StartNew();
-            using (OwnFonts())
-                while (cells.Count < 42 && turn.Elapsed.TotalMilliseconds < 6)
-                { var day = new MonthCell(this, cell, height); day.Show(shown!.Days[cells.Count], shown.Under); cells.Add(day); grid.Children.Add(day); }
-            if (cells.Count < 42) { Dispatcher.BeginInvoke(DispatcherPriority.Background, MakeCells); return; }
+            var day = new MonthCell(this, cell, height); day.Show(shown!.Days[cells.Count], shown.Under); cells.Add(day); grid.Children.Add(day);
+            return cells.Count < 42;
+        }
+        void ShowCells()
+        {
+            if (cells.Count < 42) return;
             ready = true; for (int i = 0; i < 42; i++) cells[i].Show(shown!.Days[i], shown.Under);
             foreach (var part in filled) { part.Opacity = 1; Soft.Enter(part, 0); }
         }

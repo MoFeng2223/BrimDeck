@@ -24,7 +24,7 @@ public sealed partial class SettingsWindow
         var choices = new List<(string Sound, string Label)>();
         var combo = new ComboBox { Width = width, Style = (Style)FindResource("SettingsCombo") };
         AutomationProperties.SetName(combo, label);
-        bool filling = false;
+        bool filling = false; int picks = 0;
         int Shown() => Math.Max(0, choices.FindIndex(choice => string.Equals(choice.Sound, chosen, StringComparison.OrdinalIgnoreCase)));
         void Show() { filling = true; combo.SelectedIndex = Shown(); filling = false; }
         void Fill()
@@ -45,6 +45,7 @@ public sealed partial class SettingsWindow
         {
             int picked = combo.SelectedIndex;
             if (filling || picked < 0) return;
+            int pick = ++picks;
             if (picked < choices.Count)
             {
                 string sound = choices[picked].Sound;
@@ -56,7 +57,8 @@ public sealed partial class SettingsWindow
             }
             // "Import a file…" is not a choice to keep: the row shows the saved sound again while the file is picked.
             Show();
-            if (await ImportSoundAsync(center, kind) is not { } imported) return;
+            // One chosen meanwhile stays.
+            if (await ImportSoundAsync(center, kind) is not { } imported || pick != picks) return;
             chosen = imported;
             center.Sounds.Once(imported);
             edit(s => s.Sound = imported);

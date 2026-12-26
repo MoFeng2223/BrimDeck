@@ -76,7 +76,7 @@ public sealed partial class SettingsWindow
     }
     private void ShowAgent(string key)
     {
-        _scroll.UpdateLayout(); MakeAgentRows(0, int.MaxValue); _scroll.UpdateLayout();
+        _scroll.UpdateLayout(); using (OwnFonts()) while (MakeAgentRow()) { } _scroll.UpdateLayout();
         if (!_agentHosts.TryGetValue(key, out var host)) return;
         StopScroll();
         _scroll.ScrollToVerticalOffset(Math.Max(0, host.TranslatePoint(new Point(), _content).Y + _content.Margin.Top - _scroll.ViewportHeight / 3));

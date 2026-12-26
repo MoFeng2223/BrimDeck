@@ -260,11 +260,8 @@ public partial class SettingsWindow
             // Its choice kept, while neither the notch nor the capsule shows the devices.
             collapsed.IsEnabled = BarShowsDevices(S); collapsed.Opacity = collapsed.IsEnabled ? 1 : .4;
         }
-        AttachDrag(handle, name, () => rows, DeviceRowHeight, list =>
-        {
-            var order = list.Children.OfType<Border>().Where(b => b.Tag is string).Select(b => (string)b.Tag).ToList();
-            EditDevices(rows, (all, saved) => DeviceLists.Fit(DeviceLists.Remember(all, saved, order), saved));
-        }, starting: () => FillDevices(rows, whole: true)); // A drag moves among the rows there are.
+        AttachDrag(handle, name, () => rows, DeviceRowHeight, list => EditDevices(rows, (all, saved) =>
+            DeviceLists.Fit(SettingsSorting.Reorder(DeviceLists.Remember(all, saved), one => one.Key, list), saved)), starting: () => FillDevices(rows, whole: true)); // A drag moves among the rows there are.
         return (new Border { Child = row, Height = DeviceRowHeight, BorderBrush = UI.Brush(_palette.RowDivider), BorderThickness = new Thickness(0), Tag = choice.Key, RenderTransform = new TranslateTransform() }, Update);
     }
 

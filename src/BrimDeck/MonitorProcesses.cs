@@ -881,6 +881,8 @@ internal static class ProcessIcons
     private static int _prepared;
     public static ImageSource? For(string? path) => !string.IsNullOrEmpty(path) && Cache.TryGetValue(path, out var icon) ? icon : null;
 
+    // Has the icon read again: the file changed, or the first reading may have failed.
+    public static void Forget(string path) => Cache.TryRemove(path, out _);
     public static void Prepare(string? path)
     {
         if (string.IsNullOrEmpty(path) || Cache.ContainsKey(path)) return;

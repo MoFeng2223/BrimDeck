@@ -83,14 +83,14 @@ static class DevicesPageTests
         static DeviceBattery Device(string key, string name, int? percent, DeviceKind kind = DeviceKind.Mouse) => new(key, name, kind, DeviceSource.Bluetooth, percent);
         IReadOnlyList<DeviceBattery> all = [Device("a", "A", 80), Device("b", "B", 20), Device("c", "C", null, DeviceKind.Pen), Device("d", "D", 50)];
         List<DeviceChoice> choices = [new() { Key = "c" }, new() { Key = "b", Label = "Mine", Collapsed = false }, new() { Key = "gone", Name = "Gone", Expanded = false }];
-        var remembered = DeviceLists.Remember(all, choices, ["d", "a"]);
+        var remembered = DeviceLists.Remember(all, choices);
         check("Device lists: Ordered/Expanded/Collapsed apply user order, labels and switches; Remember retains offline entries",
             DeviceLists.Ordered(all, choices).Select(d => d.Name).SequenceEqual(["C", "Mine", "A", "D"])
             && DeviceLists.Expanded(all, [new() { Key = "a", Expanded = false }]).Select(d => d.Key).SequenceEqual(["b", "c", "d"])
             && DeviceLists.Collapsed(all, choices).Select(d => d.Key).SequenceEqual(["c", "a", "d"])
-            && remembered.Select(c => c.Key).SequenceEqual(["d", "a", "c", "b", "gone"])
-            && remembered[3] is { Name: "B", Label: "Mine", Collapsed: false } && remembered[4] is { Name: "Gone", Expanded: false }
-            && remembered[2].Kind == DeviceKind.Pen && !ReferenceEquals(remembered[3], choices[1]));
+            && remembered.Select(c => c.Key).SequenceEqual(["c", "b", "a", "d", "gone"])
+            && remembered[1] is { Name: "B", Label: "Mine", Collapsed: false } && remembered[4] is { Name: "Gone", Expanded: false }
+            && remembered[0].Kind == DeviceKind.Pen && !ReferenceEquals(remembered[1], choices[1]));
 
         // A device whose reading is off (or stopped) and that has no level takes no place on the page or the collapsed row, with
         // its switches on or off; one with a level from elsewhere still shows, and the settings keep listing it.

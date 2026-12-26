@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -34,55 +33,54 @@ public sealed partial class SettingsWindow
         ]
     };
 
-    // The list on screen: names, icons and lines that come later for one no longer there are dropped.
-    private StackPanel? _ruleList;
     private FrameworkElement RuleList()
     {
-        var list = _ruleList = new StackPanel(); var lines = new Dictionary<Guid, (Border Element, Action Update, Action Identify)>(); bool first = true, waiting = false;
+        var list = new StackPanel(); var lines = new Dictionary<Guid, (Border Element, Action Update, Action Identify)>(); bool first = true; Border? added = null; var here = ThisPage();
         var sorting = new SettingsSorting(list, wraps: false, changed =>
         {
-            var order = list.Children.OfType<Border>().Select(line => (Guid)line.Tag).ToList();
-            if (changed) Change(s => s.ProfileRules = [.. s.ProfileRules.OrderBy(rule => order.IndexOf(rule.Id))]); else RefreshRows();
+            if (changed) Change(s => s.ProfileRules = SettingsSorting.Reorder(s.ProfileRules, rule => rule.Id, list)); else RefreshRows();
         }) { Lifted = (item, up) => { var line = (Border)item; line.Background = up ? UI.Brush(Inset) : Brushes.Transparent; line.CornerRadius = new CornerRadius(up ? 8 : 0); } };
+        // A long list is made a few lines at a time, the room for the rest kept from the start.
+        var rest = new RestOfList(this, Next, Settle);
         void Fill()
         {
             if (sorting.Dragging) return;
-            var rules = S.ProfileRules; var clock = Stopwatch.StartNew(); Border? added = null;
-            foreach (var gone in lines.Keys.Where(id => rules.All(rule => rule.Id != id)).ToList()) lines.Remove(gone);
-            // A long list is made a few lines at a time, the room for the rest kept from the start.
-            foreach (var rule in rules)
-            {
-                if (lines.ContainsKey(rule.Id)) continue;
-                if (added is not null && clock.ElapsedMilliseconds >= 6) break;
-                using (OwnFonts()) lines[rule.Id] = RuleLine(rule, sorting);
-                added = lines[rule.Id].Element;
-            }
-            var ready = rules.Where(rule => lines.ContainsKey(rule.Id)).ToList();
-            if (!list.Children.OfType<Border>().Select(line => (Guid)line.Tag).SequenceEqual(ready.Select(rule => rule.Id))) sorting.Arrange([.. ready.Select(rule => lines[rule.Id].Element)]);
-            foreach (var rule in ready) { var (line, update, _) = lines[rule.Id]; update(); line.BorderBrush = rule == rules[^1] ? Brushes.Transparent : UI.Brush(_palette.RowDivider); }
-            list.MinHeight = ready.Count == rules.Count ? 0 : rules.Count * RuleHeight;
-            if (ready.Count < rules.Count)
-            {
-                if (waiting) return;
-                waiting = true; Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { waiting = false; if (_ruleList == list) Fill(); });
-                return;
-            }
+            foreach (var gone in lines.Keys.Except(S.ProfileRules.Select(rule => rule.Id)).ToList()) lines.Remove(gone);
+            foreach (var id in lines.Keys) Show(id);
+            Place(); rest.Go();
+        }
+        bool Next()
+        {
+            if (sorting.Dragging || S.ProfileRules.Find(rule => !lines.ContainsKey(rule.Id)) is not { } rule) return false;
+            lines[rule.Id] = RuleLine(rule, sorting); added = lines[rule.Id].Element; Show(rule.Id); Place();
+            return lines.Count < S.ProfileRules.Count;
+        }
+        void Show(Guid id) { var (line, update, _) = lines[id]; update(); line.BorderBrush = id == S.ProfileRules[^1].Id ? Brushes.Transparent : UI.Brush(_palette.RowDivider); }
+        void Place()
+        {
+            var ready = S.ProfileRules.Where(rule => lines.ContainsKey(rule.Id)).Select(rule => lines[rule.Id].Element).ToList();
+            if (!list.Children.OfType<Border>().SequenceEqual(ready)) sorting.Arrange(ready);
+        }
+        void Settle()
+        {
+            bool all = lines.Count == S.ProfileRules.Count; list.MinHeight = all ? 0 : S.ProfileRules.Count * RuleHeight;
+            if (!all) return;
             // One just added is brought into view with its choices.
-            if (!first && added is not null) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => added.BringIntoView());
-            first = false;
-            _ = IdentifyRules(list, [.. rules.Select(rule => rule.Path)], () => { foreach (var line in lines.Values) line.Identify(); });
+            if (!first && added is { } last) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => last.BringIntoView());
+            first = false; added = null;
+            _ = IdentifyRules(here, [.. S.ProfileRules.Select(rule => rule.Path)], () => { foreach (var line in lines.Values) line.Identify(); });
         }
         _live.Add(Fill);
         return list;
     }
     private double RuleHeight => 49 + (3 + _app.Displays.Count) * 46 + 2 + _app.Displays.Count;
-    // The applications' names and icons, read in the background once each.
-    private async Task IdentifyRules(StackPanel list, string[] paths, Action identify)
+    // The applications' names and icons, read in the background once each; those that come after the page was left (here) are dropped.
+    private async Task IdentifyRules(Func<bool> here, string[] paths, Action identify)
     {
         var unknown = paths.Where(path => !AppKnown(path)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (unknown.Count == 0) return;
         await Task.Run(() => { foreach (var path in unknown) LearnApp(path); });
-        if (_ruleList != list) return;
+        if (!here()) return;
         identify(); RefreshRows();
     }
 

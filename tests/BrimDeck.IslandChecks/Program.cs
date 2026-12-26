@@ -51,7 +51,8 @@ internal static class Checks
         if (args is ["outline"]) return IslandOutlineChecks.Run();
         if (args is ["settings-lines", ..]) return SettingsLineChecks.Run(args.Length > 1 ? args[1] : null);
         if (args is ["data-access"]) return DataFolderAccessChecks.Run();
-        if (args is ["settings-switches"]) return SettingsSwitchChecks.Run();
+        // "settings-switches": the settings window with tools and settings held in memory; "settings-lists": only its long lists.
+        if (args is ["settings-switches" or "settings-lists"]) return SettingsSwitchChecks.Run(args[0] == "settings-lists");
         // "settings-sorting": dragging and moving items in the settings, and the order it saves (SettingsSortingChecks).
         if (args is ["settings-sorting"]) return SettingsSortingChecks.Run();
         // "agent-icons": the copies of the icons coding agents' reports name (AgentIconChecks), and the time their rings are at (AgentTurnChecks).

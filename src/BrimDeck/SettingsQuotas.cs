@@ -21,24 +21,22 @@ public sealed partial class SettingsWindow
         none.TextWrapping = TextWrapping.Wrap; none.TextAlignment = TextAlignment.Center; none.Margin = new Thickness(0, 18, 0, 18);
         // A row stays while its application does, so a change made elsewhere takes nothing away from the others. A long list is made a few
         // rows at a time, its whole height kept from the start.
-        bool going = false; _live.Add(Fill); return list;
+        var rest = new RestOfList(this, Next, () => UpdateDividers(list)); _live.Add(Fill); return list;
         void Fill()
         {
             if (_appDrag is not null) return;
-            var turn = System.Diagnostics.Stopwatch.StartNew(); bool sliced = IsVisible;
-            foreach (var gone in rows.Keys.Where(id => S.Entry(id) is null).ToList()) rows.Remove(gone);
-            foreach (var app in S.Apps)
-            {
-                if (rows.TryGetValue(app.InstanceId, out var made)) { made.Update(); continue; }
-                if (sliced && turn.Elapsed.TotalMilliseconds > LaterTurn) break;
-                rows[app.InstanceId] = made = UsageAppRow(app, () => list); made.Update();
-            }
+            foreach (var gone in rows.Keys.Except(S.Apps.Select(app => app.InstanceId)).ToList()) rows.Remove(gone);
+            foreach (var made in rows.Values) made.Update();
             List<UIElement> wanted = S.Apps.Count == 0 ? [none] : [.. S.Apps.Where(app => rows.ContainsKey(app.InstanceId)).Select(app => rows[app.InstanceId].Row)];
             if (!list.Children.Cast<UIElement>().SequenceEqual(wanted)) { list.Children.Clear(); foreach (var row in wanted) list.Children.Add(row); UpdateDividers(list); }
             list.MinHeight = S.Apps.Count * UsageAppHeight;
-            if (going || S.Apps.All(app => rows.ContainsKey(app.InstanceId))) return;
-            going = true;
-            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => { going = false; using (OwnFonts()) Fill(); });
+            if (rows.Count < S.Apps.Count) rest.Go();
+        }
+        bool Next()
+        {
+            int at = _appDrag is not null ? -1 : S.Apps.FindIndex(app => !rows.ContainsKey(app.InstanceId)); if (at < 0) return false;
+            var made = rows[S.Apps[at].InstanceId] = UsageAppRow(S.Apps[at], () => list); made.Update(); list.Children.Insert(at, made.Row);
+            return rows.Count < S.Apps.Count;
         }
     });
 
@@ -68,12 +66,8 @@ public sealed partial class SettingsWindow
         void Switch(object sender, RoutedEventArgs e) { if (!filling) Change(s => { if (s.Entry(id) is { } now) now.Enabled = toggle.IsChecked == true; }); }
         toggle.Checked += Switch; toggle.Unchecked += Switch;
 
-        var row = new Border { Child = line, Height = UsageAppHeight, BorderBrush = UI.Brush(_palette.RowDivider), Tag = app, RenderTransform = new TranslateTransform() };
-        AttachDrag(handle, app.Name, list, UsageAppHeight, rows =>
-        {
-            var order = rows.Children.OfType<Border>().Select(one => ((AppEntry)one.Tag).InstanceId).ToArray();
-            Change(s => s.Apps = [.. order.Select(s.Entry).OfType<AppEntry>()]);
-        });
+        var row = new Border { Child = line, Height = UsageAppHeight, BorderBrush = UI.Brush(_palette.RowDivider), Tag = id, RenderTransform = new TranslateTransform() };
+        AttachDrag(handle, app.Name, list, UsageAppHeight, rows => Change(s => s.Apps = SettingsSorting.Reorder(s.Apps, one => one.InstanceId, rows)));
         ProviderId? drawn = null;
         return (row, () =>
         {

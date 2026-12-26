@@ -110,7 +110,9 @@ public sealed partial class SettingsWindow
 
     // ---- Sounds ----
     // The sound of a notice that flashes (played once) or stays (a loop): none, a built-in one of its kind, a file in the sounds
-    // folder, or a file to import into it. Choosing one plays it once.
+    // folder, or a file to import into it. Choosing one plays it once. Importing takes a while: a sound chosen meanwhile, here or by a
+    // restore, stays, and one that comes after the page was left is not played.
+    private readonly Dictionary<string, int> _soundPicks = new(StringComparer.Ordinal);
     private RowSpec SoundRow(LookSource look, RowValue value)
     {
         const string import = "+"; var kind = NoticeSounds.KindOf(look.Level) ?? NoticeSoundKind.Short; string title = Loc.T("提示音", "Sound"), id = look.Id + "Sound";
@@ -124,14 +126,15 @@ public sealed partial class SettingsWindow
                 string Now() => (string)ValueOf(row)!;
                 var (list, show) = DropDown(title, () => Choices(Now()), async picked =>
                 {
+                    int pick = _soundPicks[id] = _soundPicks.GetValueOrDefault(id) + 1; string before = Now(); var here = ThisPage();
                     if (picked == import)
                     {
                         // Not a choice to keep: the list shows the saved sound again while the file is picked.
                         await Dispatcher.Yield(DispatcherPriority.Background); RefreshRows();
-                        if (Center is not { } center || await ImportSoundAsync(center, kind) is not { } imported) return;
+                        if (Center is not { } center || await ImportSoundAsync(center, kind) is not { } imported || _soundPicks[id] != pick || Now() != before) return;
                         picked = imported;
                     }
-                    SetRow(row, picked); Hear(id, picked, Loc.T($"正在试听“{Name(picked)}”", $"Playing {Name(picked)}"));
+                    SetRow(row, picked); if (here()) Hear(id, picked, Loc.T($"正在试听“{Name(picked)}”", $"Playing {Name(picked)}"));
                 });
                 return new(list, () => show(Now()));
             }

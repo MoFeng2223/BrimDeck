@@ -123,8 +123,9 @@ public sealed partial class SettingsWindow
         line.Children.Add(open); Grid.SetColumn(right, 1); line.Children.Add(right);
         return line;
     }
-    // The icons read so far, by player or application; null for one that has none.
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, ImageSource?> LateIcons = new(StringComparer.OrdinalIgnoreCase);
+    // The icons read so far, by player or application; null for one that has none, or could not be read. Each is read again after a while
+    // (LearnApp), the one known showing until then.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (ImageSource? Art, long Until)> LateIcons = new(StringComparer.OrdinalIgnoreCase);
     // An icon that is read off the window's thread: its place is kept, and it comes in there. One without a picture shows a note.
     private FrameworkElement LateIcon(string key, double size, Func<Task<ImageSource?>> read)
     {
@@ -132,20 +133,23 @@ public sealed partial class SettingsWindow
         var picture = new Image { Stretch = Stretch.Uniform }; RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality);
         var place = new Border { Width = size, Height = size, Child = picture, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
         void Show(ImageSource? art) { if (art is null) place.Child = MusicVisuals.Icon("music", size, UI.Brush(TextSecondary)); else picture.Source = art; }
-        if (LateIcons.TryGetValue(key, out var known)) { Show(known); return place; }
-        Read();
+        bool known = LateIcons.TryGetValue(key, out var kept); if (known) Show(kept.Art);
+        if (!known || Environment.TickCount64 >= kept.Until) Read();
         return place;
         async void Read()
         {
             ImageSource? art = null;
             try { art = await read(); }
             catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or System.IO.IOException or InvalidOperationException or ArgumentException or System.ComponentModel.Win32Exception) { }
-            LateIcons[key] = art; Show(art); ComeIn(place);
+            if (LateIcons.Count >= FactsKept) LateIcons.Clear();
+            LateIcons[key] = (art ?? kept.Art, Environment.TickCount64 + (art is null ? FactsRetry : FactsRest));
+            if (known && (art is null || art == kept.Art)) return;
+            place.Child = picture; Show(art); if (kept.Art is null) ComeIn(place);
         }
     }
     private FrameworkElement AppIconOf(string appId, string path, double size) => LateIcon(appId + "\n" + path, size, () => ShellAppIcon.RunOnStaAsync(() =>
     {
-        string found = AppIdentity.FindImage(appId, path); ProcessIcons.Prepare(found); return ProcessIcons.For(found);
+        string found = AppIdentity.FindImage(appId, path); LearnApp(found); return ProcessIcons.For(found);
     }));
     // What comes after the page is on screen does not pop in.
     private static void ComeIn(UIElement part) { if (Soft.Enabled) part.BeginAnimation(OpacityProperty, Soft.Fade(0, 1, Soft.Quick, Soft.Out)); }

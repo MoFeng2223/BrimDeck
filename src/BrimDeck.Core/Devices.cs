@@ -268,13 +268,12 @@ public static class DeviceLists
         return key is not null && (off.Contains(key) || stopped?.Invoke(key) == true);
     }
 
-    // The list as the user changed it: every device read now and every one remembered, in this order, with the names and kinds
-    // they have now. order: the keys in their new order (those missing keep their place after them).
-    public static List<DeviceChoice> Remember(IReadOnlyList<DeviceBattery> all, IReadOnlyList<DeviceChoice> choices, IEnumerable<string>? order = null)
+    // The list as the user changed it: every device read now and every one remembered, in its order, with the names and kinds
+    // they have now.
+    public static List<DeviceChoice> Remember(IReadOnlyList<DeviceBattery> all, IReadOnlyList<DeviceChoice> choices)
     {
         choices = Adopt(all, choices) ?? choices;
         var listed = OrderedAdopted(all, choices).Select(device => device.Key).Concat(choices.Select(choice => choice.Key)).Distinct().ToList();
-        if (order is not null) { var first = order.Where(listed.Contains).ToList(); listed = [.. first, .. listed.Except(first)]; }
         return [.. listed.Select(key =>
         {
             var choice = Find(choices, key)?.Copy() ?? new DeviceChoice { Key = key };

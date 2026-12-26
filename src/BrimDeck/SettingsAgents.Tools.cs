@@ -46,23 +46,10 @@ public sealed partial class SettingsWindow
     // The rows not made yet, each with its place in the table, which already has about its height: they are made a few at a time, so
     // that a long list does not hold the window up.
     private readonly Queue<(Border Place, Func<FrameworkElement> Make)> _agentsToMake = new();
-    private int _agentMaking;
-    private void MakeAgentRows(double width, int milliseconds = 8)
+    private bool MakeAgentRow()
     {
-        var spent = System.Diagnostics.Stopwatch.StartNew();
-        using (OwnFonts())
-            while (_agentsToMake.Count > 0 && spent.ElapsedMilliseconds < milliseconds) { var (place, make) = _agentsToMake.Dequeue(); place.Child = make(); place.MinHeight = 0; }
-        if (width > 0) FitAgentColumns(width);
-    }
-    private async void MakeOtherAgentRows(Panel table)
-    {
-        int making = ++_agentMaking;
-        while (_agentsToMake.Count > 0)
-        {
-            await Dispatcher.Yield(DispatcherPriority.Background);
-            if (making != _agentMaking) return;
-            MakeAgentRows(table.ActualWidth);
-        }
+        if (!_agentsToMake.TryDequeue(out var row)) return false;
+        row.Place.Child = row.Make(); row.Place.MinHeight = 0; return _agentsToMake.Count > 0;
     }
 
     private static T At<T>(T element, int column) where T : UIElement { Grid.SetColumn(element, column); return element; }
@@ -120,7 +107,7 @@ public sealed partial class SettingsWindow
             }
         }
         // Those on screen as the page opens, at once.
-        MakeAgentRows(0, 15); MakeOtherAgentRows(table);
+        new RestOfList(this, MakeAgentRow, () => { if (table.ActualWidth > 0) FitAgentColumns(table.ActualWidth); }).Go(15);
         table.SizeChanged += (_, e) => { if (e.WidthChanged) FitAgentColumns(e.NewSize.Width); };
         WatchAgents(table, targets, [.. desktop.Select(tool => tool.Id)]);
         // What another part of the window or the panel changed: a choice restored, a client turned off.

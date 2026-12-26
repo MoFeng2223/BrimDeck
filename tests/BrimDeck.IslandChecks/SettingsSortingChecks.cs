@@ -14,12 +14,12 @@ internal static class SettingsSortingChecks
         var (wrap, words, order, said) = Made(new WrapPanel { Width = 100 }, true, [(60, 20), (40, 20), (30, 20), (50, 20)]);
         words.Press(wrap.Children.OfType<Border>().First(), wrap, new Point(10, 10));
         words.Follow(new Point(12, 11)); words.End(true);
-        Check(order() == "abcd" && said.Count == 0, "A press that hardly moves changes nothing.");
+        Check(order() == "abcd" && said is [false], "A press that hardly moves changes nothing.");
         Drag(wrap, words, 0, new Point(10, 10), new Point(55, 30), true);
         Check(order() == "bcad", "The first item was dropped on the second line: " + order());
-        Check(said is [true], "The new order is said once.");
+        Check(said is [false, true], "The new order is said once.");
         string before = order(); Drag(wrap, words, 0, new Point(5, 5), new Point(90, 90), false);
-        Check(order() == before && said is [true, false], "A drag taken back changes nothing.");
+        Check(order() == before && said is [false, true, false], "A drag taken back changes nothing.");
         var first = wrap.Children.OfType<Border>().First();
         words.Step(first, -1); Check(order() == before, "The first item cannot go further up.");
         words.Step(first, 1); Check(order() == $"{before[1]}{before[0]}{before[2..]}", "A key moves an item one place.");
@@ -29,7 +29,9 @@ internal static class SettingsSortingChecks
         Drag(stack, lines, 0, new Point(5, 5), new Point(5, 85), true); Check(lined() == "abc", "Not yet past the tall one: " + lined());
         Drag(stack, lines, 0, new Point(5, 5), new Point(5, 125), true); Check(lined() == "bac", "Past the tall one: " + lined());
 
-        Check(Features.Reorder([1, 2, 3, 4, 5], [5, 3, 1]).SequenceEqual([5, 2, 3, 4, 1]), "What is not listed keeps its place.");
+        static List<int> Saved(int[] whole, int[] rows) => SettingsSorting.Reorder(whole, item => item, rows);
+        Check(Saved([1, 2, 3, 4, 5], [5, 3, 1]).SequenceEqual([5, 2, 3, 4, 1]), "What has no row keeps its place.");
+        Check(Saved([1, 2, 3], []).SequenceEqual([1, 2, 3]) && Saved([1, 2, 3], [9, 3, 2, 1]).SequenceEqual([3, 2, 1]), "No row, or the row of an item removed meanwhile, changes nothing else.");
         var settings = new DeckSettings { NotchTransfer = true, ShelfShown = ShelfShown.Clipboard };
         Check(!Features.ShowsCollapsed(settings, CompactPart.Transfer), "The file count needs the file transfer.");
         settings.ShelfShown = ShelfShown.Both; Check(Features.ShowsCollapsed(settings, CompactPart.Transfer), "The file count shows with it.");

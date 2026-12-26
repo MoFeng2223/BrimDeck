@@ -164,7 +164,7 @@ public sealed partial class SettingsWindow
         var matches = query.Length == 0 ? _priceRows : _priceRows.Where(row => row.Name.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
         // Replacing ItemsSource or resetting a collection view rebuilds every visible cell.
         // Replace items in place so the grid can reuse the rows and their bindings.
-        int fill = ++_priceFill;
+        int fill = ++_priceFill; var here = ThisPage();
         if (table.ItemsSource is not ObservableCollection<PriceRow> rows) table.ItemsSource = rows = [];
         table.SelectedItem = null;
         if (rows.Count > 0 || !IsVisible) UpdatePriceMatches(rows, matches); else Dispatcher.BeginInvoke(DispatcherPriority.Background, Fill);
@@ -172,7 +172,7 @@ public sealed partial class SettingsWindow
         // below, are not drawn yet.
         void Fill()
         {
-            if (fill != _priceFill) return;
+            if (fill != _priceFill || !here()) return;
             if (rows.Count >= PriceRowsDrawn) { UpdatePriceMatches(rows, matches); return; }
             foreach (var row in matches.Skip(rows.Count).Take(3)) rows.Add(row);
             if (rows.Count < matches.Length) Dispatcher.BeginInvoke(DispatcherPriority.Background, Fill);

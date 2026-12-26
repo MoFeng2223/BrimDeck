@@ -19,7 +19,7 @@ internal sealed class SettingsSorting
     private const double Threshold = 4, Overhang = 8, ScrollEdge = 36;
     private readonly Panel _list;
     private readonly bool _wraps;
-    // Runs after the order changed: true. After a drag that changed nothing: false.
+    // Runs after the order changed: true. After a press or a drag that changed nothing: false, as the list may have waited for its end.
     private readonly Action<bool> _ended;
     private readonly Dictionary<FrameworkElement, long> _motions = [];
     private long _motion;
@@ -150,7 +150,7 @@ internal sealed class SettingsSorting
         if (_drag is not { } drag) return;
         _drag = null; _follow.Stop();
         if (drag.Handle.IsMouseCaptured) drag.Handle.ReleaseMouseCapture();
-        if (!drag.Moving) return;
+        if (!drag.Moving) { _ended(false); return; }
         bool changed = commit && drag.Target != drag.From;
         var before = new Dictionary<FrameworkElement, Point>();
         for (int i = 0; i < drag.Items.Length; i++) before[drag.Items[i]] = drag.Home[i] + Offset(drag.Items[i]);
@@ -167,6 +167,18 @@ internal sealed class SettingsSorting
         if (at is not ScrollViewer scroll || scroll.ScrollableHeight <= 0) return;
         double y = Mouse.GetPosition(scroll).Y, past = y < ScrollEdge ? y - ScrollEdge : y > scroll.ViewportHeight - ScrollEdge ? y - scroll.ViewportHeight + ScrollEdge : 0;
         if (past != 0) { scroll.ScrollToVerticalOffset(scroll.VerticalOffset + Math.Clamp(past / 3, -12, 12)); scroll.UpdateLayout(); }
+    }
+
+    // ---- The order to save ----
+    // The whole list as it is saved, once its rows (each tagged with its item's key) were put in another order. Only the items that have
+    // a row change places, among themselves: one without a row, not made yet or not shown, stays in the list and where it is.
+    public static List<T> Reorder<T, TKey>(IReadOnlyList<T> whole, Func<T, TKey> key, Panel rows) where TKey : notnull
+        => Reorder(whole, key, [.. rows.Children.OfType<FrameworkElement>().Select(row => row.Tag).OfType<TKey>()]);
+    public static List<T> Reorder<T, TKey>(IReadOnlyList<T> whole, Func<T, TKey> key, IReadOnlyList<TKey> order) where TKey : notnull
+    {
+        var items = whole.DistinctBy(key).ToDictionary(key); var shown = order.Where(items.ContainsKey).Distinct().ToList();
+        var next = new Queue<TKey>(shown); var moving = shown.ToHashSet();
+        return [.. whole.Select(item => moving.Remove(key(item)) ? items[next.Dequeue()] : item)];
     }
 
     // ---- Where the items are ----

@@ -38,42 +38,30 @@ public sealed partial class SettingsWindow
     // one app at a time while nothing else is to be done, each into a place kept at its height, so a long one does not hold the page up.
     private FrameworkElement AppRulesList()
     {
-        var list = new StackPanel(); var places = new Dictionary<string, AppPlace>(StringComparer.OrdinalIgnoreCase); bool filling = false, left = false;
-        list.Loaded += (_, _) => { left = false; FillInTurn(); }; list.Unloaded += (_, _) => left = true;
+        var list = new StackPanel(); var places = new Dictionary<string, AppPlace>(StringComparer.OrdinalIgnoreCase); var rest = new RestOfList(this, Next);
         _live.Add(() =>
         {
             var rules = S.FullscreenRules.ToList(); var keys = rules.Select(ScreenPolicy.Key).ToList();
             foreach (var gone in places.Keys.Where(key => !keys.Contains(key, StringComparer.OrdinalIgnoreCase)).ToList()) { list.Children.Remove(places[gone]); places.Remove(gone); }
-            var added = new List<AppPlace>();
             for (int i = 0; i < rules.Count; i++)
             {
-                if (!places.TryGetValue(keys[i], out var place)) { places[keys[i]] = place = new AppPlace { MinHeight = AppRuleHeight }; added.Add(place); }
+                if (!places.TryGetValue(keys[i], out var place)) { places[keys[i]] = place = new AppPlace { MinHeight = AppRuleHeight }; }
                 if (list.Children.IndexOf(place) != i) { list.Children.Remove(place); list.Children.Insert(i, place); }
                 place.Margin = new Thickness(0, i == 0 ? 0 : 10, 0, 0);
                 place.Rule = rules[i]; place.Show?.Invoke(rules[i]);
             }
             list.Margin = new Thickness(0, 0, 0, rules.Count > 0 ? 4 : 0);
-            if (added.Count == 1) Fill(added[0]); else FillInTurn();
+            rest.Go();
         });
         return list;
 
-        void Fill(AppPlace place)
+        bool Next()
         {
-            using (OwnFonts()) (place.Child, place.Show) = AppRule(place.Rule, ScreenPolicy.Key(place.Rule));
-            place.Show(place.Rule);
-        }
-        async void FillInTurn()
-        {
-            if (filling) return;
-            filling = true;
-            // Until all are filled in or the page is left.
-            while (list.Children.Cast<AppPlace>().FirstOrDefault(place => place.Show is null) is { } next)
-            {
-                await Dispatcher.Yield(DispatcherPriority.Background);
-                if (left) break;
-                if (next.Show is null && next.Parent is not null) { Fill(next); Arrive(next); }
-            }
-            filling = false;
+            if (list.Children.Cast<AppPlace>().FirstOrDefault(place => place.Show is null) is not { } place) return false;
+            (place.Child, place.Show) = AppRule(place.Rule, ScreenPolicy.Key(place.Rule)); place.Show(place.Rule);
+            // One that was seen empty.
+            if (place.IsLoaded) Arrive(place);
+            return true;
         }
     }
     private sealed class AppPlace : Border

@@ -16,13 +16,14 @@ using BrimDeck.Native;
 
 // A real settings window with in-memory tools. A slow or failed write must leave the
 // original switch, the other tools and the current page in place.
-internal static class SettingsSwitchChecks
+internal static partial class SettingsSwitchChecks
 {
     private const BindingFlags Fields = BindingFlags.Instance | BindingFlags.NonPublic;
     private static void Set(object owner, string key, object value) =>
         owner.GetType().GetField($"<{key}>k__BackingField", Fields)!.SetValue(owner, value);
 
-    public static int Run()
+    // lists: only the long lists (CheckLists), which are the last of the checks otherwise.
+    public static int Run(bool lists = false)
     {
         _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
@@ -39,7 +40,8 @@ internal static class SettingsSwitchChecks
         typeof(NoticeCenter).GetField("_app", Fields)!.SetValue(notices, app);
         Set(notices, "Icons", new NoticeIcons(Dispatcher.CurrentDispatcher, _ => Task.FromResult<byte[]?>(null), _ => false));
         Set(notices, "Hub", new BrimDeck.Core.Notices.NoticeHub());
-        Set(notices, "BannerRegistry", new NoBanners());
+        var banners = new NoBanners();
+        Set(notices, "BannerRegistry", banners);
         Set(app, "Notices", notices);
         var window = new SettingsWindow(app)
         {
@@ -70,6 +72,7 @@ internal static class SettingsSwitchChecks
         void Made() => Until(() => Tree(window).OfType<CheckBox>().Count(b => b.IsVisible && AutomationProperties.GetName(b).StartsWith(turnOn, StringComparison.Ordinal)) == settings.AgentHarnessesFound.Count + settings.AgentWslFound.Count);
         try
         {
+            if (lists) { window.Show(); CheckLists(app, window, banners); Console.WriteLine("PASS settings lists"); return 0; }
             window.Go(new(SettingsPage.Agents));
             window.Show();
             Made();
@@ -219,6 +222,8 @@ internal static class SettingsSwitchChecks
             CheckPlaces(window);
             CheckPriceSearch(window, prices);
             CheckCloudyError(app, window);
+            // Last: it closes the window.
+            CheckLists(app, window, banners);
             Console.WriteLine("PASS settings switches");
             return 0;
         }
@@ -688,16 +693,19 @@ internal static class SettingsSwitchChecks
     // Windows' notification settings of a PC where nothing was changed.
     private sealed class NoBanners : BrimDeck.Core.Notices.IBannerRegistry
     {
-        public BrimDeck.Core.Notices.BannerReading Read(string appId) => default;
+        // How many times each application was asked about.
+        public System.Collections.Concurrent.ConcurrentDictionary<string, int> Reads { get; } = new();
+        public BrimDeck.Core.Notices.BannerReading Read(string appId) { Reads.AddOrUpdate(appId, 1, (_, count) => count + 1); return default; }
         public void Write(string appId, int? showBanner) { }
         public void WriteValue(string appId, BrimDeck.Core.Notices.BannerValue value) { }
         public void DeleteKeyIfEmpty(string appId) { }
     }
 
-    private static void Until(Func<bool> done)
+    private static void Until(Func<bool> done) => Until(done, 3000);
+    private static void Until(Func<bool> done, int milliseconds, int every = 10)
     {
         var watch = Stopwatch.StartNew();
-        while (!done() && watch.ElapsedMilliseconds < 3000) Pump(10);
+        while (!done() && watch.ElapsedMilliseconds < milliseconds) Pump(every);
         Check(done(), "Timed out waiting for the switch.");
     }
 

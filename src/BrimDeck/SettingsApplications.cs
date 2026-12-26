@@ -196,5 +196,7 @@ public sealed partial class SettingsWindow
             AnimateRow(row, 0, () => { if (_appDrag?.Row != row) ResetDragAppearance(row); }, animate);
         }
         if (changed) drag.Reordered(list);
+        // What waited for the drag to end (rows still to make, devices that came) follows.
+        SettingsChanged();
     }
 }

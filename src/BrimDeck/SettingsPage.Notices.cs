@@ -159,7 +159,7 @@ public sealed partial class SettingsWindow
     {
         if (Center is { } center) center.Changed -= SettingsChanged;
         if (_app.Mail is { } mail) mail.Changed -= SettingsChanged;
-        Activated -= ReadWindowsAgain; _factsRound++;
+        Activated -= ReadWindowsAgain; _factsRound++; _factsAgain = false;
     }
     private void ReadWindowsAgain(object? sender, EventArgs e) => ReadNoticeFacts();
 

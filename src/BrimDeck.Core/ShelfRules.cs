@@ -91,10 +91,10 @@ public static class ShelfRules
             if (category.Rule is { } rule && !file.Categories.Contains(category.Id) && Matches(rule, file.Path)) file.Categories.Add(category.Id);
     }
     // What is already on the page and meets the rule but is not in the category: the editor counts these and can put them in.
-    public static List<ClipEntry> Outside(ShelfData data, ShelfCategory category) => category.Rule is { } rule
-        ? data.Clips.Where(clip => !clip.Manual && !clip.Categories.Contains(category.Id) && Matches(rule, clip)).ToList() : [];
-    public static List<TransferFile> OutsideFiles(ShelfData data, ShelfCategory category) => category.Rule is { } rule
-        ? data.Files.Where(file => !file.Categories.Contains(category.Id) && Matches(rule, file.Path)).ToList() : [];
+    public static List<ClipEntry> Outside(ShelfData data, ShelfCategory category, CancellationToken stop = default) => category.Rule is { } rule
+        ? data.Clips.TakeWhile(_ => !stop.IsCancellationRequested).Where(clip => !clip.Manual && !clip.Categories.Contains(category.Id) && Matches(rule, clip)).ToList() : [];
+    public static List<TransferFile> OutsideFiles(ShelfData data, ShelfCategory category, CancellationToken stop = default) => category.Rule is { } rule
+        ? data.Files.TakeWhile(_ => !stop.IsCancellationRequested).Where(file => !file.Categories.Contains(category.Id) && Matches(rule, file.Path)).ToList() : [];
 
     // ---- One condition ----
     static bool Test(RuleCondition condition, ClipEntry clip) => condition.Field switch
