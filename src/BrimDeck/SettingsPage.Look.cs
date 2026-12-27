@@ -66,25 +66,8 @@ public sealed partial class SettingsWindow
     private RowSpec StyleRow() => new RowSpec("style", Loc.T("收起样式", "Collapsed style"))
     {
         Value = Bind(s => s.Style, (s, style) => s.Style = style), OptionText = now => StyleName((CompactStyle)now!), OptionWords = [.. Enum.GetValues<CompactStyle>().Select(StyleName)],
-        Control = row =>
-        {
-            var grid = new CardGrid(); var cards = new List<(CompactStyle Style, OptionCard Card, Viewbox Picture)>(); object? shown = null;
-            foreach (var style in Enum.GetValues<CompactStyle>())
-            {
-                // As large as the picture that comes into it.
-                var picture = new Viewbox { Child = new Border { Width = CompactStylePreview.Width, Height = CompactStylePreview.Height } };
-                var card = Card("CompactStyle", StyleName(style), picture, () => { SetRow(row, style); LayOut(null); });
-                cards.Add((style, card, picture)); grid.Children.Add(card.Element);
-            }
-            return new(grid, () =>
-            {
-                foreach (var (style, card, _) in cards) card.Mark(S.Style == style);
-                // The pictures show the clock where the style shows it.
-                var clocks = (S.ShowsClock(CompactStyle.Notch), S.ShowsClock(CompactStyle.Capsule));
-                if (Equals(shown, clocks)) return;
-                shown = clocks; foreach (var (style, _, picture) in cards) Later(picture, () => CompactStylePreview.Create(style, _palette.Dark, S.ShowsClock(style)));
-            });
-        }
+        Control = row => DesktopCards(null, expanded: false, Enum.GetValues<CompactStyle>(), StyleName, style => "style-" + style.ToString().ToLowerInvariant(),
+            () => S.Style, style => { SetRow(row, style); LayOut(null); })
     }.Stacked().Words("灵动岛", "刘海", "胶囊", "指示条", "样式", "收起样式", "collapsed style");
 
     // ---- Display ----
@@ -128,37 +111,44 @@ public sealed partial class SettingsWindow
         ];
     }
 
-    // The chosen font on the collapsed row and on a page of the panel, in the present theme.
+    // The chosen font on the collapsed row and on one application of the usage page, in the present theme: the panel's own parts at
+    // their own size, with the texts' sizes, weights and distances of the row (CompactMusicLayout, ClockFace) and of the page
+    // (MainWindow.Layout, QuotaBlock).
     private FrameworkElement FontPreview()
     {
-        var family = Fonts.Sample(S.UiFont); var palette = PanelTheme.Current;
-        string Hex(string key) => palette[key].ToString();
-        IslandBorder Panel(double height, double corner, UIElement child)
+        FontFamily family = Fonts.Sample(S.UiFont), figures = Fonts.Sample(S.UiFont, UiFontRole.Display); var look = PanelTheme.Main;
+        var compact = CompactMusicLayout.Calculate(CompactMusicLayout.TextSlot, true, 0, true); double gap = CompactMusicLayout.Gap(1);
+        CompactWords Part(string text, double size, string key, FontWeight weight) => new(text, size, look.Hex(key), weight, family) { Height = compact.RowHeight, Margin = new Thickness(gap, 0, 0, 0) };
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(MusicVisuals.Cover(DemoPictures.Read("previews.cover"), compact.CoverSize, compact.CoverRadius, look: look, compact: true));
+        string song = Loc.T("晚风邮局 · 纸灯乐队", "Evening Post · Paper Lanterns"); CompactWords title = Part(song, compact.TextFont, "textPrimary", FontWeights.Normal), time = Part("15:04", 12.5, "clock", FontWeights.SemiBold);
+        row.Children.Add(title); row.Children.Add(time);
+        // In a wide font the row can be longer than a narrow window has room for: the title gives way, as on the island.
+        void Fit(double width) { title.Text = song; title.TrimRun(0, width - 8 - 2 * CollapsedLimits.NotchInset - compact.CoverSize - 2 * gap - time.WordsWidth); }
+
+        var layout = MainWindow.Layout.For(MainWindow.Tier.Default);
+        var page = new Grid { Width = 192, Margin = new Thickness(20, 8, 20, layout.Bottom) };
+        foreach (double height in new[] { layout.Head, layout.LabelRow, layout.RowGap, layout.NumberRow, layout.RowGap, layout.Track }) page.RowDefinitions.Add(new RowDefinition { Height = new GridLength(height) });
+        void Put(FrameworkElement part, int at, HorizontalAlignment side = HorizontalAlignment.Left) { part.HorizontalAlignment = side; Grid.SetRow(part, at); page.Children.Add(part); }
+        Put(UI.Centered("Claude", layout.Name, look.Hex("textPrimary"), FontWeights.SemiBold, family), 0);
+        Put(UI.Fixed(Loc.T("5 小时", "5 hours"), layout.Label, layout.LabelRow, look.Hex("textSecondary"), font: family), 1);
+        var used = new BrowserLabel { FontFamily = figures, LineHeight = layout.NumberRow, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, Height = layout.NumberRow, VerticalAlignment = VerticalAlignment.Center };
+        used.Inlines.Add(new System.Windows.Documents.Run("34%") { FontSize = layout.Number, FontWeight = FontWeights.SemiBold, Foreground = UI.Brush(look.Hex("textPrimary")) });
+        used.Inlines.Add(new System.Windows.Documents.Run(Loc.T(" 已用", " used")) { FontSize = 11, FontFamily = family, Foreground = UI.Brush(look.Hex("textTertiary")) }); Put(used, 3);
+        var resets = UI.Line(Loc.T("2 时 13 分后", "in 2h 13m"), layout.Reset, look.Hex("textTertiary")); resets.FontFamily = family; resets.VerticalAlignment = VerticalAlignment.Bottom; resets.Margin = new Thickness(6, 0, 0, 1);
+        Put(resets, 3, HorizontalAlignment.Right);
+        Put(new QuotaBar("font-preview", .34, look.DefaultAppColor(ProviderId.Claude), false, .56, layout.Track / 2), 5, HorizontalAlignment.Stretch);
+        // The open panel lies straight against the screen's edge; only its lower corners are round.
+        var panel = new IslandBorder
         {
-            var island = new IslandBorder { MaterialOpacity = 1, Background = UI.Brush(Hex("surface")), Height = height, ShoulderRadius = 6, CornerRadius = new CornerRadius(0, 0, corner, corner), Child = child, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top };
-            PanelTheme.Dress(island, palette); return island;
-        }
-        TextBlock Words(string text, double size, string key, FontWeight? weight = null) { var words = TextLine(text, size, Hex(key), weight); words.FontFamily = family; return words; }
-
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(18, 0, 18, 0), VerticalAlignment = VerticalAlignment.Center };
-        row.Children.Add(new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(4), Background = new LinearGradientBrush(new GradientStopCollection { new((Color)ColorConverter.ConvertFromString("#2F2A5A"), 0), new((Color)ColorConverter.ConvertFromString("#8A5377"), .45), new((Color)ColorConverter.ConvertFromString("#F0A56B"), .62), new((Color)ColorConverter.ConvertFromString("#263A66"), .66) }, 90) });
-        foreach (var (text, key, weight) in new[] { (Loc.T("晴天 · 周杰伦", "Sunny Day · Jay Chou"), "textPrimary", FontWeights.Normal), ("21°", "textPrimary", FontWeights.Normal), ("15:04", "clock", FontWeights.SemiBold) })
-            row.Children.Add(new CompactWords(text, 12.5, Hex(key), weight, family) { Margin = new Thickness(10, 0, 0, 0), Height = 20 });
-
-        var page = new Grid { Width = 190, Margin = new Thickness(18, 9, 18, 13) };
-        for (int i = 0; i < 4; i++) page.RowDefinitions.Add(new RowDefinition { Height = i == 2 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
-        void Put(FrameworkElement part, int at) { Grid.SetRow(part, at); page.Children.Add(part); }
-        Put(Words("Claude", 13, "textPrimary", FontWeights.SemiBold), 0);
-        var window = Words(Loc.T("5 小时", "5 hours"), 11, "textSecondary"); window.Margin = new Thickness(0, 2, 0, 0); Put(window, 1);
-        var used = Words("34%", 17, "textPrimary", FontWeights.SemiBold); used.Inlines.Add(new System.Windows.Documents.Run(Loc.T(" 已用", " used")) { FontSize = 11, FontWeight = FontWeights.Normal, Foreground = UI.Brush(Hex("textSecondary")) }); used.VerticalAlignment = VerticalAlignment.Center; Put(used, 2);
-        var resets = Words(Loc.T("2 时 13 分后重置", "Resets in 2 h 13 min"), 11, "textSecondary"); resets.HorizontalAlignment = HorizontalAlignment.Right; resets.VerticalAlignment = VerticalAlignment.Center; resets.Margin = new Thickness(0, 4, 0, 0); Put(resets, 2);
-        var bar = new Grid { Height = 3 }; bar.Children.Add(new Border { CornerRadius = new CornerRadius(1.5), Background = UI.Brush(Hex("track")) });
-        bar.Children.Add(new Border { CornerRadius = new CornerRadius(1.5), Width = 190 * .34, HorizontalAlignment = HorizontalAlignment.Left, Background = UI.Brush(palette.AppColor(ProviderId.Claude).ToString()) }); Put(bar, 3);
+            MaterialOpacity = 1, Background = UI.Brush(look.Hex("surface")), CornerRadius = new CornerRadius(0, 0, PanelHeader.PanelRadius, PanelHeader.PanelRadius), Child = page
+        };
 
         var both = new Grid { Margin = new Thickness(0, 10, 0, 4) }; both.ColumnDefinitions.Add(new()); both.ColumnDefinitions.Add(new() { Width = new GridLength(12) }); both.ColumnDefinitions.Add(new());
-        foreach (var (column, island, caption) in new[] { (0, Panel(32, 10, row), Loc.T("收起时", "Collapsed")), (2, Panel(98, 13, page), Loc.T("展开时", "Expanded")) })
+        foreach (var (column, island, caption) in new[] { (0, CollapsedRowPreview.Surface(false, row), Loc.T("收起时", "Collapsed")), (2, new ThemedIsland(panel) { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top }, Loc.T("展开时", "Expanded")) })
         {
-            var wall = new Border { Height = 112, CornerRadius = new CornerRadius(8), ClipToBounds = true, Child = island, Background = new LinearGradientBrush((Color)ColorConverter.ConvertFromString("#7890A5"), (Color)ColorConverter.ConvertFromString("#A9B9C6"), 30) };
+            var wall = new Border { Height = 124, CornerRadius = new CornerRadius(8), ClipToBounds = true, Child = island, Background = DesktopPreview.Desktop() };
+            if (column == 0) wall.SizeChanged += (_, e) => Fit(e.NewSize.Width);
             var name = TextLine(caption, 12, TextSecondary); name.HorizontalAlignment = HorizontalAlignment.Center; name.Margin = new Thickness(0, 7, 0, 0);
             var figure = new StackPanel { IsHitTestVisible = false }; figure.Children.Add(wall); figure.Children.Add(name); Grid.SetColumn(figure, column); both.Children.Add(figure);
         }

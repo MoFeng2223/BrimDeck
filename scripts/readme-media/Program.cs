@@ -296,6 +296,8 @@ internal sealed partial class Renderer(App app, string output, string language, 
             if (scenes.Contains("time-zone")) await TimeZoneScene();
             // The pictures of the settings' demonstrations (src/BrimDeck/Assets/Demos); taken again when the pages in them change.
             if (scenes.Any(scene => scene.StartsWith("demo-faces"))) await DemoFacesScene();
+            // The panels on the settings' cards (src/BrimDeck/Assets/Previews).
+            if (scenes.Contains("settings-cards")) await SettingsCardsScene();
             if (scenes.Contains("release-notes")) await ReleaseNotesScene();
             if (scenes.Contains("demo-check")) await DemoCheckScene();
             if (scenes.Contains("demo-compare")) await DemoCompareScene();

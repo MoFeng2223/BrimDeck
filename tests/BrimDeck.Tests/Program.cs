@@ -172,6 +172,7 @@ try
     SettingsMigrationTests.Run(root, Check);
     SettingsUnavailableTests.Run(root, Check);
     SettingsDemoTests.Run(Check);
+    SettingsPicturesTests.Run(Check);
     ConfigBackupTests.Run(root, Check);
     await SaveQueueTests.RunAsync(Check);
     MemoryModeTests.Run(Check);

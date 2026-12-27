@@ -23,6 +23,9 @@
     <EmbeddedResource Include="Assets\Demos\*.jpg" LogicalName="BrimDeck.Demos.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Assets\Demos\zh\*.*" LogicalName="BrimDeck.Demos.zh.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Assets\Demos\en\*.*" LogicalName="BrimDeck.Demos.en.%(Filename)%(Extension)" />
+    <!-- The panels on the settings' cards (DesktopPreview), made the same way (the settings-cards scene) and read by the same code. -->
+    <EmbeddedResource Include="Assets\Previews\zh\*.png" LogicalName="BrimDeck.Demos.zh.previews.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Assets\Previews\en\*.png" LogicalName="BrimDeck.Demos.en.previews.%(Filename)%(Extension)" />
     <!-- Trial (#559): the picker's emoji as PNG, made by scripts/emoji-png/export.mjs. -->
     <EmbeddedResource Include="Assets\EmojiPng.bin" LogicalName="BrimDeck.EmojiPng.bin" />
     <Content Include="ThirdPartyNotices.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

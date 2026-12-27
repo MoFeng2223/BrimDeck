@@ -31,6 +31,30 @@ public sealed partial class SettingsWindow
         return button;
     }
 
+    // The panel on a desktop (DesktopPreview), three cards in a line, whatever the window's width; a wider page leaves the rest empty.
+    // picture: the panel's picture for a value. within: what the cards choose, for a screen reader, where their names alone do not say it.
+    private RowControl DesktopCards<T>(string? within, bool expanded, IReadOnlyList<T> values, Func<T, string> name, Func<T, string> picture, Func<object?> now, Action<T> choose) where T : notnull
+    {
+        const double frame = 9;
+        var grid = new CardGrid { Columns = values.Count, Gap = DesktopPreview.Gap, MaxWidth = values.Count * (DesktopPreview.Width + frame) + (values.Count - 1) * DesktopPreview.Gap, HorizontalAlignment = HorizontalAlignment.Left };
+        string group = "desktop" + Guid.NewGuid().ToString("N"); var cards = new List<(T Value, OptionCard Card, Viewbox Place)>(); bool drawn = false;
+        foreach (var value in values)
+        {
+            // As large as the picture that comes into it.
+            var place = new Viewbox { Child = new Border { Width = DesktopPreview.Width, Height = expanded ? DesktopPreview.Expanded : DesktopPreview.Collapsed } };
+            var card = Card(group, name(value), place, () => choose(value));
+            // The row dims what cannot be used as a whole; the card's own dimming would come on top of it.
+            card.Button.Opacity = 1; if (within is not null) AutomationProperties.SetName(card.Button, within + " · " + name(value));
+            cards.Add((value, card, place)); grid.Children.Add(card.Element);
+        }
+        return new(grid, () =>
+        {
+            foreach (var (value, card, _) in cards) card.Mark(Equals(value, now()));
+            if (drawn) return;
+            drawn = true; foreach (var (value, _, place) in cards) Later(place, () => DesktopPreview.Card(picture(value), expanded));
+        });
+    }
+
     // Pictures that take a while to draw, and the end of a long list, come after the page: a few at a time, between the frames, each
     // fading into its place. Leaving the page drops what is still to come.
     private readonly Queue<Action> _later = [];
@@ -78,6 +102,8 @@ public sealed partial class SettingsWindow
 internal sealed class CardGrid : Panel
 {
     public double Least { get; init; } = 150;
+    // Always this many columns, however narrow they are; 0 for as many as fit.
+    public int Columns { get; init; }
     public double Gap { get; init; } = 12;
     // Between one line of cards and the next.
     public double Below { get; init; } = 12;
@@ -88,7 +114,7 @@ internal sealed class CardGrid : Panel
     private (int Columns, double Width) Plan(double width)
     {
         if (!double.IsFinite(width)) return (Math.Max(1, InternalChildren.Count), Least);
-        int columns = Math.Max(1, (int)((width + Gap) / (Least + Gap)));
+        int columns = Columns > 0 ? Columns : Math.Max(1, (int)((width + Gap) / (Least + Gap)));
         return (columns, Math.Max(0, (width - Gap * (columns - 1)) / columns));
     }
     private List<double> Rows(int columns)

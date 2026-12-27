@@ -5,21 +5,42 @@ using BrimDeck.Core;
 
 namespace BrimDeck;
 
-// The collapsed island's surface for the settings window's previews of what stands on it.
+// The collapsed island for the settings window's previews of what stands on it: its own height, corners, room at the ends and shadow,
+// in the present theme.
 internal static class CollapsedRowPreview
 {
-    // The surface holding child: a capsule, or a notch hanging from the top of the frame. scale: enlarges its corners with its height.
-    public static FrameworkElement Surface(DeckSettings settings, FrameworkElement child, double height, double padding, double scale = 1)
+    // The island holding child: a capsule, or a notch hanging from the top of the frame. scale: how many times its size it is drawn.
+    public static FrameworkElement Surface(bool capsule, FrameworkElement child, double scale = 1)
     {
-        bool capsule = settings.Style == CompactStyle.Capsule; var look = PanelTheme.Main;
+        var look = PanelTheme.Main; double height = CollapsedLimits.BaseHeight, inset = capsule ? CollapsedLimits.CapsuleInset : CollapsedLimits.NotchInset, shoulder = capsule ? 0 : CollapsedLimits.NotchShoulder;
+        CornerRadius Corners(double times) => capsule ? new CornerRadius(height / 2 * times) : new CornerRadius(0, 0, CollapsedLimits.NotchCorner * times, CollapsedLimits.NotchCorner * times);
         child.VerticalAlignment = VerticalAlignment.Center; child.HorizontalAlignment = HorizontalAlignment.Center;
         var island = new IslandBorder
         {
-            Background = UI.Brush(look.Hex("surface")), MaterialOpacity = 1, Height = height, Child = child, Padding = new Thickness(padding, 0, padding, 0),
-            ShoulderRadius = capsule ? 0 : 8 * scale, CornerRadius = capsule ? new CornerRadius(height / 2) : new CornerRadius(0, 0, 12 * scale, 12 * scale),
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = capsule ? VerticalAlignment.Center : VerticalAlignment.Top
+            Background = UI.Brush(look.Hex("surface")), MaterialOpacity = 1, Height = height * scale, Child = child, Padding = new Thickness(inset * scale, 0, inset * scale, 0),
+            ShoulderRadius = shoulder * scale, CornerRadius = Corners(scale)
         };
-        PanelTheme.Dress(island);
-        return island;
+        // As large as the island, which it stands behind.
+        var shadow = new CompactShadowView { IsHitTestVisible = false, LayoutTransform = new ScaleTransform(scale, scale) };
+        shadow.ApplyTheme(look.Current); shadow.SyncShape(Corners(1), shoulder);
+        return new ThemedIsland(island, shadow) { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = capsule ? VerticalAlignment.Center : VerticalAlignment.Top };
     }
+}
+
+// An island in the present theme as the panel itself is dressed (MainWindow.ApplyTheme): its texture and scan lines on the pixels of the
+// display it is on, also after a move to another one, and its text unsmoothed in a pixel theme. shadow: what it casts, behind it.
+internal sealed class ThemedIsland : Grid
+{
+    private readonly IslandBorder _island;
+    private double _dpi;
+
+    public ThemedIsland(IslandBorder island, UIElement? shadow = null)
+    {
+        _island = island; if (shadow is not null) Children.Add(shadow); Children.Add(island);
+        PanelTheme.Text(island); Dress(VisualTreeHelper.GetDpi(this).DpiScaleX);
+        Loaded += (_, _) => Dress(VisualTreeHelper.GetDpi(this).DpiScaleX);
+    }
+
+    protected override void OnDpiChanged(DpiScale before, DpiScale now) { base.OnDpiChanged(before, now); Dress(now.DpiScaleX); }
+    private void Dress(double dpi) { if (_dpi == dpi) return; _dpi = dpi; PanelTheme.Dress(_island, dpiScale: dpi); }
 }

@@ -31,13 +31,13 @@ public partial class MainWindow
 
     // Grand is for a panel dragged tall: the same page with larger figures and more air, so the room is used rather than left
     // empty above and below the quotas.
-    private enum Tier { Grand, Roomy, Default, Dense, Compact, Tiny }
+    internal enum Tier { Grand, Roomy, Default, Dense, Compact, Tiny }
     internal sealed record SegmentItem(string Text, string Name, bool Active, Action Select, string? Tip = null);
     // Slots is the most quotas any page of this app shows, so switching pages keeps the same layout.
     private sealed record QuotaView(List<UsageMetric> Quotas, int Pages, int Page, int Slots);
 
     // Every size is a whole DIP so text stays crisp; the panel steps between tiers instead of scaling continuously.
-    private sealed record Layout(Tier Tier, double Name, double Number, double Label, double Reset, double Foot, double Plan, double Segment,
+    internal sealed record Layout(Tier Tier, double Name, double Number, double Label, double Reset, double Foot, double Plan, double Segment,
         double Head, double LabelRow, double QuotaGap, double RowGap, double Track, double ColumnPad, double FootTop, double FootBottom, double Bottom, bool Footer, bool UsedWord)
     {
         // Small panels prioritize quotas; the bottom inset keeps the final row off the edge.

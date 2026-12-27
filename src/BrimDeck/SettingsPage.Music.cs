@@ -2,7 +2,6 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Shapes;
 using BrimDeck.Core;
 
 namespace BrimDeck;
@@ -169,26 +168,8 @@ public sealed partial class SettingsWindow
         return new RowSpec(id, title)
         {
             Value = Bind(get, set), OptionText = now => Name((MusicBackdrop)now!), OptionWords = [.. all.Select(Name)],
-            Control = row => PictureCards(title, () => null, () => [.. all.Select(backdrop => new PictureCard(backdrop, Name(backdrop), () => BackdropPicture(backdrop, inPanel)))], () => ValueOf(row), picked => SetRow(row, picked))
+            Control = row => DesktopCards((inPanel ? Loc.T("展开时", "Expanded") : Loc.T("收起时", "Collapsed")) + " · " + title, inPanel, all, Name, backdrop => (inPanel ? "open-" : "closed-") + backdrop.ToString().ToLowerInvariant(), () => ValueOf(row), picked => SetRow(row, picked))
         }.Stacked();
-    }
-    // The island at the top of a screen, or the open panel, with a cover, words and the backdrop.
-    private FrameworkElement BackdropPicture(MusicBackdrop backdrop, bool inPanel)
-    {
-        static LinearGradientBrush Cover(double opacity) => new() { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1), Opacity = opacity, GradientStops =
-            [new(Color.FromRgb(0x2F, 0x2A, 0x5A), 0), new(Color.FromRgb(0x8A, 0x53, 0x77), .45), new(Color.FromRgb(0xE0, 0x9A, 0x68), .64), new(Color.FromRgb(0x26, 0x3A, 0x66), 1)] };
-        double width = inPanel ? 112 : 108, height = inPanel ? 52 : 26, art = inPanel ? 28 : 16;
-        var corners = inPanel ? new CornerRadius(9) : new CornerRadius(0, 0, 9, 9);
-        var island = new Grid { Width = width, Height = height, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = inPanel ? VerticalAlignment.Center : VerticalAlignment.Top };
-        island.Children.Add(new Border { CornerRadius = corners, Background = Brushes.Black });
-        if (backdrop != MusicBackdrop.None) island.Children.Add(new Border { CornerRadius = corners, Background = backdrop == MusicBackdrop.Cover ? Cover(.5) : MusicVisuals.CoverGlow(Color.FromRgb(0xE0, 0x78, 0xC8), dark: true, compact: !inPanel) });
-        var line = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = inPanel ? HorizontalAlignment.Left : HorizontalAlignment.Center, Margin = new Thickness(inPanel ? 12 : 0, 0, 0, 0) };
-        line.Children.Add(new Border { Width = art, Height = art, CornerRadius = new CornerRadius(inPanel ? 5 : 4), Background = Cover(1) });
-        Rectangle Words(double length, double opacity) => new() { Width = length, Height = 4, RadiusX = 2, RadiusY = 2, Fill = Brushes.White, Opacity = opacity, HorizontalAlignment = HorizontalAlignment.Left };
-        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(9, 0, 0, 0) }; words.Children.Add(Words(inPanel ? 38 : 42, .85));
-        if (inPanel) { var artist = Words(24, .45); artist.Margin = new Thickness(0, 9, 0, 0); words.Children.Add(artist); }
-        line.Children.Add(words); island.Children.Add(line);
-        return new Border { Height = 70, CornerRadius = new CornerRadius(9), Background = UI.Brush(Inset), Child = island, IsHitTestVisible = false };
     }
 
     // The open page's layout. The choices follow what the page shows: with the cover, stacked or in columns; with the lyrics alone, the

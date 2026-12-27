@@ -101,8 +101,8 @@ internal static class Fonts
     private static double _inkRise;
     private static int _inkRiseFont = -1;
 
-    // The panel's text family with the given user font in front: what the settings page's preview line is set in (the page itself is built Plain).
-    public static FontFamily Sample(string? name) => new(UiFonts.Chain(UiFontRole.Panel, name));
+    // A role's family with the given user font in front: what the settings page's preview is set in (the page itself is built Plain).
+    public static FontFamily Sample(string? name, UiFontRole role = UiFontRole.Panel) => new(UiFonts.Chain(role, name));
 
     // Builds with the app's own fonts whatever the user chose: the settings window does not change with the font it sets (Fonts.Plain).
     public static IDisposable Plain() { var was = _plain; _plain = true; return new PlainScope(was); }

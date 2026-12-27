@@ -73,10 +73,10 @@ public sealed partial class SettingsWindow
         {
             var look = ClockLook(); if (Equals(drawn, look) && style == S.Style) return;
             drawn = look; style = S.Style; face = ClockAsSet(S.ClockStyle, 2);
-            var surface = CollapsedRowPreview.Surface(S, face, 62, 32, 1.5);
+            var surface = CollapsedRowPreview.Surface(S.Style == CompactStyle.Capsule, face, 2);
             host.Child = new Viewbox { Child = surface, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, VerticalAlignment = surface.VerticalAlignment };
         });
-        var frame = PreviewFrame(host, 92); frame.Margin = new Thickness(0);
+        var frame = PreviewFrame(host, 92); frame.Margin = new Thickness(0); frame.Background = DesktopPreview.Desktop();
         var stay = new TranslateTransform();
         var top = new Border { Child = frame, Background = UI.Brush(Surface), Margin = new Thickness(-2, 0, -2, 0), Padding = new Thickness(2, 2, 2, 10), RenderTransform = stay }; Panel.SetZIndex(top, 1);
         var scroll = _scroll;
