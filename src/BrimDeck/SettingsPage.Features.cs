@@ -26,14 +26,14 @@ public sealed partial class SettingsWindow
                 new()
                 {
                     Id = "list", Title = Loc.T("功能", "Features"), Words = ["关闭功能", "开启功能"], Rows = switches, Table = FeatureTable,
-                    Help = () => Loc.T("收起时：刘海或胶囊上是否显示。两者共用这一个开关，关闭后都不显示。\n展开时：展开后的面板中是否有这个页面。\n两个都关闭，这个功能就停止工作。",
-                        "Collapsed: whether it shows on the notch or the capsule. The two share this switch.\nExpanded: whether the open panel has a page for it.\nWith both off, the feature stops working.")
+                    Help = () => Loc.T("收起时：面板收起为刘海或胶囊的状态，开启后在其中显示该功能的简要信息。\n展开时：面板展开后的状态，开启后在其中显示该功能的页面。\n两个开关都关闭后，该功能将停用。",
+                        "Collapsed: the panel is reduced to the notch or capsule. Turn this on to show brief information from the feature there.\nExpanded: the panel is open. Turn this on to show the feature's page there.\nWith both switches off, the feature is disabled.")
                 },
                 new()
                 {
                     Id = "order", Title = Loc.T("排列顺序", "Order"), Words = ["排序", "顺序", "两个孔", "sort"], Top = OrderPreview,
-                    Help = () => Loc.T("按住一项左右拖动，也可以选中后按左右方向键。只列出已开启的功能。刘海和胶囊使用相同的顺序。音乐封面始终在最左侧，这里只移动歌名或歌词。",
-                        "Drag an item left or right, or select it and press the left and right arrow keys. Only what is switched on is listed. The notch and the capsule share one order. The cover always stays at the left; Music moves only the title or the lyric."),
+                    Help = () => Loc.T("只列出已开启的功能。开启音乐的“收起时”后，音乐封面始终位于最左侧。",
+                        "Only features that are switched on are listed. With Collapsed on for Music, the cover always stays at the left."),
                     Rows =
                     [
                         OrderRow("in.order", CollapsedWord, s => s.NotchOrder, (s, order) => { s.NotchOrder = [.. order]; s.CapsuleOrder = [.. order]; }, Features.ShowsCollapsed, PartName).Words("显示内容 · 刘海", "显示内容 · 胶囊", "显示顺序"),
@@ -68,21 +68,26 @@ public sealed partial class SettingsWindow
     {
         CompactPart.Rings => Loc.T("配额环", "Quota rings"), CompactPart.Music => Loc.T("正在播放的音乐", "Music now playing"), CompactPart.Transfer => Loc.T("文件中转", "File transfer"), _ => FeatureName(part)
     };
-    // What the collapsed switch shows, where the name does not say it, and what stops with both switches off.
+    // What each feature is for. What it shows is chosen on its own page, and what both switches off mean is said once, beside the
+    // table's title; only the music differs there, for the equalizer keeps it working.
     private static string? FeatureHelp(CompactPart part) => part switch
     {
-        CompactPart.Rings => Loc.T("收起时用圆环表示各应用的额度，也就是“配额环”。\n两个开关都关闭后，停止读取额度和用量，也不再提醒。",
-            "Collapsed, a ring shows each application's quota.\nWith both switches off, quotas and usage are not read and no longer remind you."),
-        CompactPart.Music => Loc.T("收起时显示封面，以及在“音乐”页中选择的歌名或歌词。\n两个开关和“律动条”都关闭后，不再检测播放器，也不显示歌词。",
-            "Collapsed, it shows the cover and the title or lyric chosen on the Music page.\nWith both switches and the equalizer off, players are not detected and no lyrics show."),
-        CompactPart.Monitor => Loc.T("两个开关都关闭后，停止读取系统数据。", "With both switches off, system readings stop."),
-        CompactPart.Transfer => Loc.T("收起时显示文件中转里的文件数量，没有文件时不显示。\n两个开关都关闭后，停止记录剪贴板，也不能把文件拖到岛上。",
-            "Collapsed, it shows how many files are held, and nothing while there are none.\nWith both switches off, the clipboard is not recorded and files cannot be dropped on the island."),
-        CompactPart.Devices => Loc.T("两个开关都关闭后，不再向任何设备读取电量。", "With both switches off, no device is asked for its battery."),
-        CompactPart.Weather => Loc.T("两个开关都关闭后，停止定位和读取天气，也不再发送预警。", "With both switches off, the location and the weather are not read and no warnings are sent."),
-        CompactPart.Notices => Loc.T("收起时显示未读数量和应用图标。关闭“收起时”后，收到通知仍会提示。\n两个开关都关闭后，应用消息、邮件、Agent、日程、天气和设备提醒都不再出现。",
-            "Collapsed, it shows the unread count and the apps' icons; with that off, new notices still pop up.\nWith both switches off, messages, mail, agents, events, weather and device reminders no longer appear."),
-        CompactPart.Agenda => Loc.T("两个开关都关闭后，不再发出日程提醒，已有的日程、待办和便签不会删除。", "With both switches off, events no longer remind you. Your events, to-dos and notes are kept."),
+        CompactPart.Rings => Loc.T("查看各 AI 应用的配额和重置时间，统计 Token 用量并估算费用。",
+            "See each AI application's quota and reset time, along with token usage and estimated cost."),
+        CompactPart.Music => Loc.T("显示正在播放的歌曲和歌词，并控制播放。\n如需停用音乐功能，需要将“收起时”、“展开时”和“律动条”全部关闭。",
+            "See the song now playing and its lyrics, and control playback.\nTo disable music, turn off Collapsed, Expanded and the equalizer."),
+        CompactPart.Equalizer => Loc.T("播放音乐时，跟随声音跳动的动画效果。", "An animation that moves with the sound while music plays."),
+        CompactPart.Monitor => Loc.T("实时查看 CPU、GPU、内存、网络和硬盘等的使用情况。", "See how the CPU, GPU, memory, network, drives and more are being used, in real time."),
+        CompactPart.Transfer => Loc.T("包含剪贴板和文件中转两项功能。\n剪贴板：记录复制过的文字和图片，方便再次粘贴。\n文件中转：临时存放拖入的文件，方便之后粘贴或拖到其他位置。",
+            "Includes the clipboard and file transfer.\nClipboard: keeps the text and pictures you copied, ready to paste again.\nFile transfer: holds files you drop on it, to paste or drag elsewhere later."),
+        CompactPart.Devices => Loc.T("查看已连接的无线鼠标、键盘、耳机、手柄等设备的电量，并在电量低时提醒。",
+            "See the battery of connected wireless mice, keyboards, headphones, controllers and other devices, with a reminder when one is low."),
+        CompactPart.Weather => Loc.T("查看当前位置或所选城市的天气和预报，并在即将降水或有气象预警时提醒。",
+            "See the weather and forecast for your location or chosen cities, with reminders of coming rain or snow and of weather warnings."),
+        CompactPart.Notices => Loc.T("统一查看应用消息、新邮件和 Agent 的状态，也可以直接处理 Agent 的审批和提问。",
+            "See app messages, new mail and agent status in one place, and answer agents' approvals and questions directly."),
+        CompactPart.Agenda => Loc.T("在日历中查看和管理日程、待办和便签，并按设定的时间提醒日程。",
+            "View and manage events, to-dos and notes in a calendar, with event reminders at the times you set."),
         _ => null
     };
 
@@ -90,6 +95,8 @@ public sealed partial class SettingsWindow
     private static bool NoticesIdle(DeckSettings s) => s.NotchNotices && !s.NoticesOn;
     private static string NoticesIdleReason => Loc.T("指示条直接展开为面板时，“收起时”不起作用。需要开启“展开时”才能收到通知。", "Collapsed has no effect while the indicator opens the panel. Turn on Expanded to get notices.");
 
+    // The equalizer is set up on the Music page and has no page icon of its own: Lucide's audio-lines (ISC), scaled from 24 to 16.
+    private const string EqualizerIcon = "M1.33 6.67V8.67M4 4V11.33M6.67 2V14M9.33 5.33V10M12 3.33V12M14.67 6.67V8.67";
     private const double SwitchColumn = 110, SwitchTail = 126;
     private FrameworkElement FeatureTable()
     {
@@ -111,7 +118,7 @@ public sealed partial class SettingsWindow
             // ---- The name, and why the collapsed switch cannot be used
             var label = TextLine(name, 14); label.VerticalAlignment = VerticalAlignment.Center;
             var title = new StackPanel { Orientation = Orientation.Horizontal };
-            FrameworkElement icon = below ? new FrameworkElement { Width = 16 } : Stroke(page.Icon, 16, 16, TextSecondary); icon.Margin = new Thickness(0, 0, 10, 0); title.Children.Add(icon);
+            var icon = Stroke(below ? EqualizerIcon : page.Icon, 16, 16, TextSecondary); icon.Margin = new Thickness(0, 0, 10, 0); title.Children.Add(icon);
             title.Children.Add(FeatureHelp(feature.Part) is { } help ? new HelpHeading(label, HelpIcon(name, () => help, 15)) { InkCentred = true, VerticalAlignment = VerticalAlignment.Center } : label);
             var reason = TextLine("", 12, TextSecondary); reason.TextWrapping = TextWrapping.Wrap; reason.Margin = new Thickness(26, 1, 8, 5);
             var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; names.Children.Add(title); names.Children.Add(reason); line.Children.Add(names);
