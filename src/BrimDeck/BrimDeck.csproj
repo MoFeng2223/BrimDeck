@@ -19,6 +19,10 @@
     <EmbeddedResource Include="Assets\Mail\*.png" LogicalName="BrimDeck.Mail.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Assets\Agents\*.png" LogicalName="BrimDeck.Agents.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Assets\MusicPlayers\*.png" LogicalName="BrimDeck.MusicPlayers.%(Filename)%(Extension)" />
+    <!-- The settings' demonstrations: pictures of the real panel, made by scripts/readme-media (the demo-faces scene). -->
+    <EmbeddedResource Include="Assets\Demos\*.jpg" LogicalName="BrimDeck.Demos.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Assets\Demos\zh\*.*" LogicalName="BrimDeck.Demos.zh.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Assets\Demos\en\*.*" LogicalName="BrimDeck.Demos.en.%(Filename)%(Extension)" />
     <!-- Trial (#559): the picker's emoji as PNG, made by scripts/emoji-png/export.mjs. -->
     <EmbeddedResource Include="Assets\EmojiPng.bin" LogicalName="BrimDeck.EmojiPng.bin" />
     <Content Include="ThirdPartyNotices.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

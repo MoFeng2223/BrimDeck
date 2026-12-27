@@ -1,0 +1,345 @@
+{
+  "bars-flow": {
+    "w": 242,
+    "h": 32,
+    "films": [
+      {
+        "x": 161.75,
+        "y": 9.75,
+        "w": 18.5,
+        "h": 12.5,
+        "frames": 120,
+        "columns": 55,
+        "rate": 30,
+        "once": false
+      }
+    ]
+  },
+  "bars-spectrum": {
+    "w": 242,
+    "h": 32,
+    "films": [
+      {
+        "x": 161.75,
+        "y": 9,
+        "w": 18.5,
+        "h": 14,
+        "frames": 120,
+        "columns": 55,
+        "rate": 30,
+        "once": false
+      }
+    ]
+  },
+  "heat": {
+    "w": 328,
+    "h": 32,
+    "films": [
+      {
+        "x": 81.75,
+        "y": 7.75,
+        "w": 69.25,
+        "h": 14.25,
+        "frames": 30,
+        "columns": 14,
+        "rate": 5,
+        "once": true
+      }
+    ]
+  },
+  "lyric-brief": {
+    "w": 160,
+    "h": 32,
+    "films": []
+  },
+  "lyric-brief-fits": {
+    "w": 60,
+    "h": 32,
+    "films": []
+  },
+  "lyric-long": {
+    "w": 160,
+    "h": 32,
+    "films": [
+      {
+        "x": 0,
+        "y": 4.666666666666667,
+        "w": 160,
+        "h": 22.666666666666668,
+        "frames": 84,
+        "columns": 8,
+        "rate": 24,
+        "once": true
+      }
+    ]
+  },
+  "lyric-long-fits": {
+    "w": 207,
+    "h": 32,
+    "films": []
+  },
+  "ring-nested": {
+    "w": 200,
+    "h": 32,
+    "films": [
+      {
+        "x": 24,
+        "y": 7.75,
+        "w": 14.25,
+        "h": 16.5,
+        "frames": 60,
+        "columns": 60,
+        "rate": 10,
+        "once": true
+      }
+    ]
+  },
+  "ring-none": {
+    "w": 367,
+    "h": 32,
+    "films": [
+      {
+        "x": 62,
+        "y": 9.666666666666666,
+        "w": 242,
+        "h": 13.333333333333334,
+        "frames": 24,
+        "columns": 5,
+        "rate": 4,
+        "once": true
+      }
+    ]
+  },
+  "ring-single": {
+    "w": 188,
+    "h": 32,
+    "films": [
+      {
+        "x": 22,
+        "y": 9.75,
+        "w": 12.25,
+        "h": 12.5,
+        "frames": 60,
+        "columns": 60,
+        "rate": 10,
+        "once": true
+      }
+    ]
+  },
+  "row-left": {
+    "w": 110,
+    "h": 32,
+    "films": []
+  },
+  "row-left-next": {
+    "w": 110,
+    "h": 32,
+    "films": []
+  },
+  "row-right": {
+    "w": 140,
+    "h": 32,
+    "films": [
+      {
+        "x": 59.666666666666664,
+        "y": 9.666666666666666,
+        "w": 18.666666666666668,
+        "h": 12.666666666666666,
+        "frames": 30,
+        "columns": 30,
+        "rate": 15,
+        "once": false
+      }
+    ]
+  },
+  "row-right-next": {
+    "w": 140,
+    "h": 32,
+    "films": [
+      {
+        "x": 59.666666666666664,
+        "y": 9.666666666666666,
+        "w": 18.666666666666668,
+        "h": 12.666666666666666,
+        "frames": 30,
+        "columns": 30,
+        "rate": 15,
+        "once": false
+      }
+    ]
+  },
+  "share-left": {
+    "w": 188,
+    "h": 32,
+    "films": [
+      {
+        "x": 21.75,
+        "y": 9.75,
+        "w": 12.5,
+        "h": 12.5,
+        "frames": 60,
+        "columns": 60,
+        "rate": 10,
+        "once": true
+      }
+    ]
+  },
+  "share-used": {
+    "w": 188,
+    "h": 32,
+    "films": [
+      {
+        "x": 21.75,
+        "y": 9.75,
+        "w": 12.5,
+        "h": 12.5,
+        "frames": 60,
+        "columns": 60,
+        "rate": 10,
+        "once": true
+      }
+    ]
+  },
+  "shelf-2": {
+    "w": 620,
+    "h": 220
+  },
+  "shelf-3": {
+    "w": 620,
+    "h": 220,
+    "films": [
+      {
+        "x": 372.5,
+        "y": 69.5,
+        "w": 228,
+        "h": 45,
+        "frames": 12,
+        "columns": 8,
+        "rate": 5,
+        "once": true
+      }
+    ]
+  },
+  "sing-line": {
+    "w": 560,
+    "h": 200,
+    "films": [
+      {
+        "x": 260.5,
+        "y": 43.5,
+        "w": 257.5,
+        "h": 76,
+        "frames": 24,
+        "columns": 7,
+        "rate": 20,
+        "once": true
+      },
+      {
+        "x": 512.5,
+        "y": 49.5,
+        "w": 28,
+        "h": 14,
+        "frames": 60,
+        "columns": 60,
+        "rate": 30,
+        "once": false
+      },
+      {
+        "x": 33.5,
+        "y": 128.5,
+        "w": 183.5,
+        "h": 21,
+        "frames": 18,
+        "columns": 11,
+        "rate": 4,
+        "once": true
+      }
+    ]
+  },
+  "sing-words": {
+    "w": 560,
+    "h": 200,
+    "films": [
+      {
+        "x": 260.5,
+        "y": 43.5,
+        "w": 257.5,
+        "h": 76,
+        "frames": 90,
+        "columns": 7,
+        "rate": 20,
+        "once": true
+      },
+      {
+        "x": 512.5,
+        "y": 49.5,
+        "w": 28,
+        "h": 14,
+        "frames": 60,
+        "columns": 60,
+        "rate": 30,
+        "once": false
+      },
+      {
+        "x": 33.5,
+        "y": 128.5,
+        "w": 183.5,
+        "h": 21,
+        "frames": 18,
+        "columns": 11,
+        "rate": 4,
+        "once": true
+      }
+    ]
+  },
+  "title-brief": {
+    "w": 160,
+    "h": 32,
+    "films": []
+  },
+  "title-brief-fits": {
+    "w": 128,
+    "h": 32,
+    "films": []
+  },
+  "title-long": {
+    "w": 160,
+    "h": 32,
+    "films": [
+      {
+        "x": 0,
+        "y": 4.666666666666667,
+        "w": 160,
+        "h": 22.666666666666668,
+        "frames": 57,
+        "columns": 8,
+        "rate": 24,
+        "once": true
+      }
+    ]
+  },
+  "title-long-fits": {
+    "w": 180,
+    "h": 32,
+    "films": []
+  },
+  "track-lyric": {
+    "w": 160,
+    "h": 32,
+    "films": []
+  },
+  "track-lyric-next": {
+    "w": 160,
+    "h": 32,
+    "films": []
+  },
+  "track-notice": {
+    "w": 410,
+    "h": 32
+  },
+  "track-title": {
+    "w": 160,
+    "h": 32,
+    "films": []
+  }
+}

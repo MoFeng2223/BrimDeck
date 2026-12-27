@@ -29,9 +29,9 @@ public sealed partial class SettingsWindow
     {
         var dialog = new Window { Owner = this, Title = title, Width = width, SizeToContent = SizeToContent.Height,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, FontFamily = SettingsFont(UiFontRole.Panel),
-            Background = UI.Brush(Surface), Foreground = UI.Brush(TextPrimary) };
+            Background = UI.Brush(Surface), Foreground = UI.Brush(TextPrimary), ResizeMode = ResizeMode.NoResize };
         dialog.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/BrimDeck;component/SettingsResources.xaml", UriKind.Relative) });
-        _palette.Apply(dialog.Resources); Native.SettingsChrome.Apply(dialog); dialog.ResizeMode = ResizeMode.NoResize;
+        _palette.Apply(dialog.Resources); Native.SettingsChrome.Apply(dialog);
         dialog.SourceInitialized += (_, _) => Native.SettingsChrome.SetTheme(dialog, _palette.Dark);
         TextOptions.SetTextFormattingMode(dialog, TextFormattingMode.Display);
         var body = new StackPanel();
@@ -39,8 +39,10 @@ public sealed partial class SettingsWindow
         return new(dialog, body);
     }
 
-    // The window's content: the title with the close button at the top right (Esc closes too), and the body under them.
-    private FrameworkElement SyncDialogFrame(string title, StackPanel body, Action close, FrameworkElement? heading = null)
+    // The window's content: the title with the close button at the top right (Esc closes too), and the body under them. The other
+    // dialogs that only show something (the demonstrations, What's new) have it too. side: the space beside the title and the body;
+    // top: above the close button, which the title is centred on; under: between the title's row and the body.
+    private FrameworkElement SyncDialogFrame(string title, StackPanel body, Action close, FrameworkElement? heading = null, double side = 24, double top = 10, double under = 16)
     {
         var layout = new Grid();
         layout.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -48,18 +50,19 @@ public sealed partial class SettingsWindow
         if (heading is null)
         {
             var text = TextLine(title, 16, TextPrimary, FontWeights.SemiBold);
-            text.Margin = new Thickness(24, 18, 56, 0); text.TextTrimming = TextTrimming.CharacterEllipsis;
-            heading = text;
+            text.TextTrimming = TextTrimming.CharacterEllipsis;
+            // By the letters themselves, not by their line, which holds them about 1 DIP low.
+            heading = new InkCentredText(text) { Height = 32, Margin = new Thickness(side, top, 56, 0), VerticalAlignment = VerticalAlignment.Top };
         }
         // A row of its own is centred on the close button.
-        else { heading.Margin = new Thickness(24, 9, 56, 0); heading.MinHeight = 34; heading.VerticalAlignment = VerticalAlignment.Top; }
+        else { heading.Margin = new Thickness(side, top - 1, 56, 0); heading.MinHeight = 34; heading.VerticalAlignment = VerticalAlignment.Top; }
         layout.Children.Add(heading);
         var button = ActionButton("", close); button.Content = CaptionIcon("close"); button.Style = (Style)FindResource("SettingsCloseButton");
-        button.Width = 32; button.Height = 32; button.Padding = new Thickness(0); button.Margin = new Thickness(0, 10, 10, 0);
+        button.Width = 32; button.Height = 32; button.Padding = new Thickness(0); button.Margin = new Thickness(0, top, top, 0);
         button.HorizontalAlignment = HorizontalAlignment.Right; button.VerticalAlignment = VerticalAlignment.Top; button.IsCancel = true;
         WindowChrome.SetIsHitTestVisibleInChrome(button, true); AutomationProperties.SetName(button, Loc.T("关闭", "Close"));
         layout.Children.Add(button);
-        body.Margin = new Thickness(24, 16, 24, 24);
+        body.Margin = new Thickness(side, under, side, 24);
         Grid.SetRow(body, 1); layout.Children.Add(body);
         var frame = new Border { BorderThickness = new Thickness(1), Child = layout };
         frame.SetResourceReference(Border.BorderBrushProperty, "SettingsBorder");

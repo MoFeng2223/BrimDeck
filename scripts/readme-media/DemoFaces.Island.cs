@@ -1,0 +1,121 @@
+using System.Globalization;
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using BrimDeck;
+using BrimDeck.Core;
+
+namespace ReadmeMedia;
+
+// The pictures of the demonstrations in SettingsDemos.Island.cs (DemoFacesScene).
+internal sealed partial class Renderer
+{
+    private async Task DemoFacesIsland()
+    {
+        // Music joins the row; then the music has gone and the row keeps that width as its own.
+        foreach (var style in new[] { CompactStyle.Notch, CompactStyle.Capsule })
+        {
+            string name = "i-" + style.ToString().ToLowerInvariant(); _settings.Style = style; DemoSong(); Refresh(); await Settle(); double width = DemoWidth; await DemoFilm(name + "-music", 4, 32, 20, DemoBars);
+            DemoMusic(null); _settings.SetCompactAutoWidth(style, false); _settings.SetCompactWidth(style, width); Refresh(); await DemoFace(name + "-loose", 4);
+            await DemoFresh();
+        }
+
+        // Everything the row can show but the readings: wider than every page.
+        DemoSong(); _settings.MusicText = CompactMusicText.Title;
+        _settings.NotchDevices = _settings.NotchTransfer = _settings.NotchAgenda = true; Refresh(); await DemoFilm("i-wide", 3, 32, 20, DemoBars);
+        await DemoFresh();
+
+        // The title's part of the row, without and with the frames that mark what the panel would open on.
+        DemoSong(); _settings.MusicText = CompactMusicText.Title; Refresh(); await DemoFilm("i-parts", 4, 32, 20, DemoBars);
+        object part = Program.Call(_deck, "HoverPartAt", [typeof(double)], ((Rect)Program.Call(_deck, "CompactPartBounds", [typeof(CompactPart)], CompactPart.Music)!) is var at ? at.X + at.Width / 2 - (double)Program.Field(_deck, "_windowOffset")! : 0)!;
+        object groups = part.GetType().GetField("Item1")!.GetValue(part)!; Program.Call(_deck, "ShowHoverFrame", [groups.GetType()], groups);
+        await DemoFilm("i-framed", 4, 32, 20, DemoBars); Program.Call(_deck, "HideHoverFrame", []);
+        await DemoFresh();
+
+        DemoSong(); await DemoPage(DeckPage.Music); DemoVolume(); await DemoFilm("i-music", 2, 32, 20, DemoBars);
+        await DemoFresh();
+        await DemoPage(DeckPage.Weather); await DemoWeather(); await DemoFace("i-weather", 2);
+        await DemoFresh();
+        await DemoSizes();
+    }
+
+    private double DemoWidth => ((FrameworkElement)_deck.FindName("ContentLayer")!).ActualWidth;
+
+    // The song from the same moment whenever its picture is taken.
+    private void DemoSong() => DemoMusic(_track with { PositionAt = DateTimeOffset.UtcNow });
+    // The speaker of a player that plays, at a volume of 60 percent; the invented one has none to read.
+    private void DemoVolume() { Program.SetField(_deck, "_volumeLevel", (float?).6f); Program.Call(_deck, "PaintVolumeIcon", [typeof(float), typeof(bool)], .6f, true); ((UIElement)Program.Field(_deck, "_musicVolume")!).IsEnabled = true; }
+
+    // The equalizers at a moment of a signal that starts over after 1.6 seconds, 75 ms later from bar to bar as the real ones are.
+    private Task DemoBars(double time)
+    {
+        static double Signal(double t) { double turn = t / 1.6 * 2 * Math.PI; return Math.Clamp(.5 + .2 * Math.Sin(turn * 2) + .17 * Math.Sin(turn * 3 + 1.3) + .13 * Math.Sin(turn * 5 + .4), .08, 1); }
+        foreach (var name in new[] { "_musicEqualizer", "_compactEqualizer" })
+        {
+            if (Program.Field(_deck, name) is not { } equalizer) continue;
+            var levels = (double[])Program.Field(equalizer, "_levels")!; for (int i = 0; i < levels.Length; i++) levels[i] = Signal(time - i * .075);
+            Program.SetProperty(equalizer, "Playing", true); Program.Call(equalizer, "Redraw", [typeof(bool)], true);
+        }
+        return Task.CompletedTask;
+    }
+
+    // The usage page at every ten DIPs of being dragged wider and then taller (SettingsDemos.Island's DemoSized), each in the top middle of
+    // a cell as large as the last, on the panel's own black, in as many colors as one byte holds: a third of the size, and no
+    // difference to be seen.
+    private async Task DemoSizes()
+    {
+        const double scale = 2; const int columns = 3;
+        (double W, double H)[] sizes = [.. Enumerable.Range(0, 13).Select(i => (520d + i * 10, 200d)), .. Enumerable.Range(1, 6).Select(i => (640d, 200d + i * 10))];
+        var (most, deep) = sizes[^1]; int w = (int)(most * scale), h = (int)(deep * scale), rows = (sizes.Length + columns - 1) / columns;
+        var drawn = new DrawingVisual();
+        using (var drawing = drawn.RenderOpen())
+        {
+            drawing.DrawRectangle(Brushes.Black, null, new Rect(0, 0, most * columns, deep * rows));
+            for (int i = 0; i < sizes.Length; i++)
+            {
+                (_settings.Width, _settings.Height) = sizes[i]; await DemoPage(DeckPage.Usage); SetSyncRing(.4); await Settle(); await DemoReady(scale);
+                var picture = DemoTake(scale, out var size); if (size != new Size(sizes[i].W, sizes[i].H)) throw new InvalidOperationException($"The panel is {size}, not {sizes[i]}.");
+                drawing.DrawImage(picture, new Rect(i % columns * most + (most - size.Width) / 2, i / columns * deep, size.Width, size.Height));
+            }
+        }
+        var sheet = new RenderTargetBitmap(w * columns, h * rows, 96 * scale, 96 * scale, PixelFormats.Pbgra32); sheet.Render(drawn);
+        var pixels = new int[w * columns * h * rows]; sheet.CopyPixels(pixels, w * columns * 4, 0);
+        var palette = new BitmapPalette(sheet, 256); var near = new Dictionary<int, byte>(); var bytes = new byte[pixels.Length];
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            if (!near.TryGetValue(pixels[i], out byte index))
+            {
+                int r = pixels[i] >> 16 & 255, g = pixels[i] >> 8 & 255, b = pixels[i] & 255, least = int.MaxValue;
+                for (int c = 0; c < palette.Colors.Count; c++) { var color = palette.Colors[c]; int far = (color.R - r) * (color.R - r) + (color.G - g) * (color.G - g) + (color.B - b) * (color.B - b); if (far < least) (least, index) = (far, (byte)c); }
+                near[pixels[i]] = index;
+            }
+            bytes[i] = index;
+        }
+        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(w * columns, h * rows, 96 * scale, 96 * scale, PixelFormats.Indexed8, palette, bytes, w * columns)));
+        using (var stream = File.Create(Path.Combine(output, "i-sizes.png"))) encoder.Save(stream);
+        _faces["i-sizes"] = new { w = most, h = deep, films = new[] { new { x = 0, y = 0, w = most, h = deep, frames = sizes.Length, columns, rate = 0 } } };
+        Console.WriteLine($"i-sizes: {sizes.Length} of {w} x {h} pixels");
+    }
+
+    // The weather page with invented weather that agrees with the collapsed row and the desktop's clock: cloudy, 21 °C, four minutes past
+    // three on 24 November. Nothing is fetched (DemoOffline), and the view takes nothing but this.
+    private async Task DemoWeather()
+    {
+        var view = Program.Field(_deck, "_weatherView")!; var now = new DateTimeOffset(2026, 11, 24, 15, 4, 0, TimeSpan.FromHours(8));
+        Program.SetProperty(view, "Frozen", true); Program.SetProperty(view, "Clock", (Func<DateTimeOffset>)(() => now));
+        Program.SetField(view, "_hourShift", int.MinValue); Program.SetField(view, "_warning", null);
+        // The sample of the weather scene, a day earlier and eight degrees warmer.
+        var sample = SampleWeather(); double warmer = 21 - sample.Current!.Temperature!.Value;
+        static string Before(string time, string form) => DateTime.Parse(time, CultureInfo.InvariantCulture).AddDays(-1).ToString(form, CultureInfo.InvariantCulture);
+        sample.Name = Loc.T("西湖区 · 杭州市 · 浙江省 · 中国", "Mission · San Francisco · California · United States"); sample.Today = "2026-11-24"; if (_english) sample.Sources["Current"] = sample.Sources["Daily"] = "Open-Meteo"; sample.FetchedAt = now.AddMinutes(-4);
+        sample.Current.Temperature = 21; sample.Current.FeelsLike = 21; sample.Current.ObservedAt = now.AddMinutes(-10);
+        foreach (var hour in sample.Hours.Concat(sample.Earlier ?? [])) { hour.Time = Before(hour.Time, "yyyy-MM-ddTHH:mm"); hour.Temperature += warmer; }
+        foreach (var day in sample.Days)
+        {
+            day.Date = Before(day.Date, "yyyy-MM-dd"); day.HighC += warmer; day.LowC += warmer;
+            if (day.Sunrise is { } rise) day.Sunrise = Before(rise, "yyyy-MM-ddTHH:mm"); if (day.Sunset is { } set) day.Sunset = Before(set, "yyyy-MM-ddTHH:mm");
+        }
+        Program.Call(view, "Present", [typeof(WeatherSnapshot), typeof(bool), typeof(bool), typeof(string)], sample, false, false, null); await Settle();
+    }
+}

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Threading;
 using BrimDeck.Core;
@@ -9,34 +10,42 @@ using BrimDeck.Core.Notices;
 namespace BrimDeck;
 
 // The small desktop a demonstration is played on: a wallpaper, up to two windows, the taskbar, the island or its panel, and over
-// them the pointer and what goes with it. Show draws any moment of the way from one step to the next from the two steps alone, so
-// a moment looks the same however it is reached; Play runs through the steps once.
+// them the pointer and what goes with it. Everything on it has its real size and the whole is shown smaller. Show draws any moment
+// of the way from one step to the next from the two steps alone, so a moment looks the same however it is reached; Play runs
+// through the steps once. It is the same for everyone, whatever this BrimDeck and this Windows are set to.
 internal sealed class DemoStage : Border
 {
-    public const double W = 680, H = 340, Taskbar = 28, Desktop = H - Taskbar;
+    // A screen of 1920 by 1080 at 171 percent, with Windows' taskbar.
+    public const double W = 1120, H = 630, Taskbar = 48, Desktop = H - Taskbar;
+    // The widest it is shown.
+    public const double Widest = 880;
 
+    private readonly Canvas _scene;
     private readonly DemoIslandView _island;
-    private readonly DemoWindowView _window, _second;
+    private readonly DemoWindowView _window = new(), _second = new();
     private readonly DemoPointer _pointer;
-    private readonly DemoTaskbar _taskbar;
+    private readonly DemoVolume _volume = new();
+    private readonly DemoTaskbar _taskbar = new();
     private IReadOnlyList<DemoStep> _steps = [];
     private long _began;
     private bool _running, _single;
+    // How far the paused step has come, in seconds.
+    private double _reached;
 
-    public DemoStage(bool dark, string accent, FontFamily font)
+    // tall: Demo.Tall.
+    public DemoStage(double width, double tall = 1)
     {
-        var ink = new DemoInk(dark, accent, font);
-        Width = W; Height = H; IsHitTestVisible = false;
-        var scene = new Canvas { Width = W, Height = H, Clip = SmoothCorners.Outline(new Rect(0, 0, W, H), 8), Background = Wallpaper(dark) };
-        _window = new(ink); _second = new(ink); _taskbar = new(ink); _island = new(); _pointer = new(ink);
-        foreach (UIElement layer in new UIElement[] { _window, _second, _taskbar, _island, _pointer }) scene.Children.Add(layer);
-        Panel.SetZIndex(_taskbar, 20); Panel.SetZIndex(_island, 40); Panel.SetZIndex(_pointer, 90);
-        Child = scene;
+        Width = width; Height = Math.Round(width * H / W * tall); IsHitTestVisible = false;
+        _scene = new Canvas { Width = W, Height = H }; _island = new(); _pointer = new(width / Widest) { Width = Width, Height = Height };
+        foreach (UIElement layer in new UIElement[] { new DemoWallpaper(), _window, _second, _taskbar, _island, _volume }) _scene.Children.Add(layer);
+        Panel.SetZIndex(_taskbar, 20); Panel.SetZIndex(_island, 40); Panel.SetZIndex(_volume, 80);
+        Child = new Canvas { Width = Width, Height = Height, Clip = SmoothCorners.Outline(new Rect(0, 0, Width, Height), 8), Children = { _scene, _pointer } };
         Unloaded += (_, _) => { Stop(); _gone = true; }; Loaded += (_, _) => _gone = false;
     }
 
     public int Index { get; private set; }
     public bool Playing { get; private set; }
+    public bool Paused { get; private set; }
     // The step or whether it plays has changed.
     public event Action? Changed;
 
@@ -67,21 +76,23 @@ internal sealed class DemoStage : Border
     {
         Index = Math.Clamp(index, 0, _steps.Count - 1); Playing = false; _single = true; Begin();
     }
+    // It stays at the moment it has reached, and goes on from there.
     public void Pause()
     {
-        Playing = false; Stop(); Show(Index, _steps[Index].Length); Changed?.Invoke();
+        _reached = System.Diagnostics.Stopwatch.GetElapsedTime(_began).TotalSeconds; Stop(); Paused = true; Changed?.Invoke();
     }
+    public void Resume() { Playing = true; Begin(_reached); }
     public void Stop()
     {
         if (_running) { CompositionTarget.Rendering -= Frame; _running = false; }
-        Playing = false;
+        Playing = Paused = false;
     }
 
-    private void Begin()
+    private void Begin(double at = 0)
     {
-        _began = System.Diagnostics.Stopwatch.GetTimestamp();
+        _began = System.Diagnostics.Stopwatch.GetTimestamp() - (long)(at * System.Diagnostics.Stopwatch.Frequency); Paused = false;
         if (!_running) { CompositionTarget.Rendering += Frame; _running = true; }
-        Draw(0); Changed?.Invoke();
+        Draw(Math.Min(at, _steps[Index].Length)); Changed?.Invoke();
     }
 
     private void Frame(object? sender, EventArgs e)
@@ -99,307 +110,157 @@ internal sealed class DemoStage : Border
     // The moment t seconds into a step.
     public void Show(int index, double t)
     {
+        Index = index;
         var step = _steps[index]; var from = index > 0 ? _steps[index - 1] : step;
         double way = step.Drags ? Soft.InOut.Ease(Math.Clamp((t - .1) / .75, 0, 1)) : Soft.Out.Ease(Math.Clamp(t / .28, 0, 1));
-        _window.Show(from.Window, step.Window, way, t); _second.Show(from.Second, step.Second, way, t);
+        var view = Mix(from.View, step.View, Soft.InOut.Ease(Math.Clamp(t / .5, 0, 1))); double k = Width / view.Width;
+        _scene.RenderTransform = new MatrixTransform(k, 0, 0, k, -view.X * k, -view.Y * k);
+        _taskbar.Show(step.Window, step.Second); _window.Show(from.Window, step.Window, way, t); _second.Show(from.Second, step.Second, way, t);
         Panel.SetZIndex(_window, step.Window switch { { Above: true } => 60, { Full: true } => 30, _ => 10 });
         Panel.SetZIndex(_second, step.Second is { Above: true } ? 61 : 15);
-        // Words that scroll go on over the steps that show them.
+        // What moves in the content goes on over the steps that show it.
         double age = t; for (int i = index - 1; i >= 0 && step.Island.Face is { } face && _steps[i].Island.Face?.Key == face.Key; i--) age += _steps[i].Length;
-        var now = _island.Show(from.Island, step.Island, step.Drags ? way : null, t, age);
-        _pointer.Show(from, step, now, step.Drags ? way : null, t);
+        _island.Show(from.Island, step.Island, step.Drags ? way : null, t, age);
+        _volume.Show(from.Volume, step.Volume, t);
+        _pointer.Show(from, step, view, step.Drags ? way : null, t);
     }
-
-    private static DrawingBrush Wallpaper(bool dark)
-    {
-        var drawing = new DrawingGroup();
-        using (var context = drawing.Open())
-        {
-            context.DrawRectangle(Slope(dark ? "#46586B" : "#8FA8BE", dark ? "#1E2834" : "#BCCDDA", new Point(0, 0), new Point(1, 1)), null, new Rect(0, 0, W, H));
-            context.DrawGeometry(Slope(dark ? "#3A4C5F" : "#A3B9CB", dark ? "#26323F" : "#C6D5E0", new Point(0, 0), new Point(.8, 1)), null, Geometry.Parse("M0,250 C120,170 230,262 360,176 C480,98 560,150 680,70 V340 H0Z"));
-            context.DrawGeometry(Slope(dark ? "#2F4052" : "#B4C7D6", dark ? "#1B2530" : "#D3DFE8", new Point(0, 0), new Point(1, 1)), null, Geometry.Parse("M0,306 C140,236 250,300 380,250 C500,204 590,226 680,170 V340 H0Z"));
-        }
-        var brush = new DrawingBrush(drawing) { Viewbox = new Rect(0, 0, W, H), ViewboxUnits = BrushMappingMode.Absolute, Stretch = Stretch.Fill }; brush.Freeze();
-        return brush;
-    }
-    private static LinearGradientBrush Slope(string from, string to, Point start, Point end) => new((Color)ColorConverter.ConvertFromString(from), (Color)ColorConverter.ConvertFromString(to), start, end);
 
     internal static double Mix(double from, double to, double share) => from + (to - from) * share;
-    internal static Rect Mix(Rect from, Rect to, double share) => new(Mix(from.X, to.X, share), Mix(from.Y, to.Y, share), Mix(from.Width, to.Width, share), Mix(from.Height, to.Height, share));
+    internal static Rect Mix(Rect from, Rect to, double share) => new(Mix(from.X, to.X, share), Mix(from.Y, to.Y, share), Math.Max(0, Mix(from.Width, to.Width, share)), Math.Max(0, Mix(from.Height, to.Height, share)));
 }
 
-// The colors of the desktop around the island, which belongs to Windows and not to the panel's theme.
-internal sealed class DemoInk(bool dark, string accent, FontFamily font)
-{
-    public bool Dark => dark;
-    public Brush Accent { get; } = UI.Brush(accent);
-    public Brush Paper { get; } = UI.Brush(dark ? "#2A2C32" : "#FCFCFD");
-    public Brush Bar { get; } = UI.Brush(dark ? "#363941" : "#E9EDF2");
-    public Brush Edge { get; } = UI.Brush(dark ? "#4A4E58" : "#BCC6D1");
-    public Brush Text { get; } = UI.Brush(dark ? "#ECEDF1" : "#24272E");
-    public Brush Quiet { get; } = UI.Brush(dark ? "#A6AAB4" : "#5E6470");
-    public Brush Lines { get; } = UI.Brush(dark ? "#434751" : "#DDE2E9");
-    public Brush Tray { get; } = UI.Brush(dark ? "#EE20242B" : "#EEF1F4F8");
-    public Brush Icons { get; } = UI.Brush(dark ? "#6B7280" : "#A3AFBD");
-    public Brush Shade { get; } = UI.Brush("#0B000000");
-    private readonly Typeface _plain = new(font, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), _bold = new(font, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
-
-    public double Write(DrawingContext drawing, Visual owner, string text, double size, Brush brush, double x, double middle, bool bold = false)
-        => CompactText.Draw(drawing, owner, text, bold ? _bold : _plain, size, brush, x, middle, VisualTreeHelper.GetDpi(owner).PixelsPerDip);
-    public double Wide(Visual owner, string text, double size, bool bold = false) => CompactText.Width(text, bold ? _bold : _plain, size, VisualTreeHelper.GetDpi(owner).PixelsPerDip);
-
-    // A box that floats over the desktop, with a soft shadow.
-    public void Card(DrawingContext drawing, Rect box, double radius)
-    {
-        for (int i = 4; i >= 1; i--) { var around = box; around.Inflate(i * 1.5, i * 1.5); around.Offset(0, 2); drawing.DrawRoundedRectangle(Shade, null, around, radius + i * 1.5, radius + i * 1.5); }
-        drawing.DrawRoundedRectangle(Paper, new Pen(Edge, 1), Rect.Inflate(box, -.5, -.5), radius, radius);
-    }
-}
-
-internal sealed class DemoTaskbar : RasterTextElement
-{
-    private readonly DemoInk _ink;
-    public DemoTaskbar(DemoInk ink) { _ink = ink; Width = DemoStage.W; Height = DemoStage.Taskbar; Canvas.SetTop(this, DemoStage.Desktop); }
-
-    protected override void OnRender(DrawingContext drawing)
-    {
-        drawing.DrawRectangle(_ink.Tray, null, new Rect(0, 0, Width, Height));
-        drawing.DrawRectangle(_ink.Edge, null, new Rect(0, 0, Width, .5));
-        for (int i = 0; i < 5; i++)
-        {
-            double x = Width / 2 - 61 + i * 26;
-            if (i == 0) { foreach (var (dx, dy) in new[] { (0d, 0d), (8.5, 0), (0, 8.5), (8.5, 8.5) }) drawing.DrawRoundedRectangle(_ink.Accent, null, new Rect(x + dx, 6 + dy, 7.5, 7.5), 1, 1); }
-            else drawing.DrawRoundedRectangle(_ink.Icons, null, new Rect(x, 6, 16, 16), 4, 4);
-        }
-        _ink.Write(drawing, this, "15:04", 11, _ink.Text, Width - 14 - _ink.Wide(this, "15:04", 11), Height / 2);
-    }
-}
-
-// A window on the desktop. It glides from its place at one step to its place at the next, and fades where it opens or closes.
-internal sealed class DemoWindowView : RasterTextElement
-{
-    private readonly DemoInk _ink;
-    private DemoWindow? _shown;
-    private double _bar = DemoWindow.Bar, _hit;
-    public DemoWindowView(DemoInk ink) { _ink = ink; IsHitTestVisible = false; Visibility = Visibility.Collapsed; }
-
-    public void Show(DemoWindow? from, DemoWindow? to, double way, double t)
-    {
-        bool opens = from is null || to is null;
-        var window = to ?? from;
-        double shown = to is null ? from is null ? 0 : 1 - Math.Clamp(t / .16, 0, 1) : opens ? Math.Clamp(t / .2, 0, 1) : 1;
-        if (window is null || shown <= 0) { Visibility = Visibility.Collapsed; _shown = null; return; }
-        Visibility = Visibility.Visible; Opacity = shown;
-        var box = opens ? window.Box : DemoStage.Mix(from!.Box, to!.Box, way);
-        double bar = DemoStage.Mix((opens ? window : from!).Full ? 0 : DemoWindow.Bar, window.Full ? 0 : DemoWindow.Bar, way), hit = window.Hit ? Math.Clamp((t - .15) / .12, 0, 1) : 0;
-        Canvas.SetLeft(this, box.X); Canvas.SetTop(this, box.Y);
-        if (window == _shown && bar == _bar && hit == _hit && Width == box.Width && Height == box.Height) return;
-        _shown = window; _bar = bar; _hit = hit; Width = box.Width; Height = box.Height; InvalidateVisual();
-    }
-
-    protected override void OnRender(DrawingContext drawing)
-    {
-        if (_shown is not { } window) return;
-        double w = Width, h = Height; bool maximized = w >= DemoStage.W - .5; double radius = maximized ? 0 : 8;
-        var all = new Rect(0, 0, w, h);
-        if (maximized) drawing.DrawRectangle(_ink.Paper, null, all); else _ink.Card(drawing, all, radius);
-        drawing.PushClip(new RectangleGeometry(maximized ? all : Rect.Inflate(all, -1, -1), Math.Max(0, radius - 1), Math.Max(0, radius - 1)));
-        drawing.DrawRectangle(_ink.Bar, null, new Rect(0, 0, w, _bar));
-        if (_bar > 18)
-        {
-            _ink.Write(drawing, this, window.Title, 12, _ink.Text, 12, _bar / 2);
-            var pen = new Pen(_ink.Quiet, 1); double middle = Math.Round(_bar / 2) + .5;
-            if (window.Kind != DemoWindowKind.Settings)
-            {
-                drawing.DrawLine(pen, new Point(w - 72, middle), new Point(w - 63, middle));
-                drawing.DrawRectangle(null, pen, new Rect(Math.Round(w - 47) + .5, middle - 4, 8, 8));
-            }
-            drawing.DrawLine(pen, new Point(w - 22, middle - 4), new Point(w - 14, middle + 4)); drawing.DrawLine(pen, new Point(w - 14, middle - 4), new Point(w - 22, middle + 4));
-        }
-        Content(drawing, window, new Rect(0, _bar, w, Math.Max(0, h - _bar)));
-        drawing.Pop();
-        if (_hit > 0) { drawing.PushOpacity(_hit); drawing.DrawRoundedRectangle(null, new Pen(_ink.Accent, 3), Rect.Inflate(all, -1.5, -1.5), radius, radius); drawing.Pop(); }
-    }
-
-    private void Content(DrawingContext drawing, DemoWindow window, Rect area)
-    {
-        void Line(double y, double share, Brush? brush = null) => drawing.DrawRoundedRectangle(brush ?? _ink.Lines, null, new Rect(area.X + 18, area.Y + y, Math.Max(0, area.Width - 36) * share, 7), 3.5, 3.5);
-        switch (window.Kind)
-        {
-            case DemoWindowKind.Video:
-            {
-                drawing.DrawRectangle(new LinearGradientBrush(Color.FromRgb(0x2B, 0x3A, 0x55), Color.FromRgb(0xC9, 0x82, 0x6B), 90), null, area);
-                drawing.DrawEllipse(UI.Brush("#F2C48A"), null, new Point(area.X + area.Width * .68, area.Y + area.Height * .58), area.Height * .1, area.Height * .1);
-                Hills(drawing, area, "#3A3550", .66); Hills(drawing, area, "#221F33", .8);
-                double y = area.Bottom - 14;
-                drawing.DrawRoundedRectangle(UI.Brush("#55FFFFFF"), null, new Rect(area.X + 16, y, area.Width - 32, 3), 1.5, 1.5);
-                drawing.DrawRoundedRectangle(UI.Brush("#FFFFFF"), null, new Rect(area.X + 16, y, (area.Width - 32) * .36, 3), 1.5, 1.5);
-                break;
-            }
-            case DemoWindowKind.Folder:
-                for (int i = 0; i < window.Files; i++) File(drawing, new Point(area.X + 24 + i * 52, area.Y + 20));
-                break;
-            case DemoWindowKind.Settings:
-            {
-                string row = Loc.T("立即置顶一次", "Raise once"), act = Loc.T("置顶", "Raise");
-                double wide = _ink.Wide(this, act, 12) + 24, middle = area.Y + area.Height / 2;
-                _ink.Write(drawing, this, row, 12.5, _ink.Text, 16, middle);
-                drawing.DrawRoundedRectangle(_ink.Paper, new Pen(_ink.Edge, 1), new Rect(area.Right - 16 - wide, middle - 14, wide, 28), 6, 6);
-                _ink.Write(drawing, this, act, 12, _ink.Text, area.Right - 16 - wide + 12, middle);
-                break;
-            }
-            case DemoWindowKind.Chat:
-            {
-                drawing.DrawRectangle(_ink.Bar, null, new Rect(area.X, area.Y, 96, area.Height));
-                for (int i = 0; i < 3; i++) { drawing.DrawEllipse(i == 0 ? _ink.Accent : _ink.Lines, null, new Point(area.X + 22, area.Y + 26 + i * 38), 10, 10); drawing.DrawRoundedRectangle(_ink.Lines, null, new Rect(area.X + 40, area.Y + 22 + i * 38, 42, 7), 3.5, 3.5); }
-                string said = DemoFaces.Said; double wide = _ink.Wide(this, said, 12.5);
-                drawing.DrawRoundedRectangle(_ink.Bar, null, new Rect(area.X + 112, area.Y + 18, wide + 24, 32), 8, 8);
-                _ink.Write(drawing, this, said, 12.5, _ink.Text, area.X + 124, area.Y + 34);
-                break;
-            }
-            default:
-                Line(20, .7); Line(40, .9); Line(60, .55); Line(92, .82); Line(112, .64); Line(132, .9); Line(164, .74); Line(184, .5);
-                break;
-        }
-    }
-
-    private static void Hills(DrawingContext drawing, Rect area, string color, double from)
-    {
-        var shape = new StreamGeometry();
-        using (var path = shape.Open())
-        {
-            Point At(double x, double y) => new(area.X + area.Width * x, area.Y + area.Height * y);
-            path.BeginFigure(At(0, from + .06), true, true);
-            path.BezierTo(At(.2, from - .16), At(.34, from + .12), At(.5, from), true, false); path.BezierTo(At(.68, from - .12), At(.8, from + .1), At(1, from - .04), true, false);
-            path.LineTo(At(1, 1), true, false); path.LineTo(At(0, 1), true, false);
-        }
-        shape.Freeze(); drawing.DrawGeometry(UI.Brush(color), null, shape);
-    }
-
-    // A file's page, 28 by 34 from its top left corner.
-    public static void File(DrawingContext drawing, Point at)
-    {
-        drawing.PushTransform(new TranslateTransform(at.X, at.Y));
-        drawing.DrawGeometry(UI.Brush("#FFFFFF"), new Pen(UI.Brush("#8A97A6"), 1.2) { LineJoin = PenLineJoin.Round }, Page);
-        drawing.DrawGeometry(null, new Pen(UI.Brush("#8A97A6"), 1.2) { LineJoin = PenLineJoin.Round }, Fold);
-        for (int i = 0; i < 3; i++) drawing.DrawRoundedRectangle(UI.Brush("#6FA0F2"), null, new Rect(6, 15 + i * 5, i == 2 ? 10 : 16, 2), 1, 1);
-        drawing.Pop();
-    }
-    private static readonly Geometry Page = Frozen("M3,0 H18 L28,10 V31 A3,3 0 0 1 25,34 H3 A3,3 0 0 1 0,31 V3 A3,3 0 0 1 3,0Z"), Fold = Frozen("M18,0 V7 A3,3 0 0 0 21,10 H28");
-    internal static Geometry Frozen(string data) { var shape = Geometry.Parse(data); shape.Freeze(); return shape; }
-}
-
-// What the island is at one moment, for what is drawn around it.
-internal readonly record struct DemoPose(Rect Box, double Shoulder, double Near, double Far);
-
-// The island or its panel, drawn with the panel's own surface, rim and shadow (IslandBorder) and a notice's own ripples, light and
-// spring (IslandLiquid, NoticeRebound), here at the demonstration's size.
+// The island or its panel: its content's pictures inside the panel's own surface, rim and shadow (IslandBorder), changing its form
+// on the panel's own tracks and curves (MainWindow.LayoutExpansion), with the panel's own grips and move mode (ResizeGripLayer) and a notice's
+// ripples, light and spring (IslandLiquid, NoticeRebound).
 internal sealed class DemoIslandView : Canvas
 {
+    // BrimDeck's default theme, whatever theme is chosen.
+    public static readonly PanelLook Look = PanelLook.Of(PanelThemes.Resolve(PanelThemes.BuiltIn(PanelThemes.Dark)!));
+
     private readonly Canvas _shadow = new(), _faces = new();
     private readonly IslandBorder _cast = new() { Inset = 1, MaterialOpacity = 1 }, _body = new() { MaterialOpacity = 1 };
-    private readonly DemoNoticeLight _wide = new(true), _core = new(false);
+    private readonly DemoNoticeLight _light = new();
     private readonly DemoNoticeLiquid _liquid = new();
-    private readonly DemoMoveMark _mark = new();
+    private readonly ResizeGripLayer _grips = new();
     private readonly Dictionary<string, FrameworkElement> _made = [];
 
     public DemoIslandView()
     {
-        IsHitTestVisible = false;
-        var glow = new DropShadowEffect { Direction = 270 }; PanelTheme.Dress(glow); glow.Freeze(); _shadow.Effect = glow; _shadow.Children.Add(_cast);
-        PanelTheme.Dress(_cast); PanelTheme.Dress(_body);
-        _wide.Effect = new BlurEffect { Radius = 16, KernelType = KernelType.Gaussian }; _core.Effect = new BlurEffect { Radius = 5, KernelType = KernelType.Gaussian };
-        PanelTheme.Text(_faces);
-        foreach (UIElement layer in new UIElement[] { _shadow, _wide, _core, _body, _liquid, _faces, _mark }) Children.Add(layer);
+        IsHitTestVisible = false; PanelLook.Set(this, Look);
+        var glow = new DropShadowEffect { Direction = 270 }; Look.Dress(glow); glow.Freeze(); _shadow.Effect = glow; _shadow.Children.Add(_cast);
+        Look.Dress(_cast); Look.Dress(_body);
+        foreach (UIElement layer in new UIElement[] { _shadow, _light, _body, _liquid, _faces, _grips }) Children.Add(layer);
     }
 
     // The faces of another choice, whose keys may stand for other content.
     public void Forget() { _faces.Children.Clear(); _made.Clear(); }
 
+    // The default opening, one asked for by a shortcut, and the shares of it that closing and turning into another form take.
+    private const double Opening = .36, Morphing = Opening * 1.3;
+    private static readonly double Closing = PanelMotion.Length(360, closing: true, keyboard: false) / 1000d, ByKeys = PanelMotion.Length(360, closing: false, keyboard: true) / 1000d;
+
     // dragged: how far a drag has come, which the island then follows. age: how long the content has been showing.
-    public DemoPose Show(DemoIsland from, DemoIsland to, double? dragged, double t, double age)
+    public void Show(DemoIsland from, DemoIsland to, double? dragged, double t, double age)
     {
-        double arrive = to.Open && !from.Open ? .4 : .3, way = dragged ?? Soft.Out.Ease(Math.Clamp(t / arrive, 0, 1));
+        bool opens = to.Open && !from.Open, closes = from.Open && !to.Open, reshapes = from.Open && to.Open, morphs = !from.Open && !to.Open && from.Style != to.Style;
+        double length = opens && to.ByKeys ? ByKeys : opens || reshapes ? Opening : closes ? Closing : morphs ? Morphing : Opening;
+        double On(double start, double end, IEasingFunction ease) => dragged ?? ease.Ease(Math.Clamp((t / length - start) / (end - start), 0, 1));
+
+        double way = opens ? On(0, 1, to.ByKeys ? Soft.Out : Soft.Bounce) : closes ? On(PanelMotion.CloseSurfaceDelay, to.IsLine ? .92 : 1, Soft.Drawer) : morphs ? On(0, 1, Soft.Follow) : On(0, 1, Soft.InOut);
         var box = DemoStage.Mix(from.Box, to.Box, way);
-        if (to.Springs || from.Springs && !to.Open)
+        bool rebounds = from.Notice == NoticeShapeMotion.Rebound && to.Notice is null && !to.Open;
+        if (to.Springs || rebounds)
         {
-            double wide = (to.Springs ? NoticeRebound.Enter(from.Box.Width, to.Box.Width, 0, DemoIsland.Share) : NoticeRebound.Return(from.Box.Width, to.Box.Width, 0, DemoIsland.Share)).At(t).Width;
+            double wide = (to.Springs ? NoticeRebound.Enter(from.Box.Width, to.Box.Width, 0, 1) : NoticeRebound.Return(from.Box.Width, to.Box.Width, 0, 1)).At(t).Width;
             box = new Rect(to.Box.X + (to.Box.Width - wide) / 2, to.Box.Y, wide, to.Box.Height);
         }
-        if (to.Pulse) box.Inflate(NoticeRebound.PulseDip * DemoIsland.Share * NoticeRebound.PulseAt(t), 0);
-        double shoulder = DemoStage.Mix(from.Shoulder, to.Shoulder, way), near = DemoStage.Mix(from.Near, to.Near, way), far = DemoStage.Mix(from.Far, to.Far, way);
-        // A line and what it becomes: the shape takes the surface's color as soon as it is thicker than a line.
-        double thread = DemoStage.Mix(from.Style == CompactStyle.Line && !from.Open ? 1 : 0, to.Style == CompactStyle.Line && !to.Open ? 1 : 0, Math.Clamp(way * 2, 0, 1));
+        if (to.Pulse) box.Inflate(NoticeRebound.PulseDip * NoticeRebound.PulseAt(t), 0);
+        // Between forms the corners turn early, and the shoulders and the round top take turns.
+        bool flares = morphs && to.Shoulder > 0, folds = morphs && !flares && from.Shoulder > 0;
+        double turned = folds ? On(.3, .7, Soft.Out) : morphs ? On(0, .4, Soft.Out) : opens ? On(0, 1, Soft.Out) : Math.Clamp(way, 0, 1);
+        double shoulder = Math.Max(0, DemoStage.Mix(from.Shoulder, to.Shoulder, flares ? On(.4, 1, Soft.Follow) : folds ? On(0, .3, Soft.Follow) : turned));
+        double near = DemoStage.Mix(from.Near, to.Near, turned), far = DemoStage.Mix(from.Far, to.Far, turned);
+        // The indicator's color shows only at the line's size, and its surface has no rim.
+        double line = to.IsLine ? from.IsLine ? 1 : morphs ? On(.65, 1, Soft.InOut) : On(.85, 1, Soft.InOut) : 0;
+        double rim = to.IsLine ? from.IsLine ? 0 : 1 - On(.2, .7, Soft.Out) : from.IsLine ? On(.2, .5, Soft.Out) : 1;
+        // For a notice the indicator becomes the notch or the capsule and goes back on a way of its own.
+        bool pops = to.Forms || from.Notice is not null && !from.IsLine && to.IsLine;
+        if (pops) { (box, shoulder, near, far, line) = DemoNoticeMotion.Between(from, to, t); rim = 1 - line; }
         Opacity = DemoStage.Mix(from.Opacity, to.Opacity, Math.Clamp(t / .22, 0, 1));
         Visibility = Opacity > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-        bool line = to.Style == CompactStyle.Line && !to.Open;
-        var color = Blend(PanelTheme.ColorOf("surface"), PanelTheme.ColorOf("indicator"), thread);
-        if (line && to.Light is { } lit) color = Blend(color, lit, IslandLiquid.BreathAt(t) * .85);
+        var color = Blend(Look.ColorOf("surface"), Look.ColorOf("indicator"), line);
+        if (to.IsLine && to.Light is { } lit) color = Blend(color, DemoNoticeLight.OnLine(lit), IslandLiquid.BreathAt(t - to.EffectsAt) * .85);
         var frame = Frame(to.Edge, box);
-        double across = to.Upright ? box.Height : box.Width, deep = to.Upright ? box.Width : box.Height;
         // In a frame whose top is the edge the island hangs from.
         var corners = new CornerRadius(near, near, far, far);
         foreach (var shape in new[] { _cast, _body })
         {
-            shape.Width = across; shape.Height = deep; shape.ShoulderRadius = shoulder; shape.CornerRadius = corners; shape.RenderTransform = frame;
-            shape.MaterialOpacity = 1 - thread; shape.Background = Solid(color);
+            shape.Width = box.Width; shape.Height = box.Height; shape.ShoulderRadius = shoulder; shape.CornerRadius = corners; shape.RenderTransform = frame;
+            shape.MaterialOpacity = rim; shape.Background = Solid(color);
         }
-        _shadow.Visibility = line ? Visibility.Collapsed : Visibility.Visible;
+        // Only the collapsed notch and capsule cast a shadow.
+        static double Casts(DemoIsland island) => island.Open || island.IsLine ? 0 : 1;
+        _shadow.Opacity = DemoStage.Mix(Casts(from), Casts(to), opens ? On(0, .3, Soft.Out) : morphs ? On(.2, .9, Soft.Out) : On(.5, 1, Soft.Out));
 
-        double since = t - to.EffectsAt; _wide.Show(to, since); _core.Show(to, since); _liquid.Show(to, since);
-        var outline = IslandBorder.BuildOutline(across, deep, shoulder, corners).Clone(); outline.Transform = frame; outline.Freeze();
+        if (pops) _shadow.Opacity = to.Forms ? Math.Clamp((t - DemoNoticeMotion.Popup) / .1, 0, 1) : 0;
+
+        double since = t - to.EffectsAt; _light.Show(to, box, since); _liquid.Show(to, box, since);
+        var outline = IslandBorder.BuildOutline(box.Width, box.Height, shoulder, corners).Clone(); var here = outline.Clone(); outline.Transform = frame; outline.Freeze();
         _faces.Clip = outline;
-        Faces(from, to, box, t, age);
-        _mark.Show(to.Moving ? outline : null, box, from.Moving ? 1 : Math.Clamp(t / .15, 0, 1));
-        return new(box, shoulder, near, far);
+        Faces(from, to, box, On, t, age);
+        Grips(from, to, here, box, t);
     }
 
     // From a frame whose top edge is the screen's edge to where the island is.
     private static MatrixTransform Frame(ScreenEdge edge, Rect box)
     {
-        var frame = new MatrixTransform(edge switch
-        {
-            ScreenEdge.Bottom => new Matrix(1, 0, 0, -1, box.X, box.Bottom), ScreenEdge.Left => new Matrix(0, 1, 1, 0, box.X, box.Y),
-            ScreenEdge.Right => new Matrix(0, 1, -1, 0, box.Right, box.Y), _ => new Matrix(1, 0, 0, 1, box.X, box.Y)
-        });
+        var frame = new MatrixTransform(edge == ScreenEdge.Bottom ? new Matrix(1, 0, 0, -1, box.X, box.Bottom) : new Matrix(1, 0, 0, 1, box.X, box.Y));
         frame.Freeze(); return frame;
     }
 
-    private void Faces(DemoIsland from, DemoIsland to, Rect box, double t, double age)
+    private void Faces(DemoIsland from, DemoIsland to, Rect box, Func<double, double, IEasingFunction, double> on, double t, double age)
     {
         bool same = from.Face?.Key == to.Face?.Key;
-        foreach (var made in _made.Values) made.Visibility = Visibility.Hidden;
-        // The old content leaves first; the new one fades in once the island has begun to take its new shape.
-        if (!same && from.Face is { } old && t < .12) Place(old, from, from.Box.Size, box, 1 - t / .12, t, null);
-        if (to.Face is { } face) Place(face, to, same ? box.Size : to.Box.Size, box, same ? 1 : Math.Clamp((t - .08) / .2, 0, 1), t, age);
+        foreach (var made in _made.Values) { made.Visibility = Visibility.Hidden; (made as DemoPicture)?.Turn(1, 0, 1, 0); }
+        if (same) { if (to.Face is { } kept) Place(kept, to, box, 1, 1, t, age); return; }
+        // Another page of the open panel takes over as PageHandover has it: the header stays, spread over the panel's width, the old page
+        // leaves to the left, shrinking to the new page's size, and the new one comes from the right.
+        if (from.Open && to.Open && from.Face is { } before && to.Face is { } after && Made(before) is DemoPicture leaving && Made(after) is DemoPicture arriving)
+        {
+            double gone = Soft.Follow.Ease(Math.Clamp(t / .2, 0, 1)), here = Soft.Follow.Ease(Math.Clamp(t / (Soft.Short / 1000d), 0, 1)), fit = Math.Min(1, Math.Min(after.Size.Width / before.Size.Width, after.Size.Height / before.Size.Height));
+            leaving.Turn(1 - gone, -PageHandover.Travel * gone, DemoStage.Mix(1, fit, gone), null); arriving.Turn(here, PageHandover.Travel * (1 - here), 1, (box.Width - after.Size.Width) / 2);
+            if (gone < 1) Place(before, from, box, 1, 1, t, null); Place(after, to, box, 1, 1, t, age);
+            return;
+        }
+        bool opens = to.Open && !from.Open, closes = from.Open && !to.Open, morphs = !from.Open && !to.Open && from.Style != to.Style;
+        // The tracks of the panel: the collapsed row leaves quickly and the page follows the surface; closing, the page leaves first and
+        // the row lands last.
+        double leaves = opens ? on(0, .15, Soft.Out) : closes ? on(0, .3, Soft.Out) : to.IsLine ? on(0, .35, Soft.Out) : morphs ? 1 : on(0, .3, Soft.Out);
+        double comes = opens ? on(.12, .8, Soft.Out) : closes ? on(.62, 1, Soft.Out) : morphs ? on(.55, 1, Soft.Out) : on(.15, .7, Soft.Out);
+        // A notice's words and the island's own take turns, by their opacity alone.
+        bool notice = from.Notice is not null || to.Notice is not null;
+        if (notice) (leaves, comes) = opens ? (1, comes) : DemoNoticeMotion.Turns(from, to, t);
+        if (from.Face is { } old && leaves < 1) Place(old, from, box, 1 - leaves, from.Open || notice ? 1 : DemoStage.Mix(1, Soft.Shrunk, leaves), t, null);
+        if (to.Face is { } face) Place(face, to, box, comes, to.Open || notice || !closes && !morphs ? 1 : DemoStage.Mix(Soft.Shrunk, 1, comes), t, age);
     }
 
     private FrameworkElement Made(DemoFace face)
     {
-        if (!_made.TryGetValue(face.Key, out var element)) { _made[face.Key] = element = face.Make(); _faces.Children.Add(element); }
+        if (!_made.TryGetValue(face.Key, out var element)) { _made[face.Key] = element = face.Make(); element.Width = face.Size.Width; element.Height = face.Size.Height; _faces.Children.Add(element); }
         return element;
     }
-    public void Prepare(DemoIsland island)
-    {
-        if (island.Face is not { } face || _made.ContainsKey(face.Key)) return;
-        var element = Made(face); element.Visibility = Visibility.Hidden; element.Width = island.Box.Width; element.Height = island.Box.Height;
-    }
+    public void Prepare(DemoIsland island) { if (island.Face is { } face && !_made.ContainsKey(face.Key)) Made(face).Visibility = Visibility.Hidden; }
 
-    private void Place(DemoFace face, DemoIsland island, Size size, Rect box, double shown, double t, double? age)
+    private void Place(DemoFace face, DemoIsland island, Rect box, double shown, double scale, double t, double? age)
     {
-        var element = Made(face);
+        var element = Made(face); var size = face.Size;
         element.Visibility = shown > 0 ? Visibility.Visible : Visibility.Hidden; element.Opacity = shown;
-        element.Width = size.Width; element.Height = size.Height;
-        // Against the edge the island hangs from, and in its middle along it.
-        double x = island.Edge switch { ScreenEdge.Left => box.X, ScreenEdge.Right => box.Right - size.Width, _ => box.X + (box.Width - size.Width) / 2 };
-        double y = island.Edge switch { ScreenEdge.Bottom => box.Bottom - size.Height, ScreenEdge.Top => box.Y, _ => box.Y + (box.Height - size.Height) / 2 };
-        SetLeft(element, x); SetTop(element, y);
-        foreach (var part in Within(element))
-        {
-            if (part is IDemoLive live && age is { } since) live.At(since);
-            if (part is DemoPartFrame frame) frame.Opacity = !island.Frames ? 0 : age is null ? 1 : Math.Clamp((t - .28) / .14, 0, 1);
-        }
+        // Against the edge the island hangs from, and in its middle along it; the collapsed row in the middle both ways.
+        double x = box.X + (box.Width - size.Width) / 2, y = !island.Open ? box.Y + (box.Height - size.Height) / 2 : island.Edge == ScreenEdge.Bottom ? box.Bottom - size.Height : box.Y;
+        SetLeft(element, x); SetTop(element, y); (element as IDemoFitted)?.Fit(box.Size);
+        element.RenderTransform = scale == 1 ? Transform.Identity : new ScaleTransform(scale, scale, size.Width / 2, size.Height / 2);
+        if (age is { } since) foreach (var part in Within(element)) if (part is IDemoLive live) live.At(since);
     }
     private static IEnumerable<DependencyObject> Within(DependencyObject root)
     {
@@ -407,255 +268,140 @@ internal sealed class DemoIslandView : Canvas
         foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>()) foreach (var below in Within(child)) yield return below;
     }
 
+    private void Grips(DemoIsland from, DemoIsland to, Geometry outline, Rect box, double t)
+    {
+        var place = new DipRect(box.X, box.Y, box.Width, box.Height);
+        if (to.Moving) { _grips.PoseMove(place, outline, to.Hangs, from.Moving ? 1 : Math.Clamp(t / Eased.Hover, 0, 1)); return; }
+        // Once the pointer has come to them.
+        double shown = to.Grip == DemoGrip.None ? 0 : from.Grip != DemoGrip.None ? 1 : Math.Clamp((t - DemoPointer.Travel * .7) / Eased.Hover, 0, 1);
+        double turned = Math.Clamp((t - DemoPointer.Travel * .7) / Eased.Hover, 0, 1);
+        double Lit(DemoGrip grip) => DemoStage.Mix(from.Grip == grip ? 1 : 0, to.Grip == grip ? 1 : 0, turned);
+        _grips.Pose(to.Open ? ResizeGripLayer.Form.Panel : ResizeGripLayer.Form.Compact, place, PanelHeader.ToolbarFor(to.Box.Height), to.Far, to.IsLine, to.Grip == DemoGrip.End ? 0 : shown, Lit(DemoGrip.Right) + (to.Open ? 0 : Lit(DemoGrip.End)), Lit(DemoGrip.Bottom), to.Sized ? $"{box.Width:0} × {box.Height:0}" : "");
+    }
+
     internal static Color Blend(Color from, Color to, double share) => Color.FromArgb((byte)Math.Round(from.A + (to.A - from.A) * share), (byte)Math.Round(from.R + (to.R - from.R) * share),
         (byte)Math.Round(from.G + (to.G - from.G) * share), (byte)Math.Round(from.B + (to.B - from.B) * share));
     internal static SolidColorBrush Solid(Color color) { var brush = new SolidColorBrush(color); brush.Freeze(); return brush; }
 }
 
-// A notice's light around the island, brightest over its middle: a wide soft layer and a bright one close to the edge. The line's
-// is a bloom that breathes with it.
-internal sealed class DemoNoticeLight(bool wide) : FrameworkElement
+// The pointer, its clicks, and what else lies over everything: what it carries, the shortcut pressed and the lines beside an
+// enlarged island. They keep their size however close the desktop is shown. unit: how large the stage is against its widest.
+internal sealed class DemoPointer(double unit) : FrameworkElement
 {
-    private DemoIsland? _shown;
-    public void Show(DemoIsland island, double t)
-    {
-        bool line = island.Style == CompactStyle.Line;
-        double lit = island.Light is null ? 0 : line ? IslandLiquid.BreathAt(t) * .8 : IslandLiquid.GlowAt(t);
-        Visibility = lit > 0 ? Visibility.Visible : Visibility.Collapsed; Opacity = lit;
-        if (lit > 0 && island != _shown) { _shown = island; InvalidateVisual(); }
-    }
-
-    protected override void OnRender(DrawingContext drawing)
-    {
-        if (_shown is not { Light: { } color } island) return;
-        var box = island.Box; double k = DemoIsland.Share * island.Scale;
-        if (island.Style == CompactStyle.Line) { var around = Rect.Inflate(box, wide ? 7 : 3, wide ? 7 : 3); drawing.DrawRoundedRectangle(DemoIslandView.Solid(color), null, around, around.Height / 2, around.Height / 2); return; }
-        bool capsule = island.Style == CompactStyle.Capsule;
-        var model = new IslandLiquid(capsule ? IslandForm.Capsule : IslandForm.Notch, box.Width / k, box.Height / k, liquid: false);
-        var band = new StreamGeometry { FillRule = FillRule.EvenOdd };
-        using (var path = band.Open())
-        {
-            void Add(List<LiquidPoint> points, double x, double y)
-            {
-                if (points.Count < 3) return;
-                path.BeginFigure(new Point(x + points[0].X * k, y + points[0].Y * k), true, true);
-                path.PolyLineTo([.. points.Skip(1).Select(point => new Point(x + point.X * k, y + point.Y * k))], true, false);
-            }
-            if (capsule) { var (outer, inner) = model.CapsuleRing(-model.Width / 2, model.Width / 2, wide ? 10 : 3.4); double x = box.X + box.Width / 2, y = box.Y + box.Height / 2; Add(outer, x, y); Add(inner, x, y); }
-            else Add(model.NotchBand(wide ? 12 : 3.8), box.X, box.Y);
-        }
-        band.Freeze();
-        var brush = new LinearGradientBrush { MappingMode = BrushMappingMode.Absolute, StartPoint = new Point(box.X, 0), EndPoint = new Point(box.Right, 0) };
-        foreach (var (at, alpha) in new[] { (0d, .6), (.12, .78), (.3, 1), (.7, 1), (.88, .78), (1, .6) }) brush.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(alpha * 255), color.R, color.G, color.B), at));
-        brush.Freeze(); drawing.DrawGeometry(brush, null, band);
-    }
-}
-
-// The ripples a notice sends along the island's edge, and the line of light just inside it.
-internal sealed class DemoNoticeLiquid : FrameworkElement
-{
-    private DemoIsland? _shown;
-    private IslandLiquid? _model;
-    private double[] _outs = [];
-    private double _time;
-    public void Show(DemoIsland island, double t)
-    {
-        bool shows = island.Style != CompactStyle.Line && !island.Open && (island.Liquid || island.Light is not null) && t is > 0 and < 1.8;
-        Visibility = shows ? Visibility.Visible : Visibility.Collapsed;
-        if (!shows) return;
-        if (island != _shown)
-        {
-            double k = DemoIsland.Share * island.Scale; _shown = island;
-            _model = new IslandLiquid(island.Style == CompactStyle.Capsule ? IslandForm.Capsule : IslandForm.Notch, island.Box.Width / k, island.Box.Height / k, liquid: island.Liquid);
-        }
-        _time = t; InvalidateVisual();
-    }
-
-    protected override void OnRender(DrawingContext drawing)
-    {
-        if (_shown is not { } island || _model is not { } model) return;
-        double k = DemoIsland.Share * island.Scale; var box = island.Box;
-        var outline = model.OutlinePoints; if (outline.Length < 3) return;
-        if (_outs.Length < outline.Length) _outs = new double[outline.Length];
-        if (island.Liquid) model.EdgeOuts(_time, _outs); else Array.Clear(_outs);
-        Point At(in IslandLiquid.EdgePoint point, double off) => new(box.X + (point.X + point.Nx * off) * k, box.Y + (point.Y + point.Ny * off) * k);
-        bool capsule = island.Style == CompactStyle.Capsule;
-        StreamGeometry Along(double off, bool filled)
-        {
-            var points = model.OutlinePoints; var shape = new StreamGeometry();
-            using (var path = shape.Open())
-            {
-                path.BeginFigure(At(points[0], _outs[0] + off), filled, filled || capsule);
-                var rest = new Point[points.Length - 1];
-                for (int i = 1; i < points.Length; i++) rest[i - 1] = At(points[i], _outs[i] + off);
-                path.PolyLineTo(rest, true, true);
-            }
-            shape.Freeze(); return shape;
-        }
-        var fill = UI.Brush(PanelTheme.Hex("surface"));
-        if (island.Liquid)
-        {
-            drawing.DrawGeometry(fill, null, Along(0, true));
-            var beads = new List<IslandLiquid.Circle>(); model.Beads(_time, beads);
-            foreach (var bead in beads) drawing.DrawEllipse(fill, null, new Point(box.X + bead.X * k, box.Y + bead.Y * k), bead.R * k, bead.R * k);
-        }
-        double lit = island.Light is null || island.Springs ? 0 : IslandLiquid.GlowAt(_time);
-        if (lit > 0 && island.Light is { } color)
-        {
-            drawing.PushOpacity(lit * .9);
-            drawing.DrawGeometry(null, new Pen(DemoIslandView.Solid(color), 1.4), Along(-1.9, false));
-            drawing.Pop();
-        }
-    }
-}
-
-// Move mode over the island: its lit outline and the move icon (MoveLook).
-internal sealed class DemoMoveMark : FrameworkElement
-{
-    private Geometry? _outline; private Rect _box; private double _shown;
-    public void Show(Geometry? outline, Rect box, double shown) { if (outline is null && _outline is null) return; _outline = outline; _box = box; _shown = shown; InvalidateVisual(); }
-    protected override void OnRender(DrawingContext drawing)
-    {
-        if (_outline is null) return;
-        MoveLook.Surface(drawing, _outline, _shown, veil: true); MoveLook.Outline(drawing, _outline, _shown, hangs: true);
-        MoveLook.Icon(drawing, new Point(_box.X + _box.Width / 2, _box.Y + _box.Height / 2), MoveLook.IconSize(_box.Height), _shown);
-    }
-}
-
-// The pointer, its clicks, and what else lies over everything: the grips it is at, the shortcut pressed, Windows' volume and the
-// lines beside an enlarged island.
-internal sealed class DemoPointer : RasterTextElement
-{
-    private static readonly Geometry Arrow = DemoWindowView.Frozen("M0,0 V17.2 L4,13.4 L6.7,19.6 L9.6,18.3 L7,12.3 H12.4Z");
-    private readonly DemoInk _ink;
+    public const double Travel = .42;
+    private static readonly Geometry Arrow = DemoInk.Frozen("M0,0 V17.2 L4,13.4 L6.7,19.6 L9.6,18.3 L7,12.3 H12.4Z"),
+        Hand = DemoInk.Frozen("M6.2,0 C7.3,0 8.1,.8 8.1,1.9 V7.6 C8.4,7 9.1,6.7 9.8,6.8 C10.7,6.9 11.3,7.5 11.4,8.3 C11.8,7.9 12.4,7.7 13,7.9 C13.8,8.1 14.3,8.7 14.4,9.5 C14.8,9.2 15.4,9.1 15.9,9.3 C16.7,9.6 17,10.2 17,11 V15 C17,18.6 14.8,21 11.2,21 H9.8 C7.4,21 6,20 4.8,18.2 L.6,12.2 C0,11.2 .2,10.2 1,9.6 C1.8,9 2.8,9.2 3.5,10 L4.3,11 V1.9 C4.3,.8 5.1,0 6.2,0Z"),
+        Across = DemoInk.Frozen("M-11,0 L-6,-5 V-1.4 H6 V-5 L11,0 L6,5 V1.4 H-6 V5Z"),
+        Around = DemoInk.Frozen("M0,-11 L4,-7 H1.3 V-1.3 H7 V-4 L11,0 L7,4 V1.3 H1.3 V7 H4 L0,11 L-4,7 H-1.3 V1.3 H-7 V4 L-11,0 L-7,-4 V-1.3 H-1.3 V-7 H-4Z");
     private DemoStep _from = null!, _step = null!;
-    private DemoPose _pose;
+    private Rect _view;
     private double? _dragged;
     private double _t;
-    public DemoPointer(DemoInk ink) { _ink = ink; Width = DemoStage.W; Height = DemoStage.H; IsHitTestVisible = false; }
 
-    public void Show(DemoStep from, DemoStep step, DemoPose pose, double? dragged, double t) { _from = from; _step = step; _pose = pose; _dragged = dragged; _t = t; InvalidateVisual(); }
+    public void Show(DemoStep from, DemoStep step, Rect view, double? dragged, double t) { _from = from; _step = step; _view = view; _dragged = dragged; _t = t; InvalidateVisual(); }
 
-    private const double Travel = .42;
+    // From the desktop to here, in units.
+    private Point Here(Point at) => new((at.X - _view.X) / _view.Width * Width / unit, (at.Y - _view.Y) / _view.Width * Width / unit);
 
     protected override void OnRender(DrawingContext drawing)
     {
         if (_step is null) return;
-        Grips(drawing);
+        drawing.PushTransform(new ScaleTransform(unit, unit));
         if (_step.Card is { } card) Card(drawing, card);
         if (_step.Keys is { } keys) Keys(drawing, keys);
-        if (_step.Volume is { } volume) Volume(drawing, DemoStage.Mix(_from.Volume ?? volume, volume, Soft.Out.Ease(Math.Clamp(_t / .3, 0, 1))));
-        if (_step.Pointer is not { } to) return;
+        if (_step.Pointer is { } to) Pointer(drawing, to);
+        drawing.Pop();
+    }
+
+    private void Pointer(DrawingContext drawing, Point to)
+    {
         var start = _from.Pointer ?? to; bool moves = start != to;
         double way = _dragged ?? (moves ? Soft.InOut.Ease(Math.Clamp(_t / Travel, 0, 1)) : 1);
-        var at = start + (to - start) * way;
+        var at = Here(start + (to - start) * way);
         // A click comes once the pointer has arrived.
         double pressed = _t - (moves && _dragged is null ? Travel + .06 : .12);
         if (_step.Act is DemoAct.Click or DemoAct.DoubleClick) { Ring(drawing, at, pressed); if (_step.Act == DemoAct.DoubleClick) Ring(drawing, at, pressed - .2); }
         bool holding = _from != _step && (_from.Act == DemoAct.Press || _from.Drags), held = _step.Act == DemoAct.Press && (pressed > 0 || holding) || _step.Drags;
-        if (held) { drawing.PushOpacity(.35); drawing.DrawEllipse(_ink.Accent, null, at, 10, 10); drawing.Pop(); }
+        if (held) { drawing.PushOpacity(.35); drawing.DrawEllipse(DemoInk.Accent, null, at, 11, 11); drawing.Pop(); }
         if (_step.Carries is { } does) Carried(drawing, at, does);
-        drawing.PushTransform(new TranslateTransform(at.X, at.Y));
-        drawing.DrawGeometry(Brushes.White, new Pen(UI.Brush("#1B1D22"), 1.2) { LineJoin = PenLineJoin.Round }, Arrow);
+        var cursor = way < .7 && _dragged is null ? _from.Cursor : _step.Cursor;
+        var shape = cursor switch { DemoCursor.Hand => Hand, DemoCursor.SizeAcross or DemoCursor.SizeDown => Across, DemoCursor.Move => Around, _ => Arrow };
+        drawing.PushTransform(new TranslateTransform(at.X - (cursor == DemoCursor.Hand ? 6 : 0), at.Y));
+        if (cursor == DemoCursor.SizeDown) drawing.PushTransform(new RotateTransform(90));
+        // Windows' pointer: white in a thin black outline, over a soft shadow.
+        drawing.PushTransform(new TranslateTransform(1.2, 1.6)); drawing.PushOpacity(.22); drawing.DrawGeometry(Brushes.Black, new Pen(Brushes.Black, 2) { LineJoin = PenLineJoin.Round }, shape); drawing.Pop(); drawing.Pop();
+        drawing.DrawGeometry(Brushes.White, new Pen(Brushes.Black, 1.1) { LineJoin = PenLineJoin.Round }, shape);
+        if (cursor == DemoCursor.SizeDown) drawing.Pop();
         drawing.Pop();
-        if (_step.Act is DemoAct.WheelUp or DemoAct.WheelDown) Wheel(drawing, new Point(at.X + 22, at.Y + 4), _step.Act == DemoAct.WheelDown);
+        if (_step.Act is DemoAct.WheelUp or DemoAct.WheelDown) Wheel(drawing, new Point(at.X + 24, at.Y + 4), _step.Act == DemoAct.WheelDown);
     }
 
-    private void Ring(DrawingContext drawing, Point at, double t)
+    private static void Ring(DrawingContext drawing, Point at, double t)
     {
         if (t is <= 0 or >= .45) return;
         double share = Soft.Out.Ease(t / .45);
-        drawing.PushOpacity(1 - share);
-        drawing.DrawEllipse(null, new Pen(_ink.Accent, 2.4), at, 4 + 15 * share, 4 + 15 * share);
-        drawing.Pop();
+        drawing.PushOpacity(1 - share); drawing.DrawEllipse(null, new Pen(DemoInk.Accent, 2.6), at, 4 + 17 * share, 4 + 17 * share); drawing.Pop();
     }
 
-    private void Carried(DrawingContext drawing, Point at, string does)
+    // The file as Windows carries it, faint, and BrimDeck's word beside the pointer.
+    private static void Carried(DrawingContext drawing, Point at, string does)
     {
-        DemoWindowView.File(drawing, new Point(at.X + 12, at.Y + 14));
-        double wide = _ink.Wide(this, does, 11) + 14;
-        _ink.Card(drawing, new Rect(at.X + 44, at.Y + 24, wide, 22), 5);
-        _ink.Write(drawing, this, does, 11, _ink.Text, at.X + 51, at.Y + 35);
+        drawing.PushOpacity(.85); DemoInk.File(drawing, new Rect(at.X + 10, at.Y + 14, 34, 42)); drawing.Pop();
+        double wide = DemoInk.Wide(does, 12) + 18; var box = new Rect(at.X + 48, at.Y + 26, wide, 24);
+        DemoInk.Card(drawing, box, 6); DemoInk.Write(drawing, does, 12, DemoInk.Text, box.X + 9, box.Y + 12);
     }
 
     // A mouse whose wheel turns, with an arrow the way it turns.
     private void Wheel(DrawingContext drawing, Point at, bool down)
     {
-        drawing.DrawRoundedRectangle(Brushes.White, new Pen(UI.Brush("#1B1D22"), 1.4), new Rect(at.X, at.Y, 18, 28), 9, 9);
+        drawing.DrawRoundedRectangle(Brushes.White, new Pen(UI.Brush("#1B1D22"), 1.4), new Rect(at.X, at.Y, 20, 31), 10, 10);
         double turn = _t / .55 % 1, y = down ? turn : 1 - turn;
         drawing.PushOpacity(Math.Sin(Math.PI * turn) * .75 + .25);
-        drawing.DrawRoundedRectangle(_ink.Accent, null, new Rect(at.X + 7.25, at.Y + 5 + 6 * y, 3.5, 7), 1.75, 1.75);
+        drawing.DrawRoundedRectangle(DemoInk.Accent, null, new Rect(at.X + 8, at.Y + 5 + 7 * y, 4, 8), 2, 2);
         drawing.Pop();
-        double x = at.X + 27, middle = at.Y + 14, tip = down ? 1 : -1;
+        double x = at.X + 30, middle = at.Y + 15.5, tip = down ? 1 : -1;
         var arrow = new StreamGeometry();
         using (var path = arrow.Open())
         {
-            path.BeginFigure(new Point(x, middle - 7 * tip), false, false); path.LineTo(new Point(x, middle + 7 * tip), true, false);
-            path.BeginFigure(new Point(x - 4, middle + 3 * tip), false, false); path.LineTo(new Point(x, middle + 7 * tip), true, true); path.LineTo(new Point(x + 4, middle + 3 * tip), true, true);
+            path.BeginFigure(new Point(x, middle - 8 * tip), false, false); path.LineTo(new Point(x, middle + 8 * tip), true, false);
+            path.BeginFigure(new Point(x - 4.5, middle + 3.5 * tip), false, false); path.LineTo(new Point(x, middle + 8 * tip), true, true); path.LineTo(new Point(x + 4.5, middle + 3.5 * tip), true, true);
         }
         arrow.Freeze();
-        // White under dark, so that it shows on the panel and on the desktop.
-        foreach (var (color, thick) in new[] { ("#1B1D22", 4.4), ("#FFFFFF", 2d) }) drawing.DrawGeometry(null, new Pen(UI.Brush(color), thick) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round }, arrow);
+        // White over dark, so that it shows on the panel and on the desktop.
+        foreach (var (color, thick) in new[] { ("#1B1D22", 4.6), ("#FFFFFF", 2.1) }) drawing.DrawGeometry(null, new Pen(UI.Brush(color), thick) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round }, arrow);
     }
 
-    private void Grips(DrawingContext drawing)
-    {
-        var grip = _step.Island.Grip; if (grip == DemoGrip.None) return;
-        var box = _pose.Box; double shown = _from.Island.Grip != DemoGrip.None ? 1 : Math.Clamp((_t - Travel * .7) / .16, 0, 1);
-        if (shown <= 0) return;
-        string accent = ResizeGripLayer.AccentOf(PanelTheme.Main); var glow = UI.Brush(accent); var quiet = UI.Brush(PanelTheme.Hex("textTertiary"));
-        void Bar(double x, double y, double wide, double high, bool lit)
-        {
-            var bar = new Rect(x - wide / 2, y - high / 2, wide, high); double round = Math.Min(wide, high) / 2;
-            drawing.PushOpacity(shown * (lit ? 1 : .6));
-            if (lit) for (int i = 3; i >= 1; i--) { var halo = Rect.Inflate(bar, i * 1.6, i * 1.6); drawing.PushOpacity(.09 * (4 - i)); drawing.DrawRoundedRectangle(glow, null, halo, round + i * 1.6, round + i * 1.6); drawing.Pop(); }
-            drawing.DrawRoundedRectangle(lit ? glow : quiet, new Pen(UI.Brush(PanelTheme.Hex("surface")), 1), bar, round, round);
-            drawing.Pop();
-        }
-        if (grip == DemoGrip.End) { Bar(box.Right + 7, box.Y + box.Height / 2, 4, box.Height * .62, true); return; }
-        double middle = box.Y + 20 + (box.Height - 20) / 2;
-        Bar(box.X + 7, middle, 4, 34, false); Bar(box.Right - 7, middle, 4, grip == DemoGrip.Right ? 48 : 34, grip == DemoGrip.Right);
-        Bar(box.X + box.Width / 2, box.Bottom - 7, grip == DemoGrip.Bottom ? 48 : 34, 4, grip == DemoGrip.Bottom);
-    }
-
+    // The keys pressed, each on a cap of its own ("Ctrl+Alt+B" is three), after the words before them, if any ("words|keys").
     private void Keys(DrawingContext drawing, string keys)
     {
-        double shown = _from.Keys == keys ? 1 : Math.Clamp(_t / .14, 0, 1), wide = _ink.Wide(this, keys, 13, true) + 32;
-        var box = new Rect((DemoStage.W - wide) / 2, DemoStage.Desktop - 58, wide, 36);
-        drawing.PushOpacity(shown);
-        _ink.Card(drawing, box, 8);
-        drawing.DrawRoundedRectangle(_ink.Edge, null, new Rect(box.X + 1, box.Bottom - 4, box.Width - 2, 3), 2, 2);
-        _ink.Write(drawing, this, keys, 13, _ink.Text, box.X + 16, box.Y + 17, true);
+        const double size = 14, high = 30, gap = 6;
+        var parts = keys.Split('|'); string words = parts.Length > 1 ? parts[0] : ""; var caps = parts[^1].Split('+'); double lead = words.Length > 0 ? DemoInk.Wide(words, size) + 14 : 0;
+        var wides = caps.Select(cap => Math.Max(high, DemoInk.Wide(cap, size, true) + 20)).ToArray(); double wide = lead + wides.Sum() + gap * (caps.Length - 1) + 28;
+        var box = new Rect((DemoStage.Widest - wide) / 2, DemoStage.Widest * DemoStage.H / DemoStage.W - 38 - 24 - high, wide, high + 20);
+        double shown = _from.Keys == keys ? 1 : Math.Clamp(_t / .14, 0, 1), down = _from.Keys == keys ? 0 : Math.Clamp(1 - Math.Abs(_t - .2) / .12, 0, 1) * 2;
+        drawing.PushOpacity(shown); DemoInk.Card(drawing, box, 10);
+        double x = box.X + 14, middle = box.Y + box.Height / 2;
+        if (lead > 0) DemoInk.Write(drawing, words, size, DemoInk.Text, x, middle); x += lead;
+        for (int i = 0; i < caps.Length; i++)
+        {
+            var cap = new Rect(x, middle - high / 2 + down, wides[i], high - 2);
+            drawing.DrawRoundedRectangle(UI.Brush("#C3C9D2"), null, new Rect(x, middle - high / 2 + 2, wides[i], high), 6, 6); drawing.DrawRoundedRectangle(Brushes.White, new Pen(UI.Brush("#C3C9D2"), 1), cap, 6, 6);
+            DemoInk.Write(drawing, caps[i], size, DemoInk.Text, x + (wides[i] - DemoInk.Wide(caps[i], size, true)) / 2, cap.Y + cap.Height / 2, true); x += wides[i] + gap;
+        }
         drawing.Pop();
     }
 
-    private void Volume(DrawingContext drawing, double volume)
+    private static void Card(DrawingContext drawing, IReadOnlyList<(string Label, string Value)> lines)
     {
-        double shown = _from.Volume is null ? Math.Clamp(_t / .16, 0, 1) : 1;
-        var box = new Rect((DemoStage.W - 200) / 2, DemoStage.Desktop - 56, 200, 42); double middle = box.Y + 21;
-        drawing.PushOpacity(shown);
-        _ink.Card(drawing, box, 8);
-        drawing.PushTransform(new TranslateTransform(box.X + 13, middle - 8));
-        drawing.DrawGeometry(null, new Pen(_ink.Text, 1.4) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round }, Speaker);
-        drawing.Pop();
-        var track = new Rect(box.X + 40, middle - 2, 116, 4);
-        drawing.DrawRoundedRectangle(_ink.Lines, null, track, 2, 2); drawing.DrawRoundedRectangle(_ink.Accent, null, new Rect(track.X, track.Y, track.Width * volume / 100, 4), 2, 2);
-        string number = Math.Round(volume).ToString("0"); _ink.Write(drawing, this, number, 12, _ink.Text, box.Right - 14 - _ink.Wide(this, number, 12), middle);
-        drawing.Pop();
-    }
-    private static readonly Geometry Speaker = DemoWindowView.Frozen("M2.5,6.2 V9.8 H5 L8.5,12.8 V3.2 L5,6.2 Z M11,5.6 A3.4,3.4 0 0 1 11,10.4 M13,3.8 A6,6 0 0 1 13,12.2");
-
-    private void Card(DrawingContext drawing, IReadOnlyList<(string Label, string Value)> lines)
-    {
-        const double size = 13.5, row = 26;
-        double label = lines.Max(line => _ink.Wide(this, line.Label, size)), value = lines.Max(line => _ink.Wide(this, line.Value, size, true)), wide = label + 28 + value + 36;
-        var box = new Rect((DemoStage.W - wide) / 2, 176, wide, lines.Count * row + 20);
-        _ink.Card(drawing, box, 10);
+        const double size = 15, row = 30;
+        double label = lines.Max(line => DemoInk.Wide(line.Label, size)), value = lines.Max(line => DemoInk.Wide(line.Value, size, true)), wide = label + 32 + value + 40;
+        var box = new Rect((DemoStage.Widest - wide) / 2, 172, wide, lines.Count * row + 20);
+        DemoInk.Card(drawing, box, 10);
         for (int i = 0; i < lines.Count; i++)
         {
             double middle = box.Y + 10 + row * (i + .5);
-            _ink.Write(drawing, this, lines[i].Label, size, _ink.Quiet, box.X + 18, middle);
-            _ink.Write(drawing, this, lines[i].Value, size, _ink.Text, box.Right - 18 - _ink.Wide(this, lines[i].Value, size, true), middle, true);
+            DemoInk.Write(drawing, lines[i].Label, size, DemoInk.Quiet, box.X + 20, middle);
+            DemoInk.Write(drawing, lines[i].Value, size, DemoInk.Text, box.Right - 20 - DemoInk.Wide(lines[i].Value, size, true), middle, true);
         }
     }
 }

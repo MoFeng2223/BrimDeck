@@ -26,7 +26,7 @@ internal abstract class ControlDialog : Window
         Title = title; Width = 480; SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize; WindowStartupLocation = WindowStartupLocation.CenterScreen; ShowInTaskbar = false;
         FontFamily = UI.PanelFont; Background = UI.Brush(Palette.Surface); Foreground = UI.Brush(Palette.Primary);
-        Native.SettingsChrome.Apply(this); ResizeMode = ResizeMode.NoResize;
+        Native.SettingsChrome.Apply(this);
         SourceInitialized += (_, _) => Native.SettingsChrome.SetTheme(this, Palette.Dark);
         KeyboardNavigation.SetTabNavigation(Body, KeyboardNavigationMode.Cycle);
         Body.Children.Add(Text(Title, 20, Palette.Primary, true, 28));

@@ -54,7 +54,7 @@ internal sealed partial class Renderer
 
         var center = Activator.CreateInstance(Type.GetType("BrimDeck.NoticeCenter, BrimDeck")!, Program.Any, null, [app], null)!;
         Program.SetProperty(app, "Notices", center);
-        var agents = Activator.CreateInstance(Type.GetType("BrimDeck.AgentCenter, BrimDeck")!, Program.Any, null, [center], null)!;
+        var agents = Activator.CreateInstance(Type.GetType("BrimDeck.AgentCenter, BrimDeck")!, Program.Any, null, [center, app.Prices], null)!;
         Program.SetProperty(app, "Agents", agents);
         var sessions = (AgentSessions)agents.GetType().GetField("_sessions", Program.Any)!.GetValue(agents)!;
         var hub = (NoticeHub)center.GetType().GetProperty("Hub", Program.Any)!.GetValue(center)!;

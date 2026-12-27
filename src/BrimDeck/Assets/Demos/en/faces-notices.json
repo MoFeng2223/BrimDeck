@@ -1,0 +1,149 @@
+{
+  "notice-call": {
+    "w": 188,
+    "h": 32,
+    "films": [
+      {
+        "x": 50,
+        "y": 0,
+        "w": 84,
+        "h": 32,
+        "frames": 1,
+        "columns": 1,
+        "rate": 32
+      },
+      {
+        "x": 142,
+        "y": 0,
+        "w": 24,
+        "h": 32,
+        "frames": 9,
+        "columns": 9,
+        "rate": 1
+      },
+      {
+        "x": 22,
+        "y": 6,
+        "w": 20,
+        "h": 20,
+        "frames": 0,
+        "columns": 0,
+        "rate": 0
+      }
+    ]
+  },
+  "notice-call-capsule": {
+    "w": 176,
+    "h": 32,
+    "films": [
+      {
+        "x": 44,
+        "y": 0,
+        "w": 84,
+        "h": 32,
+        "frames": 1,
+        "columns": 1,
+        "rate": 32
+      },
+      {
+        "x": 136,
+        "y": 0,
+        "w": 24,
+        "h": 32,
+        "frames": 9,
+        "columns": 9,
+        "rate": 1
+      },
+      {
+        "x": 16,
+        "y": 6,
+        "w": 20,
+        "h": 20,
+        "frames": 0,
+        "columns": 0,
+        "rate": 0
+      }
+    ]
+  },
+  "notice-call-wide": {
+    "w": 232,
+    "h": 32,
+    "films": [
+      {
+        "x": 192,
+        "y": 0,
+        "w": 24,
+        "h": 32,
+        "frames": 9,
+        "columns": 9,
+        "rate": 1
+      },
+      {
+        "x": 17,
+        "y": 6,
+        "w": 20,
+        "h": 20,
+        "frames": 0,
+        "columns": 0,
+        "rate": 0
+      }
+    ]
+  },
+  "notice-copied": {
+    "w": 188,
+    "h": 32
+  },
+  "notice-message": {
+    "w": 188,
+    "h": 32,
+    "films": [
+      {
+        "x": 50,
+        "y": 0,
+        "w": 116,
+        "h": 32,
+        "frames": 1,
+        "columns": 1,
+        "rate": 32
+      }
+    ]
+  },
+  "notice-message-capsule": {
+    "w": 176,
+    "h": 32,
+    "films": [
+      {
+        "x": 44,
+        "y": 0,
+        "w": 116,
+        "h": 32,
+        "frames": 1,
+        "columns": 1,
+        "rate": 32
+      }
+    ]
+  },
+  "notice-message-wide": {
+    "w": 308,
+    "h": 32
+  },
+  "notice-open": {
+    "w": 188,
+    "h": 32,
+    "films": [
+      {
+        "x": 50,
+        "y": 0,
+        "w": 63.55666666666667,
+        "h": 32,
+        "frames": 1,
+        "columns": 1,
+        "rate": 32
+      }
+    ]
+  },
+  "notices": {
+    "w": 460,
+    "h": 280
+  }
+}

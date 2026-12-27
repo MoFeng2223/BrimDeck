@@ -1,7 +1,9 @@
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 // The settings' demonstrations: a row names the one it shows, which is looked up as its dialog opens. A name that is not in the
 // list (src/BrimDeck/SettingsDemos.cs) would leave its link doing nothing.
+// Their pictures of the panel (Assets/Demos) are listed for each language, and a missing one would close the dialog with an error.
 internal static class SettingsDemoTests
 {
     public static void Run(Action<string, bool> check)
@@ -14,5 +16,28 @@ internal static class SettingsDemoTests
         var shown = Directory.EnumerateFiles(source, "Settings*.cs").SelectMany(file => Regex.Matches(File.ReadAllText(file), @"\.Demo\(""(\w+)""").Select(match => match.Groups[1].Value)).ToHashSet();
         shown.ExceptWith(known);
         check($"Settings demos: every demonstration a row shows is in the list ({string.Join(", ", shown)})", known.Count > 0 && shown.Count == 0);
+
+        // Every picture that is listed is there with its films, the same ones in both languages, and every one named in the code is listed.
+        var listed = new[] { "zh", "en" }.Select(language =>
+        {
+            string folder = Path.Combine(source, "Assets", "Demos", language); var names = new SortedSet<string>(StringComparer.Ordinal); var missing = new List<string>();
+            foreach (var list in Directory.EnumerateFiles(folder, "faces-*.json"))
+                foreach (var entry in JsonDocument.Parse(File.ReadAllText(list)).RootElement.EnumerateObject())
+                {
+                    names.Add(entry.Name);
+                    // A part without a rate has no picture of its own.
+                    var films = entry.Value.TryGetProperty("films", out var parts) ? parts.EnumerateArray().Select((part, i) => part.GetProperty("rate").GetDouble() > 0 ? i : -1).Where(i => i >= 0) : [];
+                    missing.AddRange(films.Select(i => $"{entry.Name}.{i}.png").Prepend($"{entry.Name}.png").Where(file => !File.Exists(Path.Combine(folder, file))));
+                }
+            check($"Settings demos: every picture listed for {language} is there ({string.Join(", ", missing)})", names.Count > 0 && missing.Count == 0);
+            return names;
+        }).ToList();
+        check("Settings demos: both languages have the same pictures", listed[0].SetEquals(listed[1]));
+        var named = Directory.EnumerateFiles(source, "SettingsDemo*.cs").SelectMany(file => Regex.Matches(File.ReadAllText(file), @"\.Picture\(""([^""{]+)""\)").Select(match => match.Groups[1].Value)).ToHashSet();
+        int all = named.Count; named.ExceptWith(listed[0]);
+        check($"Settings demos: every picture a demonstration names is listed ({string.Join(", ", named)})", all > 0 && named.Count == 0);
+        var shared = Directory.EnumerateFiles(source, "SettingsDemo*.cs").SelectMany(file => Regex.Matches(File.ReadAllText(file), @"""(\w+\.jpg)""").Select(match => match.Groups[1].Value)).ToHashSet();
+        int photos = shared.Count; shared.RemoveWhere(file => File.Exists(Path.Combine(source, "Assets", "Demos", file)));
+        check($"Settings demos: every photo a demonstration names is there ({string.Join(", ", shared)})", photos > 0 && shared.Count == 0);
     }
 }

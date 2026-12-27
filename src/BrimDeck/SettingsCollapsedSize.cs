@@ -59,7 +59,7 @@ public sealed partial class SettingsWindow
 
         RowSpec Edge(CompactStyle style, string id) => Of(style, ChoiceRow(id, Loc.T("贴靠位置", "Edge"),
             [(ScreenEdge.Top, Loc.T("顶部", "Top")), (ScreenEdge.Bottom, Loc.T("底部", "Bottom")), (ScreenEdge.Left, Loc.T("左侧", "Left")), (ScreenEdge.Right, Loc.T("右侧", "Right"))],
-            s => s.CompactEdge(style), (s, edge) => { if (style == CompactStyle.Line) s.LineEdge = edge; else s.NotchEdge = edge; })).Demo("edge").Words("侧边", "任务栏", "dock");
+            s => s.CompactEdge(style), (s, edge) => { if (style == CompactStyle.Line) s.LineEdge = edge; else s.NotchEdge = edge; })).Words("侧边", "任务栏", "dock");
 
         RowSpec Offset(CompactStyle style, string id, Func<DeckSettings, double> get, Action<DeckSettings, double> set) => Size(style, id, Loc.T("水平偏移", "Horizontal offset"), get, set, -far, far, 1, () => Offsets(style), () => Along(style))
             .Message(() => Across(style) ? AtEnd(get(S), Offsets(style), Loc.T("已到达屏幕上边缘，不能再向上移动。", "At the top edge of the screen; it cannot move further up."), Loc.T("已到达屏幕下边缘，不能再向下移动。", "At the bottom edge of the screen; it cannot move further down."))

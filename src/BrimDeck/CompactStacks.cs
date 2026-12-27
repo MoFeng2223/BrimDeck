@@ -109,6 +109,14 @@ internal static class CompactStacks
     public static FrameworkElement Call(double size, double s, PanelLook look, bool ringing, bool animate)
     {
         if (!ringing) return Marked(size, s, look, NoticeMarkKind.Phone, look.ColorOf("danger"));
+        var mark = Ringing(size, s, look, out var pose);
+        if (animate) new DrivenMotion(s_ringing, mark, t => pose(t), () => pose(null)).Attach();
+        return mark;
+    }
+
+    // The mark of a ringing call, at rest until pose gives it a moment of its spreading ring, in seconds; null is at rest again.
+    internal static FrameworkElement Ringing(double size, double s, PanelLook look, out Action<double?> pose)
+    {
         var green = look.ColorOf("success");
         var grid = Round(size);
         double inner = size - 2 * Outline(s);
@@ -121,18 +129,12 @@ internal static class CompactStacks
         var phone = NoticeMarks.Mark(NoticeMarkKind.Phone, inner, green, look);
         phone.HorizontalAlignment = HorizontalAlignment.Center; phone.VerticalAlignment = VerticalAlignment.Center;
         grid.Children.Add(phone);
-        if (animate)
-            new DrivenMotion(s_ringing, grid, t =>
-            {
-                double p = (t % 1.6) / 1.6;
-                double ease = 1 - (1 - p) * (1 - p);
-                spread.ScaleX = spread.ScaleY = .9 + .55 * ease;
-                wave.Opacity = 1 - p;
-            }, () =>
-            {
-                spread.ScaleX = spread.ScaleY = 1;
-                wave.Opacity = 0;
-            }).Attach();
+        pose = t =>
+        {
+            double p = (t ?? 0) % 1.6 / 1.6, ease = 1 - (1 - p) * (1 - p);
+            spread.ScaleX = spread.ScaleY = t is null ? 1 : .9 + .55 * ease;
+            wave.Opacity = t is null ? 0 : 1 - p;
+        };
         return grid;
     }
 

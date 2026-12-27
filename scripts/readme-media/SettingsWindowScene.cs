@@ -12,7 +12,7 @@ namespace ReadmeMedia;
 // The settings window as it opens on a page, for checking, not for the README; runs only when named (settings-window). What to
 // draw is asked for in BRIMDECK_SETTINGS_SHOTS, separated by semicolons: page[/below][#section], then light or dark, the width, and
 // the height or "tall" (as high as the whole page), each optional after a comma: "Look,light,1080,780;Controls/pages,dark,840,tall".
-// "all" draws every page. "row=id" goes to a row; "find=words" types them into the search field. "demo=name[/argument][:choice[:step[:seconds]]]"
+// "all" draws every page. "row=id" goes to a row; "find=words" types them into the search field. "demo=name[/argument][@row][:choice[:step[:seconds]]]"
 // in place of the page draws a demonstration's dialog at a step (counted from 1), without a choice one picture of all its choices' steps.
 internal sealed partial class Renderer
 {
@@ -84,61 +84,67 @@ internal sealed partial class Renderer
     {
         const double scale = 1.5;
         _settings.Theme = theme;
-        var parts = asked.Split(':'); var place = parts[0].Split('/', 2); string name = place[0]; string? argument = place.Length > 1 ? place[1] : null;
+        var parts = asked.Split(':'); var whose = parts[0].Split('@', 2); var place = whose[0].Split('/', 2); string? id = whose.Length > 1 ? whose[1] : null; string name = place[0]; string? argument = place.Length > 1 ? place[1] : null;
         double Part(int index, double otherwise) => parts.Length > index ? double.Parse(parts[index], System.Globalization.CultureInfo.InvariantCulture) : otherwise;
         var window = new SettingsWindow(app);
         object? Get(object target, string property) => target.GetType().GetProperty(property, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(target);
-        var row = ((System.Collections.IDictionary)Program.Field(window, "_rows")!).Values.Cast<object>().FirstOrDefault(row => Get(row, "DemoShown") is ValueTuple<string, string?> shown && shown.Item1 == name && (argument is null || shown.Item2 == argument));
-        if (row is null) { Console.WriteLine($"no row shows the demonstration {asked}"); return; }
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        var view = window.GetType().GetMethod("ViewDemo", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, [name, argument ?? ((ValueTuple<string, string?>)Get(row, "DemoShown")!).Item2, row, () => { }])!;
-        long made = clock.ElapsedMilliseconds;
-        var frame = (Border)Get(view, "Frame")!; var stage = (FrameworkElement)Get(view, "Stage")!; frame.Resources = window.Resources;
-        TextOptions.SetTextFormattingMode(frame, TextFormattingMode.Ideal);
-        var options = ((System.Collections.IEnumerable)Get(Program.Field(view, "_demo")!, "Options")!).Cast<object>().ToList();
-        double worst = 0; string slowest = "";
-        async Task<BitmapSource> Picture(int option, int step, double seconds, bool whole)
+        var row = ((System.Collections.IDictionary)Program.Field(window, "_rows")!).Values.Cast<object>().FirstOrDefault(row => Get(row, "DemoShown") is ValueTuple<string, string?> shown && shown.Item1 == name && (argument is null || shown.Item2 == argument) && (id is null || (string)Get(row, "Id")! == id));
+        // Closed however this ends: the window listens to the application until it is.
+        try { if (row is null) Console.WriteLine($"no row shows the demonstration {asked}"); else await Draw(row); }
+        finally { try { window.Close(); } catch (ArgumentOutOfRangeException) { } }
+
+        async Task Draw(object row)
         {
-            void Lay() { frame.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); frame.Arrange(new Rect(frame.DesiredSize)); frame.UpdateLayout(); }
-            clock.Restart(); stage.GetType().GetMethod("Show")!.Invoke(stage, [step, seconds]); Lay();
-            if (clock.Elapsed.TotalMilliseconds > worst) { worst = clock.Elapsed.TotalMilliseconds; slowest = $"{option + 1}:{step + 1}"; }
-            await Settle(); stage.GetType().GetMethod("Show")!.Invoke(stage, [step, seconds]); Lay();
-            var bitmap = new RenderTargetBitmap((int)Math.Ceiling(frame.ActualWidth * scale), (int)Math.Ceiling(frame.ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
-            bitmap.Render(frame); bitmap.Freeze(); if (whole) return bitmap;
-            var at = stage.TranslatePoint(new Point(0, 0), frame);
-            return new CroppedBitmap(bitmap, new Int32Rect((int)(at.X * scale), (int)(at.Y * scale), (int)(stage.ActualWidth * scale), (int)(stage.ActualHeight * scale)));
-        }
-        void Choose(int option) => view.GetType().GetMethod("Choose")!.Invoke(view, [option]);
-        List<object> Steps(int option) => [.. ((System.Collections.IEnumerable)Get(options[option], "Steps")!).Cast<object>()];
-        string file = $"demo-{asked.Replace('/', '-').Replace(':', '-')}-{(theme == SettingsTheme.Dark ? "dark" : "light")}{(Loc.IsEnglish ? "-en" : "")}";
-        if (parts.Length > 1)
-        {
-            int option = (int)Part(1, 1) - 1, step = (int)Part(2, 1) - 1; Choose(option);
-            stage.GetType().GetProperty("Index")!.SetValue(stage, step); Program.Call(view, "Refresh", []);
-            Write(await Picture(option, step, Part(3, (double)Get(Steps(option)[step], "Still")!), whole: true), Path.Combine(output, file + ".png"));
-        }
-        else
-        {
-            const double wide = 510, high = 255, gap = 12, words = 34; int columns = Enumerable.Range(0, options.Count).Max(option => Steps(option).Count), rows = 0; var drawn = new DrawingVisual();
-            using (var drawing = drawn.RenderOpen())
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var view = window.GetType().GetMethod("ViewDemo", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, [name, argument ?? ((ValueTuple<string, string?>)Get(row, "DemoShown")!).Item2, row, () => { }])!;
+            long made = clock.ElapsedMilliseconds;
+            var frame = (FrameworkElement)Get(view, "Frame")!; bool beside = (bool)Get(view, "Beside")!; var stage = (FrameworkElement)Get(view, "Stage")!; frame.Resources = window.Resources;
+            TextOptions.SetTextFormattingMode(frame, TextFormattingMode.Ideal);
+            var options = ((System.Collections.IEnumerable)Get(Program.Field(view, "_demo")!, "Options")!).Cast<object>().ToList();
+            double worst = 0; string slowest = "";
+            async Task<BitmapSource> Picture(int option, int step, double seconds, bool whole)
             {
-                void Say(string text, double x, double y, bool bold = false) => drawing.DrawText(new FormattedText(text, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(new FontFamily("Microsoft YaHei UI"), FontStyles.Normal, bold ? FontWeights.Bold : FontWeights.Normal, FontStretches.Normal), 13, Brushes.Black, 1) { MaxTextWidth = bold ? columns * wide : wide }, new Point(x, y));
-                columns = Math.Min(columns, 4); drawing.DrawRectangle(Brushes.White, null, new Rect(0, 0, columns * (wide + gap) + gap, 9000));
-                for (int option = 0; option < options.Count; option++)
-                {
-                    Choose(option); var steps = Steps(option); double top = gap + rows * (high + words); Say($"{Get(options[option], "Name")} | {Get(options[option], "Note")}", gap, top + option * 26, bold: true);
-                    for (int step = 0; step < steps.Count; step++)
-                    {
-                        double x = gap + step % columns * (wide + gap), y = top + option * 26 + 24 + step / columns * (high + words);
-                        drawing.DrawImage(await Picture(option, step, (double)Get(steps[step], "Still")!, whole: false), new Rect(x, y, wide, high)); Say($"{step + 1} {Get(steps[step], "Caption")}", x, y + high + 4);
-                    }
-                    rows += (steps.Count + columns - 1) / columns;
-                }
+                void Lay() { frame.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); frame.Arrange(new Rect(frame.DesiredSize)); frame.UpdateLayout(); }
+                clock.Restart(); view.GetType().GetMethod("Show", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(view, [step, seconds]); Lay();
+                if (clock.Elapsed.TotalMilliseconds > worst) { worst = clock.Elapsed.TotalMilliseconds; slowest = $"{option + 1}:{step + 1}"; }
+                await Settle(); view.GetType().GetMethod("Show", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(view, [step, seconds]); Lay();
+                var bitmap = new RenderTargetBitmap((int)Math.Ceiling(frame.ActualWidth * scale), (int)Math.Ceiling(frame.ActualHeight * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+                bitmap.Render(frame); bitmap.Freeze(); if (whole) return bitmap;
+                var at = stage.TranslatePoint(new Point(0, 0), frame);
+                return new CroppedBitmap(bitmap, new Int32Rect((int)(at.X * scale), (int)(at.Y * scale), (int)(stage.ActualWidth * scale), (int)(stage.ActualHeight * scale)));
             }
-            var sheet = new RenderTargetBitmap((int)(columns * (wide + gap) + gap), (int)(gap * 2 + rows * (high + words) + options.Count * 26), 96, 96, PixelFormats.Pbgra32); sheet.Render(drawn); sheet.Freeze(); Write(sheet, Path.Combine(output, file + ".png"));
+            void Choose(int option) => view.GetType().GetMethod("Choose")!.Invoke(view, [option]);
+            // Choices played beside each other are one picture.
+            if (beside) options = [options[0]];
+            List<object> Steps(int option) => [.. ((System.Collections.IEnumerable)Get(options[option], "Steps")!).Cast<object>()];
+            string file = $"demo-{asked.Replace('/', '-').Replace(':', '-').Replace('@', '-')}-{(theme == SettingsTheme.Dark ? "dark" : "light")}{(Loc.IsEnglish ? "-en" : "")}";
+            if (parts.Length > 1)
+            {
+                int option = (int)Part(1, 1) - 1, step = (int)Part(2, 1) - 1; if (!beside) Choose(option);
+                Write(await Picture(option, step, Part(3, (double)Get(Steps(option)[step], "Still")!), whole: true), Path.Combine(output, file + ".png"));
+            }
+            else
+            {
+                const double wide = 510, gap = 12, words = 34; double high = beside ? 287 : Math.Round(wide * stage.Height / stage.Width); int columns = Enumerable.Range(0, options.Count).Max(option => Steps(option).Count); double down = gap; var drawn = new DrawingVisual();
+                using (var drawing = drawn.RenderOpen())
+                {
+                    double Say(string text, double x, double y, bool bold = false) { var said = new FormattedText(text, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(new FontFamily("Microsoft YaHei UI"), FontStyles.Normal, bold ? FontWeights.Bold : FontWeights.Normal, FontStretches.Normal), 13, Brushes.Black, 1) { MaxTextWidth = bold ? columns * wide : wide }; drawing.DrawText(said, new Point(x, y)); return said.Height; }
+                    columns = Math.Min(columns, 4); drawing.DrawRectangle(Brushes.White, null, new Rect(0, 0, columns * (wide + gap) + gap, 9000));
+                    for (int option = 0; option < options.Count; option++)
+                    {
+                        if (!beside) Choose(option); var steps = Steps(option); down += Say($"{Get(options[option], "Name")} | {Get(options[option], "Note")}", gap, down, bold: true) + 6;
+                        for (int step = 0; step < steps.Count; step++)
+                        {
+                            double x = gap + step % columns * (wide + gap), y = down + step / columns * (high + words);
+                            drawing.DrawImage(await Picture(option, step, (double)Get(steps[step], "Still")!, whole: beside), new Rect(x, y, wide, high)); Say($"{step + 1} {Get(steps[step], "Caption")}", x, y + high + 4);
+                        }
+                        down += (steps.Count + columns - 1) / columns * (high + words) + 4;
+                    }
+                }
+                var sheet = new RenderTargetBitmap((int)(columns * (wide + gap) + gap), (int)(down + gap), 96, 96, PixelFormats.Pbgra32); sheet.Render(drawn); sheet.Freeze(); Write(sheet, Path.Combine(output, file + ".png"));
+            }
+            Console.WriteLine($"{file}: dialog {made} ms, slowest step {worst:0.0} ms ({slowest}), {frame.ActualWidth:0} by {frame.ActualHeight:0}");
         }
-        Console.WriteLine($"{file}: dialog {made} ms, slowest step {worst:0.0} ms ({slowest}), {frame.ActualWidth:0} by {frame.ActualHeight:0}");
-        try { window.Close(); } catch (ArgumentOutOfRangeException) { }
     }
 
     private static IEnumerable<string> Wider(ScrollViewer scroll)

@@ -25,30 +25,12 @@ public sealed partial class SettingsWindow
     {
         if (_notesDialog is not null || _updateDialog is not null || !IsVisible) return;
         var updates = _app.Updates;
-        string? updatedFrom = updates.UpdatedFrom;
         var dialog = new Window { Title = Loc.T("BrimDeck 更新内容", "What's new in BrimDeck"), Owner = this, Width = 560, SizeToContent = SizeToContent.Height,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, FontFamily = SettingsFont(UiFontRole.Panel),
-            Background = UI.Brush(Surface), Foreground = UI.Brush(TextPrimary) };
+            Background = UI.Brush(Surface), Foreground = UI.Brush(TextPrimary), ResizeMode = ResizeMode.NoResize };
         dialog.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/BrimDeck;component/SettingsResources.xaml", UriKind.Relative) });
-        _palette.Apply(dialog.Resources); Native.SettingsChrome.Apply(dialog); dialog.ResizeMode = ResizeMode.NoResize;
+        _palette.Apply(dialog.Resources); Native.SettingsChrome.Apply(dialog);
         dialog.SourceInitialized += (_, _) => Native.SettingsChrome.SetTheme(dialog, _palette.Dark);
-        var panel = new StackPanel { Margin = new Thickness(26, 22, 26, 24) };
-        var title = TextLine(Loc.T("更新内容", "What's new"), 21, TextPrimary, FontWeights.SemiBold); title.Margin = new Thickness(0, 0, 0, 16); panel.Children.Add(title);
-
-        var list = new StackPanel { Margin = new Thickness(0, 0, 14, 0) };
-        var entries = ReleaseHistory.Shown(ReleaseHistory.Bundled, updates.CurrentVersion, updates.Beta);
-        foreach (var entry in entries)
-        {
-            if (list.Children.Count > 0) list.Children.Add(new Border { Height = 1, Background = UI.Brush(_palette.RowDivider), Margin = new Thickness(0, 18, 0, 18) });
-            list.Children.Add(ReleaseSection(entry, ReleaseHistory.IsNew(entry.Version, updatedFrom, updates.CurrentVersion)));
-        }
-        if (entries.Count == 0) list.Children.Add(TextLine(Loc.T("这个版本没有附带更新说明。", "This version has no release notes."), 12, TextSecondary));
-        var scroll = new ScrollViewer { Content = list, MaxHeight = 480, Style = (Style)FindResource("SettingsScrollViewer") };
-        AutomationProperties.SetName(scroll, Loc.T("更新内容", "What's new"));
-        panel.Children.Add(scroll);
-
-        var close = ActionButton(Loc.T("关闭", "Close"), dialog.Close); close.HorizontalAlignment = HorizontalAlignment.Right;
-        close.Margin = new Thickness(0, 18, 0, 0); close.IsCancel = true; panel.Children.Add(close);
         void Theme()
         {
             _palette.Apply(dialog.Resources); dialog.Background = UI.Brush(Surface); dialog.Foreground = UI.Brush(TextPrimary);
@@ -56,10 +38,25 @@ public sealed partial class SettingsWindow
         }
         PaletteChanged += Theme;
         dialog.Closed += (_, _) => { PaletteChanged -= Theme; _notesDialog = null; };
-        var frame = new Border { BorderThickness = new Thickness(1), Child = panel };
-        frame.SetResourceReference(Border.BorderBrushProperty, "SettingsBorder");
-        frame.SetResourceReference(Border.BackgroundProperty, "SettingsSurface"); dialog.Content = frame;
+        dialog.Content = ReleaseNotesFrame(ReleaseHistory.Shown(ReleaseHistory.Bundled, updates.CurrentVersion, updates.Beta), updates.UpdatedFrom, dialog.Close);
         _notesDialog = dialog; updates.MarkNotesSeen(); dialog.ShowModal();
+    }
+
+    // The window's content, apart from its window so that the rendering of it for checking can draw it.
+    private FrameworkElement ReleaseNotesFrame(IReadOnlyList<ReleaseEntry> entries, string? updatedFrom, Action close)
+    {
+        var title = TextLine(Loc.T("更新内容", "What's new"), 21, TextPrimary, FontWeights.SemiBold);
+        var list = new StackPanel { Margin = new Thickness(0, 0, 14, 0) };
+        foreach (var entry in entries)
+        {
+            if (list.Children.Count > 0) list.Children.Add(new Border { Height = 1, Background = UI.Brush(_palette.RowDivider), Margin = new Thickness(0, 18, 0, 18) });
+            list.Children.Add(ReleaseSection(entry, ReleaseHistory.IsNew(entry.Version, updatedFrom, _app.Updates.CurrentVersion)));
+        }
+        if (entries.Count == 0) list.Children.Add(TextLine(Loc.T("这个版本没有附带更新说明。", "This version has no release notes."), 12, TextSecondary));
+        var scroll = new ScrollViewer { Content = list, MaxHeight = 480, Style = (Style)FindResource("SettingsScrollViewer") };
+        AutomationProperties.SetName(scroll, Loc.T("更新内容", "What's new"));
+        // The notes scroll under the title and the close button, which stay.
+        return SyncDialogFrame("", new StackPanel { Children = { scroll } }, close, new InkCentredText(title) { Height = 34 }, side: 26, top: 19, under: 14);
     }
 
     // One version: its number, a mark when the last update brought it, then its notes.

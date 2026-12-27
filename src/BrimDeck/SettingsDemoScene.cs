@@ -7,13 +7,18 @@ namespace BrimDeck;
 
 // What a demonstration plays, described apart from how it is drawn: the choices it compares, and for each the steps, one moment
 // of a small desktop after another. DemoStage moves from one step to the next; a new demonstration needs only its steps
-// (SettingsDemos.*.cs). All places are in the stage's own DIPs (DemoStage.W by DemoStage.H).
+// (SettingsDemos.*.cs). All places are in the DIPs of that desktop, a screen of DemoStage.W by DemoStage.H on which everything
+// has its real size; the stage shows it smaller, or a part of it closer (DemoStep.View).
 internal sealed record Demo(IReadOnlyList<DemoOption> Options)
 {
     // The dialog's title where the row's own does not say what is shown.
     public string? Title { get; init; }
     // The choice shown first where the setting's value is none of the choices.
     public int Start { get; init; }
+    // Its choices are shown beside each other, played together, rather than one at a time. Their steps are of the same lengths.
+    public bool Beside { get; init; }
+    // The share of each view's height that is shown, from its top: less than all of it where nothing happens further down.
+    public double Tall { get; init; } = 1;
     // Whether the choice shown can be set from the dialog.
     public bool Applies { get; init; } = true;
 }
@@ -23,10 +28,12 @@ internal sealed record Demo(IReadOnlyList<DemoOption> Options)
 internal sealed record DemoOption(object? Value, string Name, string Note, IReadOnlyList<DemoStep> Steps) { public Func<bool>? Now { get; init; } }
 
 internal enum DemoAct { None, Click, DoubleClick, Press, WheelUp, WheelDown }
+internal enum DemoCursor { Arrow, Hand, SizeAcross, SizeDown, Move }
 
 internal sealed record DemoStep(string Caption, DemoIsland Island)
 {
     public Point? Pointer { get; init; }
+    public DemoCursor Cursor { get; init; }
     public DemoAct Act { get; init; }
     // The pointer takes what it holds along: the pointer, the windows and the island move together.
     public bool Drags { get; init; }
@@ -40,6 +47,8 @@ internal sealed record DemoStep(string Caption, DemoIsland Island)
     public double? Volume { get; init; }
     // Lines beside an enlarged island that say what is seen on it.
     public IReadOnlyList<(string Label, string Value)>? Card { get; init; }
+    // The part of the desktop shown (DemoView), all of it by default.
+    public Rect View { get; init; } = DemoView.Whole;
     // How long the step stays before the next one, in seconds; 0 for what its kind needs.
     public double Seconds { get; init; }
 
@@ -51,89 +60,101 @@ internal sealed record DemoStep(string Caption, DemoIsland Island)
     public double Still => Island.Light is not null || Island.Liquid ? .42 + Island.EffectsAt : Island.Pulse ? .06 : Length;
 }
 
-internal sealed record DemoFace(string Key, Func<FrameworkElement> Make);
+// The parts of the desktop a demonstration can show closer, each as wide to high as the desktop.
+internal static class DemoView
+{
+    public static readonly Rect Whole = new(0, 0, DemoStage.W, DemoStage.H);
+    // The foot of the screen with the taskbar.
+    public static readonly Rect Foot = new(DemoStage.W / 2 - 320, DemoStage.H - 360, 640, 360);
+    // The middle of the screen's top edge, so many times as large as the whole desktop is shown.
+    public static Rect Top(double times) => new(DemoStage.W * (1 - 1 / times) / 2, 0, DemoStage.W / times, DemoStage.H / times);
+}
+
+// What the island or the panel shows. Key: what it is, for a step to know it again. Size: its own, in the desktop's DIPs.
+internal sealed record DemoFace(string Key, Size Size, Func<FrameworkElement> Make)
+{
+    // One of the pictures taken of the real panel (DemoPictures).
+    public static DemoFace Picture(string name) { var entry = DemoPictures.Of(name); return new(name, new Size(entry.W, entry.H), () => new DemoPicture(name)); }
+}
 
 // A face that changes with the time since its step began: words that scroll, a lyric being sung.
 internal interface IDemoLive { void At(double seconds); }
+// A face that follows the size of the island around it. It keeps its own box, in the middle of the island's top.
+internal interface IDemoFitted { void Fit(Size box); }
 
-internal enum DemoGrip { None, End, Panel, Right, Bottom }
+internal enum DemoGrip { None, End, Right, Bottom }
 
 internal sealed record DemoIsland(CompactStyle Style, Rect Box)
 {
+    // The top of the screen, or the bottom.
     public ScreenEdge Edge { get; init; } = ScreenEdge.Top;
     public DemoFace? Face { get; init; }
     public bool Open { get; init; }
-    // How many times its usual size it is drawn, for a look at its content.
-    public double Scale { get; init; } = 1;
+    // It was opened by the shortcut, which is quicker and without the spring (PanelMotion).
+    public bool ByKeys { get; init; }
     public double Opacity { get; init; } = 1;
+    // The motion of the notice it shows; null while it shows its own content.
+    public NoticeShapeMotion? Notice { get; init; }
     // A notice's effects as it arrives at this step.
     public Color? Light { get; init; }
     public bool Liquid { get; init; }
     public bool Springs { get; init; }
-    // It takes this shape for the notice, whose effects then wait for the shape.
+    // The indicator takes this shape for the notice, whose effects then wait for the shape.
     public bool Forms { get; init; }
-    public double EffectsAt => Forms && !Springs ? .24 : Springs ? NoticeRebound.GlowDelay : 0;
+    // The notice stays and plays again: with the rebound its ends spring (Pulse), and the light flashes between two of them.
+    public bool Replays { get; init; }
     public bool Pulse { get; init; }
+    // When a notice's light and ripples begin: once the island's own words have gone, as IslandNotice has it.
+    public double EffectsAt => Springs ? NoticeRebound.GlowDelay : Pulse ? AttentionCoordinator.PersistentReplay.TotalSeconds / 2 : Replays ? 0 : Forms ? DemoNoticeMotion.Popup : DemoNoticeMotion.Leaves;
     // Move mode's outline and icon.
     public bool Moving { get; init; }
     public DemoGrip Grip { get; init; }
-    // The part under the pointer is framed, as before opening on its page.
-    public bool Frames { get; init; }
+    // The grip is held, and the size shows beside it.
+    public bool Sized { get; init; }
+    // It lies over the taskbar, from the screen's own edge.
+    public bool OverTaskbar { get; init; }
 
-    // The usual height of a collapsed island here, and the share of the real one's that is.
-    public const double Thickness = 28, LineThickness = 5, Share = Thickness / CollapsedLimits.BaseHeight, PanelRadius = 20;
-
-    public bool Upright => Edge is ScreenEdge.Left or ScreenEdge.Right;
-    private double Across => Upright ? Box.Width : Box.Height;
-    // An open panel, or a capsule, away from the screen's edge has all its corners.
-    private bool Hangs => Style == CompactStyle.Notch && !Open || Open && Edge switch
-    {
-        ScreenEdge.Top => Box.Y < 1, ScreenEdge.Bottom => Box.Bottom > DemoStage.Desktop - 1, _ => true
-    };
-    public double Shoulder => Style == CompactStyle.Notch && !Open ? CollapsedLimits.NotchShoulder * Share * Scale : 0;
+    public bool IsLine => Style == CompactStyle.Line && !Open;
+    // Whether it hangs from the screen's or the taskbar's edge, where it then has no corners.
+    public bool Hangs => Style == CompactStyle.Notch && !Open || Open && (Edge == ScreenEdge.Bottom || Box.Y < 1);
+    public double Shoulder => Style == CompactStyle.Notch && !Open ? CollapsedLimits.NotchShoulder : 0;
     public double Near => Hangs ? 0 : Far;
-    public double Far => Open ? PanelRadius : Style == CompactStyle.Notch ? CollapsedLimits.NotchCorner * Share * Scale : Across / 2;
+    public double Far => Open ? PanelHeader.PanelRadius : Style == CompactStyle.Notch ? CollapsedLimits.NotchCorner : Box.Height / 2;
 
-    // A collapsed island at the middle of an edge. away: how far it stands off that edge.
-    public static DemoIsland Rest(CompactStyle style, DemoFace? face, double length = 0, ScreenEdge edge = ScreenEdge.Top, double away = double.NaN)
+    // A collapsed island of the usual size where BrimDeck puts one, by its own geometry. width: along the edge, the face's own where
+    // it is not given. top: how far it stands off its edge, where that is not the usual.
+    public static DemoIsland Rest(CompactStyle style, DemoFace? face, ScreenEdge edge = ScreenEdge.Top, bool overTaskbar = false, double width = 0, double? top = null)
     {
-        double thick = style == CompactStyle.Line ? LineThickness : Thickness;
-        double across = style switch { CompactStyle.Line => 66, CompactStyle.Capsule => 140, _ => 158 };
-        if (length > 0) across = length;
-        if (double.IsNaN(away)) away = style == CompactStyle.Notch ? 0 : 5;
-        bool upright = edge is ScreenEdge.Left or ScreenEdge.Right;
-        double w = upright ? thick : across, h = upright ? across : thick, middle = DemoStage.Desktop / 2;
-        var at = edge switch
-        {
-            ScreenEdge.Left => new Point(away, middle - h / 2), ScreenEdge.Right => new Point(DemoStage.W - away - w, middle - h / 2),
-            ScreenEdge.Bottom => new Point((DemoStage.W - w) / 2, DemoStage.H - away - h), _ => new Point((DemoStage.W - w) / 2, away)
-        };
-        return new(style, new Rect(at, new Size(w, h))) { Edge = edge, Face = style == CompactStyle.Line ? null : face };
+        var work = new DipRect(0, 0, DemoStage.W, DemoStage.Desktop);
+        var frame = EdgeFrame.For(edge, DemoStage.W, DemoStage.H, work, overTaskbar); var settings = new DeckSettings();
+        if (top is { } away) { settings.CapsuleTop = away; settings.LineTop = away; }
+        double inset = style == CompactStyle.Capsule ? CollapsedLimits.CapsuleInset : CollapsedLimits.NotchInset, along = width > 0 ? width : face?.Size.Width ?? 0;
+        var shape = CollapsedGeometry.Resolve(settings, style, frame.Monitor, frame.FromScreen(work), 1, Math.Max(0, along - 2 * inset), lineOverTaskbar: overTaskbar);
+        var box = frame.ToScreen(shape.Surface);
+        return new(style, new Rect(box.X, box.Y, box.Width, box.Height)) { Edge = edge, OverTaskbar = overTaskbar, Face = style == CompactStyle.Line ? null : face };
     }
 
     // The panel this island opens. x: the middle it opens around where that is not the island's own.
-    public DemoIsland Opened(DemoFace face, double width = 460, double height = 150, double? x = null)
+    public DemoIsland Opened(DemoFace face, double? x = null)
     {
-        double left = Math.Clamp((x ?? Box.X + Box.Width / 2) - width / 2, 0, DemoStage.W - width);
-        var at = Edge switch
-        {
-            ScreenEdge.Left => new Point(0, Box.Y + Box.Height / 2 - height / 2), ScreenEdge.Right => new Point(DemoStage.W - width, Box.Y + Box.Height / 2 - height / 2),
-            // Over the taskbar it opens from the screen's edge, above the taskbar from the taskbar's.
-            ScreenEdge.Bottom => new Point(left, (Box.Bottom > DemoStage.Desktop + 1 ? DemoStage.H : DemoStage.Desktop) - height),
-            _ => new Point(left, Style == CompactStyle.Capsule && Box.Y > CollapsedHover.BridgeMaxGap ? Box.Y - CollapsedGeometry.CapsulePanelLift(Box.Height) : 0)
-        };
-        return this with { Box = new Rect(at, new Size(width, height)), Face = face, Open = true, Style = Style == CompactStyle.Line ? CompactStyle.Notch : Style, Light = null, Liquid = false, Springs = false, Pulse = false, Grip = DemoGrip.None, Frames = false };
+        double width = face.Size.Width, height = face.Size.Height, left = Math.Clamp((x ?? Box.X + Box.Width / 2) - width / 2, 0, DemoStage.W - width);
+        // Over the taskbar it opens from the screen's edge, above the taskbar from the taskbar's.
+        double top = Edge == ScreenEdge.Bottom ? (OverTaskbar ? DemoStage.H : DemoStage.Desktop) - height : Style == CompactStyle.Capsule && Box.Y > CollapsedHover.BridgeMaxGap ? Box.Y - CollapsedGeometry.CapsulePanelLift(Box.Height) : 0;
+        return Plain with { Box = new Rect(left, top, width, height), Face = face, Open = true, Style = Style == CompactStyle.Line ? CompactStyle.Notch : Style };
     }
 
+    // Another content, with the width that asks for (or the one given), about the same middle.
+    public DemoIsland Showing(DemoFace face, double width = 0) => (this with { Face = face }).Widened(width > 0 ? width : face.Size.Width);
     public DemoIsland Widened(double width) => this with { Box = new Rect(Box.X + (Box.Width - width) / 2, Box.Y, width, Box.Height) };
     public DemoIsland Hidden => this with { Opacity = 0 };
+    // Without a notice's effects, a grip or the look of being moved.
+    public DemoIsland Plain => this with { Light = null, Liquid = false, Springs = false, Forms = false, Replays = false, Pulse = false, Notice = null, ByKeys = false, Grip = DemoGrip.None, Sized = false, Moving = false };
 
-    // Where the pointer rests on it: right of what stands in its middle, which is where the
-    // panel's clock comes, and in the panel's margin at a side edge.
-    public Point On(double dx = double.NaN, double dy = 0) => double.IsNaN(dx) ? On(Style == CompactStyle.Line || Upright ? 22 : 54, dy) : Upright && !Open ? new(Edge == ScreenEdge.Left ? 4 : DemoStage.W - 14, Box.Y + Box.Height / 2 + dx) : new(Box.X + Box.Width / 2 + dx, Box.Y + Box.Height / 2 + dy);
+    // Where the pointer rests on it, from its middle.
+    public Point On(double dx = 0, double dy = 0) => new(Box.X + Box.Width / 2 + dx, Box.Y + Box.Height / 2 + dy);
 }
 
-internal enum DemoWindowKind { Document, Video, Folder, Settings, Chat }
+internal enum DemoWindowKind { Document, Browser, Video, Folder, Settings, Chat }
 
 internal sealed record DemoWindow(DemoWindowKind Kind, string Title, Rect Box)
 {
@@ -143,13 +164,15 @@ internal sealed record DemoWindow(DemoWindowKind Kind, string Title, Rect Box)
     public bool Hit { get; init; }
     public int Files { get; init; }
 
-    public const double Bar = 26;
-    // Maximized or full screen: no title bar in full screen, and no round corners in either.
-    public bool Maximized => Box.Width >= DemoStage.W;
+    public const double Bar = 32;
+    // Narrower than this, a video is a little window of its own that stays above the others.
+    public const double Little = 400;
+    // Over the whole screen, without a title bar.
     public bool Full => Box.Height >= DemoStage.H;
 
-    public static readonly Rect Usual = new(104, 84, 320, 196), Max = new(0, 0, DemoStage.W, DemoStage.Desktop), Screen = new(0, 0, DemoStage.W, DemoStage.H);
-    public Point TitleBar => new(Box.X + 70, Box.Y + Bar / 2);
-    public Point MaximizeButton => new(Box.Right - 42, Box.Y + Bar / 2);
+    public static readonly Rect Usual = new(170, 130, 620, 390), Max = new(0, 0, DemoStage.W, DemoStage.Desktop), Screen = new(0, 0, DemoStage.W, DemoStage.H);
+    public Point TitleBar => new(Box.X + Box.Width * .4, Box.Y + Bar / 2);
+    // The caption buttons are 46 wide, as Windows draws them.
+    public Point MaximizeButton => new(Box.Right - 46 * 1.5, Box.Y + Bar / 2);
     public DemoWindow At(double x, double y) => this with { Box = new Rect(x, y, Box.Width, Box.Height) };
 }

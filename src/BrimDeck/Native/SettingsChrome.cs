@@ -11,13 +11,16 @@ internal static class SettingsChrome
     // the existing WPF frame and palette, with square outer corners.
     private static readonly bool SupportsDwmStyling = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000);
 
+    // The window's ResizeMode is its own and is set before this: with an edge to resize by, a dialog that takes the size of its content
+    // came out larger by that edge (14 pixels at 100 percent), which showed black, and one that cannot be resized showed the
+    // resizing pointer at its edges.
     public static void Apply(Window window)
     {
         window.WindowStyle = WindowStyle.None;
-        window.ResizeMode = ResizeMode.CanResize;
+        bool resizes = window.ResizeMode is ResizeMode.CanResize or ResizeMode.CanResizeWithGrip;
         WindowChrome.SetWindowChrome(window, new WindowChrome
         {
-            CaptionHeight = 52, ResizeBorderThickness = new Thickness(6),
+            CaptionHeight = 52, ResizeBorderThickness = new Thickness(resizes ? 6 : 0),
             GlassFrameThickness = new Thickness(0), CornerRadius = new CornerRadius(SupportsDwmStyling ? 12 : 0), UseAeroCaptionButtons = false
         });
         // The window is opaque: its text, and that of the menus and drop-downs opened from it, keeps ClearType (TextClarity).

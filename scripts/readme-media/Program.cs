@@ -294,6 +294,11 @@ internal sealed partial class Renderer(App app, string output, string language, 
             // The notices' "通用" page and the group titles' spacing on several pages; for checking.
             // The general page's "时区" with its list, and the planner through a change of time zone; for checking.
             if (scenes.Contains("time-zone")) await TimeZoneScene();
+            // The pictures of the settings' demonstrations (src/BrimDeck/Assets/Demos); taken again when the pages in them change.
+            if (scenes.Any(scene => scene.StartsWith("demo-faces"))) await DemoFacesScene();
+            if (scenes.Contains("release-notes")) await ReleaseNotesScene();
+            if (scenes.Contains("demo-check")) await DemoCheckScene();
+            if (scenes.Contains("demo-compare")) await DemoCompareScene();
             if (scenes.Contains("settings-window")) await SettingsWindowScene();
             if (scenes.Contains("settings-speed")) await SettingsSpeedScene();
             // About › 数据存储 with the data moved, parts kept apart (one unreachable) and files left behind, and the windows of a

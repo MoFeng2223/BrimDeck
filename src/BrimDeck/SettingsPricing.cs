@@ -206,7 +206,7 @@ public sealed partial class SettingsWindow
             Native.SettingsChrome.SetTheme(dialog,_palette.Dark);
         }
         PaletteChanged+=UpdateDialogTheme;dialog.Closed+=(_,_)=>PaletteChanged-=UpdateDialogTheme;
-        Native.SettingsChrome.Apply(dialog);dialog.ResizeMode=ResizeMode.NoResize;
+        Native.SettingsChrome.Apply(dialog);
         dialog.SourceInitialized+=(_,_)=>Native.SettingsChrome.SetTheme(dialog,_palette.Dark);
         // The title and the button stay put; on a screen too short for the fields, the fields scroll between them.
         var panel=new DockPanel {Margin=new Thickness(26,18,26,24)};var body=new StackPanel();

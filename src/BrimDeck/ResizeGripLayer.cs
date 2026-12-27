@@ -68,6 +68,23 @@ internal sealed class ResizeGripLayer : RasterTextElement, IRowLayerOver
         InvalidateVisual();
     }
 
+    // For the settings' demonstrations, which draw a moment rather than follow a pointer: the layer as it is with its hints this far
+    // in, without a clock of its own. right: the open panel's right side, or the collapsed surface's right end.
+    internal void Pose(Form form, DipRect rect, double header, double radius, bool line, double near, double right, double bottom, string label = "")
+    {
+        (_form, _rect, _header, _radius, _line, _label) = (form, rect, header, radius, line, label);
+        (_near, _right, _bottom, _badge) = (new(near), new(right), new(bottom), new(label.Length > 0 ? 1 : 0));
+        InvalidateVisual();
+    }
+    // Where the open panel's handle on its right side is, by its middle.
+    internal static Point RightHandle(DipRect panel, double header, double radius) => new(panel.Right - HandleInset, SideMiddle(panel, header, radius));
+    private static double SideMiddle(DipRect panel, double header, double radius) { double below = panel.Y + header; return below + (panel.Bottom - radius - below) / 2; }
+    internal void PoseMove(DipRect rect, Geometry outline, bool hangs, double shown)
+    {
+        (_form, _rect, _moveOutline, _moveHangs, _moveThin, _moveShown) = (Form.Move, rect, outline, hangs, false, new(shown));
+        InvalidateVisual();
+    }
+
     // Where move mode takes the pointer: the surface and a little around it.
     private const double MoveCatch = 6;
     public bool OverMove(Point point) => _form == Form.Move && point.X >= _rect.X - MoveCatch && point.X <= _rect.Right + MoveCatch && point.Y >= _rect.Y - MoveCatch && point.Y <= _rect.Bottom + MoveCatch;
@@ -200,7 +217,7 @@ internal sealed class ResizeGripLayer : RasterTextElement, IRowLayerOver
         // The handle above the clock: the bottom's, just inside the top edge. It moves the panel, so its edge does not glow.
         Handle(drawing, new Point(r.X + r.Width / 2, r.Y + HandleInset), false, nearTop, top);
         if (near + left + right + bottom < .01) return;
-        double below = r.Y + _header, middle = below + (r.Bottom - _radius - below) / 2;
+        double below = r.Y + _header, middle = SideMiddle(r, _header, _radius);
         // The glow along each lit edge, between the header and the corner, or between the corners.
         if (left > .01) Glow(drawing, new Point(r.X, below + 6), new Point(r.X, r.Bottom - _radius), -1, left);
         if (right > .01) Glow(drawing, new Point(r.Right, below + 6), new Point(r.Right, r.Bottom - _radius), 1, right);
@@ -233,7 +250,8 @@ internal sealed class ResizeGripLayer : RasterTextElement, IRowLayerOver
 
     // Every handle is the same bar: this thick, this long (longer when lit); the panel's this far inside its edge (to the bar's
     // middle), the collapsed surface's this far outside its ends.
-    private const double HandleWidth = 4, HandleLength = 34, HandleGrowth = 14, HandleInset = 7, HandleGap = 7;
+    private const double HandleWidth = 4, HandleLength = 34, HandleGrowth = 14, HandleGap = 7;
+    internal const double HandleInset = 7;
 
     // The theme's accent, unless it would hardly show on the panel's surface (a theme whose accent is its surface color);
     // then its primary text color. Light themes glow less, where a soft glow reads as a smudge, and lean on the line instead.

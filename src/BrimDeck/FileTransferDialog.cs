@@ -40,9 +40,9 @@ internal abstract class FileTransferDialog : Window
         Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/BrimDeck;component/NeteaseControlResources.xaml", UriKind.Relative) });
         Palette.Apply(Resources); Style = (Style)FindResource(typeof(Window));
         Title = title; Width = 360; SizeToContent = SizeToContent.Height;
-        WindowStartupLocation = WindowStartupLocation.CenterScreen; ShowInTaskbar = true;
+        ResizeMode = ResizeMode.NoResize; WindowStartupLocation = WindowStartupLocation.CenterScreen; ShowInTaskbar = true;
         FontFamily = UI.PanelFont; Background = UI.Brush(Palette.Surface); Foreground = UI.Brush(Palette.Primary);
-        Native.SettingsChrome.Apply(this); ResizeMode = ResizeMode.NoResize;
+        Native.SettingsChrome.Apply(this);
         SourceInitialized += (_, _) => Native.SettingsChrome.SetTheme(this, Palette.Dark);
         Closed += (_, _) => UnsubscribeIcon();
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
