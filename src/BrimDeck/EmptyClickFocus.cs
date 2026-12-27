@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 
@@ -8,6 +9,8 @@ namespace BrimDeck;
 // Clicking anything that is not a control takes focus off a text field, as elsewhere in Windows. WPF leaves the
 // field focused otherwise, since panels and scroll areas do not take focus. The holder is a focusable frame that
 // draws no outline and is skipped by Tab. A frame given to FieldBox is a control in this sense: its click puts the focus in its field.
+// A button or a scroll bar that takes no focus is one as well and leaves the focus where it is: the results of the settings' search go
+// as soon as the field loses the focus, which was before the click on one of them was complete.
 // A click inside what has the focus leaves it there: the off-peak grid (OffPeakGrid) is no Control, takes the focus on its own
 // press, and lost it to the frame at once, which ended the drag it had begun.
 internal static class EmptyClickFocus
@@ -20,7 +23,7 @@ internal static class EmptyClickFocus
             if (Keyboard.FocusedElement is not Visual focused || ReferenceEquals(focused, holder()) || !window.IsAncestorOf(focused)) return;
             for (var node = e.OriginalSource as DependencyObject; node is not null && !ReferenceEquals(node, window);
                  node = node is Visual ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node))
-                if (ReferenceEquals(node, focused) || node is Control { Focusable: true, IsEnabled: true } || FieldBox.Owns(node)) return;
+                if (ReferenceEquals(node, focused) || node is Control { Focusable: true, IsEnabled: true } or ButtonBase { IsEnabled: true } or ScrollBar { IsEnabled: true } || FieldBox.Owns(node)) return;
             // The window itself would hand focus straight back to the field, so the frame takes it.
             Keyboard.Focus(holder());
         }), true);

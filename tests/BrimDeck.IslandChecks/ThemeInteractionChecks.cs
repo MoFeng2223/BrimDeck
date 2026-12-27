@@ -60,7 +60,7 @@ internal static class ThemeInteractionChecks
         static bool Matches(ThemeMotion motion) => motion is { Hover: HoverFx.Lift, Press: PressFx.Jelly, Focus: FocusFx.Caret };
     }
 
-    private sealed class NoUpdates : IAppUpdateBackend
+    internal sealed class NoUpdates : IAppUpdateBackend
     {
         public string CurrentVersion => "1.4.0";
         public bool CanInstall => false;

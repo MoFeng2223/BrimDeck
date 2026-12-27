@@ -13,8 +13,34 @@ using BrimDeck.Core.Notices;
 // everything, a drag only holds the rest up, all of it is made in the end, and nothing more is made once its page is left.
 internal static partial class SettingsSwitchChecks
 {
+    // A press on a result, or on the list's scroll bar, leaves the keyboard in the search field: the list goes as soon as the field
+    // loses it, before the button is let go, and the press would lead nowhere. A press on empty space does close the list.
+    private static void CheckSearchPress(SettingsWindow window)
+    {
+        window.Go(new(SettingsPage.Controls)); Pump(50);
+        var box = Tree(window).OfType<TextBox>().Single(one => AutomationProperties.GetAutomationId(one) == "settings-search");
+        Border? List() => (Border?)typeof(SettingsWindow).GetField("_hits", Fields)!.GetValue(window);
+        void Press(UIElement on) { on.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent }); Pump(50); }
+        box.Focus(); box.Text = Loc.T("常规", "General"); Pump(50);
+        Check(box.IsKeyboardFocused && List() is not null, "The search did not open its list.");
+        var list = List()!; var first = Tree(list).OfType<Button>().First();
+        Press(Tree(first).OfType<TextBlock>().First());
+        Check(List() == list && box.IsKeyboardFocused, "A press on a result closed the list before the click.");
+        first.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Until(() => window.Place.Page == SettingsPage.General);
+        Check(List() is null, "The list stayed open over the page it led to.");
+        box.Focus(); box.Text = "AI"; Pump(50);
+        Check(List() is not null, "The search did not open its list again."); list = List()!;
+        Press(Tree(list).OfType<System.Windows.Controls.Primitives.Thumb>().First());
+        Check(List() == list && box.IsKeyboardFocused, "A press on the scroll bar closed the results.");
+        Press((UIElement)window.RootVisual);
+        Check(List() is null && !box.IsKeyboardFocused, "A press on empty space left the results open.");
+        box.Clear();
+    }
+
     private static void CheckLists(App app, SettingsWindow window, NoBanners banners)
     {
+        CheckSearchPress(window);
         var folder = System.IO.Directory.CreateTempSubdirectory("brim-lists-").FullName;
         using var shelf = new ShelfService(folder, Dispatcher.CurrentDispatcher);
         Set(app, "Shelf", shelf);

@@ -35,7 +35,7 @@ internal static partial class SettingsSwitchChecks
         Set(app, "Displays", Array.Empty<BrimDeck.Native.DisplayInfo>());
         using var prices = new Pricing(System.IO.Path.Combine(AppContext.BaseDirectory, "empty-settings"));
         Set(app, "Prices", prices);
-        Set(app, "Updates", RuntimeHelpers.GetUninitializedObject(typeof(AppUpdates)));
+        Set(app, "Updates", new AppUpdates(new ThemeInteractionChecks.NoUpdates(), System.IO.Path.Combine(AppContext.BaseDirectory, "empty-settings")));
         var notices = (NoticeCenter)RuntimeHelpers.GetUninitializedObject(typeof(NoticeCenter));
         Set(app, "Store", new SettingsStore(System.IO.Path.Combine(AppContext.BaseDirectory, "empty-settings")));
         typeof(NoticeCenter).GetField("_app", Fields)!.SetValue(notices, app);
