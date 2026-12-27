@@ -4,7 +4,8 @@ using BrimDeck;
 using BrimDeck.Core;
 
 // Putting the settings' items in order (SettingsSorting), without a window: a drag across the lines of a wrapping panel and past
-// items of other heights, a press that moves nothing, a drag taken back, the keyboard, and what is switched off keeping its place.
+// items of other heights, a press that moves nothing, a drag taken back, the keyboard, and what is switched off keeping its place; and
+// the samples that stand for the parts and pages where their order is set (OrderSamples).
 internal static class SettingsSortingChecks
 {
     public static int Run()
@@ -29,14 +30,43 @@ internal static class SettingsSortingChecks
         Drag(stack, lines, 0, new Point(5, 5), new Point(5, 85), true); Check(lined() == "abc", "Not yet past the tall one: " + lined());
         Drag(stack, lines, 0, new Point(5, 5), new Point(5, 125), true); Check(lined() == "bac", "Past the tall one: " + lined());
 
+        Lead();
         static List<int> Saved(int[] whole, int[] rows) => SettingsSorting.Reorder(whole, item => item, rows);
         Check(Saved([1, 2, 3, 4, 5], [5, 3, 1]).SequenceEqual([5, 2, 3, 4, 1]), "What has no row keeps its place.");
         Check(Saved([1, 2, 3], []).SequenceEqual([1, 2, 3]) && Saved([1, 2, 3], [9, 3, 2, 1]).SequenceEqual([3, 2, 1]), "No row, or the row of an item removed meanwhile, changes nothing else.");
         var settings = new DeckSettings { NotchTransfer = true, ShelfShown = ShelfShown.Clipboard };
         Check(!Features.ShowsCollapsed(settings, CompactPart.Transfer), "The file count needs the file transfer.");
         settings.ShelfShown = ShelfShown.Both; Check(Features.ShowsCollapsed(settings, CompactPart.Transfer), "The file count shows with it.");
+        Samples();
         Console.WriteLine("settings-sorting: PASS");
         return 0;
+    }
+
+    // An item that cannot be moved stands first; one let go of is said to be so once, also when it is moved again before it is in its place.
+    private static void Lead()
+    {
+        var panel = new WrapPanel { Width = 100 }; var held = new List<string>(); string Shown() => string.Concat(panel.Children.OfType<FrameworkElement>().Select(item => item.Tag));
+        var sorting = new SettingsSorting(panel, true, _ => { }) { Lifted = (item, up) => held.Add($"{item.Tag}{(up ? "+" : "-")}") };
+        Border Item(double width, char tag) { var item = new Border { Width = width, Height = 20, Tag = tag }; sorting.Attach(item, item, item, alt: false); return item; }
+        var lead = new Border { Width = 40, Height = 20, Tag = 'L' }; Border a = Item(30, 'a'), b = Item(30, 'b'), c = Item(30, 'c');
+        sorting.Arrange([a, b, c], lead); Lay(panel); Check(Shown() == "Labc", "The fixed item stands first: " + Shown());
+        // L, a and b share the first line; c is dragged to its start.
+        sorting.Press(c, c, new Point(5, 25)); sorting.Follow(new Point(5, 5)); sorting.End(true, animate: false); Lay(panel);
+        Check(Shown() == "Lcab", "Nothing goes before the fixed item: " + Shown());
+        held.Clear(); sorting.Press(c, c, new Point(45, 5)); sorting.Follow(new Point(80, 5)); sorting.End(true); sorting.Arrange([c, a, b], lead); Lay(panel);
+        Check(held is ["c+", "c-"] && Shown() == "Lcab", "An item let go of is said so once: " + string.Join(' ', held));
+        sorting.Step(c, -1); Check(Shown() == "Lcab", "A key does not move an item before the fixed one.");
+        sorting.Arrange([b, c, a], null); Check(Shown() == "bca", "The fixed item can go: " + Shown());
+    }
+
+    // Every part and page has a sample that leaves room at its sides in the narrowest window's columns (50), and is no higher than its place.
+    private static void Samples()
+    {
+        foreach (object key in new[] { OrderSamples.Cover }.Concat(Features.All.Select(feature => (object)feature.Part)).Concat(DeckPages.Order.Cast<object>()))
+        {
+            var sample = OrderSamples.Create(key, 1); sample.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); var size = sample.DesiredSize;
+            Check(size.Width is > 8 and <= 42 && size.Height is > 8 and <= 36, $"The sample of {key} is {size.Width:0.#} by {size.Height:0.#}.");
+        }
     }
 
     private static (Panel, SettingsSorting, Func<string>, List<bool>) Made(Panel panel, bool wraps, (double Width, double Height)[] sizes)

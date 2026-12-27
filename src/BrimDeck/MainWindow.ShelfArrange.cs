@@ -207,10 +207,6 @@ public partial class MainWindow
     private static readonly IEasingFunction DeckEase = FrozenEase(.22, 1, .36, 1), DeckFade = FrozenEase(.25, .1, .25, 1);
     private static IEasingFunction FrozenEase(double x1, double y1, double x2, double y2) { var ease = new BezierEase(x1, y1, x2, y2); ease.Freeze(); return ease; }
 
-    private static readonly Geometry ClipboardPageIcon = FrozenGeometry(
-        "M 8.5,4.5 H 6.5 A 2,2 0 0 0 4.5,6.5 V 19.5 A 2,2 0 0 0 6.5,21.5 H 17.5 A 2,2 0 0 0 19.5,19.5 V 6.5 A 2,2 0 0 0 17.5,4.5 H 15.5 M 9.5,2.5 H 14.5 A 1,1 0 0 1 15.5,3.5 V 5.5 A 1,1 0 0 1 14.5,6.5 H 9.5 A 1,1 0 0 1 8.5,5.5 V 3.5 A 1,1 0 0 1 9.5,2.5 Z M 8.5,11.5 H 15.5 M 8.5,15.5 H 13");
-    private static readonly Geometry TrayPageIcon = FrozenGeometry(
-        "M 3,13 L 6,5 H 18 L 21,13 V 18 A 1.5,1.5 0 0 1 19.5,19.5 H 4.5 A 1.5,1.5 0 0 1 3,18 Z M 3,13 H 8.5 L 10,15 H 14 L 15.5,13 H 21");
     private static Geometry FrozenGeometry(string data) { var g = Geometry.Parse(data); g.Freeze(); return g; }
 
     internal void UpdateShelfPageButton()
@@ -220,14 +216,14 @@ public partial class MainWindow
         if (IsShelfPage && Settings.ShelfStacked() && !ShelfHidesSwitch)
         {
             bool filesFront = ShelfFront == ShelfSide.Files;
-            ShelfPageIcon.Data = filesFront ? TrayPageIcon : ClipboardPageIcon;
+            ShelfPageIcon.Data = filesFront ? PageIcons.Tray : PageIcons.Clipboard;
             string label = filesFront ? Loc.T("切换到剪贴板", "Switch to clipboard") : Loc.T("切换到文件中转", "Switch to file transfer");
             AutomationProperties.SetName(ShelfPageButton, label);
             ShelfPageButton.ToolTip = label;
             return;
         }
         // Showing the file transfer alone, the page's button is its tray.
-        ShelfPageIcon.Data = Settings.ShelfShown == ShelfShown.Files ? TrayPageIcon : ClipboardPageIcon;
+        ShelfPageIcon.Data = Settings.ShelfShown == ShelfShown.Files ? PageIcons.Tray : PageIcons.Clipboard;
         AutomationProperties.SetName(ShelfPageButton, Settings.ShelfShown switch
         {
             ShelfShown.Clipboard => Loc.T("剪贴板", "Clipboard"),
@@ -324,7 +320,7 @@ public partial class MainWindow
         var iconGlyph = new Viewbox
         {
             Width = iconSize, Height = iconSize, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-            Child = new Canvas { Width = 24, Height = 24, Children = { new Path { Data = left ? ClipboardPageIcon : TrayPageIcon, Stroke = inkBrush, StrokeThickness = 1.7,
+            Child = new Canvas { Width = 24, Height = 24, Children = { new Path { Data = left ? PageIcons.Clipboard : PageIcons.Tray, Stroke = inkBrush, StrokeThickness = 1.7,
                 StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round } } }
         };
         // Same height as the front column's header row so the sidebar icon aligns vertically with the column title.

@@ -16,7 +16,7 @@ namespace BrimDeck;
 // children take the new order as the child is let go.
 internal sealed class SettingsSorting
 {
-    private const double Threshold = 4, Overhang = 8, ScrollEdge = 36;
+    private const double Threshold = 4, ScrollEdge = 36;
     private readonly Panel _list;
     private readonly bool _wraps;
     // Runs after the order changed: true. After a press or a drag that changed nothing: false.
@@ -53,7 +53,11 @@ internal sealed class SettingsSorting
     }
 
     public bool Dragging => _drag is not null;
-    // Said when an item is lifted (true) and once it has settled (false).
+    // How far an item can be dragged past the edges of the panel.
+    public double Overhang { get; init; } = 8;
+    // An item that always stands first and cannot be moved.
+    private FrameworkElement? _lead;
+    // Said when an item is lifted (true) and once it has settled (false), which another move of the list brings forward.
     public Action<FrameworkElement, bool>? Lifted { get; init; }
 
     // keys: the element whose keys move the item: the arrow keys on an item that holds nothing else, Alt with Up or Down (alt) in
@@ -81,16 +85,27 @@ internal sealed class SettingsSorting
         };
     }
 
-    // Gives the children this order, those already there gliding to their new places.
+    // Gives the children this order after lead, those already there gliding to their new places.
+    public void Arrange(IReadOnlyList<FrameworkElement> order, FrameworkElement? lead)
+    {
+        if (lead == _lead) { Arrange(order); return; }
+        End(false, animate: false);
+        Rearrange(order, () => { if (_lead is not null) _list.Children.Remove(_lead); if (lead is not null) _list.Children.Insert(0, lead); _lead = lead; });
+    }
     public void Arrange(IReadOnlyList<FrameworkElement> order)
     {
         End(false, animate: false);
         // Items added after the others move nothing.
-        if (order.Take(_list.Children.Count).SequenceEqual(Items())) { Place(order); return; }
+        if (order.Take(Items().Length).SequenceEqual(Items())) { Place(order); return; }
+        Rearrange(order, null);
+    }
+    private void Rearrange(IReadOnlyList<FrameworkElement> order, Action? first)
+    {
+        Settled();
         var before = new Dictionary<FrameworkElement, Point>();
         bool visible = _list.IsLoaded && _list.IsVisible && _list.ActualWidth > 0;
         if (visible) { var items = Items(); var places = Places(items); for (int i = 0; i < items.Length; i++) before[items[i]] = places[i] + Offset(items[i]); }
-        Place(order);
+        first?.Invoke(); Place(order);
         if (!visible) return;
         _list.UpdateLayout();
         Glide(order, before);
@@ -129,7 +144,7 @@ internal sealed class SettingsSorting
             if (Math.Abs(_wraps ? moved.X : 0) < Threshold && Math.Abs(moved.Y) < Threshold) return;
             drag.Moving = true; drag.Items = Items(); drag.Home = Places(drag.Items); drag.From = drag.Target = Array.IndexOf(drag.Items, drag.Item);
             if (drag.From < 0) { End(false, animate: false); return; }
-            Panel.SetZIndex(drag.Item, 2); Lifted?.Invoke(drag.Item, true); _follow.Start();
+            Settled(); Panel.SetZIndex(drag.Item, 2); Lifted?.Invoke(drag.Item, true); _follow.Start();
         }
         var at = pointer - drag.Grab;
         at = new Point(_wraps ? Math.Clamp(at.X, -Overhang, Math.Max(-Overhang, _list.ActualWidth - drag.Item.ActualWidth + Overhang)) : 0,
@@ -186,10 +201,14 @@ internal sealed class SettingsSorting
     }
 
     // ---- Where the items are ----
-    private FrameworkElement[] Items() => [.. _list.Children.OfType<FrameworkElement>()];
+    private FrameworkElement[] Items() => [.. _list.Children.OfType<FrameworkElement>().Where(item => item != _lead)];
     private static FrameworkElement[] Moved(FrameworkElement[] items, int from, int to)
     { var list = items.ToList(); var item = list[from]; list.RemoveAt(from); list.Insert(to, item); return [.. list]; }
-    private Point[] Places(IReadOnlyList<FrameworkElement> order) => Places([.. order.Select(item => item.DesiredSize)], _wraps ? _list.ActualWidth : null);
+    private Point[] Places(IReadOnlyList<FrameworkElement> order)
+    {
+        var all = _lead is null ? order : [_lead, .. order];
+        return Places([.. all.Select(item => item.DesiredSize)], _wraps ? _list.ActualWidth : null)[(all.Count - order.Count)..];
+    }
     // Where items of these sizes stand, as a StackPanel and a WrapPanel (wrap: its width) lay them out.
     internal static Point[] Places(IReadOnlyList<Size> sizes, double? wrap)
     {
@@ -207,11 +226,13 @@ internal sealed class SettingsSorting
     private void Place(IReadOnlyList<FrameworkElement> order)
     {
         var focused = Keyboard.FocusedElement as UIElement; bool inside = focused is not null && _list.IsAncestorOf(focused);
-        for (int i = _list.Children.Count - 1; i >= 0; i--) if (!order.Contains(_list.Children[i])) _list.Children.RemoveAt(i);
+        int start = _lead is null ? 0 : 1;
+        for (int i = _list.Children.Count - 1; i >= start; i--) if (!order.Contains(_list.Children[i])) _list.Children.RemoveAt(i);
         for (int i = 0; i < order.Count; i++)
         {
-            if (i < _list.Children.Count && _list.Children[i] == order[i]) continue;
-            _list.Children.Remove(order[i]); _list.Children.Insert(i, order[i]);
+            int at = start + i;
+            if (at < _list.Children.Count && _list.Children[at] == order[i]) continue;
+            _list.Children.Remove(order[i]); _list.Children.Insert(at, order[i]);
         }
         if (inside && !focused!.IsKeyboardFocused && _list.IsAncestorOf(focused)) focused.Focus();
     }
@@ -220,14 +241,17 @@ internal sealed class SettingsSorting
     private static Vector Offset(FrameworkElement item) => item.RenderTransform is TranslateTransform at ? new(at.X, at.Y) : default;
     private void Glide(IReadOnlyList<FrameworkElement> order, Dictionary<FrameworkElement, Point> before, FrameworkElement? dropped = null, bool animate = true)
     {
-        var places = Places(order);
+        Settled(); _dropped = dropped; var places = Places(order);
         for (int i = 0; i < order.Count; i++)
         {
             var item = order[i]; if (!before.TryGetValue(item, out var from)) continue;
             Put(item, from - places[i]);
-            Move(item, default, item != dropped ? null : () => { Panel.SetZIndex(item, 0); Lifted?.Invoke(item, false); }, animate);
+            Move(item, default, item != dropped ? null : Settled, animate);
         }
     }
+    // The item let go of, until it is in its place.
+    private FrameworkElement? _dropped;
+    private void Settled() { if (_dropped is not { } item) return; _dropped = null; Panel.SetZIndex(item, 0); Lifted?.Invoke(item, false); }
     private void Put(FrameworkElement item, Vector offset)
     {
         _motions[item] = ++_motion;
@@ -250,7 +274,7 @@ internal sealed class SettingsSorting
 }
 
 // An item dragged by itself, holding nothing else: a Border that reads as one of a list.
-internal sealed class SortItem : Border
+internal class SortItem : Border
 {
     protected override AutomationPeer OnCreateAutomationPeer() => new DrawnPeer(this, AutomationControlType.ListItem, () => AutomationProperties.GetName(this));
 }

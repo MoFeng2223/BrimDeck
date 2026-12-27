@@ -31,13 +31,12 @@ public sealed partial class SettingsWindow
                 },
                 new()
                 {
-                    Id = "order", Title = Loc.T("排列顺序", "Order"), Words = ["排序", "顺序", "两个孔", "sort"], Top = OrderPreview,
-                    Help = () => Loc.T("只列出已开启的功能。开启音乐的“收起时”后，音乐封面始终位于最左侧。",
-                        "Only features that are switched on are listed. With Collapsed on for Music, the cover always stays at the left."),
+                    Id = "order", Title = Loc.T("排列顺序", "Order"), Words = ["排序", "顺序", "两个孔", "sort"],
+                    Help = () => Loc.T("按住一项左右拖动，或选中后按左右方向键，即可调整顺序。\n只列出已开启的功能，图中的内容是固定的示例。贴靠屏幕左侧或右侧时，从上到下排列。",
+                        "Drag an item left or right, or select it and press the left and right arrow keys, to change the order.\nOnly features that are switched on are listed, each with a fixed sample. At the left or right edge of the screen they stand from top to bottom."),
                     Rows =
                     [
-                        OrderRow("in.order", CollapsedWord, s => s.NotchOrder, (s, order) => { s.NotchOrder = [.. order]; s.CapsuleOrder = [.. order]; }, Features.ShowsCollapsed, PartName).Words("显示内容 · 刘海", "显示内容 · 胶囊", "显示顺序"),
-                        OrderRow("pageOrder", ExpandedWord, s => s.PageOrder, (s, order) => s.PageOrder = [.. order], DeckPages.Shown, page => FeatureName(Features.All.First(feature => feature.Page == page).Part)).Words("显示的页面", "标签页", "pages")
+                        CollapsedOrderRow(), PageOrderRow()
                     ]
                 }
             ]
@@ -166,66 +165,5 @@ public sealed partial class SettingsWindow
             table.Children.Add(frame);
         }
         return table;
-    }
-
-    // ---- The order ----
-    private FrameworkElement OrderPreview()
-    {
-        var island = new Border { Margin = new Thickness(12, 0, 12, 0) };
-        var note = TextLine("", 12, TextSecondary); note.HorizontalAlignment = HorizontalAlignment.Center; note.VerticalAlignment = VerticalAlignment.Bottom; note.Margin = new Thickness(12, 0, 12, 10);
-        var host = new Grid(); host.Children.Add(island); host.Children.Add(note);
-        DeckSettings? drawn = null; int look = -1;
-        _live.Add(() =>
-        {
-            if (ReferenceEquals(drawn, S) && look == PanelTheme.Main.Generation) return;
-            drawn = S; look = PanelTheme.Main.Generation;
-            string empty = Loc.T("没有显示任何内容", "Nothing is shown");
-            island.Child = CollapsedRowPreview.Create(S, VisualTreeHelper.GetDpi(this).DpiScaleX, empty);
-            AutomationProperties.SetName(island, Loc.T("收起时的预览：", "Collapsed preview: ") + (CollapsedRowPreview.Parts(S) is { Count: > 0 } parts ? string.Join(Loc.T("、", ", "), parts.Select(PartName)) : empty));
-            note.Text = S.Style == CompactStyle.Line ? Loc.T("指示条不显示这些内容，这里以刘海为例", "The indicator shows none of these; a notch stands in for it here")
-                : S.Style == CompactStyle.Notch && S.NotchEdge is ScreenEdge.Left or ScreenEdge.Right ? Loc.T("贴靠左侧或右侧时，从上到下排列", "At the left or right edge, they stand from top to bottom") : "";
-        });
-        return PreviewFrame(host, 72);
-    }
-
-    // The items switched on, in their order, each dragged to another place or moved by the arrow keys. Those switched off keep their
-    // places among the others for when they are on again.
-    private RowSpec OrderRow<T>(string id, string title, Func<DeckSettings, List<T>> get, Action<DeckSettings, List<T>> set, Func<DeckSettings, T, bool> shown, Func<T, string> name) where T : struct
-    {
-        var row = new RowSpec(id, title) { Value = Bind(get, set) }.Words("排序", "顺序", "order").FoundAs(Loc.T(title + "的排列顺序", "Order while " + title.ToLowerInvariant())).DefaultText(Loc.T("初始顺序", "Initial order")).Now(() => Loc.T("自定义顺序", "Own order"));
-        return row.Body(follows: true, build: () =>
-        {
-            var list = new WrapPanel { Margin = new Thickness(0, 4, -8, -2) }; var chips = new Dictionary<T, SortItem>();
-            var none = TextLine(Loc.T("没有开启任何功能", "Nothing is switched on"), 12, TextSecondary); none.Margin = new Thickness(0, 4, 0, 6);
-            var sorting = new SettingsSorting(list, wraps: true, changed =>
-            {
-                if (changed) SetRow(row, SettingsSorting.Reorder(get(S), item => item, list));
-            }) { Lifted = (item, up) => { var chip = (SortItem)item; chip.SetResourceReference(Border.BorderBrushProperty, up || chip.IsMouseOver ? "SettingsInputBorder" : "SettingsBorder"); } };
-            SortItem Chip(T item)
-            {
-                var words = new BrowserLabel { Text = name(item), FontSize = 13, TextWrapping = TextWrapping.NoWrap }; words.SetResourceReference(TextBlock.ForegroundProperty, "SettingsTextPrimary"); words.VerticalAlignment = VerticalAlignment.Center; words.Margin = new Thickness(7, 0, 0, 0);
-                var inside = new StackPanel { Orientation = Orientation.Horizontal }; inside.Children.Add(Grip(TextTertiary)); inside.Children.Add(words);
-                var chip = new SortItem
-                {
-                    Child = inside, Tag = item, Height = 32, CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(1), Background = UI.Brush(_palette.Input),
-                    Padding = new Thickness(9, 0, 12, 0), Margin = new Thickness(0, 0, 8, 8), Cursor = Cursors.SizeAll, Focusable = true, FocusVisualStyle = (Style)FindResource("SettingsFocus")
-                };
-                chip.SetResourceReference(Border.BorderBrushProperty, "SettingsBorder");
-                chip.MouseEnter += (_, _) => chip.SetResourceReference(Border.BorderBrushProperty, "SettingsInputBorder"); chip.MouseLeave += (_, _) => { if (!sorting.Dragging) chip.SetResourceReference(Border.BorderBrushProperty, "SettingsBorder"); };
-                AutomationProperties.SetAutomationId(chip, id + "." + item);
-                sorting.Attach(chip, chip, chip, alt: false);
-                return chip;
-            }
-            _live.Add(() =>
-            {
-                var on = get(S).Where(item => shown(S, item)).ToList();
-                foreach (var item in on) if (!chips.ContainsKey(item)) chips[item] = Chip(item);
-                if (!list.Children.OfType<SortItem>().Select(chip => (T)chip.Tag).SequenceEqual(on)) sorting.Arrange([.. on.Select(item => chips[item])]);
-                for (int i = 0; i < on.Count; i++) AutomationProperties.SetName(chips[on[i]], Loc.T($"{name(on[i])}，第 {i + 1} 项，共 {on.Count} 项，按左右方向键移动", $"{name(on[i])}, {i + 1} of {on.Count}, press the left and right arrow keys to move"));
-                none.Visibility = on.Count == 0 ? Visibility.Visible : Visibility.Collapsed; list.Visibility = on.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-            });
-            var both = new Grid(); both.Children.Add(list); both.Children.Add(none);
-            return both;
-        });
     }
 }
