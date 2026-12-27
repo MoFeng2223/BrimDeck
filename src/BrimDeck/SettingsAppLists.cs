@@ -19,14 +19,14 @@ public partial class SettingsWindow
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.Children.Add(icon ?? AppIcon(path));
         // Docked, so that a name longer than the row ends in dots.
-        var labels = new DockPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
+        var labels = new DockPanel { Margin = new Thickness(0, 0, 12, 0) };
         var title = TextLine(name, 13, TextPrimary); title.VerticalAlignment = VerticalAlignment.Center; title.TextTrimming = TextTrimming.CharacterEllipsis;
-        labels.Children.Add(title);
+        labels.Children.Add(Inked(title));
         if (detail.Length > 0 && !string.Equals(detail, name, StringComparison.OrdinalIgnoreCase))
         {
             var file = TextLine(detail, 11.5, TextTertiary);
-            file.VerticalAlignment = VerticalAlignment.Center; file.Margin = new Thickness(8, 1, 0, 0); file.TextTrimming = TextTrimming.CharacterEllipsis;
-            labels.Children.Add(file);
+            file.VerticalAlignment = VerticalAlignment.Center; file.Margin = new Thickness(8, 0, 0, 0); file.TextTrimming = TextTrimming.CharacterEllipsis;
+            labels.Children.Add(Inked(file));
             // With next to no room left beside a long name, its first letter alone tells nothing.
             labels.SizeChanged += (_, _) => file.Opacity = labels.ActualWidth - title.ActualWidth < 36 ? 0 : 1;
         }

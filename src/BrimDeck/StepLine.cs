@@ -13,6 +13,8 @@ namespace BrimDeck;
 // where the eye puts them: weighing the paler rows in as parts of a row (InkCentredText.InkSpan) left the dot 1 pixel low at
 // 150 % and a step's number 1 pixel high.
 //
+// Text without Chinese goes by its capitals: the tail of the g in "Receiving is off" put the dot 2 pixels low at 150 %.
+//
 // A dot is placed on whole device pixels, and made one pixel larger where its height and the letters' differ by an odd
 // number of pixels: no place centers a 6-pixel dot on 11 rows of letters, and lines whose letters measured a hair apart were
 // rounded half a pixel up and half a pixel down, so that dots next to each other sat at different heights.
@@ -52,7 +54,7 @@ internal sealed class StepLine : Panel
     {
         double pixels = UI.PixelsPerDip(this);
         if (_text.Text.Length == 0 || double.IsNaN(_size)) { _top = 0; return; }
-        var (first, last, _) = Ink(_text, pixels);
+        var (first, last) = Ink(_text, pixels, InkCentredText.HasChinese(_text.Text) ? null : "H");
         double padding = _text.Padding.Top;
         if (_number is not null)
         {
@@ -73,7 +75,7 @@ internal sealed class StepLine : Panel
         if (_number is not null)
         {
             double pixels = UI.PixelsPerDip(this);
-            var (top, bottom, _) = Ink(_number, pixels);
+            var (top, bottom) = Ink(_number, pixels);
             var margin = new Thickness(0, Math.Max(0, _mark.DesiredSize.Height / 2 - (top + bottom) / 2.0 / pixels), 0, 0);
             if (_number.Margin != margin) _number.Margin = margin;
         }
@@ -91,32 +93,54 @@ internal sealed class StepLine : Panel
     // A collapsed mark takes no room.
     private double MarkWidth() => _mark.Visibility == Visibility.Collapsed ? 0 : _mark.DesiredSize.Width + _gap;
 
-    private static readonly Dictionary<(string Text, string Font, double Size, int Weight, FontStyle Style, TextFormattingMode Mode, double Line, double Pixels, Color Color), (int First, int Last, double Weight)> Spans = [];
+    private static readonly Dictionary<(string Text, string Font, double Size, int Weight, FontStyle Style, TextFormattingMode Mode, double Line, double Pixels, Color Color), (int First, int Last)> Spans = [];
 
+    // The middle of a sign (a plus, a dash) below the text's top. Its ends are thin and seldom fill a row of pixels: one counts for as much of
+    // a row as it is of the strongest.
     internal static double Middle(TextBlock text, double pixels)
     {
-        var (first, last, _) = Ink(text, pixels);
-        return text.Padding.Top + (first + last) / (2 * pixels);
+        var key = (text.Text, text.FontFamily.Source, text.FontSize, text.FontWeight.ToOpenTypeWeight(), text.FontStyle, TextOptions.GetTextFormattingMode(text), text.LineHeight, pixels);
+        if (Signs.TryGetValue(key, out double known)) return text.Padding.Top + known;
+        var rows = Rows(text, pixels, text.Text); double most = rows.Max();
+        int first = Array.FindIndex(rows, row => row > .05 * most), last = Array.FindLastIndex(rows, row => row > .05 * most);
+        double middle = most < .1 ? rows.Length / (2 * pixels) : (first + 1 - rows[first] / most + last + rows[last] / most) / (2 * pixels);
+        if (Signs.Count >= 64) Signs.Clear();
+        Signs[key] = middle;
+        return text.Padding.Top + middle;
     }
-    // Where the weight of the letters lies, each row counted by how much is drawn in it. It is where the eye puts the middle of
-    // a title: in one whose first row is only the tips of two strokes ("其他播放器") the middle between the outermost rows is
-    // half a pixel above it, and a mark placed there looks too high.
-    internal static double Weight(TextBlock text, double pixels) => text.Padding.Top + Ink(text, pixels).Weight / pixels;
+    private static readonly Dictionary<(string, string, double, int, FontStyle, TextFormattingMode, double, double), double> Signs = [];
 
     // The rows of device pixels where text's letters start and end (the row after the last) below the top of its first line
     // when drawn at pixels device pixels per DIP. The letters are drawn in their own color on a background as dark or light as
     // the window's opposite: WPF draws light text on dark thinner than dark text on light, and drawn white on nothing the
     // letters measured a row shorter than the same gray letters on the light settings window.
-    private static (int First, int Last, double Weight) Ink(TextBlock text, double pixels)
+    private static (int First, int Last) Ink(TextBlock text, double pixels, string? words = null)
     {
+        words ??= text.Text;
         var mode = TextOptions.GetTextFormattingMode(text);
         double line = text.LineStackingStrategy == LineStackingStrategy.BlockLineHeight && double.IsFinite(text.LineHeight) ? text.LineHeight : double.NaN;
         var color = (text.Foreground as SolidColorBrush)?.Color ?? Colors.Black;
-        var key = (text.Text, text.FontFamily.Source, text.FontSize, text.FontWeight.ToOpenTypeWeight(), text.FontStyle, mode, line, pixels, color);
+        var key = (words, text.FontFamily.Source, text.FontSize, text.FontWeight.ToOpenTypeWeight(), text.FontStyle, mode, line, pixels, color);
         if (Spans.TryGetValue(key, out var span)) return span;
-        static double Light(byte r, byte g, byte b) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+        var rows = Rows(text, pixels, words); double light = Light(text), reach = Math.Abs((light < .5 ? 1 : 0) - light) / 2;
+        // A row is the letters' where a pixel in it is at least halfway from the background to their color.
+        int first = Array.FindIndex(rows, row => row >= reach), last = Array.FindLastIndex(rows, row => row >= reach);
+        span = first < 0 ? (rows.Length / 2, rows.Length / 2) : (first, last + 1);
+        if (Spans.Count >= 256) Spans.Clear();
+        Spans[key] = span;
+        return span;
+    }
+
+    private static double Light(byte r, byte g, byte b) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+    private static double Light(TextBlock text) { var color = (text.Foreground as SolidColorBrush)?.Color ?? Colors.Black; return Light(color.R, color.G, color.B); }
+
+    // How far the strongest pixel of each row is from the background, words drawn as text is.
+    private static double[] Rows(TextBlock text, double pixels, string words)
+    {
+        var mode = TextOptions.GetTextFormattingMode(text); var color = (text.Foreground as SolidColorBrush)?.Color ?? Colors.Black;
+        double line = text.LineStackingStrategy == LineStackingStrategy.BlockLineHeight && double.IsFinite(text.LineHeight) ? text.LineHeight : double.NaN;
         double ink = Light(color.R, color.G, color.B), back = ink < 0.5 ? 1 : 0;
-        var probe = new TextBlock { Text = text.Text, FontFamily = text.FontFamily, FontSize = text.FontSize, FontWeight = text.FontWeight, FontStyle = text.FontStyle,
+        var probe = new TextBlock { Text = words, FontFamily = text.FontFamily, FontSize = text.FontSize, FontWeight = text.FontWeight, FontStyle = text.FontStyle,
             Foreground = new SolidColorBrush(Color.FromRgb(color.R, color.G, color.B)) };
         if (double.IsFinite(line)) { probe.LineHeight = line; probe.LineStackingStrategy = LineStackingStrategy.BlockLineHeight; }
         probe.UseLayoutRounding = true;
@@ -138,25 +162,9 @@ internal sealed class StepLine : Panel
         bitmap.Render(visual);
         var bytes = new byte[width * height * 4];
         bitmap.CopyPixels(bytes, width * 4, 0);
-        // A pixel is the letters' where it is at least halfway from the background to their color.
-        double reach = Math.Abs(back - ink) / 2;
-        int first = -1, last = -1;
-        double drawn = 0, moment = 0;
+        var rows = new double[height];
         for (int y = 0; y < height; y++)
-        {
-            double row = 0;
-            for (int x = 0; x < width; x++)
-            {
-                int i = (y * width + x) * 4;
-                double part = Math.Abs(Light(bytes[i + 2], bytes[i + 1], bytes[i]) - back);
-                row += part;
-                if (part >= reach) { if (first < 0) first = y; last = y; }
-            }
-            drawn += row; moment += row * (y + .5);
-        }
-        span = first < 0 ? (height / 2, height / 2, height / 2.0) : (first, last + 1, moment / drawn);
-        if (Spans.Count >= 256) Spans.Clear();
-        Spans[key] = span;
-        return span;
+            for (int x = 0; x < width; x++) { int i = (y * width + x) * 4; rows[y] = Math.Max(rows[y], Math.Abs(Light(bytes[i + 2], bytes[i + 1], bytes[i]) - back)); }
+        return rows;
     }
 }

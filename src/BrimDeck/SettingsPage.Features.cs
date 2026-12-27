@@ -108,7 +108,7 @@ public sealed partial class SettingsWindow
         var table = new StackPanel();
         var head = Line(); head.Height = 34; head.Margin = new Thickness(RowSide, 0, RowSide, 0);
         foreach (var (words, column) in new[] { (CollapsedWord, 1), (ExpandedWord, 2) })
-        { var title = TextLine(words, 12, TextSecondary); title.HorizontalAlignment = HorizontalAlignment.Center; title.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(title, column); head.Children.Add(title); }
+        { var title = TextLine(words, 12, TextSecondary); title.HorizontalAlignment = HorizontalAlignment.Center; title.VerticalAlignment = VerticalAlignment.Center; var word = Inked(title); Grid.SetColumn(word, column); head.Children.Add(word); }
         table.Children.Add(new Border { Child = head, BorderBrush = UI.Brush(_palette.RowDivider), BorderThickness = new Thickness(0, 0, 0, 1) });
         foreach (var feature in Features.All)
         {
@@ -118,9 +118,10 @@ public sealed partial class SettingsWindow
             var label = TextLine(name, 14); label.VerticalAlignment = VerticalAlignment.Center;
             var title = new StackPanel { Orientation = Orientation.Horizontal };
             var icon = Stroke(below ? EqualizerIcon : page.Icon, 16, 16, TextSecondary); icon.Margin = new Thickness(0, 0, 10, 0); title.Children.Add(icon);
-            title.Children.Add(FeatureHelp(feature.Part) is { } help ? new HelpHeading(label, HelpIcon(name, () => help, 15)) { InkCentred = true, VerticalAlignment = VerticalAlignment.Center } : label);
+            title.Children.Add(FeatureHelp(feature.Part) is { } help ? new HelpHeading(label, HelpIcon(name, () => help, 15)) : Inked(label));
             var reason = TextLine("", 12, TextSecondary); reason.TextWrapping = TextWrapping.Wrap; reason.Margin = new Thickness(26, 1, 8, 5);
-            var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; names.Children.Add(title); names.Children.Add(reason); line.Children.Add(names);
+            // The name has the row's height to itself, or what a reason under it leaves.
+            var names = new DockPanel(); DockPanel.SetDock(reason, Dock.Bottom); names.Children.Add(reason); names.Children.Add(title); line.Children.Add(names);
             // ---- The switches
             var rows = new List<RowSpec>(); var updates = new List<Action>();
             void Switch(string id, int column)

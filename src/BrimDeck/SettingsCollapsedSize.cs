@@ -35,7 +35,7 @@ public sealed partial class SettingsWindow
         var used = TextLine("", 12.5, TextSecondary); used.VerticalAlignment = VerticalAlignment.Center; used.Margin = new Thickness(8, 0, 12, 0);
         string title = Loc.T("正在设置的样式", "Style being laid out");
         var (styles, show) = Segments(title, [.. Enum.GetValues<CompactStyle>().Select(style => (style, StyleName(style)))], style => LayOut(style));
-        var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(reset); line.Children.Add(used); line.Children.Add(styles);
+        var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(reset); line.Children.Add(Inked(used)); line.Children.Add(styles);
         _live.Add(() =>
         {
             show(LaidOut);

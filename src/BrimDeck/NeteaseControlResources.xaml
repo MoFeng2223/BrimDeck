@@ -9,7 +9,7 @@
     <Setter Property="FocusVisualStyle" Value="{DynamicResource SettingsFocus}"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
       <Border x:Name="Chrome" CornerRadius="7" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
-        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" ContentTemplateSelector="{x:Static local:InkCentredLabel.Selector}"/>
       </Border>
       <ControlTemplate.Triggers>
         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SettingsFillHover}"/></Trigger>
@@ -24,7 +24,7 @@
     <Setter Property="Background" Value="{DynamicResource SettingsAccentFill}"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
       <Border x:Name="Chrome" CornerRadius="7" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
-        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" ContentTemplateSelector="{x:Static local:InkCentredLabel.Selector}"/>
       </Border>
       <ControlTemplate.Triggers>
         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SettingsAccentHover}"/></Trigger>

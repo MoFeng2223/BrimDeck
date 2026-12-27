@@ -276,7 +276,7 @@ public sealed partial class SettingsWindow
             if (words.Length > 0)
             {
                 var said = TextLine(words, 12, TextTertiary); said.VerticalAlignment = VerticalAlignment.Center; said.HorizontalAlignment = part is null ? HorizontalAlignment.Center : HorizontalAlignment.Right; said.Margin = new Thickness(14, 0, 14, 0);
-                line.Children.Add(said);
+                line.Children.Add(Inked(said));
             }
             if (part is not null)
             {

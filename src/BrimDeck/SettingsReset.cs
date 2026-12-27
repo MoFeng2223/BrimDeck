@@ -127,8 +127,8 @@ public sealed partial class SettingsWindow
             using var fonts = OwnFonts();
             if (one.Page is { } under && page != under) { page = under; var heading = TextLine(_pages[under].Title, 12, TextTertiary); heading.Margin = new Thickness(0, list.Children.Count == 0 ? 0 : 12, 0, 2); list.Children.Add(heading); }
             var line = new Grid { MinHeight = 34 }; line.ColumnDefinitions.Add(new ColumnDefinition()); line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MaxWidth = 190 });
-            var name = TextLine(one.What, 12.5); name.TextWrapping = TextWrapping.Wrap; name.VerticalAlignment = VerticalAlignment.Center; name.Margin = new Thickness(0, 6, 12, 6); line.Children.Add(name);
-            var change = TextLine(one.How, 12, TextSecondary); change.TextWrapping = TextWrapping.Wrap; change.TextAlignment = TextAlignment.Right; change.VerticalAlignment = VerticalAlignment.Center; change.Margin = new Thickness(0, 6, 0, 6); Grid.SetColumn(change, 1); line.Children.Add(change);
+            var name = TextLine(one.What, 12.5); name.TextWrapping = TextWrapping.Wrap; name.VerticalAlignment = VerticalAlignment.Center; name.Margin = new Thickness(0, 6, 12, 6); line.Children.Add(Inked(name));
+            var change = TextLine(one.How, 12, TextSecondary); change.TextWrapping = TextWrapping.Wrap; change.TextAlignment = TextAlignment.Right; change.VerticalAlignment = VerticalAlignment.Center; change.Margin = new Thickness(0, 6, 0, 6); Grid.SetColumn(change, 1); line.Children.Add(Inked(change));
             if (list.Children.Count > 0 && list.Children[^1] is Grid) list.Children.Add(new Border { Height = 1, Background = UI.Brush(_palette.RowDivider) });
             list.Children.Add(line);
         }

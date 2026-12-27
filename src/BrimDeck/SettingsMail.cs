@@ -200,10 +200,10 @@ public sealed partial class SettingsWindow
         void Again() => ShowMailDialog(Now());
         var icon = MailIcon(provider, 24); icon.Margin = new Thickness(0, 0, 11, 0); icon.VerticalAlignment = VerticalAlignment.Center;
 
-        var arrow = Stroke("M 1,1 L 5,5 L 9,1", 10, 6, TextSecondary); arrow.Margin = new Thickness(7, 1, 0, 0); arrow.VerticalAlignment = VerticalAlignment.Center;
+        var arrow = Stroke("M 1,1 L 5,5 L 9,1", 10, 6, TextSecondary); arrow.Margin = new Thickness(7, 0, 0, 0); arrow.VerticalAlignment = VerticalAlignment.Center;
         var name = TextLine(address, 14); name.TextTrimming = TextTrimming.CharacterEllipsis;
-        var title = new DockPanel { LastChildFill = true }; DockPanel.SetDock(arrow, Dock.Right); title.Children.Add(arrow); title.Children.Add(name);
-        var open = ActionButton("", () => { if (!_mailOpen.Remove(id)) _mailOpen.Add(id); RefreshRows(); }); open.Content = title; open.Padding = new Thickness(6, 1, 6, 1); open.Margin = new Thickness(-7, 0, 0, 0); open.HorizontalAlignment = HorizontalAlignment.Left; open.ToolTip = address;
+        var title = new DockPanel { LastChildFill = true }; DockPanel.SetDock(arrow, Dock.Right); title.Children.Add(arrow); title.Children.Add(Inked(name));
+        var open = ActionButton("", () => { if (!_mailOpen.Remove(id)) _mailOpen.Add(id); RefreshRows(); }); Lined(open, title); open.Padding = new Thickness(6, 1, 6, 1); open.Margin = new Thickness(-7, 0, 0, 0); open.HorizontalAlignment = HorizontalAlignment.Left; open.ToolTip = address;
         AutomationProperties.SetName(open, address);
 
         var state = StateLine(() =>
@@ -328,7 +328,7 @@ public sealed partial class SettingsWindow
             var words = MailPlaceholder(placeholder);
             void Follow() => words.Visibility = input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
             input.TextChanged += (_, _) => Follow(); Follow();
-            content.Children.Insert(0, words);
+            content.Children.Insert(0, Inked(words));
         }
         MailInput(input);
         var field = new StackPanel(); field.Children.Add(label); field.Children.Add(MailInputFrame(content));
@@ -431,7 +431,7 @@ public sealed partial class SettingsWindow
             shell.Heading.Children.Add(icon);
         }
         var text = TextLine(title, 16, TextPrimary, FontWeights.SemiBold); text.VerticalAlignment = VerticalAlignment.Center; text.TextTrimming = TextTrimming.CharacterEllipsis;
-        shell.Heading.Children.Add(text);
+        shell.Heading.Children.Add(Inked(text));
     }
 
     // The first step: one box for the address, which recognizes the service from it, or for words that find a service in the list
@@ -530,7 +530,7 @@ public sealed partial class SettingsWindow
             Grid.SetColumn(arrow, 2); grid.Children.Add(arrow);
         }
         var tile = new Button { Style = (Style)FindResource("SettingsOutlineButton"), Content = grid, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Padding = new Thickness(10, 8, 10, 8), MinHeight = 52 };
+            VerticalContentAlignment = VerticalAlignment.Stretch, Padding = new Thickness(10, 0, 10, 0), MinHeight = 52 };
         AutomationProperties.SetName(tile, provider.Name); AutomationProperties.SetHelpText(tile, domains);
         tile.Click += (_, _) => open();
         return tile;

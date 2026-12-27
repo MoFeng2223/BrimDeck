@@ -18,7 +18,7 @@ public sealed partial class SettingsWindow
         var label = TextLine(title, 13, TextPrimary, FontWeights.SemiBold);
         label.VerticalAlignment = VerticalAlignment.Center;
         if (help is null) return label;
-        return new HelpHeading(label, HelpIcon(title, help, 14)) { InkCentred = true, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
+        return new HelpHeading(label, HelpIcon(title, help, 14)) { HorizontalAlignment = HorizontalAlignment.Left };
     }
 
     // The info icon that shows a setting's or a section's description on hover or focus.
@@ -130,6 +130,18 @@ public sealed partial class SettingsWindow
         // The chosen option is outlined as well: its fill alone stands too close to the control's own (SW-07).
         highlight.BorderThickness = new Thickness(1); highlight.SetResourceReference(Border.BorderBrushProperty, "SettingsInputBorder");
         var host = new Grid(); host.Children.Add(highlight); host.Children.Add(content);
+        // The highlight lies beside the options, not under them in the tree, so nothing tells the words what they stand on, and the chosen
+        // one's were drawn in grayscale, blurred beside the others. Each option says so itself: at once when another is chosen, so that the
+        // words are drawn as they stay while the highlight comes.
+        var track = UI.Brush(onCard ? _palette.InsetTrack : Inset);
+        void Grounds()
+        {
+            foreach (var option in options)
+            {
+                TextSurface.SetDeclaredGround(option, ((option.IsChecked == true ? highlight.Background : track) as SolidColorBrush)?.Color);
+                BrowserLabel.RefreshBackground(option);
+            }
+        }
         void Slide(double from, double to)
         {
             if (!Soft.Enabled || Math.Abs(from - to) < 0.5) { move.BeginAnimation(TranslateTransform.XProperty, null); move.X = to; return; }
@@ -141,6 +153,7 @@ public sealed partial class SettingsWindow
         }
         void Place(bool changed)
         {
+            Grounds();
             var chosen = options.FirstOrDefault(o => o.IsChecked == true);
             if (chosen is null || chosen.ActualWidth <= 0 || !host.IsAncestorOf(chosen)) { highlight.Visibility = Visibility.Hidden; return; }
             var at = chosen.TranslatePoint(new Point(), host);
@@ -158,12 +171,12 @@ public sealed partial class SettingsWindow
             option.PreviewMouseLeftButtonDown += (_, _) => { if (highlight.Visibility == Visibility.Visible) _segmentPresses[group] = (move.X, DateTime.Now); };
             option.Checked += (_, _) => Place(true);
             // None may be left: a size set by hand is none of the suggested ones.
-            option.Unchecked += (_, _) => { if (options.All(o => o.IsChecked != true)) highlight.Visibility = Visibility.Hidden; };
+            option.Unchecked += (_, _) => { if (options.All(o => o.IsChecked != true)) highlight.Visibility = Visibility.Hidden; Grounds(); };
         }
         // The first size pass places the highlight (and may start a continued slide); later passes only follow resizes.
         host.Loaded += (_, _) => { if (highlight.Visibility != Visibility.Visible) Place(false); };
         host.SizeChanged += (_, _) => { if (move.HasAnimatedProperties) return; Place(false); };
-        return new Border { Child = host, Background = UI.Brush(onCard ? _palette.InsetTrack : Inset), CornerRadius = new CornerRadius(7), Padding = new Thickness(3), Margin = new Thickness(0, 4, 0, 4) };
+        return new Border { Child = host, Background = track, CornerRadius = new CornerRadius(7), Padding = new Thickness(3), Margin = new Thickness(0, 4, 0, 4) };
     }
 
     // A question before an action that cannot be undone, in a small dialog over the settings: Cancel (Esc) or the action, in red

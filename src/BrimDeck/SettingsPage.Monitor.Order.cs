@@ -310,7 +310,7 @@ public sealed partial class SettingsWindow
             {
                 var none = TextLine(Loc.T("没有选择任何内容。", "Nothing is chosen."), 12, TextTertiary);
                 none.HorizontalAlignment = HorizontalAlignment.Center; none.VerticalAlignment = VerticalAlignment.Center;
-                grid.Height = 64; grid.Margin = new Thickness(0, 0, 0, SketchGap); grid.Children.Add(none);
+                grid.Height = 64; grid.Margin = new Thickness(0, 0, 0, SketchGap); grid.Children.Add(Inked(none));
                 host.Child = grid;
                 return;
             }

@@ -80,10 +80,10 @@ public sealed partial class SettingsWindow
             var title = Words(12, window.TextSecondary); title.Text = Loc.T("正在播放的歌词", "Lyrics now");
             _song = Words(12, window.TextSecondary); _song.HorizontalAlignment = HorizontalAlignment.Right; _song.Margin = new Thickness(24, 0, 0, 0);
             var head = new Grid { Margin = new Thickness(0, 0, 0, 6) }; head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); head.ColumnDefinitions.Add(new ColumnDefinition());
-            head.Children.Add(title); Grid.SetColumn(_song, 1); head.Children.Add(_song);
+            head.Children.Add(Inked(title)); Grid.SetColumn(_song, 1); head.Children.Add(Inked(_song));
             _previous = Words(13, window.TextTertiary); _next = Words(13, window.TextTertiary);
             _line = new MusicMarquee { FontSize = 13, CenterWhenFits = false, ScrollAllowed = false, FontWeight = FontWeights.SemiBold, Backdrop = (Color)ColorConverter.ConvertFromString(window._palette.Inset), Foreground = UI.Brush(window.TextPrimary) };
-            var lines = new Grid(); foreach (var part in new FrameworkElement[] { _previous, _line, _next }) { lines.RowDefinitions.Add(new RowDefinition { Height = new GridLength(24) }); Grid.SetRow(part, lines.Children.Count); lines.Children.Add(part); }
+            var lines = new Grid(); foreach (var part in new FrameworkElement[] { Inked(_previous), _line, Inked(_next) }) { lines.RowDefinitions.Add(new RowDefinition { Height = new GridLength(24) }); Grid.SetRow(part, lines.Children.Count); lines.Children.Add(part); }
             _lines = lines;
             _hint = window.TextLine("", 12.5, window.TextSecondary); _hint.TextWrapping = TextWrapping.Wrap; _hint.VerticalAlignment = VerticalAlignment.Center;
             // The lines or the hint, in the same place: the box keeps its height.

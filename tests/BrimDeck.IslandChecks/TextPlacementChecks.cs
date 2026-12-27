@@ -384,7 +384,10 @@ internal static class TextPlacementChecks
         check("a transparent window or panel cannot use the glow as an opaque backdrop",
             TextSurface.ForLabel(label, null, out var faded) == null && faded == null);
         root.Opacity = 1;
-        root.Children.Insert(1, new Border { Background = Brushes.Blue });
+        var over = new Border { Background = Brushes.Blue }; root.Children.Insert(1, over);
+        Settle();
+        check("one opaque fill above the glow is what the text stands on", TextSurface.ForLabel(label, null, out var plate) == Colors.Blue && plate == null);
+        over.Background = new LinearGradientBrush(Colors.Blue, Colors.Red, 0);
         Settle();
         check("artwork above the glow still prevents LCD compositing", TextSurface.ForLabel(label, null, out var art) == null && art == null);
     }

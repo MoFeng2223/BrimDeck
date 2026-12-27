@@ -95,7 +95,7 @@ public sealed partial class SettingsWindow
         box.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter && Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) { Save(); e.Handled = true; } };
         box.Loaded += (_, _) => { box.Focus(); box.CaretIndex = box.Text.Length; };
         var foot = new DockPanel { Margin = new Thickness(0, 16, 0, 0) }; var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { leave, keep } };
-        DockPanel.SetDock(buttons, Dock.Right); foot.Children.Add(buttons); foot.Children.Add(note);
+        DockPanel.SetDock(buttons, Dock.Right); foot.Children.Add(buttons); foot.Children.Add(Inked(note));
         return new() { Children = { box, foot } };
     }
 }

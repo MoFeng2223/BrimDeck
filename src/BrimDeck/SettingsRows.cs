@@ -150,7 +150,7 @@ public sealed partial class SettingsWindow
         string title = row.TitleNow is null ? row.Title : "";
         var words = TextLine(title.Length > 0 ? Loc.T($"“{title}”无法显示", $"{title} could not be shown") : Loc.T("这一项无法显示", "This setting could not be shown"), 13, TextSecondary); words.TextWrapping = TextWrapping.Wrap; words.VerticalAlignment = VerticalAlignment.Center;
         var again = TextLink(Loc.T("重试", "Try again"), Rebuild); again.Margin = new Thickness(12, 0, 0, 0); DockPanel.SetDock(again, Dock.Right);
-        var line = new DockPanel { MinHeight = 32 }; line.Children.Add(again); line.Children.Add(words);
+        var line = new DockPanel { MinHeight = 32 }; line.Children.Add(again); line.Children.Add(Inked(words));
         var frame = new RowFrame { Child = line, Padding = new Thickness(RowSide, 8, RowSide, 8), BorderBrush = UI.Brush(_palette.RowDivider), Background = Brushes.Transparent, BorderThickness = new Thickness(0, 0, 0, 1) };
         return _drawn[row.Id] = new(row, frame, null, null, null);
     }
@@ -171,7 +171,7 @@ public sealed partial class SettingsWindow
         FrameworkElement? label = null; RowControl? control = null; TextBlock? name = null; Button? reset = null;
         if (!row.IsBare && (row.Title.Length > 0 || row.Control is not null))
         {
-            name = TextLine(row.TitleNow?.Invoke() ?? row.Title, 14); name.VerticalAlignment = VerticalAlignment.Center;
+            name = TextLine(row.TitleNow?.Invoke() ?? row.Title, 14); name.VerticalAlignment = VerticalAlignment.Center; TextSurface.SetFadesOnGround(name, true); // Paler while it cannot be used.
             label = RowLabel(row, name);
             control = row.IsLate ? LateControl(row) : row.Control?.Invoke(row);
             var line = new Grid { MinHeight = 32 };
@@ -180,7 +180,7 @@ public sealed partial class SettingsWindow
             if (row.Value is not null || row.OwnReset is not null || row.Covers.Length > 0) { reset = RestoreButton(row); if (row.IsStacked) reset.Margin = new Thickness(10, 0, -5, 0); Grid.SetColumn(reset, 1); line.Children.Add(reset); }
             if (control is { } made)
             {
-                made.Element.VerticalAlignment = VerticalAlignment.Center;
+                if (row.IsStacked) made.Element.VerticalAlignment = VerticalAlignment.Center; else FillLine(made.Element);
                 if (row.IsStacked) { made.Element.HorizontalAlignment = HorizontalAlignment.Left; made.Element.Margin = new Thickness(0, 4, 0, 4); stack.Children.Add(line); stack.Children.Add(made.Element); }
                 else { made.Element.HorizontalAlignment = HorizontalAlignment.Right; Grid.SetColumn(made.Element, 2); line.Children.Add(made.Element); }
             }
@@ -264,8 +264,9 @@ public sealed partial class SettingsWindow
 
     private FrameworkElement RowLabel(RowSpec row, TextBlock name)
     {
-        FrameworkElement label = row.HelpText is { } help ? new HelpHeading(name, HelpIcon(row.Title, help, 15)) { InkCentred = true } : name;
-        label.VerticalAlignment = VerticalAlignment.Center; label.HorizontalAlignment = HorizontalAlignment.Left;
+        FrameworkElement label = row.HelpText is { } help ? new HelpHeading(name, HelpIcon(row.Title, help, 15)) : Inked(name);
+        // As high as the line: centred in it by itself, a lower one was rounded to a whole pixel, and the words in it once more.
+        label.HorizontalAlignment = HorizontalAlignment.Left;
         if (row.DemoShown is not { } demo) return label;
         var play = Stroke("M 1,0.8 L 8,5 L 1,9.2 Z", 9, 10, TextSecondary); var words = TextLine(Loc.T("演示", "Demo"), 12, TextSecondary);
         var show = new Button { Style = (Style)FindResource("SettingsDemoButton"), Content = new MarkedLine(play, words, 5), Margin = new Thickness(row.HelpText is null ? 8 : 4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -427,9 +428,9 @@ public sealed partial class SettingsWindow
         foreach (var (value, name) in options)
         {
             // Room for the words in bold, so the control keeps its width whichever is chosen.
-            var label = new BrowserLabel { Text = name, TextWrapping = TextWrapping.NoWrap, HorizontalAlignment = HorizontalAlignment.Center }; var bold = new BrowserLabel { Text = name, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.NoWrap, Height = 0, Opacity = 0, Silent = true };
-            var words = new StackPanel(); words.Children.Add(label); words.Children.Add(bold);
-            var button = new RadioButton { Style = (Style)FindResource("SettingsSegment"), Content = words, GroupName = group, Padding = new Thickness(12, 4, 12, 4) };
+            var label = new BrowserLabel { Text = name, TextWrapping = TextWrapping.NoWrap, HorizontalAlignment = HorizontalAlignment.Center }; var bold = new BrowserLabel { Text = name, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.NoWrap, Height = 0, VerticalAlignment = VerticalAlignment.Top, Opacity = 0, Silent = true };
+            var words = new Grid(); words.Children.Add(Inked(label)); words.Children.Add(bold);
+            var button = new RadioButton { Style = (Style)FindResource("SettingsSegment"), Content = words, VerticalContentAlignment = VerticalAlignment.Stretch, GroupName = group, Padding = new Thickness(12, 4, 12, 4) };
             AutomationProperties.SetName(button, title + " · " + name);
             button.Checked += (_, _) => { if (!filling) chosen(value); };
             buttons.Add((value, button)); panel.Children.Add(button);
@@ -517,10 +518,10 @@ public sealed partial class SettingsWindow
     // A button that looks and reads as a drop-down list, for menus of its own (SearchMenu).
     private DropDownButton PickButton(string title, TextBlock label, double width = 200)
     {
-        var select = new DropDownButton { Style = (Style)FindResource("SettingsButton"), Value = () => label.Text, Width = width, Height = 30, Padding = new Thickness(10, 0, 9, 0), HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        var select = new DropDownButton { Style = (Style)FindResource("SettingsButton"), Value = () => label.Text, Width = width, Height = 30, Padding = new Thickness(9, 0, 9, 0), HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Background = UI.Brush(_palette.Input), BorderBrush = UI.Brush(_palette.InputBorder) };
-        var arrow = Stroke("M 0.5,0.5 L 4.5,4.5 L 8.5,0.5", 9, 5, TextSecondary); arrow.Margin = new Thickness(8, 1, 1, 0); DockPanel.SetDock(arrow, Dock.Right);
-        var content = new DockPanel(); content.Children.Add(arrow); content.Children.Add(label); select.Content = content;
+        var arrow = Stroke("M 0.5,0.5 L 4.5,4.5 L 8.5,0.5", 9, 5, TextSecondary); arrow.StrokeThickness = 1.25; arrow.Margin = new Thickness(7, 0, 2, 0); DockPanel.SetDock(arrow, Dock.Right); // The words and the arrow where a combo box has them.
+        var content = new DockPanel(); content.Children.Add(arrow); content.Children.Add(Inked(label)); Lined(select, content);
         AutomationProperties.SetName(select, title);
         return select;
     }
@@ -576,7 +577,7 @@ public sealed partial class SettingsWindow
             button.Click += (_, _) => { var (low, high) = limits(); double next = Math.Clamp(Math.Round(get() + way * step, 2), low, high); if (next != get()) put(next); Show(); };
             return button;
         }
-        var chip = NumberBox.Create(box, units, Stepper("−", Loc.T("减少" + title, "Decrease " + title), -1), Stepper("+", Loc.T("增加" + title, "Increase " + title), 1), UI.Brush(Divider), UI.Brush(_palette.Input), UI.Brush(_palette.InputBorder));
+        var chip = NumberBox.Create(box, Inked(units), Stepper("−", Loc.T("减少" + title, "Decrease " + title), -1), Stepper("+", Loc.T("增加" + title, "Increase " + title), 1), UI.Brush(Divider), UI.Brush(_palette.Input), UI.Brush(_palette.InputBorder));
         chip.Width = width; FieldFocus(chip, box, () => UI.Brush(_palette.InputBorder));
         void Show() { if (box.IsKeyboardFocusWithin && box.IsModified()) return; var special = words?.Invoke(); box.Text = string.IsNullOrEmpty(special) ? Write(get()) : special; units.Visibility = string.IsNullOrEmpty(special) ? Visibility.Visible : Visibility.Collapsed; box.Margin = new Thickness(0, 0, string.IsNullOrEmpty(special) ? 0 : 6, 0); box.MarkClean(); }
         void Commit()
@@ -621,16 +622,17 @@ public sealed partial class SettingsWindow
     };
     // Words at the right: a fact, or the present choice of a row whose body holds the choices.
     private RowSpec StatusRow(string id, string title, Func<string> text, RowValue? value = null) => new(id, title)
-    { Value = value, Control = _ => { var words = TextLine("", 12.5, TextSecondary); return new(words, () => words.Text = text()); } };
+    { Value = value, Control = _ => { var words = TextLine("", 12.5, TextSecondary); return new(Inked(words), () => words.Text = text()); } };
     // Leads to a page below or to another row. The whole row takes the click.
     private RowSpec OpenRow(string id, string title, Func<SettingsPlace> place, Func<string>? text = null) => new(id, title)
     {
         Control = _ =>
         {
             var words = TextLine("", 12.5, TextSecondary); words.VerticalAlignment = VerticalAlignment.Center; words.TextTrimming = TextTrimming.CharacterEllipsis; words.MaxWidth = 320;
-            var arrow = Stroke("M 1,1 L 5,5 L 1,9", 6, 10, TextSecondary); arrow.Margin = new Thickness(8, 1, 0, 0);
-            var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(words); line.Children.Add(arrow);
-            var button = ActionButton("", () => Go(place())); button.Content = line; button.Height = 30; button.Padding = new Thickness(10, 0, 5, 0); button.Margin = new Thickness(0, 0, -5, 0); AutomationProperties.SetName(button, title);
+            var arrow = Stroke("M 1,1 L 5,5 L 1,9", 6, 10, TextSecondary); arrow.Margin = new Thickness(8, 0, 0, 0);
+            var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(Inked(words)); line.Children.Add(arrow);
+            // The fill under the pointer reaches as far past the arrow as before the words; at rest the arrow ends where the controls above and below do.
+            var button = Lined(ActionButton("", () => Go(place())), line); button.Height = 30; button.Padding = new Thickness(10, 0, 10, 0); button.Margin = new Thickness(0, 0, -10, 0); AutomationProperties.SetName(button, title);
             button.Loaded += (_, _) =>
             {
                 if (!_drawn.TryGetValue(id, out var drawn) || drawn.Element.Tag is not null) return;
@@ -678,28 +680,39 @@ public sealed partial class SettingsWindow
     private Button WebLink(string text, string url, string? about = null)
     {
         var words = TextLine(text, 13, _palette.Link); words.VerticalAlignment = VerticalAlignment.Center;
-        var mark = Stroke("M 5,2.5 H 2 V 11.5 H 11 V 8.5 M 7.5,2 H 11.5 V 6 M 11.5,2 L 6,7.5", 13, 13, _palette.Link); mark.Margin = new Thickness(5, 0, 0, 0);
-        var link = TextLink("", () => UI.OpenUrl(url)); link.Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { words, mark } }; link.ToolTip = Uri.UnescapeDataString(url);
-        AutomationProperties.SetName(link, about ?? text); return link;
+        var mark = Stroke("M 5,2.5 H 2 V 11.5 H 11 V 8.5 M 7.5,2 H 11.5 V 6 M 11.5,2 L 6,7.5", 13, 13, _palette.Link);
+        var link = TextLink("", () => UI.OpenUrl(url)); Lined(link, new StackPanel { Orientation = Orientation.Horizontal, Children = { Inked(words), mark } }); mark.Margin = new Thickness(5, 0, 0, 0); link.ToolTip = Uri.UnescapeDataString(url);
+        AutomationProperties.SetName(link, about ?? text); StandEven(link); return link;
+    }
+    // One device pixel taller where the room above and below it in its line would be an odd number of pixels: a link has no frame to be seen,
+    // so its words are to be in the middle of the line, and the half pixel lost in placing the link came on top of the one lost in its words.
+    private static void StandEven(Button link)
+    {
+        void Fit(object? sender, EventArgs e)
+        {
+            if (!link.IsVisible || VisualTreeHelper.GetParent(link) is not FrameworkElement { ActualHeight: > 0 } line || VisualTreeHelper.GetChildrenCount(link) == 0) return;
+            double pixels = UI.PixelsPerDip(link);
+            int own = (int)Math.Round(((UIElement)VisualTreeHelper.GetChild(link, 0)).DesiredSize.Height * pixels), room = (int)Math.Round(line.ActualHeight * pixels) - own;
+            double least = room > 0 && room % 2 == 1 ? (own + 1) / pixels : 0;
+            if (Math.Abs(link.MinHeight - least) > 1e-6) link.MinHeight = least;
+        }
+        link.Loaded += (_, _) => { link.LayoutUpdated -= Fit; link.LayoutUpdated += Fit; };
+        link.Unloaded += (_, _) => link.LayoutUpdated -= Fit;
     }
     // The "how it works" of a section, a file of the documentation.
     private Button GuideLink(string file, string about) => WebLink(Loc.T("使用说明", "How it works"), Updates.GitHubUpdates.RepositoryUrl + Loc.T("/blob/main/docs/zh-CN/", "/blob/main/docs/en-US/") + file, about);
+    // A link inside a line of text: the accent color, underlined under the pointer or with keyboard focus.
     private System.Windows.Documents.Hyperlink InlineLink(string text, Action act)
     {
-        var link = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(text)) { Foreground = UI.Brush(_palette.Link), TextDecorations = null, Cursor = Cursors.Hand };
-        link.Click += (_, _) => act(); link.MouseEnter += (_, _) => link.TextDecorations = TextDecorations.Underline; link.MouseLeave += (_, _) => link.TextDecorations = null; return link;
-    }
-    // A link inside a line of text: the accent color, underlined under the pointer or with keyboard focus.
-    private System.Windows.Documents.Hyperlink InlineLink(string text, string url)
-    {
-        var link = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(text)) { Foreground = UI.Brush(_palette.Link), TextDecorations = null, ToolTip = url, Cursor = Cursors.Hand };
+        var link = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(text)) { Foreground = UI.Brush(_palette.Link), TextDecorations = null, Cursor = Cursors.Hand, FocusVisualStyle = (Style)FindResource("SettingsSoftFocus") };
         void Underline() => link.TextDecorations = link.IsMouseOver || link.IsKeyboardFocused ? TextDecorations.Underline : null;
         link.MouseEnter += (_, _) => Underline(); link.MouseLeave += (_, _) => Underline();
         link.GotKeyboardFocus += (_, _) => Underline(); link.LostKeyboardFocus += (_, _) => Underline();
-        link.Click += (_, _) => UI.OpenUrl(url);
+        link.Click += (_, _) => act();
         AutomationProperties.SetName(link, text.TrimEnd(' ', '↗'));
         return link;
     }
+    private System.Windows.Documents.Hyperlink InlineLink(string text, string url) { var link = InlineLink(text, () => UI.OpenUrl(url)); link.ToolTip = url; return link; }
 }
 
 // Whether the words in a number box were typed since they were last shown, so a refresh does not take them away.

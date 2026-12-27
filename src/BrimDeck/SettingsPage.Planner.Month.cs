@@ -105,7 +105,7 @@ public sealed partial class SettingsWindow
             button.Width = button.Height = 28; button.Padding = new Thickness(0); DockPanel.SetDock(button, Dock.Right); return button;
         }
         var previous = Turn("M 6,1 L 1,6 L 6,11", Loc.T("上个月", "Previous month"), -1); var next = Turn("M 1,1 L 6,6 L 1,11", Loc.T("下个月", "Next month"), 1);
-        var head = new DockPanel { Height = 32 }; head.Children.Add(next); head.Children.Add(previous); head.Children.Add(title);
+        var head = new DockPanel { Height = 32 }; head.Children.Add(next); head.Children.Add(previous); head.Children.Add(Inked(title));
         var names = new UniformGrid { Columns = 7, Height = 22 }; var grid = new UniformGrid { Columns = 7, Rows = 6, Height = height * 6 };
         var stack = new StackPanel { Width = cell * 7, HorizontalAlignment = HorizontalAlignment.Center }; stack.Children.Add(head); stack.Children.Add(names); stack.Children.Add(grid);
         var frame = new Border { Child = stack, Background = UI.Brush(Inset), CornerRadius = new CornerRadius(9), Padding = new Thickness(14, 8, 14, 12), Margin = new Thickness(0, 2, 0, 10) };
@@ -120,7 +120,7 @@ public sealed partial class SettingsWindow
             while (weekdays.Count < 7)
             {
                 var name = TextLine("", 11, TextTertiary); name.HorizontalAlignment = HorizontalAlignment.Center; name.VerticalAlignment = VerticalAlignment.Center;
-                weekdays.Add(name); names.Children.Add(name);
+                weekdays.Add(name); names.Children.Add(Inked(name));
             }
             var order = AgendaCalendar.Weekdays(locale.WeekStart).ToList();
             for (int i = 0; i < 7; i++) weekdays[i].Text = Loc.IsEnglish ? AgendaText.Weekday(order[i]) : AgendaText.Weekday(order[i])[1..];
@@ -172,7 +172,7 @@ public sealed partial class SettingsWindow
         {
             _window = window; Width = width; Height = height; Background = Brushes.Transparent;
             _date = window.TextLine("", 13); _date.LineHeight = 16; _date.LineStackingStrategy = LineStackingStrategy.BlockLineHeight; _date.HorizontalAlignment = HorizontalAlignment.Center;
-            _words.Children.Add(_date); Children.Add(_words);
+            _words.Children.Add(_date); Children.Add(_words); TextSurface.SetFadesOnGround(this, true); // Paler outside the month shown.
         }
         // room: the month has something under its dates.
         public void Show(MonthDay day, bool room)
@@ -196,7 +196,7 @@ public sealed partial class SettingsWindow
                 if (_mark is null)
                 {
                     _mark = _window.TextLine("", 10); _mark.HorizontalAlignment = HorizontalAlignment.Left; _mark.VerticalAlignment = VerticalAlignment.Top; _mark.Margin = new Thickness(Width / 2 + 11, 0, 0, 0);
-                    Children.Add(_mark);
+                    Children.Insert(0, _mark); // Under the words in the tree: their panel is wider than the date, and the mark stands beside that.
                 }
                 _mark.Text = off ? "休" : "班"; _mark.Foreground = UI.Brush(off ? palette.Dark ? "#6FA0F2" : "#2F6BD6" : palette.Dark ? "#E8986A" : "#B8571B");
             }
@@ -279,7 +279,7 @@ public sealed partial class SettingsWindow
             for (int i = 0; i < chips.Children.Count; i++)
             {
                 var chip = (Border)chips.Children[i]; string name = RegionName((string)chip.Tag); var line = (StackPanel)chip.Child;
-                line.Children.OfType<TextBlock>().First().Text = name; AutomationProperties.SetName(line.Children.OfType<Button>().First(), Loc.T("移除", "Remove ") + name);
+                line.Children.OfType<InkCentredText>().Single().Text.Text = name; AutomationProperties.SetName(line.Children.OfType<Button>().First(), Loc.T("移除", "Remove ") + name);
                 AutomationProperties.SetName(chip, chips.Children.Count < 2 ? name : Loc.T($"{name}，第 {i + 1} 项，按左右方向键移动", $"{name}, number {i + 1}; press Left or Right to move it"));
             }
         }
@@ -297,7 +297,7 @@ public sealed partial class SettingsWindow
         {
             var line = new StackPanel { Orientation = Orientation.Horizontal };
             if (several) { var grip = Grip(TextTertiary); grip.Margin = new Thickness(0, 0, 7, 0); line.Children.Add(grip); }
-            var words = TextLine("", 13); words.VerticalAlignment = VerticalAlignment.Center; line.Children.Add(words);
+            var words = TextLine("", 13); words.VerticalAlignment = VerticalAlignment.Center; line.Children.Add(Inked(words));
             Button remove = null!;
             remove = GlyphButton("M 0,0 L 7,7 M 7,0 L 0,7", 7, 7, Loc.T("移除", "Remove"), () =>
             {

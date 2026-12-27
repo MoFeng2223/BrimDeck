@@ -221,9 +221,9 @@ public sealed partial class SettingsWindow
         GripHandle Chip(string group)
         {
             const double gap = 8;
-            var content = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            var content = new StackPanel { Orientation = Orientation.Horizontal };
             content.Children.Add(Grip(TextTertiary));
-            content.Children.Add(new BrowserLabel { Text = group, FontSize = 12.5, Margin = new Thickness(7, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+            content.Children.Add(Inked(new BrowserLabel { Text = group, FontSize = 12.5, Margin = new Thickness(7, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }));
             var chip = new GripHandle { Height = 32, CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(1), Padding = new Thickness(8, 0, 10, 0), Background = UI.Brush(_palette.Card),
                 Margin = new Thickness(0, 0, gap, 0), Child = content, Cursor = Cursors.SizeWE, Focusable = true, FocusVisualStyle = (Style)FindResource("SettingsFocus"), RenderTransform = new TranslateTransform() };
             chip.SetResourceReference(Border.BorderBrushProperty, "SettingsBorder");
@@ -362,7 +362,7 @@ public sealed partial class SettingsWindow
             return button;
         }
         RepeatButton less = null!, more = null!; less = Stepper("−", -1); more = Stepper("+", 1);
-        var chip = NumberBox.Create(box, units, less, more, UI.Brush(Divider), UI.Brush(_palette.Input), UI.Brush(_palette.InputBorder));
+        var chip = NumberBox.Create(box, Inked(units), less, more, UI.Brush(Divider), UI.Brush(_palette.Input), UI.Brush(_palette.InputBorder));
         var line = (Panel)chip.Child; line.Children.Remove(box); var field = new Grid(); field.Children.Add(empty); field.Children.Add(box); line.Children.Insert(0, field);
         FieldFocus(chip, box, () => UI.Brush(_palette.InputBorder));
         void Hint() => empty.Visibility = box.Text.Length == 0 && !box.IsKeyboardFocused ? Visibility.Visible : Visibility.Collapsed;

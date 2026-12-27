@@ -12,8 +12,7 @@ namespace BrimDeck;
 // centres its words. The mark is placed to the fraction of a pixel, so its middle is that point exactly; its strokes are drawn
 // smooth, not on whole pixels. The text's top must lie on a whole device pixel, as in a window with UseLayoutRounding.
 //
-// For a single-line status, centre both parts in the row. Measure the exact word, since short labels like "已安装"
-// can differ from the sample, and keep the mark's size unchanged across states.
+// For a single-line status, centre both parts in the row, and keep the mark's size unchanged across states.
 internal sealed class MarkedLine : Panel
 {
     // Equal-width status changes (已启用 → 未安装) can leave the child's desired size unchanged.
@@ -51,9 +50,8 @@ internal sealed class MarkedLine : Panel
         if (_text.TextWrapping == TextWrapping.NoWrap)
         {
             double pixels = UI.PixelsPerDip(this);
-            // A word with a letter below the line goes by its capitals: the tail of "Agent" would lift it above the names around it.
-            double middle = _text.Text.IndexOfAny(['g', 'j', 'p', 'q', 'y']) >= 0 && !CompactText.Wide(_text.Text) ? LetterMiddle(_text, pixels) : StepLine.Middle(_text, pixels);
-            shift = Math.Round((final.Height / 2 - middle) * pixels) / pixels;
+            double middle = LineMiddle(_text, pixels);
+            shift = Centred(final.Height, middle, pixels);
             markTop = middle - _mark.DesiredSize.Height / 2;
         }
         _text.Arrange(new Rect(left, shift, Math.Max(0, final.Width - left), _text.DesiredSize.Height));
@@ -61,12 +59,24 @@ internal sealed class MarkedLine : Panel
         return final;
     }
 
+    // Where the top of a text goes in a line this high, so that its letters' middle lies on the line's: on a whole device pixel, where the
+    // letters were measured. Half a pixel over goes to the room above, for every text alike: of the two places as near the middle, the one
+    // that Chinese of the settings' sizes comes out nearest to at most scales, so that words at the two ends of a row stand alike.
+    internal static double Centred(double height, double middle, double pixels) => Math.Floor(Math.Round((height / 2 - middle) * pixels, 3) + .5) / pixels;
+
+    // The middle of a one-line text's letters below its top, in DIPs, by what the collapsed row goes by (CompactText.Sample): Chinese by
+    // a few full characters, figures by all ten digits, other words by their capitals. Words of one size so stand on one baseline whatever
+    // they say, and a mark beside them at one height. A sign alone (a plus, a
+    // dash) goes by what it draws. The one measure for the words in the settings (InkCentredText.Drawn, InkCentredLabel, HelpHeading).
+    internal static double LineMiddle(TextBlock text, double pixels) =>
+        text.Text.Length > 0 && !text.Text.Any(char.IsLetterOrDigit) ? StepLine.Middle(text, pixels) : LetterMiddle(text, pixels, CompactText.Kind(text.Text));
+
     // The middle of the first line's letters below the text's top, in DIPs.
     private double FirstLineMiddle() => LetterMiddle(_text, UI.PixelsPerDip(this));
 
     // The middle of the first line's letters below text's top as BrowserLabel draws them at pixels device pixels per DIP, in DIPs;
     // the text's top on a whole device pixel. Also for words centred beside a heading (InkCentredText.Band).
-    internal static double LetterMiddle(TextBlock block, double pixels)
+    internal static double LetterMiddle(TextBlock block, double pixels, InkKind? of = null)
     {
         var face = new Typeface(block.FontFamily, block.FontStyle, block.FontWeight, block.FontStretch);
         string text = block.Text.Length > 0 ? block.Text : "国";
@@ -74,7 +84,7 @@ internal sealed class MarkedLine : Panel
             TextOptions.GetTextFormattingMode(block), pixels);
         double own = double.IsFinite(block.LineHeight) ? FixedLineBaseline(block, text, pixels) : line.Baseline;
         double baseline = Math.Floor(own * pixels + .5) / pixels;
-        var kind = CompactText.Wide(text) ? InkKind.Wide : InkKind.Letters;
+        var kind = of ?? (CompactText.Wide(text) ? InkKind.Wide : InkKind.Letters);
         return block.Padding.Top + baseline - CompactText.InkRise(face, block.FontSize, kind, pixels);
     }
 

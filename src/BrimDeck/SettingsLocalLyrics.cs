@@ -78,7 +78,7 @@ public partial class SettingsWindow
         var heading = TextLine(Loc.T("歌曲", "Songs"), 14, TextPrimary, FontWeights.SemiBold); heading.VerticalAlignment = VerticalAlignment.Center;
         var head = new DockPanel { Height = 32, Margin = new Thickness(0, 14, 0, 4) };
         foreach (var button in new[] { readAgain, showAll }) { button.FontSize = 12.5; button.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(button, Dock.Right); head.Children.Add(button); }
-        DockPanel.SetDock(heading, Dock.Left); head.Children.Add(heading); head.Children.Add(count);
+        DockPanel.SetDock(heading, Dock.Left); head.Children.Add(Inked(heading)); head.Children.Add(Inked(count));
         var list = new ShelfRowList(item => LyricSongRow((LocalLyricSong)item));
         list.Viewer.Style = (Style)FindResource("SettingsScrollViewer");
         var empty = TextLine("", 13, TextSecondary);
@@ -227,7 +227,7 @@ public partial class SettingsWindow
         if (page.Removing is { } removing && LocalLyricsLibrary.Same(removing, folder.Path))
         {
             var ask = TextLine(Loc.T($"移除后不再使用其中的 {folder.Songs} 首歌词", folder.Songs == 1 ? "Its lyrics will no longer be used" : $"Its {folder.Songs} lyrics will no longer be used"), 12.5, TextSecondary);
-            ask.VerticalAlignment = VerticalAlignment.Center; ask.Margin = new Thickness(0, 0, 10, 0); right.Children.Add(ask);
+            ask.VerticalAlignment = VerticalAlignment.Center; ask.Margin = new Thickness(0, 0, 10, 0); right.Children.Add(Inked(ask));
             var cancel = ActionButton(Loc.T("取消", "Cancel"), () => { page.Removing = null; ShowLyricFolders(page); }); cancel.Style = (Style)FindResource("SettingsOutlineButton");
             var remove = ActionButton(Loc.T("移除", "Remove"), () => { page.Removing = null; page.Note = ""; ShowLyricFolders(page); RemoveFolder(); }); remove.Style = (Style)FindResource("SettingsDangerButton"); remove.Margin = new Thickness(8, 0, 0, 0);
             foreach (var button in new[] { cancel, remove }) { button.FontSize = 12.5; button.MinHeight = 30; button.Padding = new Thickness(13, 0, 13, 0); right.Children.Add(button); }
@@ -242,7 +242,7 @@ public partial class SettingsWindow
             });
             remove.Margin = new Thickness(0, 0, -8, 0); right.Children.Add(remove);
         }
-        Grid.SetColumn(right, 1); row.Children.Add(right);
+        FillLine(right); Grid.SetColumn(right, 1); row.Children.Add(right);
         return row;
     }
 
@@ -338,13 +338,13 @@ public partial class SettingsWindow
         row.Children.Add(text);
         string files = song.Files.Count > 1 && !song.Off ? Loc.T($"{song.Files.Count} 份", $"{song.Files.Count} files") + "　" : "";
         var kind = TextLine(files + (song.Off ? Loc.T("不使用", "Not used") : KindName(use.Kind)), 12.5, TextSecondary);
-        kind.VerticalAlignment = VerticalAlignment.Center; kind.Margin = new Thickness(0, 0, 8, 0); Grid.SetColumn(kind, 1); row.Children.Add(kind);
+        kind.VerticalAlignment = VerticalAlignment.Center; kind.Margin = new Thickness(0, 0, 8, 0); Grid.SetColumn(kind, 1); row.Children.Add(Inked(kind));
         var dots = Stroke("M 3,8 V 8.1 M 8,8 V 8.1 M 13,8 V 8.1", 16, 16, TextSecondary); dots.StrokeThickness = 2.2;
         dots.SetBinding(Shape.StrokeProperty, new System.Windows.Data.Binding("Foreground") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(Button), 1) });
         // The dots themselves end where the buttons above do.
         var more = new Button { Style = (Style)FindResource("SettingsGlyphButton"), Content = dots, Width = 28, Height = 28, Padding = new Thickness(0), Margin = new Thickness(0, 0, -7, 0), VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(more, Loc.T("更多操作：", "More: ") + use.Title);
-        more.Click += (_, _) => LyricSongMenu(more, song).IsOpen = true; Grid.SetColumn(more, 2); row.Children.Add(more);
+        more.Click += (_, _) => PopupMotion.Open(LyricSongMenu(more, song)); Grid.SetColumn(more, 2); row.Children.Add(more);
         return new Border { Child = row, Height = LyricSongHeight, BorderBrush = UI.Brush(_palette.RowDivider), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 0, 7, 0) };
     }
 

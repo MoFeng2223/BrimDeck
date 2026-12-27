@@ -52,7 +52,7 @@ public sealed partial class SettingsWindow
         Action = () =>
         {
             var plus = Stroke("M 5.5,1 V 10 M 1,5.5 H 10", 11, 11, TextPrimary); var words = TextLine(Loc.T("新建样式", "New style"), 12.5);
-            var add = ActionButton("", NewStyle); add.Style = (Style)FindResource("SettingsOutlineButton"); add.Content = new MarkedLine(plus, words, 6); add.MinHeight = 30; add.Padding = new Thickness(13, 0, 13, 0);
+            var add = ActionButton("", NewStyle); add.Style = (Style)FindResource("SettingsOutlineButton"); Lined(add, new MarkedLine(plus, words, 6)); add.MinHeight = 30; add.Padding = new Thickness(13, 0, 13, 0);
             AutomationProperties.SetName(add, words.Text);
             return WhileOn(SettingsPage.Notices, add);
         },
@@ -110,7 +110,7 @@ public sealed partial class SettingsWindow
         {
             bool on = style.Id == now.Id; string id = style.Id, name = StyleName(style);
             var words = TextLine(name, 12.5, on ? TextPrimary : TextSecondary); words.TextTrimming = TextTrimming.CharacterEllipsis; words.MaxWidth = 180;
-            var button = ActionButton("", () => ShowStyle(id)); button.Style = (Style)FindResource(on ? "SettingsOutlineButton" : "SettingsButton"); button.Content = words;
+            var button = ActionButton("", () => ShowStyle(id)); button.Style = (Style)FindResource(on ? "SettingsOutlineButton" : "SettingsButton"); Lined(button, Inked(words));
             button.MinHeight = 30; button.Padding = new Thickness(13, 0, 13, 0); button.Margin = new Thickness(0, 0, 6, 4); button.ToolTip = name.Length > 16 ? name : null;
             AutomationProperties.SetName(button, name); AutomationProperties.SetItemStatus(button, on ? Loc.T("已选择", "Selected") : "");
             all.Children.Add(button);
@@ -122,7 +122,7 @@ public sealed partial class SettingsWindow
     private FrameworkElement StyleTools(AgentStyle now, List<IAgentTool> tools)
     {
         var line = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
-        var title = TextLine(Loc.T("使用此样式的工具", "Tools using this style"), 12.5, TextSecondary); title.Margin = new Thickness(0, 4, 16, 4); title.VerticalAlignment = VerticalAlignment.Center; line.Children.Add(title);
+        var title = TextLine(Loc.T("使用此样式的工具", "Tools using this style"), 12.5, TextSecondary); title.Margin = new Thickness(0, 4, 16, 4); title.VerticalAlignment = VerticalAlignment.Center; line.Children.Add(Inked(title));
         if (tools.Count == 0) { var none = TextLine(Loc.T("尚未开启任何工具。", "No tool is turned on yet."), 12.5, TextSecondary); none.Margin = new Thickness(0, 4, 0, 4); line.Children.Add(none); }
         foreach (var tool in tools)
         {
@@ -351,10 +351,10 @@ public sealed partial class SettingsWindow
         var words = TextLine("", 12.5, TextSecondary); words.VerticalAlignment = VerticalAlignment.Center;
         // An imported sound may have a long name: the row's own name and the arrow keep their room.
         words.TextTrimming = TextTrimming.CharacterEllipsis;
-        var arrow = Stroke("M 1,1 L 5,5 L 9,1", 10, 6, TextSecondary); arrow.Margin = new Thickness(8, 1, 0, 0); arrow.RenderTransformOrigin = new Point(.5, .5);
-        var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(words); line.Children.Add(arrow);
+        var arrow = Stroke("M 1,1 L 5,5 L 9,1", 10, 6, TextSecondary); arrow.Margin = new Thickness(8, 0, 0, 0); arrow.RenderTransformOrigin = new Point(.5, .5);
+        var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(Inked(words)); line.Children.Add(arrow);
         void Toggle() { if (!_momentsOpen.Remove(moment)) _momentsOpen.Add(moment); RefreshRows(); }
-        var button = ActionButton("", Toggle); button.Content = line; button.Height = 30; button.Padding = new Thickness(10, 0, 10, 0); button.Margin = new Thickness(0, 0, -10, 0);
+        var button = Lined(ActionButton("", Toggle), line); button.Height = 30; button.Padding = new Thickness(10, 0, 10, 0); button.Margin = new Thickness(0, 0, -10, 0);
         button.Loaded += (_, _) =>
         {
             if (!_drawn.TryGetValue(id, out var drawn) || drawn.Element.Tag is not null) return;

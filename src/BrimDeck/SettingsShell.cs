@@ -194,7 +194,7 @@ public sealed partial class SettingsWindow
     {
         var text = TextLine(page == SettingsPage.About ? Loc.T("新版本", "New") : Loc.T("已关闭", "Off"), 11, page == SettingsPage.About ? _palette.Link : TextTertiary);
         text.VerticalAlignment = VerticalAlignment.Center;
-        return new Border { Child = text, Margin = new Thickness(6, 0, 0, 0), Visibility = Visibility.Collapsed };
+        return new Border { Child = Inked(text), Margin = new Thickness(6, 0, 0, 0), Visibility = Visibility.Collapsed };
     }
     private void RefreshNavigation()
     {
@@ -576,20 +576,22 @@ public sealed partial class SettingsWindow
             reset.ToolTip = count > 0 ? Loc.T($"{count} 项与默认值不同", count == 1 ? "1 setting differs from its default" : $"{count} settings differ from their defaults")
                 : changed.Count > 0 ? changed[0].KeepReason : Loc.T("本页均为默认值", "Everything on this page is at its default");
         }
-        TextBlock Heading(string text) { var heading = TextLine(text, 26, TextPrimary, FontWeights.SemiBold); heading.VerticalAlignment = VerticalAlignment.Center; heading.ToolTip = null; return heading; }
-        if (_sub is null) { var main = Heading(page.Title); AutomationProperties.SetHeadingLevel(main, AutomationHeadingLevel.Level1); _head.Children.Add(main); return; }
+        TextBlock Heading(string text) // In the middle of the line, as the button at its right.
+        { var heading = TextLine(text, 26, TextPrimary, FontWeights.SemiBold); heading.VerticalAlignment = VerticalAlignment.Center; heading.ToolTip = null; return heading; }
+        if (_sub is null) { var main = Heading(page.Title); AutomationProperties.SetHeadingLevel(main, AutomationHeadingLevel.Level1); _head.Children.Add(Inked(main)); return; }
         // The way back: the page, and the page between, if any. Where they lead stands with them, as the page they are on may be on its way out.
         var sub = _sub;
         void Step(string text, Action go)
         {
-            var link = new Button { Style = (Style)FindResource("SettingsCrumb"), Content = TextLine(text, 26, TextSecondary) }; ((TextBlock)link.Content).SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding("Foreground") { Source = link });
+            var link = new Button { Style = (Style)FindResource("SettingsCrumb"), }; var words = TextLine(text, 26, TextSecondary); Lined(link, Inked(words)); words.SetBinding(TextBlock.ForegroundProperty, new System.Windows.Data.Binding("Foreground") { Source = link });
             link.Click += (_, _) => go(); AutomationProperties.SetName(link, Loc.T("返回“" + text + "”", "Back to " + text)); WindowChrome.SetIsHitTestVisibleInChrome(link, true);
             DockPanel.SetDock(link, Dock.Left); _head.Children.Add(link);
-            var arrow = Stroke("M 1,1 L 6.5,7 L 1,13", 8, 14, TextTertiary); arrow.StrokeThickness = 1.5; arrow.Margin = new Thickness(10, 2, 10, 0); DockPanel.SetDock(arrow, Dock.Left); _head.Children.Add(arrow);
+            var arrow = Stroke("M 1,1 L 6.5,7 L 1,13", 8, 14, TextTertiary); arrow.StrokeThickness = 1.5; arrow.Margin = new Thickness(10, 0, 10, 0);
+            DockPanel.SetDock(arrow, Dock.Left); _head.Children.Add(arrow);
         }
         Step(page.Title, () => Go(new(page.Id, sub.Section)));
         if (sub.Parent is { } parent && FindSub(page, parent) is { } above) Step(above.Title, () => Go(new(page.Id, sub.Section, parent)));
-        var name = Heading(_sub.Title); name.ToolTip = _sub.Title; name.TextTrimming = TextTrimming.CharacterEllipsis; _head.Children.Add(name);
+        var name = Heading(_sub.Title); name.ToolTip = _sub.Title; name.TextTrimming = TextTrimming.CharacterEllipsis; _head.Children.Add(Inked(name));
         if (_sub.TitleNow is { } title) _live.Add(() => { string now = title(); if (name.Text != now) name.ToolTip = name.Text = now; });
     }
 
@@ -600,7 +602,7 @@ public sealed partial class SettingsWindow
         {
             var words = TextLine(feature == page.Id ? Loc.T($"{page.Title}已关闭，下面的设置暂不生效。", $"{page.Title} is off, so the settings below have no effect for now.")
                 : Loc.T($"“{_pages[feature].Title}”已关闭，本页设置暂不生效。", $"{_pages[feature].Title} is off, so the settings on this page have no effect for now."), 13, TextPrimary);
-            var line = new WrapPanel(); words.Margin = new Thickness(0, 0, 12, 0); words.VerticalAlignment = VerticalAlignment.Center; line.Children.Add(words);
+            var line = new WrapPanel(); words.Margin = new Thickness(0, 0, 12, 0); line.Children.Add(Inked(words));
             line.Children.Add(TextLink(Loc.T("前往“功能开关”", "Go to Features"), () => Go(new(SettingsPage.Features))));
             var gate = Notice(line); _content.Children.Add(gate);
             _live.Add(() => gate.Visibility = Features.IsOn(S, feature) ? Visibility.Collapsed : Visibility.Visible);
@@ -724,7 +726,7 @@ public sealed partial class SettingsWindow
         _toastLayer.Children.Clear(); _toastTimer?.Stop();
         var words = TextLine(text, 12.5, "#FFFFFF"); words.VerticalAlignment = VerticalAlignment.Center; words.TextWrapping = TextWrapping.Wrap; words.MaxWidth = 460;
         AutomationProperties.SetLiveSetting(words, AutomationLiveSetting.Polite);
-        var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(words);
+        var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(Inked(words));
         var toast = new Border { Child = line, Background = UI.Brush("#2B2D33"), BorderBrush = UI.Brush("#42424B"), BorderThickness = new Thickness(_palette.Dark ? 1 : 0), CornerRadius = new CornerRadius(8), Padding = new Thickness(16, 9, 16, 9),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 20) };
         void Away() { if (_toast != toast) return; _toast = null; _said = null; _toastTimer?.Stop(); if (Soft.Enabled) Soft.Leave(toast, () => _toastLayer.Children.Remove(toast)); else _toastLayer.Children.Remove(toast); }

@@ -131,7 +131,7 @@ public sealed partial class SettingsWindow
         if (dialog && updates.CanInstall && updates.Routes is { } routes)
         {
             var (box, show) = RouteBox(updates, routes); var name = TextLine(RouteTitle, 13);
-            var line = new Grid(); line.Children.Add(new HelpHeading(name, HelpIcon(RouteTitle, () => RouteHelp, 14)) { InkCentred = true, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center });
+            var line = new Grid(); line.Children.Add(new HelpHeading(name, HelpIcon(RouteTitle, () => RouteHelp, 14)) { HorizontalAlignment = HorizontalAlignment.Left });
             box.HorizontalAlignment = HorizontalAlignment.Right; line.Children.Add(box);
             route = (new Border { Child = line, Margin = new Thickness(0, 14, 0, 0) }, show); root.Children.Add(route.Value.Element);
         }
@@ -278,7 +278,7 @@ public sealed partial class SettingsWindow
         {
             var name = route?.Name ?? RouteAutomatic;
             var item = MenuEntry(name, route is null ? "" : " ", true, updates.Route == route);
-            if (route is not null) speeds.Add((route, (TextBlock)((DockPanel)item.Content).Children[0]));
+            if (route is not null) speeds.Add((route, ((InkCentredText)((DockPanel)item.Content).Children[0]).Text));
             AutomationProperties.SetName(item, name);
             item.Click += (_, _) => { close(); updates.Route = route; };
             items.Children.Add(item);

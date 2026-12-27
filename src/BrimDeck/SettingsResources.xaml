@@ -60,10 +60,10 @@
     <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsFocus}"/>
     <Setter Property="Foreground" Value="{DynamicResource SettingsTextSecondary}"/><Setter Property="Background" Value="Transparent"/>
     <Setter Property="BorderBrush" Value="Transparent"/><Setter Property="BorderThickness" Value="1"/>
-    <Setter Property="Padding" Value="10,5"/><Setter Property="FontSize" Value="12"/><Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Padding" Value="10,5"/><Setter Property="FontSize" Value="12"/><Setter Property="Cursor" Value="Hand"/><Setter Property="VerticalContentAlignment" Value="Center"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
       <Border x:Name="Chrome" CornerRadius="6" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
-        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" ContentTemplateSelector="{x:Static local:InkCentredLabel.Selector}"/>
+        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" ContentTemplateSelector="{x:Static local:InkCentredLabel.Selector}"/>
       </Border>
       <ControlTemplate.Triggers>
         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SettingsFillHover}"/><Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/></Trigger>
@@ -217,11 +217,11 @@
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
-  <Style x:Key="SettingsRestoreButton" TargetType="Button" BasedOn="{StaticResource SettingsButton}"><Setter Property="Padding" Value="0"/></Style>
+  <Style x:Key="SettingsRestoreButton" TargetType="Button" BasedOn="{StaticResource SettingsButton}"><Setter Property="Padding" Value="0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="VerticalContentAlignment" Value="Stretch"/></Style>
   <Style x:Key="SettingsInlineLink" TargetType="Button">
     <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsTextFocus}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="{DynamicResource SettingsLinkText}"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-      <Border Background="Transparent"><Grid><ContentPresenter VerticalAlignment="Center"/><Border x:Name="Under" Height="1" VerticalAlignment="Bottom" Background="{TemplateBinding Foreground}" Visibility="Hidden"/></Grid></Border>
+      <Border Background="Transparent"><Grid><ContentPresenter VerticalAlignment="{TemplateBinding VerticalContentAlignment}" ContentTemplateSelector="{x:Static local:InkCentredLabel.Selector}"/><Border x:Name="Under" Height="1" VerticalAlignment="Bottom" Background="{TemplateBinding Foreground}" Visibility="Hidden"/></Grid></Border>
       <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Under" Property="Visibility" Value="Visible"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger></ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
@@ -237,7 +237,8 @@
   <Style x:Key="SettingsHit" TargetType="Button">
     <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsFocus}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-      <Border x:Name="Chrome" CornerRadius="6" Background="Transparent" Padding="11,7"><ContentPresenter/></Border>
+      <!-- No padding above and below: the two are rounded to different pixels. -->
+      <Border x:Name="Chrome" CornerRadius="6" Background="Transparent" Padding="11,0"><ContentPresenter/></Border>
       <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SettingsFillHover}"/></Trigger><Trigger Property="Tag" Value="Picked"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SettingsFillHover}"/></Trigger></ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
@@ -245,7 +246,7 @@
   <Style x:Key="SettingsFound" TargetType="Button">
     <Setter Property="Cursor" Value="Hand"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-      <Border x:Name="Chrome" CornerRadius="6" Background="Transparent" Padding="11,5"><ContentPresenter VerticalAlignment="Center"/></Border>
+      <Border x:Name="Chrome" CornerRadius="6" Background="Transparent" Padding="11,0"><ContentPresenter/></Border>
       <ControlTemplate.Triggers><Trigger Property="Tag" Value="Picked"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SettingsFoundFill}"/></Trigger></ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
@@ -346,7 +347,7 @@
           <Track.Thumb><Thumb Width="16" Height="24" Cursor="Hand" local:SettingsMotion.Knob="True">
             <Thumb.Template><ControlTemplate TargetType="Thumb">
               <Grid Background="Transparent">
-                <Ellipse x:Name="Knob" Width="14" Height="14" Fill="White" Stroke="#B6BCC6" StrokeThickness="0.6" RenderTransformOrigin="0.5,0.5">
+                <Ellipse x:Name="Knob" Width="14" Height="14" UseLayoutRounding="False" SnapsToDevicePixels="False" Fill="White" Stroke="#B6BCC6" StrokeThickness="0.6" RenderTransformOrigin="0.5,0.5">
                   <Ellipse.RenderTransform><ScaleTransform x:Name="KnobScale"/></Ellipse.RenderTransform>
                   <Ellipse.Effect><DropShadowEffect BlurRadius="5" ShadowDepth="1" Direction="270" Opacity="0.45"/></Ellipse.Effect>
                 </Ellipse>
@@ -379,7 +380,7 @@
           <Track.Thumb><Thumb Width="16" Height="24" Cursor="Hand" local:SettingsMotion.Knob="True">
             <Thumb.Template><ControlTemplate TargetType="Thumb">
               <Grid Background="Transparent">
-                <Ellipse x:Name="Knob" Width="14" Height="14" Fill="White" Stroke="#B6BCC6" StrokeThickness="0.6" RenderTransformOrigin="0.5,0.5">
+                <Ellipse x:Name="Knob" Width="14" Height="14" UseLayoutRounding="False" SnapsToDevicePixels="False" Fill="White" Stroke="#B6BCC6" StrokeThickness="0.6" RenderTransformOrigin="0.5,0.5">
                   <Ellipse.RenderTransform><ScaleTransform x:Name="KnobScale"/></Ellipse.RenderTransform>
                   <Ellipse.Effect><DropShadowEffect BlurRadius="5" ShadowDepth="1" Direction="270" Opacity="0.45"/></Ellipse.Effect>
                 </Ellipse>
@@ -430,7 +431,7 @@
     <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsTightFocus}"/>
     <Setter Property="Foreground" Value="{DynamicResource SettingsTextSecondary}"/><Setter Property="FontSize" Value="12"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Padding" Value="8,5"/><Setter Property="VerticalContentAlignment" Value="Center"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
-      <Border x:Name="Selection" CornerRadius="6" Background="Transparent" Padding="{TemplateBinding Padding}" BorderThickness="1" BorderBrush="Transparent"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+      <Border x:Name="Selection" CornerRadius="6" Background="Transparent" Padding="{TemplateBinding Padding}" BorderThickness="1" BorderBrush="Transparent"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" ContentTemplateSelector="{x:Static local:InkCentredLabel.Selector}"/></Border>
       <ControlTemplate.Triggers>
         <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/></Trigger>
         <Trigger Property="IsChecked" Value="True"><Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/><Setter Property="FontWeight" Value="SemiBold"/></Trigger>
@@ -465,12 +466,14 @@
     <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsMarkFocus}"/>
     <Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/><Setter Property="FontSize" Value="12.5"/><Setter Property="Cursor" Value="Hand"/><Setter Property="MinHeight" Value="26"/><Setter Property="VerticalContentAlignment" Value="Center"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
-      <Grid Background="Transparent">
+      <!-- The box and the words share a line of 24, in which a box of 16 stands on whole pixels at every scale (26 left half a pixel over
+           at 150 %, and the box went down for it where the words went up). -->
+      <Border Background="Transparent"><Grid x:Name="Line" MinHeight="24" VerticalAlignment="Center">
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
         <Border x:Name="Box" Width="16" Height="16" CornerRadius="4" Background="{DynamicResource SettingsInput}" BorderBrush="{DynamicResource SettingsInputBorder}" BorderThickness="1.5" VerticalAlignment="Center"/>
-        <Path x:Name="Tick" Data="M 4.2,8.3 L 6.9,11 L 11.8,5.4" Width="16" Height="16" Stroke="White" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" VerticalAlignment="Center" Visibility="Hidden"/>
+        <Path x:Name="Tick" Data="M 4.2,8.1 L 6.9,10.8 L 11.8,5.2" Width="16" Height="16" UseLayoutRounding="False" SnapsToDevicePixels="False" Stroke="White" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" VerticalAlignment="Center" Visibility="Hidden"/>
         <ContentPresenter Grid.Column="1" Margin="7,0,0,0" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" ContentTemplateSelector="{x:Static local:InkCentredLabel.Selector}"/>
-      </Grid>
+      </Grid></Border>
       <ControlTemplate.Triggers>
         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource SettingsTextPrimary}"/></Trigger>
         <Trigger Property="IsChecked" Value="True"><Setter TargetName="Box" Property="Background" Value="{DynamicResource SettingsAccentFill}"/><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource SettingsAccentFill}"/><Setter TargetName="Tick" Property="Visibility" Value="Visible"/></Trigger>
@@ -483,7 +486,7 @@
     <Setter Property="Width" Value="21"/><Setter Property="Height" Value="26"/><Setter Property="Focusable" Value="True"/><Setter Property="Delay" Value="400"/><Setter Property="Interval" Value="80"/>
     <Setter Property="Foreground" Value="{DynamicResource SettingsTextSecondary}"/><Setter Property="Cursor" Value="Hand"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton">
-      <Border x:Name="Chrome" Background="Transparent" CornerRadius="4" BorderBrush="Transparent" BorderThickness="1"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"><ContentPresenter.RenderTransform><TranslateTransform Y="-1"/></ContentPresenter.RenderTransform></ContentPresenter></Border>
+      <Border x:Name="Chrome" Background="Transparent" CornerRadius="4" BorderBrush="Transparent" BorderThickness="1"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" ContentTemplateSelector="{x:Static local:InkCentredLabel.Selector}"/></Border>
       <ControlTemplate.Triggers>
         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SettingsFillHover}"/></Trigger>
         <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger>
@@ -519,11 +522,11 @@
         <ToggleButton Focusable="False" IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
           <!-- The arrow is drawn, not a glyph: an icon font's glyph sits where that font puts it (and Windows 10 has another icon
                font), so it would not share the text's centre. -->
-          <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border x:Name="Chrome" Background="{DynamicResource SettingsInput}" BorderBrush="{DynamicResource SettingsInputBorder}" BorderThickness="1" CornerRadius="6"><Path Data="M0.5,0.5 L4.5,4.5 L8.5,0.5" Width="9" Height="5" Stroke="{DynamicResource SettingsTextSecondary}" StrokeThickness="1.25" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,11,0"><Path.RenderTransform><TranslateTransform Y="0.5"/></Path.RenderTransform></Path></Border></ControlTemplate></ToggleButton.Template>
+          <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border x:Name="Chrome" Background="{DynamicResource SettingsInput}" BorderBrush="{DynamicResource SettingsInputBorder}" BorderThickness="1" CornerRadius="6"><Path Data="M0.5,0.5 L4.5,4.5 L8.5,0.5" Width="9" Height="5" Stroke="{DynamicResource SettingsTextSecondary}" StrokeThickness="1.25" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,11,0" UseLayoutRounding="False" SnapsToDevicePixels="False"/></Border></ControlTemplate></ToggleButton.Template>
         </ToggleButton>
         <ContentPresenter x:Name="Selection" Content="{TemplateBinding SelectionBoxItem}" Margin="10,0,28,0" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" IsHitTestVisible="False">
-          <!-- The choice stays on its one line; where it does not fit, it ends in an ellipsis. -->
-          <ContentPresenter.Resources><DataTemplate DataType="{x:Type sys:String}"><local:BrowserLabel Text="{Binding}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/></DataTemplate></ContentPresenter.Resources>
+          <!-- The choice stays on its one line, centred in the box by its letters; where it does not fit, it ends in an ellipsis. -->
+          <ContentPresenter.Resources><DataTemplate DataType="{x:Type sys:String}"><local:InkCentredLabel Text="{Binding}" OneLine="True"/></DataTemplate></ContentPresenter.Resources>
         </ContentPresenter>
         <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False">
           <!-- Keep the scrollbar in its own column so it never covers a highlighted item. The column stays reserved while
@@ -547,10 +550,8 @@
         </Popup>
       </Grid>
       <ControlTemplate.Triggers>
-        <!-- Keep the time horizontally centred; offset its natural line box to centre the visible digits vertically. -->
         <Trigger Property="HorizontalContentAlignment" Value="Center">
           <Setter TargetName="Selection" Property="Margin" Value="22,0,22,0"/>
-          <Setter TargetName="Selection" Property="RenderTransform"><Setter.Value><TranslateTransform Y="-1.25"/></Setter.Value></Setter>
         </Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
@@ -559,7 +560,7 @@
       <!-- Moving onto a partly shown item does not scroll the list under the pointer. -->
       <Setter Property="local:ComboLists.Steady" Value="True"/>
       <Setter Property="HorizontalContentAlignment" Value="{Binding HorizontalContentAlignment, RelativeSource={RelativeSource AncestorType=ItemsControl}}"/>
-      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem"><Border x:Name="Item" Background="Transparent" CornerRadius="4" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/></Border><ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Item" Property="Background" Value="{DynamicResource SettingsFillHover}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem"><Border x:Name="Item" Background="Transparent" CornerRadius="4" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" ContentTemplateSelector="{x:Static local:InkCentredLabel.Selector}"/></Border><ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Item" Property="Background" Value="{DynamicResource SettingsFillHover}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style></Setter.Value></Setter>
   </Style>
   <Style x:Key="SettingsField" TargetType="TextBox">
@@ -629,6 +630,8 @@
       </Grid>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
+  <!-- A heading stays on one line. -->
+  <DataTemplate x:Key="SettingsPriceHead"><local:InkCentredLabel OneLine="True" Text="{Binding}"/></DataTemplate>
   <Style x:Key="SettingsPriceTable" TargetType="DataGrid">
     <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/><Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto"/>
     <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/><Setter Property="BorderThickness" Value="0"/>
@@ -639,7 +642,7 @@
     <Setter Property="ColumnHeaderStyle"><Setter.Value><Style TargetType="DataGridColumnHeader">
       <Setter Property="HorizontalContentAlignment" Value="Left"/>
       <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{DynamicResource SettingsTextSecondary}"/><Setter Property="FontSize" Value="12"/><Setter Property="FontWeight" Value="Normal"/><Setter Property="Padding" Value="8,0"/><Setter Property="BorderBrush" Value="{DynamicResource SettingsInset}"/><Setter Property="BorderThickness" Value="0,0,0,1"/>
-      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DataGridColumnHeader"><Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/></Border></ControlTemplate></Setter.Value></Setter>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DataGridColumnHeader"><Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" ContentTemplate="{StaticResource SettingsPriceHead}"/></Border></ControlTemplate></Setter.Value></Setter>
     </Style></Setter.Value></Setter>
     <Setter Property="CellStyle"><Setter.Value><Style TargetType="DataGridCell">
       <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsFocus}"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="8,0"/><Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/>

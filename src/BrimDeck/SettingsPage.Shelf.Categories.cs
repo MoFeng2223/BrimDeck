@@ -274,7 +274,7 @@ public sealed partial class SettingsWindow
 
         var plus = Stroke("M 6.5,2 V 11 M 2,6.5 H 11", 13, 13, TextPrimary);
         var add = ActionButton("", () => { (category.Rule ??= new ShelfRule()).Conditions.Add(ShelfRules.NewCondition(side)); _app.Shelf.Edited(); });
-        add.Style = (Style)FindResource("SettingsOutlineButton"); add.Height = 30; add.Padding = new Thickness(12, 0, 13, 0); add.HorizontalAlignment = HorizontalAlignment.Left; add.Content = new MarkedLine(plus, TextLine(Loc.T("添加条件", "Add a condition"), 12.5), 6);
+        add.Style = (Style)FindResource("SettingsOutlineButton"); add.Height = 30; add.Padding = new Thickness(12, 0, 13, 0); add.HorizontalAlignment = HorizontalAlignment.Left; Lined(add, new MarkedLine(plus, TextLine(Loc.T("添加条件", "Add a condition"), 12.5), 6));
         AutomationProperties.SetName(add, Loc.T($"给{category.Name}添加条件", $"Add a condition to {category.Name}")); box.Children.Add(add);
 
         // ---- What is already here and meets the rule ----
@@ -282,7 +282,7 @@ public sealed partial class SettingsWindow
         {
             var put = ActionButton(Loc.T("放进这个分类", "Put them in"), () => PutIn(side, category)); put.Style = (Style)FindResource("SettingsOutlineButton"); put.FontSize = 12.5; put.Height = 30; put.Padding = new Thickness(13, 0, 13, 0);
             var words = TextLine("", 12, TextSecondary); words.VerticalAlignment = VerticalAlignment.Center; words.TextWrapping = TextWrapping.Wrap; words.Margin = new Thickness(0, 0, 12, 0); AutomationProperties.SetLiveSetting(words, AutomationLiveSetting.Polite);
-            var foot = new DockPanel { Margin = new Thickness(0, 10, 0, 0) }; DockPanel.SetDock(put, Dock.Right); foot.Children.Add(put); foot.Children.Add(words);
+            var foot = new DockPanel { Margin = new Thickness(0, 10, 0, 0) }; DockPanel.SetDock(put, Dock.Right); foot.Children.Add(put); foot.Children.Add(Inked(words));
             box.Children.Add(new Border { Height = 1, Background = UI.Brush(_palette.Border), Margin = new Thickness(0, 10, 0, 0) }); box.Children.Add(foot);
             void Say(int outside)
             {
@@ -361,7 +361,7 @@ public sealed partial class SettingsWindow
         else
         {
             var word = TextLine(condition.Field == RuleField.Folder ? Loc.T("在其中", "contains it") : Loc.T("是", "is"), 12.5, TextSecondary); word.VerticalAlignment = VerticalAlignment.Center;
-            Add(new Border { Height = 30, Child = word, Padding = new Thickness(8, 0, 0, 0) }, 1);
+            Add(new Border { Height = 30, Child = Inked(word), Padding = new Thickness(8, 0, 0, 0) }, 1);
         }
         FrameworkElement value = condition.Field is RuleField.Kind or RuleField.FileType ? KindChecks(condition, saved)
             : text && condition.Test == RuleTest.Format ? FormatPick(condition, saved) : ConditionText(condition, typed);

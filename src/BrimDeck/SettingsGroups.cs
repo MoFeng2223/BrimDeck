@@ -34,8 +34,8 @@ public sealed partial class SettingsWindow
         var label = TextLine(title, 18, TextPrimary, FontWeights.SemiBold); label.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetHeadingLevel(label, AutomationHeadingLevel.Level2);
         // An info icon right after the title, as the settings rows carry theirs.
-        row.Children.Add(help is null ? label : new HelpHeading(label, HelpIcon(title, help, 15)) { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center });
-        if (action is not null) { action.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(action, 1); row.Children.Add(action); }
+        row.Children.Add(help is null ? Inked(label) : new HelpHeading(label, HelpIcon(title, help, 15)) { HorizontalAlignment = HorizontalAlignment.Left });
+        if (action is not null) { FillLine(action); Grid.SetColumn(action, 1); row.Children.Add(action); }
         Target.Children.Add(row);
         return label;
     }

@@ -242,7 +242,7 @@ public sealed partial class SettingsWindow
         AutomationProperties.SetLiveSetting(state, AutomationLiveSetting.Polite);
         var button = ActionButton("", () => { if (Center is { } center) { center.Pause(center.Paused ? null : TimeSpan.FromHours(1)); RefreshRows(); } });
         button.Style = (Style)FindResource("SettingsOutlineButton"); button.FontSize = 12.5; button.MinHeight = 30; button.Padding = new Thickness(13, 0, 13, 0);
-        var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(state); line.Children.Add(button);
+        var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(Inked(state)); line.Children.Add(button);
         return (line, () =>
         {
             bool paused = Center?.Paused == true;

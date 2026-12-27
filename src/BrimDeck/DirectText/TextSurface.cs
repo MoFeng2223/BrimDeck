@@ -133,8 +133,10 @@ internal static class TextSurface
 
     private static Rect ContentBounds(Visual visual)
     {
-        if (visual is Border { Background: null, BorderBrush: null }) return Rect.Empty;
-        if (visual is Panel { Background: null } panel)
+        // A see-through fill takes the pointer and draws nothing.
+        static bool Unseen(Brush? brush) => brush is null or SolidColorBrush { Color.A: 0 };
+        if (visual is Border border && Unseen(border.Background) && (Unseen(border.BorderBrush) || border.BorderThickness == default)) return Rect.Empty;
+        if (visual is Panel panel && Unseen(panel.Background))
         {
             var type = panel.GetType();
             if (type == typeof(StackPanel) || type == typeof(Canvas) || type == typeof(DockPanel) || type == typeof(WrapPanel) ||
@@ -203,6 +205,76 @@ internal static class TextSurface
     // Rect.IntersectsWith includes two rows that merely share an edge.
     private static bool Overlaps(Rect a, Rect b) =>
         a.Left < b.Right && b.Left < a.Right && a.Top < b.Bottom && b.Top < a.Bottom;
+
+    // The fill of a plate that lies beside the text in the tree and under it on the screen (a combo box's field, whose words are not in
+    // its frame): a Border or a Rectangle, by itself or as all that a control consists of, with one opaque color under the whole of area
+    // and nothing else drawn there. A plate that moves is not looked for here: what it carries says what it stands on (SetDeclaredGround).
+    private static Color? Plate(Visual visual, Rect area, Dictionary<Visual, Rect>? cache)
+    {
+        if (visual is not UIElement { Visibility: Visibility.Visible, Opacity: 1, OpacityMask: null, Effect: null } element || VisualTreeHelper.GetTransform(visual) is { Value.IsIdentity: false } ||
+            PixelClip.Bounds(visual) is { } cut && !cut.Contains(area)) return null;
+        var offset = PixelClip.Offset(visual);
+        area.Offset(-offset.X, -offset.Y);
+        Brush? fill = visual switch { Border border => border.Background, System.Windows.Shapes.Rectangle shape => shape.Fill, _ => null };
+        int count = VisualTreeHelper.GetChildrenCount(visual);
+        if (fill is SolidColorBrush { IsFrozen: true, Opacity: 1, Color: { A: 255 } color })
+        {
+            // Clear of the frame and of the round corners.
+            double edge = visual is Border framed ? Math.Max(framed.BorderThickness.Top, framed.CornerRadius.TopLeft * .3) : visual is System.Windows.Shapes.Rectangle round ? Math.Max(round.StrokeThickness, round.RadiusX * .3) : 0;
+            var face = Rect.Inflate(new Rect(element.RenderSize), -edge, -edge);
+            if (face.IsEmpty || !face.Contains(area)) return null;
+            for (int i = 0; i < count; i++)
+            {
+                var child = (Visual)VisualTreeHelper.GetChild(visual, i);
+                var bounds = Bounds(child, cache);
+                if (bounds.IsEmpty) continue;
+                var placement = Matrix.Identity;
+                AppendPlacement(ref placement, child);
+                if (Overlaps(area, Rect.Transform(bounds, placement))) return null;
+            }
+            return color;
+        }
+        return count == 1 && visual is Control && VisualTreeHelper.GetDrawing(visual) is null ? Plate((Visual)VisualTreeHelper.GetChild(visual, 0), area, cache) : null;
+    }
+
+    // Whether visual draws only a frame around area: a table head's line under it, a dashed outline.
+    private static bool FrameAround(Visual visual, Rect area, Dictionary<Visual, Rect>? cache)
+    {
+        if (visual is not UIElement { Effect: null } element || VisualTreeHelper.GetTransform(visual) is { Value.IsIdentity: false }) return false;
+        var offset = PixelClip.Offset(visual);
+        area.Offset(-offset.X, -offset.Y);
+        int count = VisualTreeHelper.GetChildrenCount(visual);
+        if (visual is Control) return count == 1 && VisualTreeHelper.GetDrawing(visual) is null && FrameAround((Visual)VisualTreeHelper.GetChild(visual, 0), area, cache);
+        var room = new Rect(element.RenderSize);
+        if (visual is Border border && border.Background is null or SolidColorBrush { Color.A: 0 })
+        {
+            var edge = ((Border)visual).BorderThickness; double round = ((Border)visual).CornerRadius.TopLeft * .3;
+            room = new Rect(room.X + edge.Left + round, room.Y + edge.Top + round, Math.Max(0, room.Width - edge.Left - edge.Right - 2 * round), Math.Max(0, room.Height - edge.Top - edge.Bottom - 2 * round));
+        }
+        else if (visual is System.Windows.Shapes.Rectangle { Fill: null or SolidColorBrush { Color.A: 0 } } shape)
+        {
+            double edge = Math.Max(shape.StrokeThickness, shape.RadiusX * .3); room.Inflate(-edge, -edge);
+        }
+        else if (visual is System.Windows.Shapes.Ellipse { Fill: null or SolidColorBrush { Color.A: 0 } } ring)
+        {
+            // Within the ring; a line's box reaches a little further than its letters.
+            double across = room.Width / 2 - ring.StrokeThickness + .5, down = room.Height / 2 - ring.StrokeThickness + .5;
+            double x = Math.Max(Math.Abs(area.Left - room.Width / 2), Math.Abs(area.Right - room.Width / 2)), y = Math.Max(Math.Abs(area.Top - room.Height / 2), Math.Abs(area.Bottom - room.Height / 2));
+            return across > 0 && down > 0 && x * x / (across * across) + y * y / (down * down) <= 1;
+        }
+        else return false;
+        if (room.IsEmpty || !room.Contains(area)) return false;
+        for (int i = 0; i < count; i++)
+        {
+            var child = (Visual)VisualTreeHelper.GetChild(visual, i);
+            var bounds = Bounds(child, cache);
+            if (bounds.IsEmpty) continue;
+            var placement = Matrix.Identity;
+            AppendPlacement(ref placement, child);
+            if (Overlaps(area, Rect.Transform(bounds, placement))) return false;
+        }
+        return true;
+    }
 
     // A page's combined bounds can reach the toolbar even where there is no artwork:
     // the glow on the left extends upwards, while the list on the right starts below it.
@@ -320,6 +392,11 @@ internal static class TextSurface
         return ground;
     }
 
+    // A control that cannot be used, or a button held down, drawn paler for as long as that lasts. Text drawn for its ground blends with it at any opacity, so it
+    // stays as sharp as it is elsewhere.
+    private static bool Dimmed(UIElement element) => (element is { IsEnabled: false, Opacity: > 0 } or System.Windows.Controls.Primitives.ButtonBase { IsPressed: true } or FrameworkElement { TemplatedParent: System.Windows.Controls.Primitives.ButtonBase { IsPressed: true } }) &&
+        !DependencyPropertyHelper.GetValueSource(element, UIElement.OpacityProperty).IsAnimated;
+
     // No ground while surface is see-through. When that is a fade under way (a pop-up's root as WPF fades a tooltip or a menu in,
     // a drop-down's list as Soft.Enter brings it in), the text under it is drawn again once it is opaque (BrowserLabel.AwaitOpaque).
     // WPF lays a fading pop-up out with its root at 0 before it starts the fade, so a root at 0 counts as about to fade in.
@@ -346,7 +423,7 @@ internal static class TextSurface
                 seenWindow = true;
                 if (w.Opacity < 1 || w.OpacityMask != null || w.Effect != null) return Fading(w);
             }
-            if (node is UIElement surface && (surface.Opacity < 1 && !FadesOnGround(surface) || surface.Effect != null || Masked(owner, surface))) return Fading(surface);
+            if (node is UIElement surface && (surface.Opacity < 1 && !FadesOnGround(surface) && !Dimmed(surface) || surface.Effect != null || Masked(owner, surface))) return Fading(surface);
             if (node is IslandBorder island && (island.SurfaceOpacity < 1 || island.MaterialOpacity > 0 &&
                 (island.Gradient != null || island.Decor != null || island.Pattern != null))) return null;
             if (ground.HasValue) continue;
@@ -377,6 +454,7 @@ internal static class TextSurface
         var placement = Matrix.Identity;
         // The fills passed on the way up, from the text: those lie over a glow found beside them, the others beneath it.
         int passed = 0, veils = 0;
+        Color? plate = null;
         for (Visual? node = owner, child = null; node != null; child = node, node = VisualTreeHelper.GetParent(node) as Visual)
         {
             if (child != null) AppendPlacement(ref placement, child);
@@ -423,9 +501,11 @@ internal static class TextSurface
                         bounds = Rect.Transform(bounds, sibling);
                     }
                     if (!Overlaps(area, bounds)) continue;
-                    // Words beside or above these: their ink can reach a fraction of a pixel into this box (a letter that leans
-                    // past its own box, a width rounded to whole pixels). That is not something drawn behind the text.
-                    if (other is BrowserLabel && bounds.Width > 1 && bounds.Height > 1 && !Overlaps(area, Rect.Inflate(bounds, -.5, -.5))) continue;
+                    // Words or a mark beside or above these: their ink can reach a device pixel into this box (a letter that leans
+                    // past its own box, a width rounded to whole pixels), and a tall line's letters stand still further from its edges. That is not something drawn behind the text.
+                    if (other is BrowserLabel or System.Windows.Shapes.Path && bounds.Width > 2 && bounds.Height > 4 && !Overlaps(area, Rect.Inflate(bounds, -1, -2))) continue;
+                    if (Plate(other, area, siblingBounds) is { } known) { plate = known; glow = null; continue; }
+                    if (FrameAround(other, area, siblingBounds)) continue;
                     // Only a single known glow over a solid surface, beside the text or inside the page the header stands over.
                     // A second glow, translucent windows and unrelated artwork stay grayscale.
                     bool seek = allowGlow && glow == null;
@@ -434,10 +514,17 @@ internal static class TextSurface
                     if (seek && glow != null) veils = passed;
                 }
             }
+            // What lies under the plate does not show.
+            if (plate is { } solid)
+            {
+                result = solid;
+                layers?.RemoveRange(passed, layers.Count - passed);
+                break;
+            }
             if (layers != null && passed < layers.Count && layers[passed].Node == node) passed++;
             if (node == baseLayer) break;
         }
-        if (layers == null) return ground;
+        if (layers == null) return result;
         if (glow != null && veils > 0)
         {
             var veil = default(TextGlow.Veil);

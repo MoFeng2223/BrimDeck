@@ -164,7 +164,7 @@ public sealed partial class SettingsWindow
         foreach (var name in new[] { Loc.T("起始", "Start"), Loc.T("中间", "Middle"), Loc.T("结束", "End") })
         {
             int at = buttons.Count;
-            var words = TextLine(name, 12.5, TextSecondary); words.VerticalAlignment = VerticalAlignment.Center; words.Margin = new Thickness(at == 0 ? 0 : 14, 0, 6, 0); line.Children.Add(words);
+            var words = TextLine(name, 12.5, TextSecondary); words.VerticalAlignment = VerticalAlignment.Center; words.Margin = new Thickness(at == 0 ? 0 : 14, 0, 6, 0); line.Children.Add(Inked(words));
             var stop = new Button { Style = (Style)FindResource("SettingsColorButton") }; AutomationProperties.SetName(stop, Loc.T($"渐变的{name}颜色", $"Gradient {name.ToLowerInvariant()} color"));
             AttachClockPicker(stop, () => S.ClockGradient[at], () => GradientStart(S)[at], color => Change(s => s.ClockGradient[at] = color));
             buttons.Add(stop); line.Children.Add(stop);

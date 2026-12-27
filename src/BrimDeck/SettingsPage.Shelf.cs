@@ -183,7 +183,7 @@ public sealed partial class SettingsWindow
                     Typography.SetNumeralAlignment(words, FontNumeralAlignment.Tabular); return words;
                 }
                 var clips = Side(TextAlignment.Left, Loc.IsEnglish ? 82 : 72); var files = Side(TextAlignment.Right, Loc.IsEnglish ? 98 : 84);
-                var line = new DockPanel(); DockPanel.SetDock(clips, Dock.Left); DockPanel.SetDock(files, Dock.Right); line.Children.Add(clips); line.Children.Add(files); line.Children.Add(slider);
+                var line = new DockPanel(); DockPanel.SetDock(clips, Dock.Left); DockPanel.SetDock(files, Dock.Right); line.Children.Add(Inked(clips)); line.Children.Add(Inked(files)); line.Children.Add(slider);
                 bool dragging = false, filling = false;
                 double Share() => Math.Round(100 - slider.Value, 1);
                 void Show()
@@ -239,7 +239,7 @@ public sealed partial class SettingsWindow
             {
                 var count = TextLine("", 12.5, TextSecondary); count.VerticalAlignment = VerticalAlignment.Center; count.Margin = new Thickness(0, 0, 12, 0);
                 var add = AddAppButton(Loc.T("添加不记录的应用", "Add an app not to record"), ExcludedAppMenu); add.MinHeight = 30; add.FontSize = 12.5;
-                var line = new StackPanel { Orientation = Orientation.Horizontal, Children = { count, add } };
+                var line = new StackPanel { Orientation = Orientation.Horizontal, Children = { Inked(count), add } };
                 return new(line, () => count.Text = NowWords(made));
             }
         }.Words("密码", "隐私", "不记录的应用", "password", "privacy")
@@ -279,7 +279,7 @@ public sealed partial class SettingsWindow
     {
         var menu = AppMenu(anchor);
         AddBrowseItem(menu, Loc.T("选择不记录的应用", "Choose an app not to record"), Add);
-        menu.IsOpen = true;
+        PopupMotion.Open(menu);
         ListRunningApps(menu, apps => apps.Where(entry => !ClipboardExclusions.Excludes(S.ClipboardExcluded, entry.App.Name))
             .Select(entry => AppMenuItem(entry.Name, FileName(entry.App.Name, entry.App.Path), entry.App.Path, () => Add(entry.App.Path.Length > 0 ? entry.App.Path : entry.App.Name))));
         void Add(string entry) { if (!ClipboardExclusions.Excludes(S.ClipboardExcluded, ClipboardExclusions.ProcessName(entry))) SetRow(_rows["clipExcluded"], S.ClipboardExcluded.Append(entry).ToList()); }

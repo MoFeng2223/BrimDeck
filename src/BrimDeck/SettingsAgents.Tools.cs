@@ -150,7 +150,7 @@ public sealed partial class SettingsWindow
         var row = new Grid { MinHeight = 32, Margin = new Thickness(0, 8, 0, 2) };
         foreach (var width in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) row.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
         var name = TextLine(title, 12.5, TextPrimary, FontWeights.SemiBold); name.VerticalAlignment = VerticalAlignment.Center; name.TextTrimming = TextTrimming.CharacterEllipsis;
-        row.Children.Add(name);
+        row.Children.Add(Inked(name));
         if (state is not null) { state.VerticalAlignment = VerticalAlignment.Center; state.Margin = new Thickness(10, 0, 12, 0); row.Children.Add(At(state, 1)); }
         if (action is not null) { action.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(At(action, 3)); }
         // A long name gives way to what is beside it, which keeps its whole width.
@@ -300,7 +300,7 @@ public sealed partial class SettingsWindow
             {
                 line = AgentGrid(32);
                 var title = TextLine(app(), 12.5, TextSecondary); title.VerticalAlignment = VerticalAlignment.Center; title.TextTrimming = TextTrimming.CharacterEllipsis; title.Margin = new Thickness(0, 0, 10, 0);
-                line.Children.Add(At(title, 1));
+                line.Children.Add(Inked(At(title, 1)));
                 lines.Children.Add(line);
                 label += " " + app();
             }

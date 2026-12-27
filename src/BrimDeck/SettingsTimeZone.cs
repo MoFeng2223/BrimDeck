@@ -74,9 +74,9 @@ public sealed partial class SettingsWindow
         {
             bool selected = id == S.TimeZone;
             var item = MenuEntry(text, "", true, selected);
-            if (((DockPanel)item.Content).Children[0] is FrameworkElement label)
+            if (((DockPanel)item.Content).Children[0] is InkCentredText label)
             {
-                if (label is TextBlock line) line.TextTrimming = TextTrimming.CharacterEllipsis;
+                label.Text.TextTrimming = TextTrimming.CharacterEllipsis;
                 // A name cut short is given in full.
                 label.SizeChanged += (_, _) =>
                 {

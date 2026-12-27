@@ -50,8 +50,8 @@ internal abstract class ControlDialog : Window
     // The line that says the player's file is changed, with how it is changed behind an info icon drawn like the settings window's.
     protected void AddFileChange(string line, string how)
     {
-        var label = Text(line, 13, Palette.Primary, lineHeight: 21);
-        var info = new Border { Width = 22, Height = 21, Margin = new Thickness(3, 0, 0, 0), Background = Brushes.Transparent, Cursor = Cursors.Help, Focusable = true,
+        var label = Text(line, 13, Palette.Primary, lineHeight: 17); // On one line, centred in the mark's 21 by its letters.
+        var info = new Border { Width = 22, Height = 21, Margin = new Thickness(3, 0, 0, 0), Background = Brushes.Transparent, Cursor = Cursors.Help, Focusable = true, FocusVisualStyle = (Style)FindResource("SettingsSoftFocus"),
             Child = new System.Windows.Shapes.Path { Data = Geometry.Parse("M 7,1 A 6,6 0 1 1 6.99,1 M 7,6.5 V 10 M 7,4 V 4.1"), Width = 14, Height = 14,
                 Stroke = UI.Brush(Palette.Tertiary), StrokeThickness = 1.2, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
                 VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center } };
@@ -72,8 +72,8 @@ internal abstract class ControlDialog : Window
             Data = Geometry.Parse(warning ? "M8,1.8 L14.6,13.6 H1.4 Z M8,6.2 V9.4 M8,11.5 V11.6"
                 : "M8,1.5 L13.5,3.6 V7.4 C13.5,10.7 11.2,13.3 8,14.5 C4.8,13.3 2.5,10.7 2.5,7.4 V3.6 Z M5.6,8 L7.4,9.8 L10.6,6.4"),
             Stroke = UI.Brush(Palette.Secondary), StrokeThickness = 1.4, StrokeLineJoin = PenLineJoin.Round,
-            StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center });
-        head.Children.Add(Text(heading, 13.5, Palette.Primary, true)); notice.Children.Add(head);
+            StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, UseLayoutRounding = false, SnapsToDevicePixels = false });
+        head.Children.Add(SettingsWindow.Inked(Text(heading, 13.5, Palette.Primary, true))); notice.Children.Add(head);
         Body.Children.Add(new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 12, 14, 13), Margin = new Thickness(0, 20, 0, 0),
             Background = UI.Brush(Palette.Inset), BorderBrush = UI.Brush(Palette.RowDivider), BorderThickness = new Thickness(1), Child = notice });
         return notice;

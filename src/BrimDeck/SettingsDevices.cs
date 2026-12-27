@@ -57,7 +57,7 @@ public partial class SettingsWindow
         void Head(string title, int column, Func<string>? help = null)
         {
             var words = TextLine(title, 12, TextSecondary); words.VerticalAlignment = VerticalAlignment.Center;
-            FrameworkElement head = help is null ? words : new HelpHeading(words, HelpIcon(title, help, 14)) { VerticalAlignment = VerticalAlignment.Center };
+            FrameworkElement head = help is null ? Inked(words) : new HelpHeading(words, HelpIcon(title, help, 14));
             head.HorizontalAlignment = column == 0 ? HorizontalAlignment.Left : HorizontalAlignment.Center; heads.Children.Add(At(head, column));
         }
         Head(Loc.T("名称", "Name"), 0); Grid.SetColumnSpan(heads.Children[0], 2);

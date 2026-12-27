@@ -19,7 +19,7 @@ public sealed partial class SettingsWindow
     private PageSpec MonitorPage() => new()
     {
         Id = SettingsPage.Monitor, Title = Loc.T("系统监控", "System monitor"), Group = FeaturesGroup,
-        Icon = "M1 9H4L6 4 9 13 11 7 12 9H15",
+        Icon = "M1 8.5H4L6 3.5 9 12.5 11 6.5 12 8.5H15",
         Words = ["CPU", "内存", "温度", "网速", "显卡", "帧率", "功耗", "memory", "temperature", "network", "GPU", "frame rate", "power"],
         Feature = SettingsPage.Monitor,
         Keeps = Loc.T("恢复默认不会卸载 PawnIO 或停用传感器服务。", "PawnIO stays installed and the sensor service stays on."),
@@ -198,7 +198,7 @@ public sealed partial class SettingsWindow
             var button = ColorButton(Loc.T($"{name}颜色", $"{name} color"), () => (OwnColor(role) ?? Shown(), OwnColor(role) is null), value => { Change(s => SetSchemeColor(s, role, value.Length > 0 ? value : null)); ShowMonitorPage(); });
             var label = TextLine(name, 12.5); label.VerticalAlignment = VerticalAlignment.Center; label.Margin = new Thickness(8, 0, 0, 0);
             var cell = new StackPanel { Orientation = Orientation.Horizontal, Background = Brushes.Transparent, Margin = new Thickness(0, 4, 0, 4), ToolTip = RoleHelp(role) };
-            cell.Children.Add(button); cell.Children.Add(label); cells.Children.Add(cell);
+            cell.Children.Add(button); cell.Children.Add(Inked(label)); cells.Children.Add(cell);
             _live.Add(() => { string color = Shown(); button.Foreground = UI.Brush(color); AutomationProperties.SetHelpText(button, color + (OwnColor(role) is null ? Loc.T("（默认）", " (default)") : "")); });
         }
         return cells;

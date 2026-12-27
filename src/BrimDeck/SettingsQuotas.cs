@@ -46,17 +46,17 @@ public sealed partial class SettingsWindow
         foreach (var width in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) line.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
         var handle = new GripHandle { Width = 20, Background = Brushes.Transparent, Cursor = Cursors.SizeAll, Child = Grip(TextTertiary), Margin = new Thickness(-6, 0, 2, 0) }; line.Children.Add(handle);
 
-        var icon = new Border { Width = 22, Height = 22, VerticalAlignment = VerticalAlignment.Center };
+        var icon = new Border { Width = 22, Height = 22, VerticalAlignment = VerticalAlignment.Center, UseLayoutRounding = false }; // As Stroke: a picture 27.5 pixels high stood off the middle.
         var name = TextLine("", 14); name.TextTrimming = TextTrimming.CharacterEllipsis; name.VerticalAlignment = VerticalAlignment.Center; name.Margin = new Thickness(12, 0, 9, 0);
-        var dot = new Ellipse { Width = 9, Height = 9, VerticalAlignment = VerticalAlignment.Center };
+        var dot = new Ellipse { Width = 9, Height = 9, VerticalAlignment = VerticalAlignment.Center, UseLayoutRounding = false, SnapsToDevicePixels = false };
         var state = TextLine("", 12.5, TextSecondary); state.VerticalAlignment = VerticalAlignment.Center; state.Margin = new Thickness(12, 0, 10, 0);
-        var arrow = Stroke("M 1,1 L 5,5 L 1,9", 6, 10, TextSecondary); arrow.Margin = new Thickness(0, 1, 0, 0);
+        var arrow = Stroke("M 1,1 L 5,5 L 1,9", 6, 10, TextSecondary);
         var content = new Grid();
         // The name gives way to what stands beside it.
         foreach (var width in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto }) content.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
-        var named = new DockPanel { LastChildFill = true, HorizontalAlignment = HorizontalAlignment.Left }; DockPanel.SetDock(dot, Dock.Right); named.Children.Add(dot); named.Children.Add(name);
-        FrameworkElement[] parts = [icon, named, state, arrow]; for (int i = 0; i < parts.Length; i++) { Grid.SetColumn(parts[i], i); content.Children.Add(parts[i]); }
-        var open = ActionButton("", () => Go(new(SettingsPage.Usage, "apps", key))); open.Content = content; open.HorizontalContentAlignment = HorizontalAlignment.Stretch; open.Height = 42; open.Padding = new Thickness(8, 0, 10, 0); open.Margin = new Thickness(0, 0, 10, 0);
+        var named = new DockPanel { LastChildFill = true, HorizontalAlignment = HorizontalAlignment.Left }; DockPanel.SetDock(dot, Dock.Right); named.Children.Add(dot); named.Children.Add(Inked(name));
+        FrameworkElement[] parts = [icon, named, Inked(state), arrow]; for (int i = 0; i < parts.Length; i++) { Grid.SetColumn(parts[i], i); content.Children.Add(parts[i]); }
+        var open = ActionButton("", () => Go(new(SettingsPage.Usage, "apps", key))); Lined(open, content); open.HorizontalContentAlignment = HorizontalAlignment.Stretch; open.Height = 42; open.Padding = new Thickness(8, 0, 10, 0); open.Margin = new Thickness(0, 0, 10, 0);
         AutomationProperties.SetAutomationId(open, "app-" + key); Grid.SetColumn(open, 1); line.Children.Add(open);
 
         var toggle = new CheckBox { Style = (Style)FindResource("SettingsToggle"), Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetAutomationId(toggle, "enabled-" + key);
@@ -94,7 +94,7 @@ public sealed partial class SettingsWindow
     private FrameworkElement AddAppButton()
     {
         string text = Loc.T("添加应用", "Add app");
-        var button = _addApp = new DropDownButton { Style = (Style)FindResource("SettingsOutlineButton"), FontSize = 12.5, Height = 30, Padding = new Thickness(13, 0, 13, 0), Content = PlusMark(text) };
+        var button = _addApp = new DropDownButton { Style = (Style)FindResource("SettingsOutlineButton"), FontSize = 12.5, Height = 30, Padding = new Thickness(13, 0, 13, 0) }; Lined(button, PlusMark(text));
         AutomationProperties.SetName(button, text); button.Click += (_, _) => { if (button.CloseMenu is { } close) close(); else OpenAddMenu(null); };
         return button;
     }

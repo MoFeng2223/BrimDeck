@@ -100,7 +100,7 @@ public sealed partial class SettingsWindow
         {
             var (list, show) = DropDown(name + " · " + situation, () => choices, choice => Set(entry => set(entry, choice))); named.Add(() => AutomationProperties.SetName(list, name + " · " + situation));
             var label = TextLine(situation, 13); label.VerticalAlignment = VerticalAlignment.Center;
-            var line = new DockPanel { Margin = new Thickness(icon + beside, 0, 0, 0), MinHeight = 44 }; list.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(list, Dock.Right); line.Children.Add(list); line.Children.Add(label);
+            var line = new DockPanel { Margin = new Thickness(icon + beside, 0, 0, 0), MinHeight = 44 }; list.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(list, Dock.Right); line.Children.Add(list); line.Children.Add(Inked(label));
             panel.Children.Add(new Border { Height = 1, Background = UI.Brush(_palette.RowDivider), Margin = new Thickness(panel.Children.Count == 1 ? 0 : icon + beside, 0, 0, 0) });
             panel.Children.Add(line); shows.Add(now => show(get(now)));
         }
@@ -135,11 +135,13 @@ public sealed partial class SettingsWindow
     // The "Add app" button with its chevron, which opens a menu of apps.
     private Button AddAppButton(string name, Action<Button> open, string? label = null)
     {
-        var add = new Button { Style = (Style)FindResource("SettingsOutlineButton"), VerticalAlignment = VerticalAlignment.Center };
+        // Its height is its own, not its words' and a padding above and below, which are rounded apart from each other.
+        var add = new Button { Style = (Style)FindResource("SettingsOutlineButton"), VerticalAlignment = VerticalAlignment.Center, MinHeight = 30, Padding = new Thickness(14, 0, 14, 0) };
         var content = new StackPanel { Orientation = Orientation.Horizontal };
-        content.Children.Add(new BrowserLabel { Text = label ?? Loc.T("添加应用", "Add app"), VerticalAlignment = VerticalAlignment.Center });
-        var chevron = Chevron(); chevron.Margin = new Thickness(6, 1, 0, -1); content.Children.Add(chevron);
-        add.Content = content;
+        content.Children.Add(Inked(new BrowserLabel { Text = label ?? Loc.T("添加应用", "Add app"), VerticalAlignment = VerticalAlignment.Center }));
+        // The drop-down lists' arrow, drawn: an icon font's glyph sits where the font puts it.
+        var arrow = Stroke("M 0.5,0.5 L 4.5,4.5 L 8.5,0.5", 9, 5, TextPrimary); arrow.Margin = new Thickness(8, 0, 0, 0); content.Children.Add(arrow);
+        Lined(add, content);
         AutomationProperties.SetName(add, name);
         add.Click += (_, _) => open(add);
         return add;
@@ -150,7 +152,7 @@ public sealed partial class SettingsWindow
     {
         var menu = AppMenu(anchor);
         AddBrowseItem(menu, Loc.T("选择应用", "Choose an app"), path => AddException(new(System.IO.Path.GetFileNameWithoutExtension(path), path)));
-        menu.IsOpen = true;
+        PopupMotion.Open(menu);
         ListRunningApps(menu, apps => apps.Where(entry => !S.FullscreenRules.Any(rule => ScreenPolicy.Matches(rule, entry.App.Name, entry.App.Path)))
             .Select(entry => AppMenuItem(entry.Name, FileName(entry.App.Name, entry.App.Path), entry.App.Path, () => AddException(new(entry.App.Name, entry.App.Path)))));
     }
@@ -177,9 +179,9 @@ public sealed partial class SettingsWindow
     {
         var line = new StackPanel { Orientation = Orientation.Horizontal };
         line.Children.Add(AppIcon(path));
-        line.Children.Add(new BrowserLabel { Text = name, VerticalAlignment = VerticalAlignment.Center });
+        line.Children.Add(Inked(new BrowserLabel { Text = name }));
         if (detail.Length > 0 && !string.Equals(detail, name, StringComparison.OrdinalIgnoreCase))
-            line.Children.Add(new BrowserLabel { Text = detail, Opacity = .55, FontSize = 11.5, Margin = new Thickness(10, 1, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+            { var file = new BrowserLabel { Text = detail, Opacity = .55, FontSize = 11.5, Margin = new Thickness(10, 0, 0, 0) }; TextSurface.SetFadesOnGround(file, true); line.Children.Add(Inked(file)); }
         var item = new MenuItem { Header = line, ToolTip = path.Length > 0 ? path : null };
         AutomationProperties.SetName(item, name);
         item.Click += (_, _) => add();
@@ -202,7 +204,7 @@ public sealed partial class SettingsWindow
 internal sealed class NameAndDetail : Panel
 {
     private readonly double _gap;
-    public NameAndDetail(TextBlock name, TextBlock detail, double gap) { _gap = gap; Children.Add(name); Children.Add(detail); VerticalAlignment = VerticalAlignment.Center; }
+    public NameAndDetail(TextBlock name, TextBlock detail, double gap) { _gap = gap; Children.Add(name); Children.Add(detail); }
     protected override Size MeasureOverride(Size available)
     {
         var any = new Size(double.PositiveInfinity, available.Height); Children[0].Measure(any); Children[1].Measure(any);
@@ -216,9 +218,9 @@ internal sealed class NameAndDetail : Panel
     }
     protected override Size ArrangeOverride(Size final)
     {
-        // Both on one baseline.
-        double at = 0, line = Children.Cast<TextBlock>().Max(words => words.BaselineOffset);
-        foreach (TextBlock words in Children) { words.Arrange(new Rect(at, line - words.BaselineOffset, words.DesiredSize.Width, words.DesiredSize.Height)); at += words.DesiredSize.Width + _gap; }
+        // Each by its letters in the middle of the line, as what stands beside them in the row.
+        double at = 0, pixels = UI.PixelsPerDip(this);
+        foreach (TextBlock words in Children) { words.Arrange(new Rect(at, MarkedLine.Centred(final.Height, MarkedLine.LineMiddle(words, pixels), pixels), words.DesiredSize.Width, words.DesiredSize.Height)); at += words.DesiredSize.Width + _gap; }
         return final;
     }
 }

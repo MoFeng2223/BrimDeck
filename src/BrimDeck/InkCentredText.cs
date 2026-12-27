@@ -52,6 +52,10 @@ internal sealed class InkCentredText : FrameworkElement
     // LetterBox's do): for words in a row whose height is fixed, so that no word in it sits low.
     public bool HalfUp { get; init; }
 
+    // Centred by the letters as they are drawn (MarkedLine.LineMiddle), as a mark beside such words is placed; half a pixel over goes to the
+    // room above, as in a button (InkCentredLabel). For the words in the settings' controls.
+    public bool Drawn { get; init; }
+
     // In a band: another text in a band whose letters these line up with, a heading beside them. Each text alone lands on
     // whole device pixels, and two texts of different sizes centred apart came out up to a pixel from each other; so after
     // layout these letters are moved to the whole pixel nearest the partner's middle as drawn, at most two pixels either way.
@@ -133,10 +137,22 @@ internal sealed class InkCentredText : FrameworkElement
     {
         FitBox();
         double pixels = UI.PixelsPerDip(this), height = _text.DesiredSize.Height;
-        var (inkTop, inkBottom) = InkSpan(_text, _text.Text, pixels, whole: Whole);
-        double top = double.IsFinite(Band) ? BandTop() : Math.Round((size.Height - inkTop - inkBottom) / 2 * pixels) / pixels;
+        double top;
+        if (double.IsFinite(Band)) top = BandTop();
+        else if (Drawn) top = MarkedLine.Centred(size.Height, MarkedLine.LineMiddle(_text, pixels) + MoreLines(pixels) / 2, pixels);
+        else { var (inkTop, inkBottom) = InkSpan(_text, _text.Text, pixels, whole: Whole); top = Math.Round((size.Height - inkTop - inkBottom) / 2 * pixels) / pixels; }
         _text.Arrange(new Rect(0, top, size.Width, height));
         return size;
+    }
+
+    // What the lines after the first add to the height of words that wrap: those are centred all together.
+    private double MoreLines(double pixels)
+    {
+        if (_text.TextWrapping == TextWrapping.NoWrap || _text.Text.Length == 0) return 0;
+        double line = double.IsFinite(_text.LineHeight) ? _text.LineHeight : new FormattedText(_text.Text.Split('\n')[0], System.Globalization.CultureInfo.CurrentUICulture, _text.FlowDirection,
+            new Typeface(_text.FontFamily, _text.FontStyle, _text.FontWeight, _text.FontStretch), _text.FontSize, Brushes.Black, null, TextOptions.GetTextFormattingMode(_text), pixels).Height;
+        double more = _text.DesiredSize.Height - _text.Margin.Top - _text.Margin.Bottom - line;
+        return more > line / 2 ? more : 0;
     }
 
     protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi) { FitBox(); InvalidateArrange(); }

@@ -294,6 +294,8 @@ internal sealed partial class Renderer(App app, string output, string language, 
             // The notices' "通用" page and the group titles' spacing on several pages; for checking.
             // The general page's "时区" with its list, and the planner through a change of time zone; for checking.
             if (scenes.Contains("time-zone")) await TimeZoneScene();
+            // Whether what stands in the settings' controls is centred in them, on every page and in every state (SettingsCentreCheck).
+            if (scenes.Contains("settings-centres")) await SettingsCentres();
             // The pictures of the settings' demonstrations (src/BrimDeck/Assets/Demos); taken again when the pages in them change.
             if (scenes.Any(scene => scene.StartsWith("demo-faces"))) await DemoFacesScene();
             // The panels on the settings' cards (src/BrimDeck/Assets/Previews).

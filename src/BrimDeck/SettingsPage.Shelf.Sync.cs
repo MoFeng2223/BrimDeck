@@ -274,8 +274,8 @@ public sealed partial class SettingsWindow
                 var remove = PlainButton(stuck ? Loc.T("重试", "Try again") : Loc.T("移除", "Remove"), () => _ = RemoveDoubaoDeviceAsync(device, name)); remove.IsEnabled = !_doubaoRemoving.Contains(device.Id);
                 AutomationProperties.SetName(remove, Loc.T("移除 ", "Remove ") + name);
                 var row = new DockPanel { Height = 40 }; DockPanel.SetDock(remove, Dock.Right); row.Children.Add(remove);
-                if (stuck) { var failed = TextLine(Loc.T("没有移除成功", "Not removed"), 12, _palette.Negative); failed.VerticalAlignment = VerticalAlignment.Center; failed.Margin = new Thickness(12, 0, 4, 0); DockPanel.SetDock(failed, Dock.Right); row.Children.Add(failed); }
-                row.Children.Add(words); list.Children.Add(row);
+                if (stuck) { var failed = TextLine(Loc.T("没有移除成功", "Not removed"), 12, _palette.Negative); failed.VerticalAlignment = VerticalAlignment.Center; failed.Margin = new Thickness(12, 0, 4, 0); DockPanel.SetDock(failed, Dock.Right); row.Children.Add(Inked(failed)); }
+                row.Children.Add(Inked(words)); list.Children.Add(row);
             }
             return list;
         }, () => string.Join('|', (_doubaoDevices ?? []).Select(device => (device.Id, device.Name, _doubaoRemoving.Contains(device.Id), _doubaoStuck.Contains(device.Id)))));

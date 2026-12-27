@@ -14,8 +14,12 @@ internal static class OwnerModal
     // The dialogs open through ShowModal. A dialog under a newer dialog stays disabled until the newer one closes.
     private static readonly HashSet<IntPtr> Open = [];
 
+    // Takes a dialog in place of showing it: for the checks, which open no windows.
+    internal static Action<Window>? Taken { get; set; }
+
     public static bool? ShowModal(this Window dialog)
     {
+        if (Taken is { } take) { take(dialog); return false; }
         IntPtr owner = dialog.Owner is { } window ? new WindowInteropHelper(window).Handle : new WindowInteropHelper(dialog).Owner;
         if (owner == IntPtr.Zero) owner = GetActiveWindow();
         // Without an owner the dialog blocks every window, as ShowDialog does.

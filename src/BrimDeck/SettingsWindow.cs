@@ -229,15 +229,51 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
     // Small vector icons drawn with strokes, independent of icon font availability.
     private static Path Stroke(string data, double width, double height, string color) => new()
     {
-        Data = Geometry.Parse(data), Width = width, Height = height, Stroke = UI.Brush(color), StrokeThickness = 1.4,
+        Data = Middled(Geometry.Parse(data), height), Width = width, Height = height, Stroke = UI.Brush(color), StrokeThickness = 1.4,
         StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round,
-        Stretch = Stretch.None, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center
+        Stretch = Stretch.None, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
+        // On the middle of its place exactly: moved to a whole pixel it stood up to half a pixel beside it, on another side at each scale.
+        UseLayoutRounding = false, SnapsToDevicePixels = false
     };
+
+    // The mark in the middle of its place from top to bottom, however it was drawn there.
+    private static Geometry Middled(Geometry mark, double height)
+    {
+        var bounds = mark.Bounds; double off = height / 2 - (bounds.Top + bounds.Bottom) / 2;
+        if (bounds.IsEmpty || Math.Abs(off) < .005) return mark;
+        mark = mark.Clone(); mark.Transform = new TranslateTransform(0, off); mark.Freeze(); return mark;
+    }
+
+    // Words in a line with marks, an icon or an arrow, centred in the line's height by their letters as drawn. The line fills its button
+    // (Lined), so the marks, centred in the same height, stand on the letters' middle.
+    private static readonly DependencyProperty InkedWordsProperty = DependencyProperty.RegisterAttached("InkedWords", typeof(string), typeof(SettingsWindow),
+        new FrameworkPropertyMetadata("", FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsArrange));
+    internal static InkCentredText Inked(TextBlock words)
+    {
+        var line = new InkCentredText(words) { Drawn = true };
+        // Other words as wide as these are placed again too.
+        // It takes the words' place in a grid or a dock.
+        Grid.SetColumn(line, Grid.GetColumn(words)); Grid.SetColumnSpan(line, Grid.GetColumnSpan(words)); Grid.SetRow(line, Grid.GetRow(words)); DockPanel.SetDock(line, DockPanel.GetDock(words));
+        line.SetBinding(InkedWordsProperty, new System.Windows.Data.Binding(nameof(TextBlock.Text)) { Source = words, Mode = System.Windows.Data.BindingMode.OneWay });
+        return line;
+    }
+    // A line within a line as high as the outer one, its parts each centred in it: centred by itself, its place was rounded to a whole
+    // pixel, and its parts' once more.
+    private static void FillLine(FrameworkElement line)
+    {
+        if (line is StackPanel { Orientation: Orientation.Horizontal } or DockPanel)
+        {
+            foreach (var part in ((Panel)line).Children.OfType<FrameworkElement>()) if (part.VerticalAlignment == VerticalAlignment.Stretch) { if (part is not (InkCentredText or HelpHeading or MarkedLine)) part.VerticalAlignment = VerticalAlignment.Center; }
+            line.VerticalAlignment = VerticalAlignment.Stretch;
+        }
+        else line.VerticalAlignment = line is InkCentredText or HelpHeading or MarkedLine ? VerticalAlignment.Stretch : VerticalAlignment.Center;
+    }
+    private static T Lined<T>(T button, object line) where T : Button { button.Content = line; button.VerticalContentAlignment = VerticalAlignment.Stretch; return button; }
 
     // The drag handle: two columns of three dots.
     internal static UniformGrid Grip(string color)
     {
-        var grip = new UniformGrid { Columns = 2, Rows = 3, Width = 9, Height = 14, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+        var grip = new UniformGrid { Columns = 2, Rows = 3, Width = 9, Height = 14, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, UseLayoutRounding = false, SnapsToDevicePixels = false }; // As Stroke.
         for (int i = 0; i < 6; i++) grip.Children.Add(new Ellipse { Width = 2.4, Height = 2.4, Fill = UI.Brush(color), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
         return grip;
     }

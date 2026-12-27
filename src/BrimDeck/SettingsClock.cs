@@ -30,10 +30,10 @@ public sealed partial class SettingsWindow
     // A pencil over the custom color marks it as editable.
     private static FrameworkElement Pencil(Color under)
     {
-        var path = new Path { Data = Geometry.Parse("M 4,20 L 5,15.5 L 15.5,5 L 19,8.5 L 8.5,19 Z M 13.5,7 L 17,10.5"), Stroke = UI.Brush(SwatchInk(under)),
+        var path = new Path { Data = Geometry.Parse("M 4.5,19.5 L 5.5,15 L 16,4.5 L 19.5,8 L 9,18.5 Z M 14,6.5 L 17.5,10"), Stroke = UI.Brush(SwatchInk(under)),
             StrokeThickness = 2, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
         var canvas = new Canvas { Width = 24, Height = 24 }; canvas.Children.Add(path);
-        return new Viewbox { Width = 12, Height = 12, Child = canvas, IsHitTestVisible = false };
+        return new Viewbox { Width = 12, Height = 12, Child = canvas, IsHitTestVisible = false, UseLayoutRounding = false };
     }
     private void AttachClockPicker(ButtonBase target, Func<string> current, string standard, Action<string> apply) => AttachClockPicker(target, current, () => standard, apply);
     // Opens the color picker under the button with the color as it is when clicked; "默认" restores the standard one.
@@ -47,7 +47,7 @@ public sealed partial class SettingsWindow
         {
             string color = current(), fallback = standard();
             popup.Child = ColorPicker(color, string.Equals(color, fallback, StringComparison.OrdinalIgnoreCase), value => { popup.IsOpen = false; PopupMotion.AfterClose(() => apply(value.Length > 0 ? value : fallback)); });
-            popup.IsOpen = true;
+            PopupMotion.Open(popup);
         };
     }
 }

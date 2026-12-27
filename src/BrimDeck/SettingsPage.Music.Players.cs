@@ -74,13 +74,13 @@ public sealed partial class SettingsWindow
     private FrameworkElement PlayerRow(MusicPlayerKind kind)
     {
         var words = TextLine("", 12, TextSecondary); words.VerticalAlignment = VerticalAlignment.Center; words.TextTrimming = TextTrimming.CharacterEllipsis;
-        var right = new DockPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 146 };
+        var right = new DockPanel { HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 146 };
         if (_fullControls.TryGetValue(kind, out var control))
         {
-            var dot = new Ellipse { Width = 7, Height = 7, StrokeThickness = 1.4, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
-            var toggle = FullControlSwitch(control); toggle.Element.Margin = new Thickness(8, 0, 0, 0); words.MaxWidth = 170;
+            var dot = new Ellipse { Width = 7, Height = 7, StrokeThickness = 1.4, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center, UseLayoutRounding = false, SnapsToDevicePixels = false };
+            var toggle = FullControlSwitch(control); toggle.Element.Margin = new Thickness(8, 0, 0, 0); toggle.Element.VerticalAlignment = VerticalAlignment.Center; words.MaxWidth = 170;
             DockPanel.SetDock(toggle.Element, Dock.Right); right.Children.Add(toggle.Element);
-            var state = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right }; state.Children.Add(dot); state.Children.Add(words); right.Children.Add(state);
+            var state = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right }; state.Children.Add(dot); state.Children.Add(Inked(words)); right.Children.Add(state);
             _live.Add(() =>
             {
                 toggle.Update();
@@ -91,7 +91,7 @@ public sealed partial class SettingsWindow
                 dot.Fill = control.Mood == MessageKind.Plain ? Brushes.Transparent : dot.Stroke;
             });
         }
-        else { words.Text = Loc.T("无需开启完整控制", "No full control needed"); words.HorizontalAlignment = HorizontalAlignment.Right; right.Children.Add(words); }
+        else { words.Text = Loc.T("无需开启完整控制", "No full control needed"); words.HorizontalAlignment = HorizontalAlignment.Right; right.Children.Add(Inked(words)); }
         string key = kind.ToString();
         return PlayerLine(MusicLauncher.FullName(kind), KnownPlayerIcon(kind, 20), PlayerSub(kind), () => LyricLeads.Of(S, key), right);
     }
@@ -123,10 +123,10 @@ public sealed partial class SettingsWindow
     {
         var title = TextLine(name, 14); title.TextTrimming = TextTrimming.CharacterEllipsis; title.VerticalAlignment = VerticalAlignment.Center;
         var moved = TextLine("", 12.5, TextSecondary); moved.VerticalAlignment = VerticalAlignment.Center; moved.Margin = new Thickness(12, 0, 0, 0);
-        var arrow = Stroke("M 1,1 L 5,5 L 1,9", 6, 10, TextSecondary); arrow.Margin = new Thickness(10, 1, 0, 0);
-        var content = new DockPanel(); DockPanel.SetDock(icon, Dock.Left); DockPanel.SetDock(arrow, Dock.Right); DockPanel.SetDock(moved, Dock.Right);
-        content.Children.Add(icon); content.Children.Add(arrow); content.Children.Add(moved); content.Children.Add(title);
-        var open = ActionButton("", () => Go(new(SettingsPage.Music, "players", sub))); open.Content = content; open.Height = 40; open.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        var arrow = Stroke("M 1,1 L 5,5 L 1,9", 6, 10, TextSecondary); arrow.Margin = new Thickness(10, 0, 0, 0);
+        var content = new DockPanel(); var leadWords = Inked(moved); DockPanel.SetDock(icon, Dock.Left); DockPanel.SetDock(arrow, Dock.Right); DockPanel.SetDock(leadWords, Dock.Right);
+        content.Children.Add(icon); content.Children.Add(arrow); content.Children.Add(leadWords); content.Children.Add(Inked(title));
+        var open = ActionButton("", () => Go(new(SettingsPage.Music, "players", sub))); Lined(open, content); open.Height = 40; open.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         // The icon stands under the titles of the rows below; the pointer's fill reaches a little past it.
         open.Padding = new Thickness(7, 0, 7, 0); open.Margin = new Thickness(-8, 0, 14, 0);
         AutomationProperties.SetName(open, name);
@@ -143,7 +143,7 @@ public sealed partial class SettingsWindow
     {
         // As with the notices' application icons, drawn with the best downscale filter, so its edges stay crisp.
         var picture = new Image { Stretch = Stretch.Uniform }; RenderOptions.SetBitmapScalingMode(picture, BitmapScalingMode.HighQuality);
-        var place = new Border { Width = size, Height = size, Child = picture, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+        var place = new Border { Width = size, Height = size, UseLayoutRounding = false, SnapsToDevicePixels = false, Child = picture, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
         void Show(ImageSource? art) { if (art is null) place.Child = MusicVisuals.Icon("music", size, UI.Brush(TextSecondary)); else picture.Source = art; }
         bool known = LateIcons.TryGetValue(key, out var kept); if (known) Show(kept.Art);
         if (!known || Environment.TickCount64 >= kept.Until) Read();
@@ -387,7 +387,7 @@ public sealed partial class SettingsWindow
             var app = await Task.Run(async () => await MediaSessions.ForExecutableAsync(await playing, path, AppName(System.IO.Path.GetFileNameWithoutExtension(path), path)));
             if (_at.Page == SettingsPage.Music) add(app);
         });
-        menu.IsOpen = true;
+        PopupMotion.Open(menu);
         var apps = offered(await playing).ToList();
         if (!menu.IsOpen) return;
         if (menu.Items[0] is MenuItem { IsEnabled: false } reading) menu.Items.Remove(reading);

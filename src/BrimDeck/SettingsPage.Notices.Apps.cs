@@ -153,7 +153,7 @@ public sealed partial class SettingsWindow
         FrameworkElement Heading(string title, string? help = null)
         {
             var words = TextLine(title, 12, TextSecondary); words.HorizontalAlignment = HorizontalAlignment.Center; words.VerticalAlignment = VerticalAlignment.Center;
-            return help is null ? words : new HelpHeading(words, HelpIcon(title, () => help, 13)) { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            return help is null ? Inked(words) : new HelpHeading(words, HelpIcon(title, () => help, 13)) { HorizontalAlignment = HorizontalAlignment.Center };
         }
         Put(head, 1, Heading(Loc.T("岛上提示", "Island"))); Put(head, 2, Heading(Loc.T("接收", "Receive")));
         if (banners) Put(head, 3, Heading(Loc.T("系统横幅", "System banner"), BannerHelp));
@@ -171,7 +171,7 @@ public sealed partial class SettingsWindow
             if (banners)
             {
                 if (HasBanner(key)) { string appId = WindowsId(key)!; Put(line, 3, TableSwitch(name + " · " + Loc.T("系统横幅", "System banner"), () => BannerOn(appId), () => !OffInWindows(key), on => SetBanner(appId, on), () => BannerKnown(appId))); }
-                else { var dash = TextLine("—", 12.5, TextTertiary); dash.HorizontalAlignment = HorizontalAlignment.Center; dash.VerticalAlignment = VerticalAlignment.Center; Put(line, 3, dash); }
+                else { var dash = TextLine("—", 12.5, TextTertiary); dash.HorizontalAlignment = HorizontalAlignment.Center; dash.VerticalAlignment = VerticalAlignment.Center; Put(line, 3, Inked(dash)); }
             }
             if (!source.Common) { var cross = RemoveButton(name, () => Unlist(key, name)); cross.HorizontalAlignment = HorizontalAlignment.Right; cross.Margin = new Thickness(0, 0, -7, 0); Put(line, banners ? 4 : 3, cross); }
             place.Child = line; Fit(table.ActualWidth > 0 ? table.ActualWidth : 800);
@@ -478,8 +478,8 @@ public sealed partial class SettingsWindow
             var detail = TextLine(item.Detail, 12, TextTertiary); detail.TextTrimming = TextTrimming.CharacterEllipsis; detail.Margin = new Thickness(0, 1, 0, 0);
             var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; words.Children.Add(name); if (item.Detail.Length > 0) words.Children.Add(detail);
             var state = TextLine("", 12, TextTertiary); state.VerticalAlignment = VerticalAlignment.Center; var tick = Stroke("M 2,6.5 L 5,9.5 L 10.5,3.5", 13, 13, _palette.Link); tick.StrokeThickness = 1.6; tick.Margin = new Thickness(0, 0, 4, 0);
-            var end = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 0, 0, 0) }; end.Children.Add(tick); end.Children.Add(state);
-            var line = new DockPanel { MinHeight = 34 }; DockPanel.SetDock(icon, Dock.Left); DockPanel.SetDock(end, Dock.Right); line.Children.Add(icon); line.Children.Add(end); line.Children.Add(words);
+            var end = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 0, 0, 0) }; end.Children.Add(tick); end.Children.Add(Inked(state));
+            var line = new DockPanel { MinHeight = 48 }; DockPanel.SetDock(icon, Dock.Left); DockPanel.SetDock(end, Dock.Right); line.Children.Add(icon); line.Children.Add(end); line.Children.Add(words);
             var button = new Button { Style = (Style)FindResource("SettingsHit"), Content = line, ToolTip = item.Detail.Length > 0 ? item.Shown + "\n" + item.Detail : item.Shown };
             void Show()
             {
@@ -596,7 +596,7 @@ public sealed partial class SettingsWindow
         var folder = TextLine(BrimCommand.Folder, 12.5); folder.TextWrapping = TextWrapping.Wrap; folder.VerticalAlignment = VerticalAlignment.Center;
         var copy = ActionButton(Loc.T("复制目录", "Copy folder"), () => { }); copy.Style = (Style)FindResource("SettingsOutlineButton"); copy.Margin = new Thickness(12, 0, 0, 0); copy.VerticalAlignment = VerticalAlignment.Center;
         copy.Click += (_, _) => copy.Content = NoticeCenter.Copy(BrimCommand.Folder) ? Loc.T("已复制", "Copied") : Loc.T("复制失败", "Copy failed");
-        var line = new DockPanel(); DockPanel.SetDock(copy, Dock.Right); line.Children.Add(copy); line.Children.Add(folder);
+        var line = new DockPanel(); DockPanel.SetDock(copy, Dock.Right); line.Children.Add(copy); line.Children.Add(Inked(folder));
         shell.Body.Children.Add(new Border { Child = line, Background = UI.Brush(Inset), CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 9, 9, 9), Margin = new Thickness(0, 14, 0, 0) });
         shell.Window.ShowModal();
     }

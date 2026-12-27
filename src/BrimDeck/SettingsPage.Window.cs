@@ -17,7 +17,7 @@ public sealed partial class SettingsWindow
         return new()
         {
             Id = SettingsPage.Window, Title = Loc.T("窗口行为", "Window behavior"), Group = BasicsGroup,
-            Icon = "M1.5 4.5H10.5V13.5H1.5ZM5.5 4.5V1.5H14.5V10.5H10.5",
+            Icon = "M1.5 5H10.5V14H1.5ZM5.5 5V2H14.5V11H10.5",
             Words = ["全屏", "兼容性", "游戏", "遮挡", "full screen", "compatibility", "games"],
             Sections =
             [

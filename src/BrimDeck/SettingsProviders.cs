@@ -398,7 +398,7 @@ public sealed partial class SettingsWindow
     // What adds one to a list, at the right of the list's title.
     private Button PlusButton(string text, Action act)
     {
-        var button = OutlineButton("", act); button.Content = PlusMark(text); AutomationProperties.SetName(button, text); return button;
+        var button = Lined(OutlineButton("", act), PlusMark(text)); AutomationProperties.SetName(button, text); return button;
     }
     private MarkedLine PlusMark(string text) => new(Stroke("M 5,0 L 5,10 M 0,5 L 10,5", 10, 10, TextPrimary), TextLine(text, 12.5), 8);
     // Several things that may each be on, as boxes to tick. options is asked again on each refresh; widest: where they go on below.
@@ -441,13 +441,9 @@ public sealed partial class SettingsWindow
         Text = "", FontFamily = Fonts.Icon, FontSize = 12, Margin = ChevronDrop,
         RenderTransformOrigin = new Point(.5, .4688), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center
     };
-    // The chevron follows the button's foreground, so hover brightens it.
     private Button ChevronButton(string label, Action action)
     {
-        var button = new Button { Content = Chevron(), Style = (Style)FindResource("SettingsGlyphButton"), Width = 18, Height = 28 };
-        AutomationProperties.SetName(button, label);
-        button.Click += (_, _) => action();
-        return button;
+        var button = GlyphButton("M 1,1 L 5,5 L 9,1", 10, 6, label, action); button.Width = 18; button.Height = 28; button.ToolTip = null; return button;
     }
     // A bare icon whose stroke follows the button, so hover brightens the icon instead of filling a box.
     private Button GlyphButton(string data, double width, double height, string label, Action action)

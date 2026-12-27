@@ -68,7 +68,7 @@ public sealed partial class SettingsWindow
             var heading = TextLine(text, 12, TextSecondary); heading.HorizontalAlignment = HorizontalAlignment.Center; heading.VerticalAlignment = VerticalAlignment.Center;
             // Over the switch, which stands at the column's right.
             if (column == 4) heading.Margin = new Thickness(6, 0, 0, 0);
-            Grid.SetColumn(heading, column); headings.Children.Add(heading);
+            Grid.SetColumn(heading, column); headings.Children.Add(Inked(heading));
         }
         var list = new StackPanel(); list.Children.Add(headings); list.Children.Add(rows);
         _live.Add(() =>
@@ -119,8 +119,8 @@ public sealed partial class SettingsWindow
         var handle = new GripHandle { Width = 22, Background = Brushes.Transparent, Cursor = Cursors.SizeAll, HorizontalAlignment = HorizontalAlignment.Left, Child = Grip(TextTertiary) };
         row.Children.Add(handle);
         var label = TextLine(name, 13); label.VerticalAlignment = VerticalAlignment.Center;
-        FrameworkElement named = ReadingHelp(item) is { } help ? new HelpHeading(label, HelpIcon(name, () => help, 14)) { InkCentred = true, HorizontalAlignment = HorizontalAlignment.Left } : label;
-        named.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(named, 1); row.Children.Add(named);
+        FrameworkElement named = ReadingHelp(item) is { } help ? new HelpHeading(label, HelpIcon(name, () => help, 14)) { HorizontalAlignment = HorizontalAlignment.Left } : Inked(label);
+        Grid.SetColumn(named, 1); row.Children.Add(named);
         FrameworkElement? menu = CompactFigures.Has(item) || item == CompactMonitorItems.Engines ? FiguresMenu(item, refresh, edit => Change(edit)) : item == CompactMonitorItems.Frames ? FramesPartsMenu(refresh) : null;
         if (menu is not null) { menu.VerticalAlignment = VerticalAlignment.Center; menu.Margin = new Thickness(10, 0, 0, 0); Grid.SetColumn(menu, 2); row.Children.Add(menu); }
         CheckBox Switch(string words, int column, Func<CompactReading, bool> get, Action<bool> set)
@@ -140,7 +140,7 @@ public sealed partial class SettingsWindow
         }
         else
         {
-            var none = TextLine("—", 12.5, TextTertiary); none.HorizontalAlignment = HorizontalAlignment.Center; none.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(none, 3); row.Children.Add(none);
+            var none = TextLine("—", 12.5, TextTertiary); none.HorizontalAlignment = HorizontalAlignment.Center; none.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(none, 3); row.Children.Add(Inked(none));
         }
         // Only a frame rate the user turns on asks for permission.
         var shown = Switch(Loc.T("显示 ", "Show ") + name, 4, reading => reading.Visible, on =>
@@ -227,15 +227,15 @@ public sealed partial class SettingsWindow
         void Entry(string label, bool on, bool last, string? help, Action toggle, string? blocked = null)
         {
             var line = new DockPanel();
-            line.Children.Add(new BrowserLabel
+            line.Children.Add(Inked(new BrowserLabel
             {
                 Text = on ? "" : "", FontFamily = Fonts.Icon, FontSize = 12, Width = 20,
-                Foreground = UI.Brush(TextPrimary), VerticalAlignment = VerticalAlignment.Center
-            });
+                Foreground = UI.Brush(TextPrimary)
+            }));
             var text = TextLine(label, 12.5, TextPrimary); text.VerticalAlignment = VerticalAlignment.Center; text.TextTrimming = TextTrimming.CharacterEllipsis;
-            line.Children.Add(text);
-            var entry = ActionButton("", () => { }); entry.Content = line;
-            entry.HorizontalContentAlignment = HorizontalAlignment.Stretch; entry.Padding = new Thickness(7, 3, 7, 3);
+            line.Children.Add(Inked(text));
+            var entry = Lined(ActionButton("", () => { }), line);
+            entry.HorizontalContentAlignment = HorizontalAlignment.Stretch; entry.Padding = new Thickness(7, 0, 7, 0); entry.MinHeight = 25;
             entry.IsEnabled = !last && blocked is null;
             entry.ToolTip = last ? Loc.T("至少保留一项。", "At least one stays.") : blocked ?? help;
             ToolTipService.SetShowOnDisabled(entry, true);

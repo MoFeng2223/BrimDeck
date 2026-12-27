@@ -21,7 +21,7 @@ public sealed partial class SettingsWindow
     private static readonly ControlTemplate HotkeyBoxTemplate = (ControlTemplate)System.Windows.Markup.XamlReader.Parse(
         "<ControlTemplate TargetType='Button' xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'>" +
         "<Border Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='1' CornerRadius='6' Padding='{TemplateBinding Padding}'>" +
-        "<ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/></Border></ControlTemplate>");
+        "<ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Stretch'/></Border></ControlTemplate>");
 
     private static string HotkeyTitle(HotkeyKind kind) => kind switch
     {
@@ -122,7 +122,7 @@ public sealed partial class SettingsWindow
             string saved = Saved(), text = recording ? partly.Length > 0 ? partly : waiting : saved.Length == 0 ? empty
                 : arrows && HotkeyText.ArrowExtras(saved) is { Length: > 0 } extras ? extras : HotkeyDisplay(saved, bareOk);
             bool keys = !recording && saved.Length > 0;
-            if (drawn != (keys ? "+" : "-") + text) { drawn = (keys ? "+" : "-") + text; box.Content = keys ? KeyCaps(text) : TextLine(text, 12, TextSecondary); }
+            if (drawn != (keys ? "+" : "-") + text) { drawn = (keys ? "+" : "-") + text; box.Content = keys ? KeyCaps(text) : Inked(TextLine(text, 12, TextSecondary)); }
             box.BorderBrush = UI.Brush(recording ? _palette.Accent : _palette.InputBorder);
             clear.Visibility = keys ? Visibility.Visible : Visibility.Hidden;
             AutomationProperties.SetHelpText(box, (saved.Length == 0 ? Loc.T("未设置。", "Not set. ") : HotkeyDisplay(saved, bareOk) + Loc.T("。", ". ")) + HotkeyHelp(kind));
@@ -205,7 +205,7 @@ public sealed partial class SettingsWindow
         box.Unloaded += (_, _) => StopRecording();
 
         var parts = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        TextBlock Fixed(string text, Thickness margin) { var words = TextLine(text, 12, TextSecondary); words.VerticalAlignment = VerticalAlignment.Center; words.Margin = margin; return words; }
+        InkCentredText Fixed(string text, Thickness margin) { var words = TextLine(text, 12, TextSecondary); words.Margin = margin; return Inked(words); }
         parts.Children.Add(clear);
         if (arrows) parts.Children.Add(Fixed("Alt +", new Thickness(4, 0, 8, 0)));
         parts.Children.Add(box);
@@ -219,7 +219,7 @@ public sealed partial class SettingsWindow
         var line = new StackPanel { Orientation = Orientation.Horizontal };
         // "Num +" and "+" itself hold the separator.
         foreach (var key in System.Text.RegularExpressions.Regex.Split(combination, @"(?<=[^+ ])\+(?=.)"))
-            line.Children.Add(new Border { Child = TextLine(key, 12), Background = UI.Brush(Inset), CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 1, 6, 2), Margin = new Thickness(line.Children.Count == 0 ? 0 : 4, 0, 0, 0) });
+            line.Children.Add(new Border { Child = Inked(TextLine(key, 12)), Background = UI.Brush(Inset), CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 0, 6, 0), Margin = new Thickness(line.Children.Count == 0 ? 0 : 4, 4, 0, 4) }); // As far from the top of the box as from its bottom at every scale.
         return line;
     }
 

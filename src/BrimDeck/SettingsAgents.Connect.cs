@@ -140,7 +140,7 @@ public sealed partial class SettingsWindow
         ring.Children.Add(new Ellipse { Stroke = UI.Brush(_palette.InputBorder), StrokeThickness = 1 });
         var digit = TextLine(number.ToString(System.Globalization.CultureInfo.InvariantCulture), 11, TextSecondary);
         digit.HorizontalAlignment = HorizontalAlignment.Center; digit.VerticalAlignment = VerticalAlignment.Center;
-        ring.Children.Add(digit);
+        ring.Children.Add(Inked(digit));
         AutomationProperties.SetName(ring, number.ToString(System.Globalization.CultureInfo.InvariantCulture));
         step.Children.Add(ring);
         var body = new StackPanel();
@@ -231,7 +231,7 @@ public sealed partial class SettingsWindow
             var code = TextLine(value, 11.5, TextSecondary); code.FontFamily = ConnectMono; code.VerticalAlignment = VerticalAlignment.Center;
             var line = new Grid();
             line.ColumnDefinitions.Add(new ColumnDefinition()); line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(90) });
-            line.Children.Add(label); Grid.SetColumn(code, 1); line.Children.Add(code);
+            line.Children.Add(Inked(label)); Grid.SetColumn(code, 1); line.Children.Add(Inked(code));
             var face = new Border { Child = line, Padding = new Thickness(8, 5, 8, 5), MinHeight = 28, BorderThickness = new Thickness(0, 0, 0, 1),
                 BorderBrush = UI.Brush(_palette.RowDivider), Background = Brushes.Transparent };
             var row = new Button { Content = face, Cursor = Cursors.Hand, FocusVisualStyle = (Style)FindResource("SettingsFocus"),

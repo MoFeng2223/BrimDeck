@@ -49,7 +49,7 @@ public sealed partial class SettingsWindow
     {
         var page = new StackPanel(); var tools = new Grid { Margin = new Thickness(0, 0, 0, 10) };
         foreach (var width in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto }) tools.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
-        void Tool(FrameworkElement element, int column) { element.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(element, column); tools.Children.Add(element); }
+        void Tool(FrameworkElement element, int column) { element.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(element, column); tools.Children.Add(element is TextBlock words ? Inked(words) : element); }
         var search = SearchField(Loc.T("搜索模型", "Search models"), out _priceSearch); search.Width = Loc.IsEnglish ? 150 : 200; _priceSearch.MaxLength = 200; Tool(search, 0);
         _priceCount = TextLine("", 12.5, TextSecondary); _priceCount.Margin = new Thickness(10, 0, 0, 0); Tool(_priceCount, 1);
         _priceUpdated = TextLine("", 12.5, TextSecondary); _priceUpdated.TextTrimming = TextTrimming.CharacterEllipsis; _priceUpdated.HorizontalAlignment = HorizontalAlignment.Right; _priceUpdated.Margin = new Thickness(12, 0, 0, 0); Tool(_priceUpdated, 2);
@@ -80,14 +80,12 @@ public sealed partial class SettingsWindow
         var hand = new FrameworkElementFactory(typeof(BrowserLabel)); hand.SetValue(TextBlock.TextProperty, Loc.T("手动填写", "Entered by hand")); hand.SetValue(TextBlock.FontSizeProperty, 11d); hand.SetResourceReference(TextBlock.ForegroundProperty, "SettingsTextSecondary");
         hand.SetBinding(VisibilityProperty, new Binding(nameof(PriceRow.ByHand)));
         lines.AppendChild(id); lines.AppendChild(hand);
-        // The application's TextBlock style wraps; a heading stays on one line.
-        BrowserLabel Heading(string text) => new() { Text = text, TextWrapping = TextWrapping.NoWrap };
-        table.Columns.Add(new DataGridTemplateColumn { Header = Heading(Loc.T("模型", "Model")), CellTemplate = new DataTemplate { VisualTree = lines } });
+        table.Columns.Add(new DataGridTemplateColumn { Header = Loc.T("模型", "Model"), CellTemplate = new DataTemplate { VisualTree = lines } });
         foreach (var (name, path) in new[] { (Loc.T("输入", "Input"), nameof(PriceRow.Input)), (Loc.T("输出", "Output"), nameof(PriceRow.Output)), (Loc.T("缓存读取", "Cache read"), nameof(PriceRow.Read)), (Loc.T("缓存写入", "Cache write"), nameof(PriceRow.Write)) })
         {
             var style = new Style(typeof(TextBlock)); style.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis)); style.Setters.Add(new Setter(TextBlock.TextWrappingProperty, TextWrapping.NoWrap));
             style.Setters.Add(new Setter(TextBlock.TextAlignmentProperty, TextAlignment.Right));
-            table.Columns.Add(new PriceTextColumn { Header = Heading(name), Binding = new Binding(path), ElementStyle = style, HeaderStyle = numericHeader });
+            table.Columns.Add(new PriceTextColumn { Header = name, Binding = new Binding(path), ElementStyle = style, HeaderStyle = numericHeader });
         }
         var edit = new FrameworkElementFactory(typeof(Button)); edit.SetValue(StyleProperty, FindResource("SettingsButton")); edit.SetValue(ContentControl.ContentProperty, Loc.T("编辑", "Edit")); edit.SetValue(FontSizeProperty, 12d); edit.SetValue(Control.PaddingProperty, new Thickness(8, 5, 8, 5));
         edit.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Right); edit.SetValue(AutomationProperties.NameProperty, Loc.T("编辑模型价格", "Edit model price"));
@@ -203,8 +201,11 @@ public sealed partial class SettingsWindow
         void UpdateDialogTheme()
         {
             _palette.Apply(dialog.Resources);dialog.Background=UI.Brush(Surface);dialog.Foreground=UI.Brush(TextPrimary);
-            Native.SettingsChrome.SetTheme(dialog,_palette.Dark);
+            Native.SettingsChrome.SetTheme(dialog,_palette.Dark);ShowGround();
         }
+        // The hints lie over their fields, whose fill they stand on.
+        var hints=new List<TextBlock>();
+        void ShowGround(){foreach(var hint in hints)TextSurface.SetDeclaredGround(hint,((SolidColorBrush)UI.Brush(_palette.Input)).Color);}
         PaletteChanged+=UpdateDialogTheme;dialog.Closed+=(_,_)=>PaletteChanged-=UpdateDialogTheme;
         Native.SettingsChrome.Apply(dialog);
         dialog.SourceInitialized+=(_,_)=>Native.SettingsChrome.SetTheme(dialog,_palette.Dark);
@@ -212,7 +213,7 @@ public sealed partial class SettingsWindow
         var panel=new DockPanel {Margin=new Thickness(26,18,26,24)};var body=new StackPanel();
         var head=new DockPanel {Margin=new Thickness(0,0,0,22)};
         var close=ActionButton("",dialog.Close);close.Content=CaptionIcon("close");close.Width=30;close.Height=30;close.Padding=new Thickness(0);close.ToolTip=Loc.T("关闭", "Close");AutomationProperties.SetName(close,Loc.T("关闭价格编辑", "Close price editor"));WindowChromeVisible(close);DockPanel.SetDock(close,Dock.Right);head.Children.Add(close);
-        head.Children.Add(TextLine(dialog.Title,20,TextPrimary,FontWeights.SemiBold));DockPanel.SetDock(head,Dock.Top);panel.Children.Add(head);
+        head.Children.Add(Inked(TextLine(dialog.Title,20,TextPrimary,FontWeights.SemiBold)));DockPanel.SetDock(head,Dock.Top);panel.Children.Add(head);
         body.Children.Add(TextLine(Loc.T("模型 ID", "Model ID"),12,TextSecondary));
         var id=new TextBox {Style=(Style)dialog.FindResource("SettingsField"),Text=model?.Model??"",MaxLength=200,IsReadOnly=!adding,Margin=new Thickness(0,7,0,18)};
         AutomationProperties.SetName(id,Loc.T("模型 ID", "Model ID"));body.Children.Add(id);
@@ -230,13 +231,13 @@ public sealed partial class SettingsWindow
             else
             {
                 // Cache prices may stay blank; the hint sits where typed text starts (border 1 + padding 10 + text inset 2).
-                var hint=TextLine(i switch {2=>Loc.T("留空按 0 计算", "Empty counts as 0"),3=>Loc.T("留空按输入价格计算", "Empty uses the input price"),_=>Loc.T("留空按缓存写入价格计算", "Empty uses the cache write price")},13,TextTertiary);hint.IsHitTestVisible=false;hint.VerticalAlignment=VerticalAlignment.Center;hint.Margin=new Thickness(13,7,0,0);
+                var hint=TextLine(i switch {2=>Loc.T("留空按 0 计算", "Empty counts as 0"),3=>Loc.T("留空按输入价格计算", "Empty uses the input price"),_=>Loc.T("留空按缓存写入价格计算", "Empty uses the cache write price")},13,TextTertiary);hint.IsHitTestVisible=false;hint.Margin=new Thickness(13,0,0,0);hints.Add(hint);
                 void Hint()=>hint.Visibility=input.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
                 input.TextChanged+=(_,_)=>Hint();Hint();
-                var overlay=new Grid();overlay.Children.Add(input);overlay.Children.Add(hint);cell.Children.Add(overlay);
+                var overlay=new Grid();overlay.Children.Add(input);overlay.Children.Add(Inked(hint));input.Margin=default;overlay.Margin=new Thickness(0,7,0,0);cell.Children.Add(overlay);
             }Grid.SetColumn(cell,i%2);Grid.SetRow(cell,i/2);grid.Children.Add(cell);
         }
-        body.Children.Add(grid);
+        body.Children.Add(grid);ShowGround();
         var error=TextLine("",12,_palette.Dark?"#F0A6AA":"#B12E3A");error.TextWrapping=TextWrapping.Wrap;error.Visibility=Visibility.Collapsed;AutomationProperties.SetLiveSetting(error,AutomationLiveSetting.Assertive);body.Children.Add(error);
         async Task<bool> Commit()
         {

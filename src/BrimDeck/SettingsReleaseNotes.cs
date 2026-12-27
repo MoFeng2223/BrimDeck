@@ -64,11 +64,11 @@ public sealed partial class SettingsWindow
     {
         var section = new StackPanel();
         var header = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
-        header.Children.Add(TextLine(entry.Version, 15, TextPrimary, FontWeights.SemiBold));
+        header.Children.Add(Inked(TextLine(entry.Version, 15, TextPrimary, FontWeights.SemiBold)));
         if (fresh)
         {
-            var badge = new Border { CornerRadius = new CornerRadius(4), Padding = new Thickness(5, 2, 5, 2), Margin = new Thickness(9, 0, 0, 0),
-                Background = UI.Brush(Inset), VerticalAlignment = VerticalAlignment.Center, Child = TextLine(Loc.T("本次更新", "Just updated"), 9, _palette.Accent, FontWeights.Medium) };
+            var badge = new Border { CornerRadius = new CornerRadius(4), Height = 16, Padding = new Thickness(5, 0, 5, 0), Margin = new Thickness(9, 0, 0, 0),
+                Background = UI.Brush(Inset), VerticalAlignment = VerticalAlignment.Center, Child = Inked(TextLine(Loc.T("本次更新", "Just updated"), 9, _palette.Accent, FontWeights.Medium)) };
             header.Children.Add(badge);
         }
         section.Children.Add(header);

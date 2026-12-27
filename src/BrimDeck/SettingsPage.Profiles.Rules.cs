@@ -95,13 +95,13 @@ public sealed partial class SettingsWindow
         var handle = new GripHandle { Width = 22, Background = Brushes.Transparent, Cursor = Cursors.SizeAll, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-6, 0, 0, 0), Child = Grip(TextTertiary), Focusable = true, FocusVisualStyle = null };
         KeyboardNavigation.SetIsTabStop(handle, false);
         head.Children.Add(handle);
-        var app = new DockPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) }; Grid.SetColumn(app, 1); head.Children.Add(app);
+        var app = new DockPanel { Margin = new Thickness(0, 0, 12, 0) }; Grid.SetColumn(app, 1); head.Children.Add(app);
         var icon = new Image { Source = ProcessIcons.For(made.Path), Width = 16, Height = 16, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center }; app.Children.Add(icon);
-        var file = TextLine(FileName(made.Name, made.Path), 12, TextSecondary); file.Margin = new Thickness(8, 1, 0, 0); file.VerticalAlignment = VerticalAlignment.Center; file.TextTrimming = TextTrimming.CharacterEllipsis;
+        var file = TextLine(FileName(made.Name, made.Path), 12, TextSecondary); file.Margin = new Thickness(8, 0, 0, 0); file.VerticalAlignment = VerticalAlignment.Center; file.TextTrimming = TextTrimming.CharacterEllipsis;
         // The full path only on the file's name, which it spells out.
         if (made.Path.Length > 0) file.ToolTip = made.Path;
         var title = TextLine(name, 14); title.TextTrimming = TextTrimming.CharacterEllipsis; title.VerticalAlignment = VerticalAlignment.Center; title.MaxWidth = 300;
-        app.Children.Add(title); app.Children.Add(file);
+        app.Children.Add(Inked(title)); app.Children.Add(Inked(file));
         var active = InEffect(Loc.T("生效中", "Active")); active.Margin = new Thickness(0, 0, 14, 0);
         var enabled = new CheckBox { Style = (Style)FindResource("SettingsToggle"), Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center };
         bool filling = false; enabled.Checked += (_, _) => { if (!filling) Edit(rule => rule.Enabled = true); }; enabled.Unchecked += (_, _) => { if (!filling) Edit(rule => rule.Enabled = false); };
@@ -132,7 +132,7 @@ public sealed partial class SettingsWindow
         {
             var words = TextLine(label, 13.5); words.VerticalAlignment = VerticalAlignment.Center; words.TextTrimming = TextTrimming.CharacterEllipsis; words.Margin = new Thickness(0, 0, 12, 0);
             var line = new Grid { MinHeight = 46 }; line.ColumnDefinitions.Add(new ColumnDefinition()); line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            control.Element.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(control.Element, 1); line.Children.Add(words); line.Children.Add(control.Element);
+            control.Element.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(control.Element, 1); line.Children.Add(Inked(words)); line.Children.Add(control.Element);
             fields.Children.Add(new Border { Child = line, BorderBrush = UI.Brush(_palette.RowDivider), BorderThickness = new Thickness(0, fields.Children.Count == 0 ? 0 : 1, 0, 0) });
             updates.Add(rule => control.Show(value(rule)));
         }
@@ -181,7 +181,7 @@ public sealed partial class SettingsWindow
     {
         var menu = AppMenu(anchor);
         AddBrowseItem(menu, Loc.T("选择应用", "Choose an app"), path => AddRule(System.IO.Path.GetFileNameWithoutExtension(path), path));
-        menu.IsOpen = true;
+        PopupMotion.Open(menu);
         ListRunningApps(menu, apps => apps.Where(entry => !string.Equals(entry.App.Name, "BrimDeck", StringComparison.OrdinalIgnoreCase))
             .Select(entry => AppMenuItem(entry.Name, FileName(entry.App.Name, entry.App.Path), entry.App.Path, () => AddRule(entry.App.Name, entry.App.Path))));
     }

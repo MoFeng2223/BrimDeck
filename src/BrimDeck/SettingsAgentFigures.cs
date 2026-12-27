@@ -40,7 +40,7 @@ public sealed partial class SettingsWindow
             var line = new Grid { Margin = new Thickness(0, 3, 0, 5) };
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Loc.IsEnglish ? 72 : 56) }); line.ColumnDefinitions.Add(new ColumnDefinition());
             var title = TextLine(AgentFigures.KindName(kind), 12.5, TextSecondary); title.VerticalAlignment = VerticalAlignment.Center;
-            line.Children.Add(new Border { Height = 24, VerticalAlignment = VerticalAlignment.Top, Child = title });
+            line.Children.Add(new Border { Height = 24, VerticalAlignment = VerticalAlignment.Top, Child = Inked(title) });
             var items = new UniformGrid { Columns = 4 };
             items.SizeChanged += (_, e) => { int columns = Math.Clamp((int)(e.NewSize.Width / (Loc.IsEnglish ? 138 : 122)), 2, 6); if (items.Columns != columns) items.Columns = columns; };
             foreach (var figure in figures)

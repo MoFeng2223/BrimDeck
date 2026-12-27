@@ -105,7 +105,7 @@ public sealed partial class SettingsWindow
     private RowControl LimitHead()
     {
         TextBlock Words(string text) { var words = TextLine(text, 12, TextSecondary); words.VerticalAlignment = VerticalAlignment.Center; words.HorizontalAlignment = HorizontalAlignment.Left; return words; }
-        var columns = new LimitColumns(new Border(), Words(LevelName(false)), Words(LevelName(true)));
+        var columns = new LimitColumns(new Border(), Inked(Words(LevelName(false))), Inked(Words(LevelName(true))));
         return FollowingWidth(columns, columns.Lay, () => { });
     }
 
@@ -158,7 +158,7 @@ public sealed partial class SettingsWindow
         {
             using (OwnFonts()) picker.Child = ColorPicker(own() ?? (critical ? S.CompactCriticalColor ?? PanelTheme.CriticalDefault : S.CompactWarningColor ?? PanelTheme.WarningDefault), own() is null,
                 picked => { picker.IsOpen = false; PopupMotion.AfterClose(() => choose(picked.Length > 0 ? picked : null)); });
-            picker.IsOpen = true;
+            PopupMotion.Open(picker);
         }
         FrameworkElement Menu()
         {
@@ -166,10 +166,10 @@ public sealed partial class SettingsWindow
             void Item(string text, string? color, bool on, Action act)
             {
                 var line = new StackPanel { Orientation = Orientation.Horizontal };
-                line.Children.Add(new Ellipse { Width = 12, Height = 12, Fill = color is null ? ColorSwatchFill(ClockColor.Gradient) : UI.Brush(color), VerticalAlignment = VerticalAlignment.Center });
-                var words = TextLine(text, 12.5, TextPrimary, on ? FontWeights.SemiBold : FontWeights.Normal); words.VerticalAlignment = VerticalAlignment.Center; words.Margin = new Thickness(8, 0, 0, 0); line.Children.Add(words);
-                var item = ActionButton("", () => { menu.IsOpen = false; PopupMotion.AfterClose(act); }); item.Content = line; item.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-                item.Padding = new Thickness(9, 6, 9, 6); item.Margin = new Thickness(0, 1, 0, 1); if (on) item.Background = UI.Brush(Inset);
+                line.Children.Add(new Ellipse { Width = 12, Height = 12, Fill = color is null ? ColorSwatchFill(ClockColor.Gradient) : UI.Brush(color), VerticalAlignment = VerticalAlignment.Center, UseLayoutRounding = false });
+                var words = TextLine(text, 12.5, TextPrimary, on ? FontWeights.SemiBold : FontWeights.Normal); words.VerticalAlignment = VerticalAlignment.Center; words.Margin = new Thickness(8, 0, 0, 0); line.Children.Add(Inked(words));
+                var item = ActionButton("", () => { menu.IsOpen = false; PopupMotion.AfterClose(act); }); Lined(item, line); item.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+                item.Padding = new Thickness(9, 0, 9, 0); item.MinHeight = 31; item.Margin = new Thickness(0, 1, 0, 1); if (on) item.Background = UI.Brush(Inset);
                 AutomationProperties.SetName(item, text); AutomationProperties.SetHelpText(item, on ? Loc.T("已选", "Chosen") : ""); items.Children.Add(item);
             }
             string? now = own(); bool named = LevelColors.Any(color => string.Equals(color.Color, now, StringComparison.OrdinalIgnoreCase));

@@ -86,7 +86,7 @@ public sealed partial class SettingsWindow
         {
             var head = new DockPanel { Height = 30, Margin = new Thickness(0, panel.Children.Count == 0 ? 0 : 6, 0, 0) };
             if (action is not null) { DockPanel.SetDock(action, Dock.Right); head.Children.Add(action); }
-            var name = TextLine(title, 12, TextSecondary); name.VerticalAlignment = VerticalAlignment.Center; head.Children.Add(name);
+            var name = TextLine(title, 12, TextSecondary); name.VerticalAlignment = VerticalAlignment.Center; head.Children.Add(Inked(name));
             var grid = new CardGrid { Row = OptionCardHeight, Margin = new Thickness(0, 4, 0, 2) }; panel.Children.Add(head); panel.Children.Add(grid); return grid;
         }
         OptionCard Make(string id, string name, PanelThemeInfo theme)
@@ -405,7 +405,7 @@ public sealed partial class SettingsWindow
         }
         from.Box.SelectionChanged += (_, _) => Chosen(); to.Box.SelectionChanged += (_, _) => Chosen();
         var between = TextLine(Loc.T("至", "to"), 12.5, TextSecondary); between.Margin = new Thickness(8, 0, 8, 0); between.VerticalAlignment = VerticalAlignment.Center;
-        var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(from.Box); line.Children.Add(between); line.Children.Add(to.Box);
+        var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(from.Box); line.Children.Add(Inked(between)); line.Children.Add(to.Box);
         return new(line, Update);
     }
 

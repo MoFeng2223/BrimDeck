@@ -269,7 +269,7 @@
       <Setter Property="Template"><Setter.Value>
         <ControlTemplate TargetType="MenuItem">
           <Border x:Name="Chrome" Background="Transparent" CornerRadius="4" Height="26" Padding="12,0" SnapsToDevicePixels="True">
-            <ContentPresenter ContentSource="Header" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+            <ContentPresenter ContentSource="Header" ContentTemplateSelector="{x:Static local:InkCentredLabel.Selector}"/>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource MenuHover}"/><Setter Property="Foreground" Value="{DynamicResource MenuInkHover}"/></Trigger>

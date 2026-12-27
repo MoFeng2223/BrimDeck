@@ -269,7 +269,7 @@ public sealed partial class SettingsWindow
             box.Children.Add(TextLine(label, 12, TextSecondary));
             var value = TextLine(path, 12.5, TextPrimary); value.TextWrapping = TextWrapping.Wrap;
             box.Children.Add(new Border { Background = UI.Brush(_palette.Inset), BorderBrush = UI.Brush(_palette.Border), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(10, 7, 10, 7), Margin = new Thickness(0, 6, 0, 0), Child = value });
+                Padding = new Thickness(10, 7, 10, 7), Margin = new Thickness(0, 6, 0, 0), Child = Inked(value) });
             return box;
         }
         body.Children.Add(PathBox(Loc.T("当前位置", "Now"), from));

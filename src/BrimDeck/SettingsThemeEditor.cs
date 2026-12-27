@@ -165,7 +165,7 @@ public sealed partial class SettingsWindow
         button.Click += (_, _) =>
         {
             using (OwnFonts()) popup.Child = picker(then => { popup.IsOpen = false; PopupMotion.AfterClose(then); });
-            popup.IsOpen = true;
+            PopupMotion.Open(popup);
         };
     }
 
@@ -223,26 +223,26 @@ public sealed partial class SettingsWindow
         string name = token is not null ? Loc.T(token.Chinese, token.English) : Loc.T("应用颜色 · ", "App color · ") + AppColorName(adjustment.Key);
         var row = new Grid { MinHeight = 34, ToolTip = adjustment.Describe() };
         row.ColumnDefinitions.Add(new ColumnDefinition()); row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var label = TextLine(name, 12, TextSecondary); label.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(label);
+        var label = TextLine(name, 12, TextSecondary); label.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(Inked(label));
         var values = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         string ratio = adjustment.Ratio.ToString("0.0", CultureInfo.InvariantCulture), minimum = adjustment.Minimum.ToString("0.#", CultureInfo.InvariantCulture);
         var contrast = TextLine(Loc.T($"对比度 {ratio}:1，需要 {minimum}:1", $"Contrast {ratio}:1, needs {minimum}:1"), 11.5, TextTertiary);
         contrast.VerticalAlignment = VerticalAlignment.Center; contrast.Margin = new Thickness(0, 0, 16, 0);
-        values.Children.Add(contrast);
+        values.Children.Add(Inked(contrast));
         void Color(string hex)
         {
             var swatch = new Ellipse { Width = 10, Height = 10, Fill = UI.Brush(hex), Stroke = UI.Brush(_palette.Border), StrokeThickness = 1 };
             values.Children.Add(new MarkedLine(swatch, TextLine(hex, 11.5, TextSecondary), 5));
         }
         Color(adjustment.Before);
-        var arrow = TextLine("→", 11.5, TextTertiary); arrow.VerticalAlignment = VerticalAlignment.Center; arrow.Margin = new Thickness(8, 0, 8, 0); values.Children.Add(arrow);
+        var arrow = TextLine("→", 11.5, TextTertiary); arrow.VerticalAlignment = VerticalAlignment.Center; arrow.Margin = new Thickness(8, 0, 8, 0); values.Children.Add(Inked(arrow));
         Color(adjustment.After);
         if (!adjustment.Reached)
         {
             var note = TextLine(Loc.T("无法完全达标", "Not fully reached"), 11.5, _palette.Negative); note.VerticalAlignment = VerticalAlignment.Center; note.Margin = new Thickness(10, 0, 0, 0);
-            values.Children.Add(note);
+            values.Children.Add(Inked(note));
         }
-        Grid.SetColumn(values, 1); row.Children.Add(values);
+        FillLine(values); Grid.SetColumn(values, 1); row.Children.Add(values);
         return row;
     }
 
@@ -250,7 +250,7 @@ public sealed partial class SettingsWindow
     private FrameworkElement ThemeSaveBar()
     {
         var bar = new DockPanel(); var buttons = new StackPanel { Orientation = Orientation.Horizontal }; DockPanel.SetDock(buttons, Dock.Right); bar.Children.Add(buttons);
-        var words = TextLine("", 13); words.VerticalAlignment = VerticalAlignment.Center; words.TextTrimming = TextTrimming.CharacterEllipsis; AutomationProperties.SetLiveSetting(words, AutomationLiveSetting.Polite); bar.Children.Add(words);
+        var words = TextLine("", 13); words.VerticalAlignment = VerticalAlignment.Center; words.TextTrimming = TextTrimming.CharacterEllipsis; AutomationProperties.SetLiveSetting(words, AutomationLiveSetting.Polite); bar.Children.Add(Inked(words));
         Button Add(string text, string style, Action act)
         {
             var button = ActionButton(text, act); button.Style = (Style)FindResource(style); button.FontSize = 12.5; button.MinHeight = 32; button.Padding = new Thickness(14, 0, 14, 0); button.Margin = new Thickness(8, 0, 0, 0);

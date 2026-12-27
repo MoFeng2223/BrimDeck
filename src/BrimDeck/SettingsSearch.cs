@@ -80,7 +80,7 @@ public sealed partial class SettingsWindow
     // One result on screen. Act: its switch or its button, which takes the keyboard only from Tab: a press on it leaves the field its own.
     private sealed record HitLine(Button Open, Control? Act, Action<SearchHit> Fill);
     private const int HitsAtOnce = 12;
-    private Border? _hits;
+    private Border? _hits, _hitShade;
     private StackPanel _hitList = null!;
     private List<SearchHit> _found = [];
     private readonly List<HitLine> _lines = [];
@@ -103,7 +103,7 @@ public sealed partial class SettingsWindow
     private void CloseHits()
     {
         if (_hits is null) return;
-        if (_hits.Parent is Panel layer) layer.Children.Remove(_hits);
+        if (_hits.Parent is Panel layer) { layer.Children.Remove(_hits); layer.Children.Remove(_hitShade); }
         _hits = null; _hitList = null!; _found = []; _lines.Clear(); AutomationProperties.SetItemStatus(_searchBox, "");
     }
 
@@ -124,11 +124,14 @@ public sealed partial class SettingsWindow
         if (found.Count == 0) { var none = TextLine(Loc.T($"没有找到“{text}”", $"Nothing found for “{text}”"), 12.5, TextSecondary); none.HorizontalAlignment = HorizontalAlignment.Center; none.Margin = new Thickness(12, 24, 12, 24); _hitList.Children.Add(none); }
         var scroll = new ScrollViewer { Style = (Style)FindResource("SettingsScrollViewer"), Content = _hitList, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
         var hits = _hits = new Border { Child = scroll, Background = UI.Brush(_palette.Popup), BorderBrush = UI.Brush(_palette.Border), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(9), Padding = new Thickness(5) };
-        hits.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 24, ShadowDepth = 6, Direction = 270, Opacity = .22 };
+        // The shadow is a plate of its own behind the list: an effect on what holds the words has them drawn in grayscale.
+        var shade = _hitShade = new Border { Background = hits.Background, CornerRadius = hits.CornerRadius, IsHitTestVisible = false,
+            Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 24, ShadowDepth = 6, Direction = 270, Opacity = .22 } };
+        hits.SizeChanged += (_, _) => { shade.Width = hits.ActualWidth; shade.Height = hits.ActualHeight; };
         hits.LostKeyboardFocus += (_, _) => LeftSearch();
         hits.PreviewKeyDown += (_, e) => SearchKey(e);
         _found = found; _restingAt = Mouse.GetPosition(this);
-        MakeHits(Math.Max(HitsAtOnce, pick + 1)); PlaceHits(); _sourceLayer.Children.Add(hits);
+        MakeHits(Math.Max(HitsAtOnce, pick + 1)); PlaceHits(); _sourceLayer.Children.Add(shade); _sourceLayer.Children.Add(hits);
         PickHit(Math.Min(pick, found.Count - 1));
         if (top > 0) { hits.UpdateLayout(); scroll.ScrollToVerticalOffset(top); }
         if (_lines.Count < found.Count) Dispatcher.BeginInvoke(DispatcherPriority.Background, Rest);
@@ -149,6 +152,7 @@ public sealed partial class SettingsWindow
         var origin = _searchBox.TranslatePoint(new Point(0, _searchBox.ActualHeight + 6), _sourceLayer);
         _hits.Width = Math.Max(400, _searchBox.ActualWidth); _hits.MaxHeight = Math.Max(160, Math.Min(520, _sourceLayer.ActualHeight - origin.Y - 16));
         Canvas.SetLeft(_hits, origin.X - (_hits.Width - _searchBox.ActualWidth) / 2); Canvas.SetTop(_hits, origin.Y);
+        Canvas.SetLeft(_hitShade!, Canvas.GetLeft(_hits)); Canvas.SetTop(_hitShade!, origin.Y);
     }
 
     // Brings the open list up to date after a change, of a switch in it or anywhere else. It is made again only where other results are due.
@@ -190,7 +194,8 @@ public sealed partial class SettingsWindow
         var path = TextLine("", 12, TextSecondary); path.Margin = new Thickness(0, 1, 0, 0); path.TextTrimming = TextTrimming.CharacterEllipsis;
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; words.Children.Add(title); words.Children.Add(path);
         var icon = hit.Thing.Icon?.Invoke() ?? PageIcon(hit.Thing.Page); icon.HorizontalAlignment = HorizontalAlignment.Center; icon.VerticalAlignment = VerticalAlignment.Center;
-        var content = new DockPanel(); var place = new Border { Width = 26, Height = 26, Child = icon, Margin = new Thickness(0, 0, 11, 0), VerticalAlignment = VerticalAlignment.Center };
+        // The row's height is its content's: a padding above and below would be rounded to different pixels.
+        var content = new DockPanel { MinHeight = 46 }; var place = new Border { Width = 26, Height = 26, Child = icon, Margin = new Thickness(0, 0, 11, 0), VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(place, Dock.Left); content.Children.Add(place); content.Children.Add(words);
         var open = new Button { Style = (Style)FindResource("SettingsFound"), Content = content, Focusable = false };
         // The button is the whole row, its switch over it, so a press beside the switch, or on one that cannot be used, opens the result.

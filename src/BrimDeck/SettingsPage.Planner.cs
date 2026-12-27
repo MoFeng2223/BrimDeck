@@ -98,7 +98,7 @@ public sealed partial class SettingsWindow
         {
             var row = _rows["agShow"]; PlannerKinds Now() => (PlannerKinds)ValueOf(row)!;
             var words = TextLine(name, 13); words.VerticalAlignment = VerticalAlignment.Center;
-            var check = new CheckBox { Style = (Style)FindResource("SettingsCheck"), Content = words, ToolTip = tip, Margin = new Thickness(line.Children.Count == 0 ? 0 : 18, 0, 0, 0) };
+            var check = new CheckBox { Style = (Style)FindResource("SettingsCheck"), Content = Inked(words), VerticalContentAlignment = VerticalAlignment.Stretch, ToolTip = tip, Margin = new Thickness(line.Children.Count == 0 ? 0 : 18, 0, 0, 0) };
             AutomationProperties.SetName(check, name); AutomationProperties.SetHelpText(check, tip);
             void Changed(object sender, RoutedEventArgs e) { if (!filling) SetRow(row, with(Now(), check.IsChecked == true)); }
             check.Checked += Changed; check.Unchecked += Changed;

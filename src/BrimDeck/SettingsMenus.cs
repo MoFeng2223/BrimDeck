@@ -221,7 +221,7 @@ public sealed partial class SettingsWindow
         {
             if (popup.Child is null && createChild is not null)
                 using (OwnFonts()) popup.Child = createChild();
-            popup.IsOpen = !popup.IsOpen;
+            if (popup.IsOpen) popup.IsOpen = false; else PopupMotion.Open(popup);
         };
     }
     private readonly HashSet<FrameworkElement> _shownPopups = [];
@@ -233,12 +233,12 @@ public sealed partial class SettingsWindow
         if (note.Length > 0)
         {
             var hint = TextLine(note, 10.5, TextTertiary); hint.VerticalAlignment = VerticalAlignment.Center; hint.Margin = new Thickness(12, 0, 0, 0);
-            DockPanel.SetDock(hint, Dock.Right); content.Children.Add(hint);
+            var beside = Inked(hint); DockPanel.SetDock(beside, Dock.Right); content.Children.Add(beside);
         }
         var label = TextLine(name, 12.5, enabled ? TextPrimary : TextSecondary, current ? FontWeights.SemiBold : FontWeights.Normal); label.VerticalAlignment = VerticalAlignment.Center;
-        content.Children.Add(label);
-        var item = ActionButton("", () => { }); item.Content = content; item.IsEnabled = enabled;
-        item.HorizontalContentAlignment = HorizontalAlignment.Stretch; item.Padding = new Thickness(9, 6, 9, 6); item.Margin = new Thickness(0, 1, 0, 1);
+        content.Children.Add(Inked(label));
+        var item = Lined(ActionButton("", () => { }), content); item.IsEnabled = enabled;
+        item.HorizontalContentAlignment = HorizontalAlignment.Stretch; item.Padding = new Thickness(9, 0, 9, 0); item.MinHeight = 31; item.Margin = new Thickness(0, 1, 0, 1); // Room at the top and bottom of its own was half a pixel apart at 125 %.
         if (current) item.Background = UI.Brush(Inset);
         return item;
     }
@@ -280,7 +280,7 @@ public sealed partial class SettingsWindow
         var dot = new Ellipse { Width = 20, Height = 20, Stroke = UI.Brush(_palette.Border), StrokeThickness = 1, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(dot, Dock.Left); entry.Children.Add(dot);
         var field = new StackPanel { Orientation = Orientation.Horizontal };
-        var hash = TextLine("#", 12, TextSecondary); hash.VerticalAlignment = VerticalAlignment.Center; hash.Margin = new Thickness(0, 0, 4, 0); field.Children.Add(hash);
+        var hash = TextLine("#", 12, TextSecondary); hash.VerticalAlignment = VerticalAlignment.Center; hash.Margin = new Thickness(0, 0, 4, 0); field.Children.Add(Inked(hash));
         var input = new TextBox { Style = (Style)FindResource("SettingsNumber"), Width = 60, TextAlignment = TextAlignment.Left, VerticalAlignment = VerticalAlignment.Center, MaxLength = 6 };
         AutomationProperties.SetName(input, Loc.T("颜色值", "Color value")); field.Children.Add(input);
         var chip = new Border { Child = field, Height = 28, CornerRadius = new CornerRadius(6), Background = UI.Brush(Inset), BorderBrush = Brushes.Transparent, BorderThickness = new Thickness(1), Padding = new Thickness(9, 0, 9, 0) };

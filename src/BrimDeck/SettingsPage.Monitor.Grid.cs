@@ -402,7 +402,7 @@ public sealed partial class SettingsWindow
                 string name = GridTileName(reading); var words = TextLine(name, 12.5);
                 var button = new Button
                 {
-                    Style = (Style)FindResource("SettingsOutlineButton"), Content = new MarkedLine(Grip(TextTertiary), words, 7), Tag = reading, Margin = new Thickness(0, 0, 6, 8), Cursor = Cursors.SizeAll,
+                    Style = (Style)FindResource("SettingsOutlineButton"), Content = new MarkedLine(Grip(TextTertiary), words, 7), VerticalContentAlignment = VerticalAlignment.Stretch, Tag = reading, Margin = new Thickness(0, 0, 6, 8), Cursor = Cursors.SizeAll,
                     ToolTip = Loc.T("拖入网格，或单击添加到末尾", "Drag it into the grid, or click to add it at the end")
                 };
                 AutomationProperties.SetName(button, Loc.T($"添加{name}", $"Add {name}"));

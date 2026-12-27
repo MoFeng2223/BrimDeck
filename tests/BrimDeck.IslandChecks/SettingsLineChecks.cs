@@ -36,7 +36,26 @@ internal static class SettingsLineChecks
             var root = new Border { Background = UI.Brush(palette.Surface), UseLayoutRounding = true, SnapsToDevicePixels = true,
                 Child = new MarkedLine(dot, text, 6), Width = 160, Height = 30 };
             VisualTreeHelper.SetRootDpi(root, new DpiScale(dpi, dpi));
-            foreach (string word in new[] { "已安装", "已启用", "未安装", "正在卸载…", "Installed", "On" })
+            // The letters are measured by what their kind is centred by, as in the collapsed row (CompactText.Sample): words with other
+            // strokes at the top or the bottom stand on the same line, and the mark beside them stays where it is.
+            foreach (string sample in new[] { CompactText.Sample(InkKind.Wide), CompactText.Sample(InkKind.Letters) })
+            {
+                var (mark, letters, height) = Draw(sample);
+                if (Math.Abs(mark - letters) > CompactText.Tolerance || Math.Abs(mark - height / 2d) > .6)
+                {
+                    Console.Error.WriteLine($"{sample} {dpi:P0} dark={dark}: mark {mark:F2}, text {letters:F2}, row {height / 2d:F2}");
+                    failures++;
+                }
+                foreach (string word in sample[0] > 'z' ? new[] { "已安装", "已启用", "未安装", "正在卸载…" } : ["Installed", "On"])
+                {
+                    double beside = Draw(word).Mark;
+                    if (Math.Abs(beside - mark) <= .05) continue;
+                    Console.Error.WriteLine($"{word} {dpi:P0} dark={dark}: the mark is at {beside:F2}, beside {sample} at {mark:F2}");
+                    failures++;
+                }
+            }
+
+            (double Mark, double Letters, int Height) Draw(string word)
             {
                 text.Text = word;
                 root.Measure(new Size(160, 30));
@@ -49,10 +68,7 @@ internal static class SettingsLineChecks
                 var bytes = new byte[width * height * 4];
                 image.CopyPixels(bytes, width * 4, 0);
                 int gap = (int)Math.Round(10 * dpi);
-                double mark = Middle(bytes, width, height, 0, gap, 0), letters = Middle(bytes, width, height, gap, width, 0);
-                if (Math.Abs(mark - letters) <= .55 && Math.Abs(mark - height / 2d) <= .6) continue;
-                Console.Error.WriteLine($"{word} {dpi:P0} dark={dark}: mark {mark:F2}, text {letters:F2}, row {height / 2d:F2}");
-                failures++;
+                return (Middle(bytes, width, height, 0, gap, 0), Middle(bytes, width, height, gap, width, 0), height);
             }
         }
         failures += CheckWindow(folder);
@@ -226,6 +242,8 @@ internal static class SettingsLineChecks
                         Resources = window.Resources,
                         Child = cells
                     };
+                    // Measured by what their kind is centred by, as above.
+                    foreach (var (_, check) in specs) { var words = ((Panel)check.Content).Children.OfType<TextBlock>().Single(); words.Text = CompactText.Sample(CompactText.Kind(words.Text)); }
                     TextElement.SetFontFamily(host, UI.PanelFont);
                     // Measured once first: what the check boxes hold is made then, and takes the scale only as part of the tree.
                     host.Measure(new Size(760, double.PositiveInfinity));
@@ -254,7 +272,8 @@ internal static class SettingsLineChecks
                         var line = (Panel)chip.Content;
                         var dots = (FrameworkElement)VisualTreeHelper.GetChild(line, 0);
                         var label = (FrameworkElement)VisualTreeHelper.GetChild(line, 1);
-                        var chipBounds = chip.TransformToAncestor(host).TransformBounds(new Rect(chip.RenderSize));
+                        var shared = (FrameworkElement)chip.Template.FindName("Line", chip); // The line the box and the words share.
+                        var chipBounds = shared.TransformToAncestor(host).TransformBounds(new Rect(shared.RenderSize));
                         var dotsBounds = dots.TransformToAncestor(host).TransformBounds(new Rect(dots.RenderSize));
                         var labelBounds = label.TransformToAncestor(host).TransformBounds(new Rect(label.RenderSize));
 
@@ -272,8 +291,8 @@ internal static class SettingsLineChecks
 
                         double mark = Middle(fullBytes, fullW, fullH, dotLeft, dotRight, bgIdx, chipTop + pad, chipBottom - pad);
                         double letters = Middle(fullBytes, fullW, fullH, textLeft, textRight, bgIdx, chipTop + pad, chipBottom - pad);
-                        // Text stands on whole device pixels, so its middle can be most of one off the box's where the box has an odd height.
-                        if (Math.Abs(mark - letters) <= .65 && Math.Abs(mark - chipMid) <= .75 && Math.Abs(letters - chipMid) <= .85) continue;
+                        // Text stands on whole device pixels, so its middle can be half of one off the line's where that has an odd height.
+                        if (Math.Abs(mark - letters) <= CompactText.Tolerance && Math.Abs(mark - chipMid) <= .6 && Math.Abs(letters - chipMid) <= .6) continue;
                         Console.Error.WriteLine($"Check box {name} {dpi:P0} dark={dark}: mark {mark - chipTop:F2}, text {letters - chipTop:F2}, chip {(chipBottom - chipTop) / 2d:F2}");
                         failures++;
                     }

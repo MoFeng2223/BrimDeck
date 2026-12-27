@@ -29,6 +29,20 @@ internal static class PopupMotion
     // Leaving: the picture still fading out from the last closing, and how to take it away at once.
     private sealed class Placed { public Popup? Ghost; public Image? Picture; public Window? Window; public DispatcherTimer? Refresh; public Action? Unhook; public Image? Leaving; public Action? StopLeaving; }
 
+    // Takes a pop-up or a menu in place of opening it: for the checks, which open no windows.
+    internal static Action<FrameworkElement>? Taken { get; set; }
+    // Opens a pop-up or a menu of the settings, laid out on whole device pixels as the window it belongs to is, where letters are centred.
+    internal static void Open(Popup popup)
+    {
+        if (popup.Child is FrameworkElement shown) shown.UseLayoutRounding = shown.SnapsToDevicePixels = true;
+        if (Taken is { } take) take(popup); else popup.IsOpen = true;
+    }
+    internal static void Open(ContextMenu menu)
+    {
+        menu.UseLayoutRounding = menu.SnapsToDevicePixels = true;
+        if (Taken is { } take) take(menu); else menu.IsOpen = true;
+    }
+
     public static void Attach(Popup popup)
     {
         if (Places.TryGetValue(popup, out _)) return;

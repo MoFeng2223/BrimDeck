@@ -50,7 +50,7 @@ public sealed partial class SettingsWindow
         if (DisplaySection() is { } displays) sections.Insert(0, displays);
         return new()
         {
-            Id = SettingsPage.Profiles, Title = Loc.T("配置方案", "Profiles"), Group = BasicsGroup, Icon = "M1 2.5H15V11.5H1ZM5.5 14.5H10.5M8 11.5V14.5",
+            Id = SettingsPage.Profiles, Title = Loc.T("配置方案", "Profiles"), Group = BasicsGroup, Icon = "M1 2H15V11H1ZM5.5 14H10.5M8 11V14",
             Words = ["多屏", "双屏", "副屏", "场景", "displays", "monitors"], Sections = sections
         };
     }
@@ -123,7 +123,7 @@ public sealed partial class SettingsWindow
                     Toast(Loc.T($"已移除“{name}”", $"{name} removed"), () => Change(s => s.DisplayMonitors = [.. before]));
                 });
                 remove.Margin = new Thickness(8, 0, -4, 0);
-                var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(profile); line.Children.Add(remove);
+                var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(Inked(profile)); line.Children.Add(remove);
                 return (line, () => profile.Text = S.DisplayMonitors.FirstOrDefault(chosen => chosen.Id == gone.Id)?.Profile is { } id && Profiles.Find(S, id) is { } own ? Profiles.Name(own) : InUseLabel);
             }).Under().NotSearched().ShowIf(s => s.DisplayMonitors.Any(chosen => chosen.Id == gone.Id && Missing(s, chosen))));
         }
@@ -152,7 +152,7 @@ public sealed partial class SettingsWindow
             var item = new MenuItem { Header = words }; item.Click += (_, _) => { var id = Guid.NewGuid(); _renamingProfile = id; _app.CreateProfile(id, blank); };
             menu.Items.Add(item);
         }
-        menu.IsOpen = true;
+        PopupMotion.Open(menu);
     }
     private FrameworkElement ProfileList()
     {
@@ -224,7 +224,7 @@ public sealed partial class SettingsWindow
             delete.Click += (_, _) => DeleteProfile(id, name);
             foreach (var item in new[] { copy, delete }) ToolTipService.SetShowOnDisabled(item, true);
             menu.Items.Add(rename); menu.Items.Add(copy); menu.Items.Add(new Separator()); menu.Items.Add(delete);
-            menu.IsOpen = true;
+            PopupMotion.Open(menu);
         });
         if (more.Content is System.Windows.Shapes.Path dots) dots.StrokeThickness = 2.2;
         more.Width = 28; more.Height = 28; more.Margin = new Thickness(8, 0, -6, 0); controls.Children.Add(more);
