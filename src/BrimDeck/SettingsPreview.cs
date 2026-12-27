@@ -21,13 +21,16 @@ public sealed partial class SettingsWindow
     }
 
     // The top of the window is its caption (SettingsChrome), where a press is a non-client message and raises no mouse event,
-    // so the press there is caught from the window's messages instead. The caption buttons are hit-testable and take the path above.
-    private void DismissPreviewOnCaptionPress()
+    // so the press there is caught from the window's messages instead. It leaves the search field on the bar as well, as a click on
+    // empty space does elsewhere (EmptyClickFocus). The caption buttons are hit-testable and take the path above.
+    private void AttachCaptionPress()
     {
         SourceInitialized += (_, _) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook((IntPtr _, int message, IntPtr _, IntPtr _, ref bool _) =>
         {
             const int LeftDown = 0x00A1, RightDown = 0x00A4, MiddleDown = 0x00A7;
-            if (message is LeftDown or RightDown or MiddleDown) DismissPreviewOutsideControl(null);
+            if (message is not (LeftDown or RightDown or MiddleDown)) return IntPtr.Zero;
+            DismissPreviewOutsideControl(null);
+            if (_searchBox.IsKeyboardFocusWithin) RootVisual.Focus();
             return IntPtr.Zero;
         });
     }

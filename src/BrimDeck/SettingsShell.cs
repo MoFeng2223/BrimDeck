@@ -14,12 +14,12 @@ using BrimDeck.Core;
 
 namespace BrimDeck;
 
-// The window around the settings: the list of pages at the left, the page's title, the tabs of its sections and the page itself.
+// The window around the settings: the list of pages at the left, the search field on the title bar, the page's title, the tabs of its sections and the page itself.
 // A page shows all of its sections one under another; a tab scrolls to its section, and scrolling moves the mark to the tab of the
 // section in view. What needs a page of its own (an application, a player) opens below its page, with the way back in the title.
 public sealed partial class SettingsWindow
 {
-    private const double SidebarWidth = 184, ContentWidth = 840, HeadLeft = 28;
+    private const double SidebarWidth = 184, ContentWidth = 840, HeadLeft = 28, BarHeight = 48, SearchWidth = 460;
     private Dictionary<SettingsPage, PageSpec> _pages = [];
     private readonly Dictionary<string, RowSpec> _rows = [];
     private readonly Dictionary<SettingsPage, (Button Button, Shape? Icon, TextBlock Label, Border? Note)> _navigationItems = [];
@@ -69,12 +69,14 @@ public sealed partial class SettingsWindow
         outer.Children.Add(new Border { Width = 1, Background = UI.Brush(Divider), HorizontalAlignment = HorizontalAlignment.Right });
 
         var main = new DockPanel(); Grid.SetColumn(main, 1); outer.Children.Add(main);
+        var bar = BuildBar(); DockPanel.SetDock(bar, Dock.Top); main.Children.Add(bar);
         // The title and the tabs stay; only the page under them scrolls.
-        _head.Height = 34; _head.MaxWidth = ContentWidth; _head.Margin = new Thickness(HeadLeft, 42, 32, 12); _head.HorizontalAlignment = HorizontalAlignment.Stretch;
+        _head.Height = 34; _head.MaxWidth = ContentWidth; _head.Margin = new Thickness(HeadLeft, 16, 32, 12); _head.HorizontalAlignment = HorizontalAlignment.Stretch;
         var headHolder = new Grid { HorizontalAlignment = HorizontalAlignment.Stretch }; headHolder.Children.Add(new LeftColumn { Limit = HeadLeft + ContentWidth + 32, Child = _head });
         DockPanel.SetDock(headHolder, Dock.Top); main.Children.Add(headHolder);
         _tabs.Colors(UI.Brush(TextPrimary), UI.Brush(TextSecondary), (Brush)Resources["SettingsAccent"], (Color)ColorConverter.ConvertFromString(Surface), (Style)FindResource("SettingsTab"));
-        var tabsHolder = new Border { Child = _tabs, BorderBrush = UI.Brush(Divider), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(HeadLeft - SettingsTabs.Side, 0, 17, 0) };
+        // As high as brings its line level with the one under the feature switches at the left.
+        var tabsHolder = new Border { Child = _tabs, MinHeight = 37, BorderBrush = UI.Brush(Divider), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(HeadLeft - SettingsTabs.Side, 0, 17, 0) };
         DockPanel.SetDock(tabsHolder, Dock.Top); main.Children.Add(tabsHolder);
         _status.Margin = new Thickness(HeadLeft, 12, 32, 0); _status.FontSize = 12; DockPanel.SetDock(_status, Dock.Top); main.Children.Add(_status);
         DockPanel.SetDock(_foot, Dock.Bottom); main.Children.Add(_foot);
@@ -86,16 +88,8 @@ public sealed partial class SettingsWindow
         _scroll.PreviewMouseWheel += (_, _) => ReaderScrolls(); _scroll.PreviewMouseDown += (_, _) => ReaderScrolls(); _scroll.PreviewTouchDown += (_, _) => ReaderScrolls();
         main.Children.Add(_scroll);
 
-        var caption = new DockPanel { Height = 40, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(21, 0, 6, 0), LastChildFill = false }; Grid.SetColumn(caption, 1); outer.Children.Add(caption);
-        _back = TravelButton("M 13,8 H 3 M 7,4 L 3,8 L 7,12", -1); _forward = TravelButton("M 3,8 H 13 M 9,4 L 13,8 L 9,12", 1);
-        foreach (var button in new[] { _back, _forward }) { DockPanel.SetDock(button, Dock.Left); caption.Children.Add(button); }
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal }; DockPanel.SetDock(buttons, Dock.Right); caption.Children.Add(buttons);
-        buttons.Children.Add(WindowButton("minimize", Loc.T("最小化", "Minimize"), () => SystemCommands.MinimizeWindow(this)));
-        _maximize = WindowButton("maximize", Loc.T("最大化", "Maximize"), () => { if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this); else SystemCommands.MaximizeWindow(this); }); buttons.Children.Add(_maximize);
-        buttons.Children.Add(WindowButton("close", Loc.T("关闭设置", "Close settings"), Close, true));
-
         _toastLayer = new Grid(); Grid.SetColumnSpan(_toastLayer, 2); outer.Children.Add(_toastLayer); KeepToast();
-        _sourceLayer = new Canvas(); Grid.SetColumnSpan(_sourceLayer, 2); outer.Children.Add(_sourceLayer);
+        _sourceLayer = new Canvas(); _sourceLayer.SizeChanged += (_, _) => PlaceHits(); Grid.SetColumnSpan(_sourceLayer, 2); outer.Children.Add(_sourceLayer);
         // Focusable only to hold focus after a click on empty space; Tab never stops on it and it draws no outline.
         var frame = new Border { Child = outer, BorderBrush = UI.Brush(_palette.Border), BorderThickness = new Thickness(1), Focusable = true, FocusVisualStyle = null };
         KeyboardNavigation.SetIsTabStop(frame, false);
@@ -106,15 +100,32 @@ public sealed partial class SettingsWindow
         _status.SetResourceReference(TextBlock.ForegroundProperty, "SettingsError"); PaletteChanged?.Invoke();
     }
 
+    // ---- The title bar ----
+    // The way back and forward, the search field and the window's buttons, all on one line. The field stands in the middle of the bar;
+    // the same room is kept free on both sides of it, so it stays there in a narrow window, where it is shorter.
+    private Grid BuildBar()
+    {
+        var bar = new Grid { Height = BarHeight };
+        _back = TravelButton("M 13,8 H 3 M 7,4 L 3,8 L 7,12", -1); _forward = TravelButton("M 3,8 H 13 M 9,4 L 13,8 L 9,12", 1);
+        var travel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(21, 0, 0, 0) };
+        travel.Children.Add(_back); travel.Children.Add(_forward); bar.Children.Add(travel);
+        var search = BuildSearch(); search.MaxWidth = SearchWidth; search.VerticalAlignment = VerticalAlignment.Center; search.Margin = new Thickness(154, 0, 154, 0);
+        WindowChrome.SetIsHitTestVisibleInChrome(search, true); bar.Children.Add(search);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 8, 0) };
+        buttons.Children.Add(WindowButton("minimize", Loc.T("最小化", "Minimize"), () => SystemCommands.MinimizeWindow(this)));
+        _maximize = WindowButton("maximize", Loc.T("最大化", "Maximize"), () => { if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this); else SystemCommands.MaximizeWindow(this); }); buttons.Children.Add(_maximize);
+        buttons.Children.Add(WindowButton("close", Loc.T("关闭设置", "Close settings"), Close, true)); bar.Children.Add(buttons);
+        return bar;
+    }
+
     // ---- The list of pages ----
     private Grid BuildSidebar()
     {
         var sidebar = new Grid { Background = UI.Brush(Sidebar) };
-        foreach (var height in new[] { new GridLength(76), new GridLength(42), GridLength.Auto, new GridLength(1, GridUnitType.Star) }) sidebar.RowDefinitions.Add(new RowDefinition { Height = height });
+        foreach (var height in new[] { new GridLength(76), GridLength.Auto, new GridLength(1, GridUnitType.Star) }) sidebar.RowDefinitions.Add(new RowDefinition { Height = height });
         sidebar.Children.Add(Brand(24, new Thickness(20, 0, 20, 0)));
-        var search = BuildSearch(); search.Margin = new Thickness(12, 0, 12, 10); Grid.SetRow(search, 1); sidebar.Children.Add(search);
         _navigationItems.Clear();
-        var features = FeaturesEntry(); Grid.SetRow(features, 2); sidebar.Children.Add(features);
+        var features = FeaturesEntry(); Grid.SetRow(features, 1); sidebar.Children.Add(features);
         string group = "";
         foreach (var page in _pages.Values.Where(page => page.Id != SettingsPage.Features))
         {
@@ -138,7 +149,7 @@ public sealed partial class SettingsWindow
         _navigation.Margin = new Thickness(4, 2, 0, 14);
         var scroll = new ScrollViewer { Style = (Style)FindResource("SettingsPageScrollViewer"), Content = _navigation, Focusable = false,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Margin = new Thickness(8, 0, 0, 0) };
-        Grid.SetRow(scroll, 3); sidebar.Children.Add(scroll);
+        Grid.SetRow(scroll, 2); sidebar.Children.Add(scroll);
         MarkNavigation(_marked, true); RefreshNavigation();
         return sidebar;
     }
@@ -277,7 +288,7 @@ public sealed partial class SettingsWindow
     private Button TravelButton(string data, int step)
     {
         var icon = Stroke(data, 16, 16, TextPrimary); icon.SetBinding(Shape.StrokeProperty, new System.Windows.Data.Binding("Foreground") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(Button), 1) });
-        var button = ActionButton("", () => Travel(step)); button.Content = icon; button.Width = 32; button.Height = 28; button.Padding = new Thickness(0); button.Margin = new Thickness(0, 4, 2, 0);
+        var button = ActionButton("", () => Travel(step)); button.Content = icon; button.Width = 32; button.Height = 28; button.Padding = new Thickness(0); button.Margin = new Thickness(0, 0, 2, 0);
         button.SetResourceReference(ForegroundProperty, "SettingsTextPrimary");
         ToolTipService.SetShowOnDisabled(button, true); WindowChrome.SetIsHitTestVisibleInChrome(button, true);
         AutomationProperties.SetName(button, step < 0 ? Loc.T("后退", "Back") : Loc.T("前进", "Forward"));

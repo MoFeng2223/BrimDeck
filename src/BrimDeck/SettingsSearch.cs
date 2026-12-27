@@ -8,7 +8,7 @@ using BrimDeck.Core;
 
 namespace BrimDeck;
 
-// The search field above the list of pages. It finds pages, sections, pages below them and single rows by their names, their choices,
+// The search field on the title bar. It finds pages, sections, pages below them and single rows by their names, their choices,
 // their explanations and the words listed with them (earlier names among them), and leads to what is chosen.
 public sealed partial class SettingsWindow
 {
@@ -68,12 +68,20 @@ public sealed partial class SettingsWindow
             list.Children.Add(button);
         }
         if (found.Count == 0) { var none = TextLine(Loc.T($"没有找到“{text}”", $"Nothing found for “{text}”"), 12.5, TextSecondary); none.HorizontalAlignment = HorizontalAlignment.Center; none.Margin = new Thickness(12, 24, 12, 24); list.Children.Add(none); }
-        var origin = _searchBox.IsLoaded || _searchBox.IsDescendantOf(RootVisual) ? _searchBox.TranslatePoint(new Point(0, _searchBox.ActualHeight + 6), RootVisual) : new Point(12, 114);
         _hits = new Border { Child = new ScrollViewer { Style = (Style)FindResource("SettingsScrollViewer"), Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false },
-            Width = 400, MaxHeight = Math.Max(160, Math.Min(430, RootVisual.ActualHeight - origin.Y - 16)), Background = UI.Brush(_palette.Popup), BorderBrush = UI.Brush(_palette.Border), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(9), Padding = new Thickness(5) };
+            Background = UI.Brush(_palette.Popup), BorderBrush = UI.Brush(_palette.Border), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(9), Padding = new Thickness(5) };
         _hits.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 24, ShadowDepth = 6, Direction = 270, Opacity = .22 };
-        Canvas.SetLeft(_hits, origin.X); Canvas.SetTop(_hits, origin.Y); _sourceLayer.Children.Add(_hits);
+        PlaceHits(); _sourceLayer.Children.Add(_hits);
         PickHit(0);
+    }
+    // Under the field and as wide; under a short one, in a narrow window, wider by as much on either side. The field moves with the
+    // window's width, and what was found with it.
+    private void PlaceHits()
+    {
+        if (_hits is null) return;
+        var origin = _searchBox.TranslatePoint(new Point(0, _searchBox.ActualHeight + 6), _sourceLayer);
+        _hits.Width = Math.Max(400, _searchBox.ActualWidth); _hits.MaxHeight = Math.Max(160, Math.Min(430, _sourceLayer.ActualHeight - origin.Y - 16));
+        Canvas.SetLeft(_hits, origin.X - (_hits.Width - _searchBox.ActualWidth) / 2); Canvas.SetTop(_hits, origin.Y);
     }
 
     // Every word typed has to be found; a name counts for more than an explanation.

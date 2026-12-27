@@ -109,7 +109,7 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         // The letters that stand for applications without an icon, on several pages.
         Loaded += (_, _) => Task.Run(NoticeLetter.Warm);
         PreviewMouseDown += (_, e) => DismissPreviewOutsideControl(e.OriginalSource);
-        DismissPreviewOnCaptionPress();
+        AttachCaptionPress();
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && _appDrag is not null) { EndAppDrag(false); e.Handled = true; } };
         ReleaseFocusOnEmptyClick(this, () => RootVisual);
         AttachShellInput();
@@ -213,7 +213,7 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
     private Button WindowButton(string glyph, string label, Action action, bool close = false)
     {
         var button = ActionButton("", action); button.Content = CaptionIcon(glyph); button.Width = 42; button.Height = 32;
-        button.Padding = new Thickness(0); button.Margin = new Thickness(1, 4, 0, 0); button.ToolTip = label;
+        button.Padding = new Thickness(0); button.Margin = new Thickness(1, 0, 0, 0); button.ToolTip = label;
         if (close) button.Style = (Style)FindResource("SettingsCloseButton");
         WindowChrome.SetIsHitTestVisibleInChrome(button, true); AutomationProperties.SetName(button, label); return button;
     }
