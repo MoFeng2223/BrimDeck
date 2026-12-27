@@ -737,10 +737,9 @@ public partial class MainWindow
         bool text = quota.Kind == MetricKind.Text;
         // An account balance in a row with off-peak time takes both spots: peak or off-peak now above, the time to the next
         // switch below. The panel is drawn again each minute, so the countdown stays current.
-        // The off-peak hours are hours of this PC (Windows' time zone), whichever zone the times are shown in.
-        var clock = DateTime.Now;
-        bool offPeak = quota.Kind == MetricKind.Balance && quota.Label == "账户余额" && entry.OffPeak.Count > 0, offPeakNow = offPeak && entry.IsOffPeak(clock);
-        var change = offPeak ? entry.NextOffPeakChange(clock) : null;
+        var now = DateTimeOffset.Now;
+        bool offPeak = quota.Kind == MetricKind.Balance && quota.Label == "账户余额" && entry.OffPeak.Count > 0, offPeakNow = offPeak && entry.IsOffPeak(now);
+        var change = offPeak ? entry.NextOffPeakChange(now) : null;
         var upperText = text ? quota.Note : offPeak ? (offPeakNow ? Loc.T("低峰时段", "Off-peak") : Loc.T("高峰时段", "Peak")) : expiryAbove ? expiryText : sideText;
         if (upperText.Length > 0)
         {
@@ -761,15 +760,13 @@ public partial class MainWindow
         {
             var right = UI.Line(rightText, layout.Reset, Look.Tertiary);
             right.FontFamily = UI.PanelFont;
-            right.ToolTip = text ? null : offPeak ? Loc.T($"{ChangeAt():yyyy-MM-dd HH:mm} 转为" + (offPeakNow ? "高峰时段" : "低峰时段"), (offPeakNow ? "Peak" : "Off-peak") + $" from {ChangeAt():yyyy-MM-dd HH:mm}")
+            right.ToolTip = text ? null : offPeak ? Loc.T($"{change?.Wall():yyyy-MM-dd HH:mm} 转为" + (offPeakNow ? "高峰时段" : "低峰时段"), (offPeakNow ? "Peak" : "Off-peak") + $" from {change?.Wall():yyyy-MM-dd HH:mm}")
                 : timed ? CreditHoursTooltip(quota, hours.At!.Value, hours.On)
                 : (quota.ResetAt ?? quota.ExpiresAt)!.Value.Wall().ToString("yyyy-MM-dd HH:mm:ss");
             right.VerticalAlignment = VerticalAlignment.Bottom; right.HorizontalAlignment = HorizontalAlignment.Right;
             right.Margin = new Thickness(6, 0, 0, 1); Grid.SetColumn(right, 1); numbers.Children.Add(right);
         }
         block.Children.Add(numbers);
-        DateTime? ChangeAt() => change is { } at ? new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Local)).Wall() : null;
-        var now = DateTimeOffset.Now;
         double? pace = quota.Pace(now);
         double reach = Math.Min(layout.Track / 2, layout.RowGap - 1);
         var track = new QuotaBar($"{entry.InstanceId:N}:{slot}", (left ? 100 - used : used) / 100, color, Animates, pace is { } p ? left ? 1 - p : p : null, reach); Grid.SetRow(track, 4);
@@ -828,9 +825,7 @@ public partial class MainWindow
     }
 
     // The row's off-peak time in the words the settings write under its week.
-    private static string OffPeakTooltip(AppEntry entry) => Loc.T("低峰时间：", "Off-peak time: ") + OffPeakWeek.From(entry.OffPeak).Describe() + WindowsZoneNote;
-    // Said beside the off-peak hours while the times are shown in another zone than Windows' own, whose hours they are.
-    internal static string WindowsZoneNote => DeckTime.Zone.Id == TimeZoneInfo.Local.Id ? "" : Loc.T("（按 Windows 时区）", " (Windows' time zone)");
+    private static string OffPeakTooltip(AppEntry entry) => Loc.T("低峰时间：", "Off-peak time: ") + OffPeakWeek.From(entry.OffPeak).Describe();
 
     // A rounded share hides small usage of a large grant, so counts show the exact amounts. With what is left chosen the figure
     // that comes first is what is left, as the number and the bar show it.

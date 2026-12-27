@@ -426,7 +426,7 @@ internal sealed partial class WeatherView : ClipGrid
             bool countdownTick = activeWarnings.Any(w =>
                 (w.EffectiveAt is { } eff && eff > now && eff - now <= TimeSpan.FromMinutes(60))
                 || (w.ExpireTime is { } exp && exp > now && exp - now <= TimeSpan.FromMinutes(30)));
-            string warnSig = string.Join(",", activeWarnings.Select(w => w.Id + ":" + w.Level + ":" + WeatherText.WarningStatusText(w, now)));
+            string warnSig = string.Join(",", activeWarnings.Select(w => w.Id + ":" + w.Level + ":" + WeatherText.WarningStatusText(w, s, now)));
             string minuteBucket = countdownTick ? now.ToString("mm", CultureInfo.InvariantCulture) : "";
             timed = string.Join('/', now.ToString("yyyyMMddHH", CultureInfo.InvariantCulture), Outdated(s), Unreachable(s) ? Age(s) : "",
                 warnSig, minuteBucket, string.Concat(sentences),
@@ -577,7 +577,7 @@ internal sealed partial class WeatherView : ClipGrid
         var activeWarnings = WeatherText.Active(s.Warnings, now, s.FetchedAt);
         if (activeWarnings.Length == 0) _warning = null;
         if (!low) below = Pane(s, _width, left);
-        else if (_warning is not null && activeWarnings.Length > 0) below = BuildWarningPane(activeWarnings, now, () => { _warning = null; Show(force: true); });
+        else if (_warning is not null && activeWarnings.Length > 0) below = BuildWarningPane(s, activeWarnings, now, () => { _warning = null; Show(force: true); });
         else if (activeWarnings.Length > 0 || left < CellsHeight(false)) below = Hints(s, now, _width, 1, compact: true);
         else below = Hours(s, now, _width, left, out _);
         below.Margin = new Thickness(0, low ? 6 : 8, 0, 0);

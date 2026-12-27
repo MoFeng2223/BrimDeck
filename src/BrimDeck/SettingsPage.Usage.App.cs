@@ -412,8 +412,8 @@ public sealed partial class SettingsWindow
                 return new(line, () => clear.IsEnabled = Any(S));
             }
         }.Now(() => Any(S) ? Loc.T("已设置", "Set") : Loc.T("未设置", "Not set")).DefaultText(Loc.T("未设置", "Not set")).NotSearched()
-            .Help(Loc.T("每格半小时，涂色的为低峰。按住拖动框选，松开后涂成低峰；从低峰的格子开始拖动则改回高峰，上下拖动可以同时修改几天。也可以用方向键移动、Shift 加方向键框选、空格键修改。时间按 Windows 的时区计算，只改变额度的颜色，不影响费用。",
-                "Each cell is half an hour; the painted ones are off-peak. Press and drag across cells to paint them; start on a painted cell to make them peak again. Drag up or down to change several days. The arrow keys move, Shift and the arrows mark, Space paints. Times are in Windows' time zone. Only the colors of the quotas change, not the cost."));
+            .Help(Loc.T("每格半小时，涂色的为低峰。按住拖动框选，松开后涂成低峰；从低峰的格子开始拖动则改回高峰，上下拖动可以同时修改几天。也可以用方向键移动、Shift 加方向键框选、空格键修改。时间按“常规 › 地区 › 时区”中选择的时区计算，只改变额度的颜色，不影响费用。",
+                "Each cell is half an hour; the painted ones are off-peak. Press and drag across cells to paint them; start on a painted cell to make them peak again. Drag up or down to change several days. The arrow keys move, Shift and the arrows mark, Space paints. Times are in the time zone chosen under General › Region › Time zone. Only the colors of the quotas change, not the cost."));
         // The grid stays as it is while it is painted; other changes are brought into it.
         hours.Body(() =>
         {
@@ -436,7 +436,7 @@ public sealed partial class SettingsWindow
         });
         void Say()
         {
-            words.Text = pending.Length > 0 ? pending : grid!.Week.Any ? Loc.T("低峰：", "Off-peak: ") + grid.Week.Describe() + Loc.T("。其余时间为高峰。", ". Other times are peak.") + WindowsZoneNote : Loc.T("没有设置低峰时间。", "No off-peak time is set.");
+            words.Text = pending.Length > 0 ? pending : grid!.Week.Any ? Loc.T("低峰：", "Off-peak: ") + grid.Week.Describe() + Loc.T("。其余时间为高峰。", ". Other times are peak.") : Loc.T("没有设置低峰时间。", "No off-peak time is set.");
             AutomationProperties.SetName(grid!, title + Loc.T("：", ": ") + (grid!.Week.Any ? grid.Week.Describe() : Loc.T("未设置", "not set")));
         }
         RowSpec Tint(string name, string label, Func<AppEntry, string> usual, Func<AppEntry, string> get, Action<AppEntry, string> set)

@@ -205,6 +205,12 @@ static class WeatherPageTests
         var winNow = new WarningItem { Id = "nws-now", Type = "Flood Watch", Level = "yellow", Sender = "NWS Seattle", IssuedAt = Now.AddHours(-2), EffectiveAt = Now.AddHours(-1), ExpireTime = Now.AddHours(2) };
         var winLater = new WarningItem { Id = "nws-later", Type = "Flood Watch", Level = "yellow", Sender = "NWS Seattle", IssuedAt = Now.AddMinutes(-5), EffectiveAt = Now.AddHours(3), ExpireTime = Now.AddHours(8) };
         var distinctWindows = WeatherText.Active([winLater, winNow], Now, Now);
+        // In New York the clocks are set back at 06:00 UTC on 1 November 2026; Nepal has no zone name here, only its offset.
+        var saturday = new DateTimeOffset(2026, 11, 1, 2, 0, 0, TimeSpan.Zero);
+        string Until(WeatherSnapshot place, int hours) => WeatherText.WarningStatusText(new WarningItem { Type = "大风", Level = "yellow", ExpireTime = saturday.AddHours(hours) }, place, saturday);
+        var newYork = new WeatherSnapshot { TimeZoneId = "America/New_York" };
+        check("A warning's end is the city's local time at that moment, with the date when it is another day there",
+            Until(newYork, 1) == "有效至 23:00" && Until(newYork, 8) == "有效至 11/1 05:00" && Until(new WeatherSnapshot { UtcOffsetMinutes = 345 }, 8) == "有效至 15:45");
         string warningGlyphRef = BrimDeck.Core.Notices.NoticeGlyphs.GlyphRef(BrimDeck.Core.Notices.NoticeGlyph.Warning);
         string cloudGlyphRef = BrimDeck.Core.Notices.NoticeGlyphs.GlyphRef(BrimDeck.Core.Notices.NoticeGlyph.Cloud);
         check("P4: warning naming, 7 hazard icons, lifecycle status, supersedes/dedup/distinct windows/offline expiry, and glyph refs",
@@ -218,8 +224,8 @@ static class WeatherPageTests
             && WeatherText.WarningIcon(new WarningItem { Type = "大雾" }) == WarningIconFamily.FogDust
             && WeatherText.WarningIcon(new WarningItem { Type = "地质" }) == WarningIconFamily.Rain
             && WeatherText.WarningIcon(new WarningItem { Type = "其他" }) == WarningIconFamily.Generic
-            && WeatherText.WarningStatusText(upcoming, Now).Contains("后生效", StringComparison.Ordinal)
-            && WeatherText.WarningStatusText(expiring, Now).Contains("后解除", StringComparison.Ordinal)
+            && WeatherText.WarningStatusText(upcoming, new WeatherSnapshot(), Now).Contains("后生效", StringComparison.Ordinal)
+            && WeatherText.WarningStatusText(expiring, new WeatherSnapshot(), Now).Contains("后解除", StringComparison.Ordinal)
             && activeDedup.Select(w => w.Id).SequenceEqual(["hf-2", "hf-up", "hf-exp"])
             && distinctWindows.Select(w => w.Id).SequenceEqual(["nws-now", "nws-later"])
             && offlineExpired.Length == 0

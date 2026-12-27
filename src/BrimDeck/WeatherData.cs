@@ -276,6 +276,13 @@ internal static class WeatherData
     // Fresh：这一次取到了新数据；为 false 时返回的是同城上次成功的快照（或空快照），界面据此显示“更新失败”。
     // 这一轮全部退回过期缓存时也算失败，快照的 FetchedAt 改为那份缓存的时间。
     internal static string CacheKey(City city, string sourceId) => WeatherKeys.CacheKey(city, sourceId);
+    // The time zone of a place when only a part of its weather was read, which may not name it (NWS warnings): the place's own, else
+    // the one its last whole reading had, else this PC's for a current position abroad that Windows found. Null leaves it to the
+    // estimate by longitude (Geo.UtcOffsetHours), which knows no daylight saving time.
+    internal static string? ZoneOf(City city, string sourceId, bool current)
+        => city.TimeZoneId is { Length: > 0 } own ? own
+            : TryReadSnapshot(CacheKey(city, sourceId), out var kept) && kept.TimeZoneId is { Length: > 0 } known ? known
+            : current && LocatedByWindows && !Geo.IsChina(city) ? TimeZoneInfo.Local.Id : null;
     internal static async Task<(WeatherSnapshot Snapshot, bool Fresh)> CurrentAsync(City city, WeatherSettings schedule, string sourceId, CancellationToken token, Action<WeatherSnapshot>? progress = null)
     {
         WeatherSnapshot snapshot;

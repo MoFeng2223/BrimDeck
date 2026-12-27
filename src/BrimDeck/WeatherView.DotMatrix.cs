@@ -384,7 +384,7 @@ internal sealed partial class WeatherView
         FrameworkElement rightContent;
         if (_dotMode == DotRightMode.Warning && activeWarnings.Length > 0)
         {
-            rightContent = BuildWarningPane(activeWarnings, now, () => { _dotMode = DotRightMode.Forecast; _warning = null; Show(force: true); });
+            rightContent = BuildWarningPane(s, activeWarnings, now, () => { _dotMode = DotRightMode.Forecast; _warning = null; Show(force: true); });
         }
         else if (_dotMode == DotRightMode.Details)
         {

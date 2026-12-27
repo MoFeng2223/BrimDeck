@@ -4,7 +4,7 @@ namespace BrimDeck.Core;
 
 // Which look of a theme shows (PanelThemeFile.Night, PanelThemeFile.Dusk).
 public enum DaylightLook { Day, Dusk, Night }
-// What chooses it: the local clock (the default), or Windows' app mode.
+// What chooses it: the clock of the time zone BrimDeck shows (the default), or Windows' app mode.
 public enum DaylightMode { Clock, System }
 
 // Themes with a night look: which look is due, and when the next change comes. By the clock the day runs from Daylight.Day to
@@ -68,10 +68,15 @@ public static partial class PanelThemes
         return dusk < dayLength ? dusk : dayLength;
     }
 
+    // The look due at a moment and the moment of the next change, by the clock of the time zone BrimDeck shows (DeckTime).
+    public static DaylightLook LookAt(PanelThemeFile file, DateTimeOffset moment, bool appsLight, string? setting = null) => LookAt(file, moment.Wall(), appsLight, setting);
+    public static DateTimeOffset? NextDaylightChange(PanelThemeFile file, DateTimeOffset moment, string? setting = null)
+        => DeckTime.NextChange(moment, local => LookAt(file, local, true, setting), local => NextDaylightChange(file, local, setting));
+
     // The look due at this local time. appsLight is whether Windows apps use light mode, read only in system mode; it is passed
     // in so the choice can be made without the registry. A day may run past midnight (a night shift's "20:00-08:00"), and so
     // may its dusk.
-    public static DaylightLook LookAt(PanelThemeFile file, DateTime local, bool appsLight, string? setting = null)
+    internal static DaylightLook LookAt(PanelThemeFile file, DateTime local, bool appsLight, string? setting = null)
     {
         if (file.Night is null) return DaylightLook.Day;
         if (DaylightModeOf(file, setting) == DaylightMode.System) return appsLight ? DaylightLook.Day : DaylightLook.Night;
@@ -82,14 +87,14 @@ public static partial class PanelThemes
         return dusk > TimeSpan.Zero && Within(Wrap(night - dusk), night, now) ? DaylightLook.Dusk : DaylightLook.Day;
     }
     // Whether the night look is due at this local time by the clock (what LookAt says for a theme that goes by the clock).
-    public static bool IsNight(PanelThemeFile file, DateTime local, string? setting = null) => LookAt(file, local, true, setting) == DaylightLook.Night;
+    internal static bool IsNight(PanelThemeFile file, DateTime local, string? setting = null) => LookAt(file, local, true, setting) == DaylightLook.Night;
     // Whether a time of day falls in [from, to), the span running past midnight when to comes first.
     private static bool Within(TimeSpan from, TimeSpan to, TimeSpan time) => from < to ? time >= from && time < to : time >= from || time < to;
     private static TimeSpan Wrap(TimeSpan time) => time < TimeSpan.Zero ? time + TimeSpan.FromDays(1) : time;
 
     // The next local time the look changes by the clock, after `local`: day, dusk or night beginning. Null for a theme without a
     // night look, and in system mode, where Windows says when (SystemEvents.UserPreferenceChanged).
-    public static DateTime? NextDaylightChange(PanelThemeFile file, DateTime local, string? setting = null)
+    internal static DateTime? NextDaylightChange(PanelThemeFile file, DateTime local, string? setting = null)
     {
         if (file.Night is null || DaylightModeOf(file, setting) == DaylightMode.System) return null;
         var (day, night) = DaylightHours(file, setting);

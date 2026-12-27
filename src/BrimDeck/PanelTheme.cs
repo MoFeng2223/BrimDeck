@@ -109,7 +109,7 @@ internal static class PanelTheme
     public static DaylightLook Look => Main.Look;
     public static bool FollowsWindowsMode(DeckSettings settings) => Main.FollowsWindowsMode(settings);
     public static bool HighContrast => Main.HighContrast;
-    public static DateTime? NextDaylightChange(DeckSettings settings) => Main.NextDaylightChange(settings);
+    public static DateTimeOffset? NextDaylightChange(DeckSettings settings) => Main.NextDaylightChange(settings);
     public static int Generation => Main.Generation;
     public static bool Translucent => Main.Translucent;
     public static string Hex(string key) => Main.Hex(key);
@@ -167,7 +167,7 @@ internal sealed class PanelLook
     public bool HighContrast { get; private set; }
     // When the theme on screen changes look by the clock next, or null for a theme without a night look or one that follows
     // Windows' dark and light mode.
-    public DateTime? NextDaylightChange(DeckSettings settings) => PanelThemes.NextDaylightChange(ShownTheme.File, DateTime.Now, settings.ThemeDaylight);
+    public DateTimeOffset? NextDaylightChange(DeckSettings settings) => PanelThemes.NextDaylightChange(ShownTheme.File, DateTimeOffset.UtcNow, settings.ThemeDaylight);
     // Whether the theme on screen changes look when Windows switches between dark and light mode.
     public bool FollowsWindowsMode(DeckSettings settings)
         => ShownTheme.File.Night is not null && PanelThemes.DaylightModeOf(ShownTheme.File, settings.ThemeDaylight) == DaylightMode.System;
@@ -175,7 +175,7 @@ internal sealed class PanelLook
     private static DaylightLook LookOf(PanelThemeFile file, DeckSettings settings)
     {
         bool appsLight = file.Night is null || PanelThemes.DaylightModeOf(file, settings.ThemeDaylight) != DaylightMode.System || !SettingsPalette.IsDark(SettingsTheme.System);
-        return PanelThemes.LookAt(file, DateTime.Now, appsLight, settings.ThemeDaylight);
+        return PanelThemes.LookAt(file, DateTimeOffset.UtcNow, appsLight, settings.ThemeDaylight);
     }
     public int Generation { get; private set; }
     // Whether the panel lets what lies behind show through its surface or its content, in either form (DeckSettings.SeeThrough).
@@ -251,7 +251,7 @@ internal sealed class PanelLook
             && PanelTheme.UserThemes.Any(t => !t.Usable && string.Equals(t.Path, ShownTheme.Path, StringComparison.OrdinalIgnoreCase));
         KeptLastGood = keepLastGood;
         if (keepLastGood) return false;
-        // A theme with a night look shows it by the local clock or by Windows' mode (PanelThemes.LookAt).
+        // A theme with a night look shows it by the clock or by Windows' mode (PanelThemes.LookAt).
         var look = LookOf(theme.File, settings);
         // The same theme and look as now (the common case for "system") needs no new palette.
         // Under high contrast the system's colors may have changed with the same theme chosen, so its palette is always made anew.
@@ -384,14 +384,14 @@ internal sealed class PanelLook
     public string AppWarning(AppEntry entry) => entry.WarningColor.Length > 0 && !HighContrast ? Readable(entry.WarningColor, PanelThemes.LevelContrast) : _warningColor ??= Readable(WarningDefault, PanelThemes.LevelContrast);
     public string AppCritical(AppEntry entry) => entry.CriticalColor.Length > 0 && !HighContrast ? Readable(entry.CriticalColor, PanelThemes.LevelContrast) : _criticalColor ??= Readable(CriticalDefault, PanelThemes.LevelContrast);
     // A quota's color below the warning level: the off-peak color, when one is chosen, while the row is in one of its off-peak periods.
-    public string QuotaTheme(AppEntry entry) => entry.OffPeakColor.Length > 0 && !HighContrast && entry.IsOffPeak(DateTime.Now) ? Readable(entry.OffPeakColor) : AppTheme(entry);
+    public string QuotaTheme(AppEntry entry) => entry.OffPeakColor.Length > 0 && !HighContrast && entry.IsOffPeak(DateTimeOffset.UtcNow) ? Readable(entry.OffPeakColor) : AppTheme(entry);
     // At the warning and critical levels, an off-peak color chosen for that level replaces the usual one.
     public string QuotaColor(AppEntry entry, double usedPercent)
     {
         if (usedPercent < AppPresets.WarningPercent) return QuotaTheme(entry);
         bool critical = usedPercent >= AppPresets.CriticalPercent;
         string offPeak = critical ? entry.OffPeakCriticalColor : entry.OffPeakWarningColor;
-        if (offPeak.Length > 0 && !HighContrast && entry.IsOffPeak(DateTime.Now)) return Readable(offPeak, PanelThemes.LevelContrast);
+        if (offPeak.Length > 0 && !HighContrast && entry.IsOffPeak(DateTimeOffset.UtcNow)) return Readable(offPeak, PanelThemes.LevelContrast);
         return critical ? AppCritical(entry) : AppWarning(entry);
     }
     public string DefaultAppColor(ProviderId id) => _appColors.TryGetValue(id, out var color) ? color : _appColors[id] = Current.AppColor(id).ToString();

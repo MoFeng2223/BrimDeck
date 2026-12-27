@@ -413,7 +413,7 @@ public partial class MainWindow : Window
     private string _offPeakState = "";
     private bool OffPeakChanged()
     {
-        var now = DateTime.Now;
+        var now = DateTimeOffset.UtcNow;
         string state = string.Concat(Settings.EnabledApps.Select(app => app.IsOffPeak(now) ? '1' : '0'));
         if (state == _offPeakState) return false;
         _offPeakState = state;
@@ -1019,9 +1019,13 @@ public partial class MainWindow : Window
         Snapshots = restored; _usageBuilt = null;
         RenderCompact(); RenderUsage();
     }
+    // Another time zone was chosen; the caller has the panel take its settings again, which draws them.
+    internal void TimeZoneChanged() => Snapshots = ProviderSnapshot.InZone(Snapshots);
     // partial: a first-round list that holds only the sources read so far; the ones still being read keep their waiting look.
     public void SetSnapshots(IReadOnlyList<ProviderSnapshot> snapshots, bool partial = false)
     {
+        // A read that began before another time zone was chosen counted that zone's day.
+        snapshots = ProviderSnapshot.InZone(snapshots);
         // DashboardUsage selects the matching login revision even when an earlier refresh finishes late.
         var previous = Snapshots;
         Snapshots = snapshots; _updatedAt = DateTimeOffset.Now;
@@ -1085,6 +1089,8 @@ public partial class MainWindow : Window
             }
             var places = RowPlaces();
             _compactSlots.Clear(); _columnPlaces = [];
+            // The rings are drawn for the off-peak state of now, whatever called for it, so the next change is seen against it.
+            OffPeakChanged();
             // For deferred work the old grid itself can dissolve. Capturing it here would synchronously
             // flush the layout that we just waited to get out of the way of.
             var outgoing = _compactDeferred && fade is null && Animates && SurfaceOnScreen && !_expanded && !_islandCovered

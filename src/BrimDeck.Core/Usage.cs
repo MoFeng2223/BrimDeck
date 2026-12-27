@@ -90,6 +90,20 @@ public sealed class ProviderSnapshot(ProviderId id)
     public IReadOnlyDictionary<string, ModelPrice>? ListedPrices { get; set; }
     // A shallow copy: setting a property of the copy leaves this snapshot as it was, but the two share their lists.
     public ProviderSnapshot Copy() => (ProviderSnapshot)MemberwiseClone();
+    // The time zone whose midnight BrimDeck counted the charges of the day from (New API's, ProviderScripts.NewApi). Null for the
+    // other sources, whose day is the service's.
+    public string? DayZone { get; set; }
+    // The snapshots as they hold in the time zone BrimDeck shows: charges of the day counted in another zone are left out until the
+    // next read.
+    public static IReadOnlyList<ProviderSnapshot> InZone(IReadOnlyList<ProviderSnapshot> snapshots)
+        => snapshots.All(snapshot => snapshot.InZone() == snapshot) ? snapshots : [.. snapshots.Select(snapshot => snapshot.InZone())];
+    internal ProviderSnapshot InZone()
+    {
+        if (DayZone is null || DayZone == DeckTime.Zone.Id) return this;
+        var copy = Copy();
+        copy.Metrics = [.. Metrics.Where(metric => metric.Id != "today")]; copy.DayZone = null;
+        return copy;
+    }
 }
 
 public static class JsonValue

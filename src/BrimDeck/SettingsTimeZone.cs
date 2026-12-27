@@ -20,9 +20,6 @@ public sealed partial class SettingsWindow
         return reading;
     }
 
-    // Off-peak hours are Windows' own; said beside them while the times are shown in another zone.
-    private static string WindowsZoneNote => DeckTime.Zone.Id == TimeZoneInfo.Local.Id ? "" : Loc.T("按 Windows 时区计算。", " In Windows' time zone.");
-
     private RowSpec TimeZoneRow()
     {
         string title = Loc.T("时区", "Time zone"), follow = Loc.T("跟随 Windows", "Follow Windows");
@@ -63,8 +60,8 @@ public sealed partial class SettingsWindow
                 return new(select, Show);
             }
         }.Words("时差", "时间不对", "当地时间", "local time", "UTC", "GMT")
-            .Help(Loc.T("时钟、日程、提醒、通知和用量统计按这里的时区显示。日程的时间不会换算：8:00 的日程换时区后仍是 8:00。\n计划页的历法、节日和每周第一天默认跟随这里的时区。\n天气仍按城市的当地时间显示；AI 工具的低峰时间和主题的昼夜切换仍按 Windows 的时区。",
-                "The clock, events, reminders, notices and usage statistics are shown in this time zone. Events are not converted: one at 8:00 stays at 8:00 in the new zone.\nThe planner’s calendar, holidays and first day of the week follow it unless chosen there.\nWeather stays in the city’s own time; AI tools’ off-peak hours and a theme’s day and night stay in Windows’ time zone."));
+            .Help(Loc.T("时钟、计划、通知、剪贴板、用量统计、低峰时间和主题的昼夜切换，都使用这里选择的时区。\n天气不受影响，始终使用城市的当地时间。\n更改时区后，在 BrimDeck 中添加的日程时间不变，例如 8:00 的日程仍是 8:00。",
+                "The clock, planner, notices, clipboard, usage statistics, off-peak time, and a theme’s day and night all use the time zone chosen here.\nWeather is not affected and always uses the city’s local time.\nAfter a change, events added in BrimDeck keep their time: one at 8:00 stays at 8:00."));
     }
 
     private Action TimeZoneMenu(DropDownButton select, TimeZoneList list, string follow, Action<string> choose)

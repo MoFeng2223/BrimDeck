@@ -101,16 +101,18 @@ public static class WeatherClock
             ? info.GetUtcOffset(instant) : TimeSpan.FromHours(Geo.UtcOffsetHours(city, instant));
 
     // 城市当地此刻；优先按快照保存的 IANA 时区解析（夏令时随之切换），拿不到时区才退回按经度估算的固定偏移。
-    public static DateTimeOffset Now(WeatherSnapshot s)
+    public static DateTimeOffset Now(WeatherSnapshot s) => At(s, DateTimeOffset.UtcNow);
+    // 某一时刻的城市当地时间，按那一刻的偏移换算：此刻与该时刻之间切换夏令时的，两者偏移不同。
+    public static DateTimeOffset At(WeatherSnapshot s, DateTimeOffset instant)
     {
         if (!string.IsNullOrWhiteSpace(s.TimeZoneId)
             && TimeZoneInfo.TryFindSystemTimeZoneById(s.TimeZoneId, out var zone))
-            return TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone);
+            return TimeZoneInfo.ConvertTime(instant, zone);
         if (s.UtcOffsetMinutes is > -1440 and < 1440)
         {
-            try { return DateTimeOffset.Now.ToOffset(TimeSpan.FromMinutes(s.UtcOffsetMinutes)); } catch { }
+            try { return instant.ToOffset(TimeSpan.FromMinutes(s.UtcOffsetMinutes)); } catch { }
         }
-        return DateTimeOffset.Now;
+        return instant.ToLocalTime();
     }
 
     // 分钟降水的时间戳 → 绝对时刻。和风 fxTime 自带 +08:00；Open-Meteo time 是城市当地时间、不带偏移，

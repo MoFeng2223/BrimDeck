@@ -45,8 +45,10 @@ public static class WeatherSecrets
 public sealed record ProviderTestResult(ProviderSnapshot Snapshot, double Seconds, IReadOnlyList<string> Logs);
 
 // secrets gives the sign-ins kept for all rows, which the Volcengine Ark and BytePlus ModelArk rows also read with.
-internal sealed class ScriptSession(HttpClient http, AppEntry entry, string secret, DateTimeOffset now, CancellationToken cancellation, string? memory = null, IProviderSecrets? secrets = null, Func<DateTimeOffset>? clock = null)
+internal sealed class ScriptSession(HttpClient http, AppEntry entry, string secret, DateTimeOffset now, CancellationToken cancellation, string? memory = null, IProviderSecrets? secrets = null, Func<DateTimeOffset>? clock = null, TimeZoneInfo? zone = null)
 {
+    // One zone for the whole read, also when another is chosen meanwhile.
+    private readonly TimeZoneInfo _zone = zone ?? DeckTime.Zone;
     private readonly ConcurrentQueue<string> _logs = new();
     private readonly ConcurrentQueue<int> _statuses = new();
     private readonly SemaphoreSlim _requests = new(4);
@@ -86,12 +88,15 @@ internal sealed class ScriptSession(HttpClient http, AppEntry entry, string secr
             options.Constraints.PromiseTimeout = TimeSpan.FromSeconds(10);
             options.Interop.AllowGetType = false; options.Interop.AllowSystemReflection = false; options.Interop.AllowWrite = false;
             options.Host.StringCompilationAllowed = false;
+            options.LocalTimeZone(_zone);
         });
         engine.SetValue("__request", new Func<string, string, Task<string>>(SendAsync));
         engine.SetValue("__log", new Action<string>(value => { if (_logs.Count < 30) _logs.Enqueue(Redact(value)); }));
         // Only primitives and native JS objects cross the boundary, never HTTP responses or other CLR objects.
         using var remembered = memory is null ? null : JsonDocument.Parse(memory);
-        var context = JsonSerializer.Serialize(new { site = entry.Site, secrets = new { key = secret }, now = now.ToString("O"), language = Loc.Language, memory = remembered?.RootElement });
+        // The time, and the moment its day began, in the time zone BrimDeck shows.
+        DateTimeOffset here = TimeZoneInfo.ConvertTime(now, _zone), today = DeckTime.Moment(here.Date, _zone);
+        var context = JsonSerializer.Serialize(new { site = entry.Site, secrets = new { key = secret }, now = here.ToString("O"), today = today.ToString("O"), language = Loc.Language, memory = remembered?.RootElement });
         var script = entry.QuotaSource == ProviderId.Custom ? entry.Script : ProviderScripts.For(entry.QuotaSource);
         if (string.IsNullOrWhiteSpace(script)) throw new InvalidDataException(Loc.T("请填写 fetchUsage(ctx) 函数。", "Write a fetchUsage(ctx) function."));
         if (script.Length > 128_000) throw new InvalidDataException(Loc.T("脚本最多为 128,000 个字符。", "A script can have at most 128,000 characters."));
@@ -514,9 +519,9 @@ public sealed class ConfiguredProviders : IDisposable
             await _parallel.WaitAsync(ct);
             try
             {
-                var now = _clock(); var timer = Stopwatch.StartNew();
+                var now = _clock(); var timer = Stopwatch.StartNew(); var zone = DeckTime.Zone;
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct); deadline.CancelAfter(TimeSpan.FromSeconds(10));
-                var session = new ScriptSession(_http, entry, secret, now, deadline.Token, _memory.GetValueOrDefault(requestKey), _secrets, _clock);
+                var session = new ScriptSession(_http, entry, secret, now, deadline.Token, _memory.GetValueOrDefault(requestKey), _secrets, _clock, zone);
                 ProviderSnapshot snapshot = new(entry.QuotaSource) { Configurations = [entry.ConfigurationKey], Source = ProviderCatalog.Name(entry.QuotaSource) };
                 try
                 {
@@ -536,6 +541,7 @@ public sealed class ConfiguredProviders : IDisposable
                     var result = await Task.Run(session.RunAsync, deadline.Token);
                     snapshot.Metrics = result.Metrics; snapshot.Plan = result.Plan; snapshot.Scope = result.Scope;
                     snapshot.Details = result.Details; snapshot.QuotaTime = now; snapshot.LiveQuota = true;
+                    if (entry.QuotaSource == ProviderId.NewApi) snapshot.DayZone = zone.Id;
                     if (result.Source.Length > 0) snapshot.Source = result.Source;
                     // Warnings follow the state after the separator the settings test reads back (SettingsProviders).
                     snapshot.StatusLabel = Loc.T("已连接", "Connected");
@@ -547,7 +553,7 @@ public sealed class ConfiguredProviders : IDisposable
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
                 catch (Exception ex)
                 {
-                    if (_lastGood.TryGetValue(requestKey, out var previous)) snapshot = Clone(previous);
+                    if (_lastGood.TryGetValue(requestKey, out var previous)) snapshot = Clone(previous).InZone();
                     snapshot.Configurations = [entry.ConfigurationKey]; snapshot.LiveQuota = false; snapshot.IsStale = snapshot.Metrics.Count > 0;
                     var code = session.FailureStatus;
                     snapshot.StatusLabel = ex is ProviderReadException read ? read.Label : code switch
@@ -578,7 +584,7 @@ public sealed class ConfiguredProviders : IDisposable
     }
     private static ProviderSnapshot Clone(ProviderSnapshot source) => new(source.Id)
     { Metrics = source.Metrics.ToList(), Plan = source.Plan, Scope = source.Scope, Details = new(source.Details), QuotaTime = source.QuotaTime,
-        LiveQuota = source.LiveQuota, Source = source.Source, Status = source.Status, StatusLabel = source.StatusLabel, Configurations = [.. source.Configurations], IsStale = source.IsStale };
+        LiveQuota = source.LiveQuota, Source = source.Source, Status = source.Status, StatusLabel = source.StatusLabel, Configurations = [.. source.Configurations], IsStale = source.IsStale, DayZone = source.DayZone };
     public void Dispose() { if (_ownsHttp) _http.Dispose(); }
     private sealed class ProviderReadException(string label, string message) : Exception(message) { public string Label { get; } = label; }
 }

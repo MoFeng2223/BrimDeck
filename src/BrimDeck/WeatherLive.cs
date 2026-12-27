@@ -453,7 +453,7 @@ internal sealed class WeatherLive
                 {
                     var view = new WeatherSnapshot
                     {
-                        Name = city.Name, FetchedAt = warningFetchedAt, TimeZoneId = part.TimeZone ?? city.TimeZoneId ?? "", UtcOffsetMinutes = (int)Math.Round(Geo.UtcOffsetHours(city) * 60),
+                        Name = city.Name, FetchedAt = warningFetchedAt, TimeZoneId = part.TimeZone ?? WeatherData.ZoneOf(city, _selection.Source, _selection.City is null) ?? "", UtcOffsetMinutes = (int)Math.Round(Geo.UtcOffsetHours(city) * 60),
                         Current = part.Current ?? new(), Minutes = [.. part.Minutes ?? []], MinuteSummary = part.MinuteSummary ?? "", Warnings = [.. part.Warnings ?? []],
                         Sources = sources
                     };

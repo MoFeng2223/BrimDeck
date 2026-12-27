@@ -367,9 +367,10 @@ public sealed class AppEntry
     [JsonIgnore] public string Theme => ThemeColor.Length > 0 ? ThemeColor : AppPresets.ThemeColor(QuotaSource);
     [JsonIgnore] public string Warning => WarningColor.Length > 0 ? WarningColor : AppPresets.WarningColor;
     [JsonIgnore] public string Critical => CriticalColor.Length > 0 ? CriticalColor : AppPresets.CriticalColor;
-    // Daily off-peak periods in local time. Inside one, the panel draws this row's quotas in the off-peak colors: below the
-    // warning level in OffPeakColor, and at the warning and critical levels in OffPeakWarningColor and OffPeakCriticalColor.
-    // Each one left unchosen keeps the row's usual color for that level. Empty periods mean no off-peak time.
+    // Daily off-peak periods in the time zone BrimDeck shows (DeckTime). Inside one, the panel draws this row's quotas in the
+    // off-peak colors: below the warning level in OffPeakColor, and at the warning and critical levels in OffPeakWarningColor
+    // and OffPeakCriticalColor. Each one left unchosen keeps the row's usual color for that level. Empty periods mean no
+    // off-peak time.
     public List<OffPeakPeriod> OffPeak { get; set; } = [];
     public string OffPeakColor { get; set; } = "";
     public string OffPeakWarningColor { get; set; } = "";
@@ -388,11 +389,15 @@ public sealed class AppEntry
     // Display priority for quota groups in the expanded panel (group names in preferred order).
     public List<string> QuotaGroupOrder { get; set; } = [];
     public Dictionary<string, decimal> QuotaTargets { get; set; } = [];
-    public bool IsOffPeak(DateTime local) => OffPeak?.Any(period => period.Contains(local)) == true;
+    // Whether it is off-peak at a moment, by the clock of the time zone BrimDeck shows.
+    public bool IsOffPeak(DateTimeOffset moment) => IsOffPeak(moment.Wall());
+    // The moment this row next enters or leaves its off-peak time; null when it never does.
+    public DateTimeOffset? NextOffPeakChange(DateTimeOffset moment) => DeckTime.NextChange(moment, IsOffPeak, NextOffPeakChange);
+    internal bool IsOffPeak(DateTime local) => OffPeak?.Any(period => period.Contains(local)) == true;
     // The next minute at which this row enters or leaves its off-peak time; null without periods, or when the state never
     // changes in the week ahead. The state changes only at a period's start or end, or at midnight where the day changes, so
     // the first of those that flips it is taken.
-    public DateTime? NextOffPeakChange(DateTime local)
+    internal DateTime? NextOffPeakChange(DateTime local)
     {
         if (OffPeak is not { Count: > 0 }) return null;
         bool now = IsOffPeak(local);
@@ -573,8 +578,8 @@ public sealed class DeckSettings
     // What the user changed under each panel theme, by theme id (see ThemeChoices); the theme in use keeps its choices in the
     // ordinary settings, and they are saved here when another theme is chosen.
     public Dictionary<string, ThemeChoices> ThemeChoices { get; set; } = [];
-    // When a theme with a night look shows its day look: "HH:mm-HH:mm" local time, "system" to follow Windows' dark and light
-    // mode, or empty for the theme's own choice (PanelThemes.DaylightModeOf).
+    // When a theme with a night look shows its day look: "HH:mm-HH:mm" in the time zone BrimDeck shows, "system" to follow
+    // Windows' dark and light mode, or empty for the theme's own choice (PanelThemes.DaylightModeOf).
     public string ThemeDaylight { get; set; } = "";
     // A first start replaces the default with the Windows display language (SettingsStore.Load); files saved before
     // English existed are Chinese (SettingsMigrations).

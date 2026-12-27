@@ -40,7 +40,7 @@ public sealed class PanelThemeDaylight
 {
     // "clock" (or empty): by Day and Night below. "system": the night look while Windows apps use dark mode.
     public string Mode { get; set; } = "";
-    // When the day and the night begin, as "HH:mm" local time.
+    // When the day and the night begin, as "HH:mm" in the time zone BrimDeck shows (DeckTime).
     public string Day { get; set; } = "";
     public string Night { get; set; } = "";
     // How long the dusk look shows before the night, 15 to 180 minutes; 60 when not given.

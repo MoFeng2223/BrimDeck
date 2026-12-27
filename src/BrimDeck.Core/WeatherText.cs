@@ -282,8 +282,9 @@ public static class WeatherText
         };
     }
 
-    // Concise lifecycle status label for a warning: Upcoming / ExpiringSoon / Active expiry clock.
-    public static string WarningStatusText(WarningItem warning, DateTimeOffset now)
+    // Concise lifecycle status label for a warning: Upcoming / ExpiringSoon / Active expiry clock, which is
+    // the local time of the snapshot's city (WeatherClock).
+    public static string WarningStatusText(WarningItem warning, WeatherSnapshot snapshot, DateTimeOffset now)
     {
         if (warning.EffectiveAt is { } eff && eff > now)
         {
@@ -304,8 +305,8 @@ public static class WeatherText
                 int mins = Math.Max(1, (int)Math.Ceiling(left.TotalMinutes));
                 return Loc.T($"{mins} 分钟后解除", $"Ends in {mins}m");
             }
-            var local = exp.ToOffset(now.Offset).DateTime;
-            string when = local.Date == now.DateTime.Date ? Clock(local) : local.ToString("M/d ", CultureInfo.InvariantCulture) + Clock(local);
+            var local = WeatherClock.At(snapshot, exp).DateTime;
+            string when = local.Date == WeatherClock.At(snapshot, now).Date ? Clock(local) : local.ToString("M/d ", CultureInfo.InvariantCulture) + Clock(local);
             return Loc.T($"有效至 {when}", $"Until {when}");
         }
         return "";

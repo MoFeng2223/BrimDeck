@@ -23,6 +23,7 @@ static class TimeZoneTests
             Setting(check);
             Times(check);
             Days(check);
+            Hours(check);
             LastSeen(root, check);
             Words(check);
             Planner(Path.Combine(root, "agenda-zone"), check);
@@ -71,6 +72,43 @@ static class TimeZoneTests
         check("Time zone: usage by day and today's traffic are split at the chosen zone's midnight",
             tokyo is [1, 1] && Count() is [2, 0] && today
             && TrafficPeriods.Start(TrafficPeriod.Today, Evening.AddHours(1)) == new DateTimeOffset(2026, 12, 23, 0, 0, 0, TimeSpan.FromHours(-10)));
+    }
+
+    // Off-peak hours and a theme's day and night go by the chosen zone's clock; the next change is a moment, whatever Windows' zone.
+    private static void Hours(Action<string, bool> check)
+    {
+        var app = new AppEntry { OffPeak = [new OffPeakPeriod { Start = 0, End = 5 * 60 }] };
+        var theme = new PanelThemeFile { Night = new PanelThemeFile(), Daylight = new PanelThemeDaylight { Day = "04:00", Night = "18:00" } };
+        DeckTime.Use(Tokyo);
+        bool tokyo = !app.IsOffPeak(Evening) && app.NextOffPeakChange(Evening) == Evening.AddMinutes(30)
+            && PanelThemes.LookAt(theme, Evening, true) == DaylightLook.Night && PanelThemes.NextDaylightChange(theme, Evening) == Evening.AddHours(4.5);
+        DeckTime.Use(Hawaii);
+        bool hawaii = app.IsOffPeak(Evening) && app.NextOffPeakChange(Evening) == Evening.AddMinutes(30)
+            && PanelThemes.LookAt(theme, Evening, true) == DaylightLook.Day && PanelThemes.NextDaylightChange(theme, Evening) == Evening.AddHours(13.5);
+        check("Time zone: off-peak hours and a theme's day and night go by the chosen zone, and their next change is the right moment", tokyo && hawaii
+            && new AppEntry().NextOffPeakChange(Evening) is null && PanelThemes.NextDaylightChange(new PanelThemeFile(), Evening) is null);
+
+        // In the Pacific zone 01:30 of 1 November 2026 comes at 08:30 and again at 09:30 UTC, the clocks being set back at 09:00;
+        // 02:30 of 8 March does not come, the clocks being set forward at 10:00 UTC.
+        DeckTime.Use(Pacific);
+        bool Changes(int start, int end, DateTimeOffset[] changes)
+        {
+            var row = new AppEntry { OffPeak = [new OffPeakPeriod { Start = start, End = end }] };
+            var night = new PanelThemeFile { Night = new PanelThemeFile(), Daylight = new PanelThemeDaylight { Day = OffPeakPeriod.Format(end), Night = OffPeakPeriod.Format(start) } };
+            var at = changes[0].AddMinutes(-20);
+            foreach (var change in changes)
+            {
+                if (row.NextOffPeakChange(at) != change || PanelThemes.NextDaylightChange(night, at) != change) return false;
+                // It changes at that moment and not before.
+                if (row.IsOffPeak(change) == row.IsOffPeak(change.AddTicks(-1)) || PanelThemes.LookAt(night, change, true) == PanelThemes.LookAt(night, change.AddTicks(-1), true)) return false;
+                at = change;
+            }
+            return true;
+        }
+        static DateTimeOffset Utc(int month, int day, int hour, int minute) => new(2026, month, day, hour, minute, 0, TimeSpan.Zero);
+        check("Time zone: where the clocks are set back or forward, each change is given at the moment it takes place",
+            Changes(90, 7 * 60, [Utc(11, 1, 8, 30), Utc(11, 1, 9, 0), Utc(11, 1, 9, 30), Utc(11, 1, 15, 0)])
+            && Changes(150, 7 * 60, [Utc(3, 8, 10, 0), Utc(3, 8, 14, 0)]));
     }
 
     // In Cuba midnight of 1 November 2026 comes twice: at 04:00 and 05:00 UTC.

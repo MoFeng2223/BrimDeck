@@ -107,12 +107,12 @@ internal static class WeatherNotices
     internal static void Check(App app, City city, WeatherSnapshot snapshot)
     {
         if (!Shown(app, city)) return;
-        if (snapshot.Sources.ContainsKey(nameof(WeatherDomain.Warning))) PostWarnings(app, city, snapshot.Warnings, snapshot.FetchedAt);
+        if (snapshot.Sources.ContainsKey(nameof(WeatherDomain.Warning))) PostWarnings(app, city, snapshot);
         CheckRain(app, city, snapshot);
     }
 
     // A warning is given once (Record); those in force when the place is first looked at are taken as known.
-    internal static void PostWarnings(App app, City city, IEnumerable<WarningItem> warnings, DateTimeOffset? fetchedAt = null)
+    private static void PostWarnings(App app, City city, WeatherSnapshot snapshot)
     {
         if (!app.Settings.NoticesEnabled || !app.Settings.Weather.Warnings || !Shown(app, city)) return;
         var now = DateTimeOffset.Now;
@@ -126,12 +126,12 @@ internal static class WeatherNotices
             var record = AlertedLocked();
             bool first = record.Places.Add(site);
             bool changed = first;
-            foreach (var warning in WeatherText.Active(warnings, now, fetchedAt))
+            foreach (var warning in WeatherText.Active(snapshot.Warnings, now, snapshot.FetchedAt))
             {
                 var seen = WeatherAlerted.See(record.Warnings, record.WarningTones, site, warning, now, out bool mutated);
                 if (mutated) changed = true;
                 if (seen != WarningSeen.New || first) continue;
-                pending.Add(BuildWarningNotice(site, city, warning, now));
+                pending.Add(BuildWarningNotice(site, city, warning, snapshot, now));
             }
             if (changed) jsonToWrite = SnapshotJsonLocked(record, now);
         }
@@ -144,7 +144,7 @@ internal static class WeatherNotices
         else Emit();
     }
 
-    internal static NoticeInput BuildWarningNotice(string site, City city, WarningItem warning, DateTimeOffset now)
+    internal static NoticeInput BuildWarningNotice(string site, City city, WarningItem warning, WeatherSnapshot snapshot, DateTimeOffset now)
     {
         string identity = WeatherAlerted.Key(site, warning);
         var key = "weather:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(identity)));
@@ -154,16 +154,16 @@ internal static class WeatherNotices
             Origin = NoticeOrigin.Internal, AppKey = AppKey, AppName = Loc.T("天气", "Weather"),
             IconRef = NoticeMarks.WarningRef(tone),
             InstanceKey = key, EventId = $"{key}:{(int)tone}",
-            Title = WeatherText.WarningName(warning), Body = BuildNoticeBody(warning, now), Context = City.NoticePlaceOf(city.Name),
+            Title = WeatherText.WarningName(warning), Body = BuildNoticeBody(warning, snapshot, now), Context = City.NoticePlaceOf(city.Name),
             Category = NoticeCategory.Warning, Level = NoticeLevel.Glow, CreatedAt = now,
             Glow = Swatch(tone), Ink = Ink(tone)
         };
     }
 
-    private static string BuildNoticeBody(WarningItem warning, DateTimeOffset now)
+    private static string BuildNoticeBody(WarningItem warning, WeatherSnapshot snapshot, DateTimeOffset now)
     {
         var parts = new List<string>(3);
-        string status = WeatherText.WarningStatusText(warning, now);
+        string status = WeatherText.WarningStatusText(warning, snapshot, now);
         if (status.Length > 0) parts.Add(status);
         string text = (warning.Text ?? "").Trim();
         if (text.Length > 0) parts.Add(text);

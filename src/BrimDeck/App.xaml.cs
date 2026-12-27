@@ -502,7 +502,9 @@ public partial class App : Application
         // The statistics' days begin at another midnight in another time zone, so the data is read again for it too.
         UseZone(settings);
         bool zoneChanged = TimeZoneChanged();
-        PanelTheme.Use(settings);
+        var before = PanelTheme.Current;
+        // Another zone can bring the theme's other look, which carries a preset clock gradient over as the hour itself does.
+        if (PanelTheme.Use(settings) && zoneChanged && before.Id == PanelTheme.Current.Id && !PanelTheme.HighContrast) PanelThemes.CarryGradient(before, PanelTheme.Current, settings);
         ScheduleDaylight();
         AssignDisplays();
         ClipboardSync.Apply();
@@ -557,7 +559,8 @@ public partial class App : Application
     }
     // Makes the chosen panel theme current (reading the theme folder again when asked) and repaints every panel if it changed.
     // When Windows switches "system" between dark and light, a preset clock gradient carries over as it does when a theme is chosen.
-    internal void ApplyPanelTheme(bool reload = false, bool systemChanged = false)
+    // everyPanel: the panels take their settings again even if the theme stays as it is.
+    internal void ApplyPanelTheme(bool reload = false, bool systemChanged = false, bool everyPanel = false)
     {
         var previous = PanelTheme.Current;
         bool wasHigh = PanelTheme.HighContrast;
@@ -565,11 +568,12 @@ public partial class App : Application
         // A panel that shows another profile has a look of its own, which changes on its own.
         var own = Decks.Where(deck => deck.UseLook(reload, systemChanged)).ToList();
         ScheduleDaylight();
-        if (!changed && own.Count == 0) return;
+        if (!changed && own.Count == 0 && !everyPanel) return;
         // Into or out of high contrast the theme itself has not changed, so the clock's gradient stays as the user left it.
         if (changed && systemChanged && !wasHigh && !PanelTheme.HighContrast && PanelThemes.CarryGradient(previous, PanelTheme.Current, Settings)) QueueSave();
-        foreach (var deck in Decks.ToList()) if (changed || own.Contains(deck)) deck.ApplySettings();
+        foreach (var deck in Decks.ToList()) if (everyPanel || changed || own.Contains(deck)) deck.ApplySettings();
         if (changed && !reload) _settingsWindow?.PanelThemeChanged();
+        else if (everyPanel) _settingsWindow?.SettingsChanged();
     }
     // The themes folder was read again, away from the UI thread.
     internal void ThemesRead(IReadOnlyList<PanelThemeInfo> themes)
@@ -591,7 +595,7 @@ public partial class App : Application
             _daylight = new DispatcherTimer(DispatcherPriority.Background);
             _daylight.Tick += (_, _) => { _daylight.Stop(); if (!Exiting) ApplyPanelTheme(systemChanged: true); };
         }
-        var wait = next - DateTime.Now;
+        var wait = next - DateTimeOffset.UtcNow;
         _daylight.Interval = TimeSpan.FromMilliseconds(Math.Clamp(wait.TotalMilliseconds + 500, 1000, TimeSpan.FromMinutes(10).TotalMilliseconds));
         _daylight.Stop(); _daylight.Start();
     }

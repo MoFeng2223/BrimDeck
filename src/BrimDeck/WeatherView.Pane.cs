@@ -19,7 +19,7 @@ internal sealed partial class WeatherView
         var now = Now(s);
         var warnings = WeatherText.Active(s.Warnings, now, s.FetchedAt);
         if (_warning is int && warnings.Length > 0)
-            return BuildWarningPane(warnings, now, () => { _warning = null; Show(force: true); });
+            return BuildWarningPane(s, warnings, now, () => { _warning = null; Show(force: true); });
         _warning = null;
         var grid = new ClipGrid { ClipToBounds = false };
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(HeadHeight) });
@@ -237,7 +237,7 @@ internal sealed partial class WeatherView
 
     private string? _pendingWarningFocus;
 
-    private FrameworkElement BuildWarningPane(WarningItem[] warnings, DateTimeOffset now, Action onBack)
+    private FrameworkElement BuildWarningPane(WeatherSnapshot s, WarningItem[] warnings, DateTimeOffset now, Action onBack)
     {
         var grid = new ClipGrid { ClipToBounds = false };
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(HeadHeight) });
@@ -245,7 +245,7 @@ internal sealed partial class WeatherView
         int index = Math.Clamp(_warning ?? 0, 0, warnings.Length - 1);
         _warning = index;
         grid.Children.Add(WarningHead(warnings, index, onBack));
-        var text = WarningText(warnings[index], now);
+        var text = WarningText(s, warnings[index], now);
         text.Margin = new Thickness(0, 8, 0, 0);
         Grid.SetRow(text, 1); grid.Children.Add(text);
         grid.PreviewKeyDown += (_, e) =>
@@ -355,7 +355,7 @@ internal sealed partial class WeatherView
     }
 
     // The warning's name + status pill, issuer/issued-at metadata, full text paragraphs, and a highlighted defense guidance card.
-    private FrameworkElement WarningText(WarningItem warning, DateTimeOffset now)
+    private FrameworkElement WarningText(WeatherSnapshot s, WarningItem warning, DateTimeOffset now)
     {
         var tone = WeatherText.Tone(warning);
         string toneHex = ToneColor(tone);
@@ -366,7 +366,7 @@ internal sealed partial class WeatherView
         var nameBlock = Words(WeatherText.WarningName(warning), 15, 22, toneHex, FontWeights.SemiBold, wrap: true);
         nameBlock.Margin = new Thickness(0, 0, 8, 0);
         titleRow.Children.Add(nameBlock);
-        string status = WeatherText.WarningStatusText(warning, now);
+        string status = WeatherText.WarningStatusText(warning, s, now);
         if (status.Length > 0)
         {
             var pill = new SmoothBorder
@@ -385,7 +385,7 @@ internal sealed partial class WeatherView
         if (!string.IsNullOrWhiteSpace(warning.Sender)) line.Add(warning.Sender.Trim());
         if (warning.IssuedAt is { } issued)
         {
-            var local = issued.ToOffset(now.Offset).DateTime;
+            var local = WeatherClock.At(s, issued).DateTime;
             string day = local.Date == now.Date ? Loc.T("今天", "today") : local.Date == now.Date.AddDays(-1) ? Loc.T("昨天", "yesterday") : local.ToString(Loc.IsEnglish ? "MMM d" : "M月d日", CultureInfo.InvariantCulture);
             line.Add(Loc.T($"{day} {WeatherText.Clock(local)} 发布", $"Issued {day} at {WeatherText.Clock(local)}"));
         }

@@ -59,6 +59,8 @@ internal static class WeatherPreviewChecks
             if (WeatherLive.ForPreview(key with { City = null }) is not null)
                 throw new InvalidOperationException("The current location moved to another city but kept the old city's reading.");
 
+            VerifyWarningNoticeZone();
+            Console.WriteLine("PASS: a warning's notice gives its end in the city's local time.");
             CheckForecast();
             CheckDotMatrixCompactAndTransparency(pngOut);
             CheckDotMatrixGlobalTerrains(pngOut);
@@ -165,6 +167,7 @@ internal static class WeatherPreviewChecks
             var deck = (MainWindow)RuntimeHelpers.GetUninitializedObject(typeof(MainWindow));
             SetField(deck, "_app", app);
             SetField(deck, "_ownLook", look);
+            SetField(deck, "_host", RuntimeHelpers.GetUninitializedObject(typeof(BrimDeck.Native.WindowsHost)));
 
             var view = new WeatherView(app, deck) { Clock = () => now };
             var header = PanelHeader.ForPanel(c.H);
@@ -370,6 +373,28 @@ internal static class WeatherPreviewChecks
         using var fs = File.Create(path);
         enc.Save(fs);
         Console.WriteLine($"SAVED {path} ({rtb.PixelWidth}x{rtb.PixelHeight})");
+    }
+
+    // The end of a warning in its notice is the city's local time, for a city east and one west of this PC.
+    private static void VerifyWarningNoticeZone()
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow, ends = now.AddHours(5);
+        foreach (var id in new[] { "Asia/Tokyo", "America/New_York" })
+        {
+            var zone = TimeZoneInfo.FindSystemTimeZoneById(id); var city = new City(id, 0, 0);
+            var warning = new WarningItem { Id = "zone", Type = "大风", Level = "yellow", ExpireTime = ends };
+            string said = WeatherNotices.BuildWarningNotice("zone", city, warning, new WeatherSnapshot { TimeZoneId = id }, now).Body ?? "";
+            string expected = WeatherText.Clock(TimeZoneInfo.ConvertTime(ends, zone).DateTime);
+            if (!said.Contains(expected, StringComparison.Ordinal)) throw new InvalidOperationException($"The warning notice for {id} says \"{said}\", not {expected}");
+        }
+        // Warnings read alone do not name the zone: it is that of the place's last whole reading.
+        var place = new City("New York", 40.71, -74.01) { CountryCode = "US" };
+        string key = WeatherData.CacheKey(place, "nws");
+        if (WeatherData.ZoneOf(place, "nws", false) is not null) throw new InvalidOperationException("A place never read has a time zone.");
+        Directory.CreateDirectory(WeatherFiles.Snapshots);
+        File.WriteAllText(Path.Combine(WeatherFiles.Snapshots, WeatherFiles.Name(key, ".json")), JsonSerializer.Serialize(new { Key = key, Value = new WeatherSnapshot { TimeZoneId = "America/New_York", FetchedAt = now } }));
+        if (WeatherData.ZoneOf(place, "nws", false) != "America/New_York" || WeatherData.ZoneOf(place with { TimeZoneId = "America/Detroit" }, "nws", false) != "America/Detroit")
+            throw new InvalidOperationException("The warnings' time zone is not the place's own, or that of its last whole reading.");
     }
 
     private static void VerifyWarningReaderAndLiveDigest()

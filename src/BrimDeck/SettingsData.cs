@@ -183,7 +183,7 @@ public sealed partial class SettingsWindow
                 {
                     existingSize = Math.Max(0, FolderSize(to, names));
                     string settings = Path.Combine(to, "settings.json");
-                    if (part is null && File.Exists(settings)) saved = File.GetLastWriteTime(settings);
+                    if (part is null && File.Exists(settings)) saved = new DateTimeOffset(File.GetLastWriteTimeUtc(settings)).Wall();
                 }
             }
         }

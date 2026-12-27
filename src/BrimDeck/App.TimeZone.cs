@@ -38,7 +38,8 @@ public partial class App
         // The zone held is made anew from the data just read.
         UseZone(Settings);
         if (!TimeZoneChanged()) return;
-        foreach (var deck in Decks.ToList()) deck.ApplySettings();
+        // The theme's day and night go by the zone too.
+        ApplyPanelTheme(systemChanged: true, everyPanel: true);
         _ = Deck.RefreshAutomaticallyAsync(queueIfBusy: true);
     });
     private void ClockWoke(object sender, Microsoft.Win32.PowerModeChangedEventArgs e) { if (e.Mode == Microsoft.Win32.PowerModes.Resume) ClockMoved(sender, e); }
@@ -50,6 +51,7 @@ public partial class App
         _zone = DeckTime.Zone.Id;
         Agenda.ZoneChanged();
         Notices.TimeZoneChanged();
+        foreach (var deck in Decks.ToList()) deck.TimeZoneChanged();
         return true;
     }
 }

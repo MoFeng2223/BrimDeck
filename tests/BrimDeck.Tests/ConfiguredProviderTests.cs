@@ -302,7 +302,68 @@ internal static class ConfiguredProviderTests
             && !customErr.LiveQuota && !customErr.Status.Contains("fixture-key-a")
             && !customLoop.Snapshot.LiveQuota && customLoop.Seconds < 12 && !customRedirect.LiveQuota);
 
-        await RelayStations(check);
+        await NewApiDay(check);
+        // Its times are written in China's.
+        DeckTime.Use("China Standard Time");
+        try { await RelayStations(check); } finally { DeckTime.Use(""); }
+    }
+
+    // New API's charges of the day are counted here, from midnight in the chosen time zone.
+    private static async Task NewApiDay(Action<string, bool> check)
+    {
+        // 23:30 on 23 December in Tokyo, 04:30 the same day in Hawaii.
+        var now = new DateTimeOffset(2026, 12, 23, 14, 30, 0, TimeSpan.Zero);
+        var entry = new AppEntry { QuotaSource = ProviderId.NewApi, Site = "https://day.test", SecretRevision = Guid.NewGuid() };
+        var secrets = new MemorySecrets(); secrets.Write(entry.InstanceId, "day-key");
+        using var handler = new Handler(); using var http = new HttpClient(handler);
+        using var providers = new ConfiguredProviders(secrets, http, () => now);
+        bool down = false; string logs = "";
+        void Charged(params (DateTimeOffset At, int Quota)[] rows) => logs = "{\"success\":true,\"data\":[" + string.Join(",", rows.Select(row => $$"""{"type":2,"quota":{{row.Quota}},"created_at":{{row.At.ToUnixTimeSeconds()}}}""")) + "]}";
+        handler.Respond = req => down ? new HttpResponseMessage(HttpStatusCode.InternalServerError) { Content = new StringContent("") } : req.RequestUri!.AbsolutePath switch
+        {
+            "/api/usage/token/" => Reply("""{"code":true,"data":{"total_granted":0,"total_used":2000000,"total_available":0,"unlimited_quota":true,"expires_at":0}}"""),
+            "/api/status" => Reply("""{"success":true,"data":{"quota_per_unit":500000,"quota_display_type":"USD"}}"""),
+            "/api/log/token" => Reply(logs),
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("") }
+        };
+        async Task<decimal?> Today() => (await providers.TestAsync(entry)).Snapshot.Metrics.FirstOrDefault(metric => metric.Id == "today")?.Amount;
+        try
+        {
+            // An hour before Hawaii's midnight, which is 10:00 UTC, and at it; Tokyo's day began at 15:00 UTC the day before.
+            Charged((now.AddHours(-5.5), 500_000), (now.AddHours(-4.5), 250_000));
+            DeckTime.Use("Tokyo Standard Time");
+            decimal? tokyo = await Today();
+            // The base kept for Tokyo's day is not used for Hawaii's, nor is the amount itself once the station does not answer.
+            down = true; DeckTime.Use("Hawaiian Standard Time");
+            var stale = (await providers.TestAsync(entry)).Snapshot;
+            down = false;
+            decimal? hawaii = await Today();
+            down = true;
+            bool kept = await Today() == 0.5m;
+            check("New API's charges of the day start at the chosen zone's midnight, and another zone's are neither carried on nor shown when the station fails",
+                tokyo == 1.5m && stale.IsStale && stale.Metrics.Count > 0 && stale.Metrics.All(metric => metric.Id != "today") && hawaii == 0.5m && kept);
+
+            // Read for Hawaii's day, a reading shown once Tokyo is chosen has no charges of the day, also when it was chosen on the way.
+            down = false;
+            var respond = handler.Respond;
+            handler.Respond = req => { DeckTime.Use("Tokyo Standard Time"); return respond(req); };
+            now = now.AddDays(1);
+            Charged((now, 250_000));
+            var late = (await providers.TestAsync(entry)).Snapshot;
+            handler.Respond = respond;
+            DeckTime.Use("Hawaiian Standard Time");
+            IReadOnlyList<ProviderSnapshot> read = [late], same = ProviderSnapshot.InZone(read);
+            DeckTime.Use("Tokyo Standard Time");
+            check("New API's charges of the day are left out of a reading once another zone is chosen, and the rest of it stays",
+                ReferenceEquals(same, read) && late.Metrics.Any(metric => metric.Id == "today")
+                && ProviderSnapshot.InZone(read)[0] is { LiveQuota: true, Metrics.Count: > 0 } shown && shown.Metrics.All(metric => metric.Id != "today"));
+
+            // 1 November 2026 is 25 hours long in the Pacific zone: its midnight, 07:00 UTC, has another offset than its noon.
+            down = false; DeckTime.Use("Pacific Standard Time"); now = new DateTimeOffset(2026, 11, 1, 20, 0, 0, TimeSpan.Zero);
+            Charged((now.AddHours(-13.5), 500_000), (now.AddHours(-12.5), 250_000));
+            check("New API's day starts at the right midnight on a day the clocks change", await Today() == 0.5m);
+        }
+        finally { DeckTime.Use(""); }
     }
 
     private static async Task RelayStations(Action<string, bool> check)

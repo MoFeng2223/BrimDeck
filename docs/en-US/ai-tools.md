@@ -65,7 +65,7 @@ Click an app under Settings › AI usage › Apps to set:
 
 - **Target balance and targets**: for sources billed per API call (such as DeepSeek, New API and Sub2API), each balance or amount spent can have its own target, which counts as 100%: a balance is shown by what is left (with 100 as the target and 20 left, 80% is shown as used), spending by what is spent. The account balance's is "Target balance", 100 for a newly added app; each of the others has a "Target" row of its own and starts unset. The quota rings, the panel's bars, warning colors and notices all follow the targets; left empty, only the amount is shown.
 - **Ring shows**: choose which quotas this app's collapsed quota ring shows. With nested rings, choose the outer, middle and inner ring's quota; any ring can be set to None, and the others keep their places. A quota is never shown twice. By default the quotas fill the outer, middle and inner rings from the shortest period to the longest, with quotas without a period (such as tool calls) last: for GLM, 5 hours, the week and the tool calls. When one is missing, the ones after it move out. Each ring keeps its own quota, whichever is used more; the restore button of the setting goes back to this. Sources billed per API call can also show a gift balance, a key balance, today's spending and the like; the account balance comes first by default, and shares follow the targets above. With a single ring, a source with an account balance shows it by default, and other sources show their most used quota. While a quota has no data, its ring shows only its track. The ring style, whether to show what is used or what is left, and the letters are set under Quota rings on the AI usage page; with what is left chosen, the panel's bars and percentages and the quota notices show what is left too, while amounts such as balances and spending stay as they are. The same group chooses what is written beside the rings: the name, the quota label, the figure and the reset time. The figure is a percentage for a quota measured in shares, and the amount for a balance or a spend. With the ring style set to None, the collapsed row shows only these words.
-- **Off-peak time**: set it on a week of half-hour cells: off-peak in the theme color, peak in grey. Press and drag across cells to make them off-peak; start on an off-peak cell to make them peak again. Drag up or down to change several days at once, for example weekdays only, or the whole weekend. Times are this computer's local time. The line under the cells states the result, and "Clear" removes all off-peak time. Once set, off-peak time can have colors of its own: during it, the column's quota ring and progress bar use the off-peak colors.
+- **Off-peak time**: set it on a week of half-hour cells: off-peak in the theme color, peak in grey. Press and drag across cells to make them off-peak; start on an off-peak cell to make them peak again. Drag up or down to change several days at once, for example weekdays only, or the whole weekend. Times are in the time zone chosen under Settings › General › Region › Time zone, Windows' own by default. The line under the cells states the result, and "Clear" removes all off-peak time. Once set, off-peak time can have colors of its own: during it, the column's quota ring and progress bar use the off-peak colors.
 
 ## Usage in WSL
 
@@ -291,7 +291,7 @@ Enter an API key created on OpenRouter (starting with `sk-or-v1-`). Shows the ac
 
 ### New API
 
-Enter the site address and API key. Depending on the site and the key, shows the account balance or key balance, today's charges, and the running total of keys without a limit. Amounts are converted with the currency and exchange rate the site uses.
+Enter the site address and API key. Depending on the site and the key, shows the account balance or key balance, today's charges, and the running total of keys without a limit. Today's charges are counted from midnight in the chosen time zone (Settings › General › Region › Time zone, Windows' own by default). Amounts are converted with the currency and exchange rate the site uses.
 
 ### Sub2API
 
@@ -323,7 +323,8 @@ async function fetchUsage(ctx) {
 | `ctx.site`, `ctx.secrets.key` | The site address and API key you entered; empty strings when not filled in |
 | `ctx.http.get(url, options)`, `ctx.http.post(url, options)` | Sends a request. `options` may contain `headers`, `timeout` (milliseconds) and `body` (POST only). Returns `{ status, headers, text(), json() }`. The address must use HTTPS, by the same rules as the site address |
 | `ctx.log(text)` | Writes a log line shown by Test connection |
-| `ctx.language`, `ctx.now` | The interface language (`"zh-CN"` or `"en-US"`) and the time of this read |
+| `ctx.language` | The interface language (`"zh-CN"` or `"en-US"`) |
+| `ctx.now`, `ctx.today` | The time of this read and the midnight its day began at, both in the chosen time zone with its offset, such as `2026-12-27T00:00:00.0000000+08:00` |
 
 Each item of the returned array is one quota, shown in order:
 

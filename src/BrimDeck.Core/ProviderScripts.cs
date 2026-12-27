@@ -202,8 +202,9 @@ public static class ProviderScripts
           const data = body.data;
           if (typeof data.unlimited_quota !== "boolean" || typeof data.total_used !== "number") throw new Error(t("密钥额度字段缺失。", "The key's quota fields are missing."));
 
-          // Today is counted from local midnight, which is also what the station's web console uses.
-          const day = ctx.now.slice(0, 10), midnight = Date.parse(day + "T00:00:00" + ctx.now.slice(-6)) / 1000;
+          // Today is counted from midnight in the time zone BrimDeck shows. The log takes no dates, it lists the key's latest
+          // records, so any midnight can be counted from; the day kept is that moment, which another time zone does not share.
+          const day = ctx.today, midnight = Date.parse(day) / 1000;
           const memory = ctx.memory && ctx.memory.day === day && typeof ctx.memory.base === "number" && data.total_used >= ctx.memory.base ? ctx.memory : null;
           const [status, subscription, billing, logs] = await Promise.all([
             tryGet(ctx.site + "/api/status"),
