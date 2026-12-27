@@ -1,0 +1,114 @@
+using System.IO;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using BrimDeck;
+using BrimDeck.Core;
+
+// The settings' search: what is not there yet is found with the button that adds it, a switch in the list acts and leaves the list
+// open, and the list is told of changes made elsewhere.
+internal static partial class SettingsSwitchChecks
+{
+    private static void CheckSearch(App app, SettingsWindow window)
+    {
+        object? Get(string name) => typeof(SettingsWindow).GetField(name, Fields)!.GetValue(window);
+        Border? List() => (Border?)Get("_hits");
+        void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        void Settled() { Until(() => !(bool)typeof(SettingsWindow).GetProperty("Building", Fields)!.GetValue(window)!); Pump(60); }
+        void Key_(UIElement on, Key key) { on.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(on)!, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent }); }
+        // Alt or Shift held elsewhere on this PC counts for the keys sent here; without either being let go, the keys are not checked.
+        bool Free() { for (int i = 0; i < 100 && Keyboard.Modifiers != ModifierKeys.None; i++) Pump(30); if (Keyboard.Modifiers == ModifierKeys.None) return true; Console.WriteLine($"Keys not checked: {Keyboard.Modifiers} is held."); return false; }
+        Button Named(DependencyObject root, string name) => Tree(root).OfType<Button>().First(one => AutomationProperties.GetName(one) == name);
+        var before = app.Settings;
+        window.SettingsChange = (next, _) => { next.Normalize(); Set(app, "Settings", next); };
+        var folder = Path.Combine(AppContext.BaseDirectory, "empty-settings");
+        // The added application's page asks whether it is signed in; there is no keeper of secrets here, so it is not.
+        using var usage = new UsageService(null!, DataLocations.Resolve(folder, folder, folder, null, null)); Set(app, "Usage", usage);
+        window.Go(new(SettingsPage.General)); Settled();
+        var box = Tree(window).OfType<TextBox>().Single(one => AutomationProperties.GetAutomationId(one) == "settings-search");
+        string add = Loc.T("添加", "Add") + " WorkBuddy", show = Loc.T("显示 ", "Show ") + "WorkBuddy";
+        // Another window that becomes active meanwhile takes the keyboard, and the list closes; the field brings it back.
+        void Held() { Until(box.Focus); window.UpdateLayout(); }
+        void Type(string text) { box.Focus(); box.Text = ""; box.Text = text; Pump(60); Held(); }
+        CheckBox Shown() { Held(); return Tree(List()!).OfType<CheckBox>().First(one => AutomationProperties.GetName(one) == show); }
+
+        var hits = window.Find("workbuddy");
+        Check(hits[0].Thing is { Page: SettingsPage.Usage, Title: "WorkBuddy", Button: not null } && hits.Any(hit => hit.Thing is { Page: SettingsPage.Agents, Title: "WorkBuddy", Switch: not null }), "WorkBuddy was not found where it is and where it is not yet.");
+        Check(hits.Where(hit => hit.Related).Select(hit => (hit.Thing.Page, hit.Thing.Kind)).SequenceEqual([(SettingsPage.Usage, SettingsWindow.FoundKind.Page), (SettingsPage.Usage, SettingsWindow.FoundKind.Section), (SettingsPage.Agents, SettingsWindow.FoundKind.Page), (SettingsPage.Agents, SettingsWindow.FoundKind.Section)]),
+            "The pages that have WorkBuddy do not follow it.");
+
+        // Added from the list: its page opens, and it can be taken back.
+        void Set_(Action<DeckSettings> edit) { var next = app.Settings.Copy(); edit(next); typeof(SettingsWindow).GetMethod("Write", Fields, [typeof(DeckSettings), typeof(DeckRefresh)])!.Invoke(window, [next, DeckRefresh.All]); }
+        int apps = app.Settings.Apps.Count; Type("workbuddy");
+        Click(Named(List()!, add)); Settled();
+        Check(app.Settings.Apps.Count == apps + 1 && app.Settings.Apps[^1] is { QuotaSource: ProviderId.WorkBuddy, UsageSource: ProviderId.WorkBuddy } made && window.Place.Sub == made.InstanceId.ToString("N") && List() is null, "The application was not added, or its page did not open.");
+        Click(Tree(window).OfType<Button>().First(one => one.Content is "撤销" or "Undo" || AutomationProperties.GetName(one) == Loc.T("撤销", "Undo"))); Settled();
+        Check(app.Settings.Apps.Count == apps && window.Place is { Page: SettingsPage.Usage, Sub: null }, "Adding the application was not taken back.");
+        Type("workbuddy"); Click(Named(List()!, add)); Settled();
+        // A switch in the list acts, and the list and the field stay as they are.
+        Type("workbuddy"); var list = List()!; var toggle = Tree(list).OfType<CheckBox>().First(one => AutomationProperties.GetName(one) == show); bool was = app.Settings.Apps[^1].Enabled;
+        toggle.IsChecked = !was; Pump(60);
+        Check(app.Settings.Apps[^1].Enabled == !was && (List() == list && Tree(list).Contains(toggle) || !box.IsKeyboardFocused), "The switch did nothing, or the list did not stay.");
+        app.Settings.Apps[^1].Enabled = was; typeof(SettingsWindow).GetMethod("RefreshRows", Fields)!.Invoke(window, null);
+        Check(toggle.IsChecked == was || List() != list, "The list did not take up a change made elsewhere.");
+        // Tab goes to the switch of the result chosen, Shift+Tab back.
+        if (Free())
+        {
+            toggle = Shown(); list = List()!; Key_(box, Key.Tab); Check(toggle.IsKeyboardFocused, "Tab did not reach the result's switch.");
+            Pump(60); Check(List() == list || !toggle.IsKeyboardFocused, "The list closed as its switch took the keyboard.");
+            toggle = Shown(); list = List()!; Key_(box, Key.Tab);
+            Key_(toggle, Key.Tab); Check(box.IsKeyboardFocused && !toggle.Focusable, "The keyboard did not come back to the field.");
+        }
+        Shown(); list = List()!;
+        Click(Tree(list).OfType<Button>().First(one => AutomationProperties.GetName(one).StartsWith("WorkBuddy", StringComparison.Ordinal))); Settled();
+        Check(window.Place.Sub == app.Settings.Apps[^1].InstanceId.ToString("N"), "A result did not lead to the application's page.");
+
+        // The one chosen stays chosen as the results before it change.
+        Type("workbuddy"); List<SettingsWindow.SearchHit> Found() => (List<SettingsWindow.SearchHit>)Get("_found")!;
+        int agent = Found().FindIndex(hit => hit.Thing is { Page: SettingsPage.Agents, Title: "WorkBuddy" }); typeof(SettingsWindow).GetMethod("PickHit", Fields)!.Invoke(window, [agent, false]);
+        var twin = app.Settings.Apps[^1].Copy(); twin.InstanceId = Guid.NewGuid(); Set_(s => s.Apps.Add(twin));
+        Check(Found().FindIndex(hit => hit.Thing is { Page: SettingsPage.Agents, Title: "WorkBuddy" }) is var moved && moved == agent + 1 && (int)Get("_hit")! == moved, "Another result was chosen as the list changed.");
+        // Two accounts of one name, put the other way round: the one chosen is the same account.
+        int second = Found().FindIndex(hit => hit.Thing.Id == twin.InstanceId.ToString("N")); typeof(SettingsWindow).GetMethod("PickHit", Fields)!.Invoke(window, [second, false]);
+        void Swap() => Set_(s => (s.Apps[^1], s.Apps[^2]) = (s.Apps[^2], s.Apps[^1]));
+        Swap(); Check(second > 0 && Found()[(int)Get("_hit")!].Thing.Id == twin.InstanceId.ToString("N"), "The other account of the same name was chosen.");
+        Swap();
+        Set_(s => s.Apps.RemoveAt(s.Apps.Count - 1));
+
+        // With the feature off, it is switched on with it; the row alone leads to the list the application is added from.
+        Set_(s => { s.Apps.RemoveAt(s.Apps.Count - 1); s.UsagePage = s.NotchSummary = s.CapsuleSummary = false; });
+        window.Go(new(SettingsPage.General)); Settled(); Type("workbuddy");
+        Check(!Tree(List()!).OfType<Button>().Any(one => AutomationProperties.GetName(one) == add), "An application was offered as if its feature were on.");
+        Click(Named(List()!, Loc.T("开启并添加", "Turn on and add") + " WorkBuddy")); Settled();
+        Check(app.Settings.UsagePage && app.Settings.Apps.Count == apps + 1, "The feature was not switched on with the application.");
+        Set_(s => s.Apps.RemoveAt(s.Apps.Count - 1));
+        // The list, too, closes when another window becomes active.
+        bool keys = Free();
+        for (int i = 0; keys && i < 4 && app.Settings.Apps.Count == apps; i++)
+        {
+            window.Go(new(SettingsPage.General)); Settled(); Type("workbuddy");
+            Click(Tree(List()!).OfType<Button>().First(one => AutomationProperties.GetName(one).StartsWith("WorkBuddy", StringComparison.Ordinal))); Settled(); Pump(100);
+            Check(window.Place is { Page: SettingsPage.Usage, Sub: null }, "The result of an application not added did not lead to the applications.");
+            var menu = ((HashSet<FrameworkElement>)Get("_shownPopups")!).SingleOrDefault();
+            if (menu is not null && Tree(menu).OfType<TextBox>().FirstOrDefault() is { } field && field.Focus()) { Key_(field, Key.Enter); Pump(300); }
+        }
+        Settled();
+        Check(!keys || app.Settings.Apps.Count == apps + 1 && app.Settings.Apps[^1].QuotaSource == ProviderId.WorkBuddy, "Enter did not add the application the search was for.");
+
+        // A misspelt name; a tool not on this PC; a feature's switches with the feature.
+        Type("workbody"); Check(Tree(List()!).OfType<TextBlock>().Any(line => line.Text.Contains("“WorkBuddy”")), "A misspelt name was not recognized.");
+        Type("agant"); Check(Tree(List()!).OfType<TextBlock>().Any(line => line.Text.Contains("“Agent”")), "A page's misspelt name was not recognized.");
+        Type("zzzzqqqq"); if (Free()) { Held(); Key_(box, Key.Tab); }
+        // Switched from here, a row is written as its own switch does: the hours chosen are there again.
+        Set_(s => { s.PanelTheme = PanelThemes.IslandHoliday; s.ThemeDaylight = "09:10-17:20"; });
+        void Follow(bool on) => window.Find(Loc.T("跟随系统深浅", "Follow Windows")).Single(hit => hit.Thing is { Kind: SettingsWindow.FoundKind.Row, Switch: not null } && hit.Match.Named).Thing.Switch!.Set(on);
+        string hours = app.Settings.ThemeDaylight; Follow(true); string followed = app.Settings.ThemeDaylight; Follow(false);
+        Check(hours.Length > 0 && followed == PanelThemes.SystemDaylight && app.Settings.ThemeDaylight == hours, $"The hours chosen were lost: {hours}, {followed}, {app.Settings.ThemeDaylight}.");
+        Check(window.Find("dola").Any(hit => hit.Thing is { Page: SettingsPage.Agents, Button: not null }), "A supported tool that is not here was not found.");
+        Check(window.Find(Loc.T("天气", "Weather")).Count(hit => hit.Thing is { Page: SettingsPage.Weather, Switch: not null }) >= 2, "The feature's switches do not stand with the feature.");
+        Type(""); Check(List() is null, "The list stayed without words.");
+        typeof(SettingsWindow).GetMethod("Write", Fields, [typeof(DeckSettings), typeof(DeckRefresh)])!.Invoke(window, [before, DeckRefresh.All]); window.SettingsChange = null; Pump(60);
+    }
+}

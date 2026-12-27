@@ -40,7 +40,7 @@ internal static partial class SettingsSwitchChecks
 
     private static void CheckLists(App app, SettingsWindow window, NoBanners banners)
     {
-        CheckSearchPress(window);
+        CheckSearchPress(window); CheckSearch(app, window);
         var folder = System.IO.Directory.CreateTempSubdirectory("brim-lists-").FullName;
         using var shelf = new ShelfService(folder, Dispatcher.CurrentDispatcher);
         Set(app, "Shelf", shelf);

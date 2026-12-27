@@ -241,6 +241,8 @@ public sealed partial class SettingsWindow
     internal static SettingsPlace NoticeSourcePlace(string key, bool mail = false) => mail ? new(SettingsPage.Notices, "mail") : new(SettingsPage.Notices, ProgramSource(key) ? "dev" : "apps", SourceSubs + key);
     private IEnumerable<(string Id, string Title)> NoticeSourceSubs() => ListedApps().Concat(ListedPrograms()).Select(source => (SourceSubs + source.Key, source.Name));
 
+    private FrameworkElement? NoticeSourceIcon(string sub) => ListedApps().Concat(ListedPrograms()).FirstOrDefault(source => SourceSubs + source.Key == sub) is { } source ? SourceIcon(source.Key, source.Name, 24) : null;
+
     // Described once: every refresh asks which rows differ from their defaults, those of the sources' pages included.
     private readonly Dictionary<string, SubSpec> _sourceSubs = new(StringComparer.Ordinal);
     private SubSpec? NoticeSourceSub(string id)

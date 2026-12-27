@@ -53,6 +53,24 @@ public sealed partial class SettingsWindow
         ]
     };
 
+    // What the search finds of the mailboxes: those connected, then every service without one.
+    private IEnumerable<Findable> FindableMailboxes()
+    {
+        string place = Loc.T("邮箱", "Mailboxes"); string? unused = Features.IsOn(S, SettingsPage.Notices) ? null : OffWords(SettingsPage.Notices);
+        foreach (var account in S.MailAccounts)
+        {
+            var provider = MailProviders.Find(account.Provider); string key = account.AppKey;
+            yield return new(account.Address, SettingsPage.Notices, FoundKind.Thing, place, () => { Go(new(SettingsPage.Notices, "mail")); RevealMailbox(key); })
+            { Id = key, Words = [provider.NameZh, provider.NameEn, .. provider.Domains], Icon = () => MailIcon(provider, 24), State = () => unused ?? provider.Name, More = 2 };
+        }
+        foreach (var provider in MailProviders.Listed.Where(provider => S.MailAccounts.All(account => account.Provider != provider.Id)))
+            yield return new(provider.Name, SettingsPage.Notices, FoundKind.Thing, place, () => Go(new(SettingsPage.Notices, Row: "mails")))
+            {
+                Words = [provider.NameZh, provider.NameEn, .. provider.Domains], Icon = () => MailIcon(provider, 24), State = () => Loc.T("未连接", "Not connected") + (unused is null ? "" : Loc.T("，", ", ") + unused),
+                Button = unused is not null ? null : (Loc.T("连接", "Connect"), () => { Go(new(SettingsPage.Notices, "mail")); Reach("mails", () => { RevealRow("mails"); ShowMailDialog(null, provider); }); })
+            };
+    }
+
     private FrameworkElement MailList()
     {
         _mailLines.Clear();
@@ -373,8 +391,8 @@ public sealed partial class SettingsWindow
     }
 
     // The window that adds a mailbox, or connects a mailbox again (existing): first the address or the service, then the chosen
-    // service's steps and fields. The mailbox is saved once the server has let it in.
-    private void ShowMailDialog(MailAccount? existing)
+    // service's steps and fields. The mailbox is saved once the server has let it in. chosen: the service, where it is known already.
+    private void ShowMailDialog(MailAccount? existing, MailProvider? chosen = null)
     {
         // The row holds the account as it was when built; the dialog works on the settings' current copy, so it shows the state now.
         if (existing is { } account) existing = S.MailAccounts.FirstOrDefault(a => a.Id == account.Id) ?? account;
@@ -383,7 +401,7 @@ public sealed partial class SettingsWindow
         var shell = new MailDialogShell(sync.Window, heading, sync.Body);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(_app.Lifetime.Token);
         shell.Window.Closed += (_, _) => stop.Cancel();
-        if (existing is null) ShowMailProviders(shell, stop.Token); else ShowMailForm(shell, MailProviders.Find(existing.Provider), existing, stop.Token);
+        if (chosen is not null) ShowMailForm(shell, chosen, null, stop.Token, "", ""); else if (existing is null) ShowMailProviders(shell, stop.Token); else ShowMailForm(shell, MailProviders.Find(existing.Provider), existing, stop.Token);
         shell.Window.ShowModal();
         RefreshRows();
     }

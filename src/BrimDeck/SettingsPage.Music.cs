@@ -125,7 +125,7 @@ public sealed partial class SettingsWindow
                 PanelSize(DeckPage.Music)
             ],
             Subs = [LocalLyricsPage(), .. PlayerKinds.Select(PlayerPage)],
-            MakeSub = AddedPlayerPage, MadeSubs = () => S.LyricPlayers.Select(player => (AddedPlayerSub(player.AppId), PlayerName(player)))
+            SubIcon = PlayerIcon, MakeSub = AddedPlayerPage, MadeSubs = () => S.LyricPlayers.Select(player => (AddedPlayerSub(player.AppId), PlayerName(player)))
         };
     }
 

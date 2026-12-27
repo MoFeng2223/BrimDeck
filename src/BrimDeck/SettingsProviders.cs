@@ -398,8 +398,9 @@ public sealed partial class SettingsWindow
     // What adds one to a list, at the right of the list's title.
     private Button PlusButton(string text, Action act)
     {
-        var button = OutlineButton("", act); button.Content = new MarkedLine(Stroke("M 5,0 L 5,10 M 0,5 L 10,5", 10, 10, TextPrimary), TextLine(text, 12.5), 8); AutomationProperties.SetName(button, text); return button;
+        var button = OutlineButton("", act); button.Content = PlusMark(text); AutomationProperties.SetName(button, text); return button;
     }
+    private MarkedLine PlusMark(string text) => new(Stroke("M 5,0 L 5,10 M 0,5 L 10,5", 10, 10, TextPrimary), TextLine(text, 12.5), 8);
     // Several things that may each be on, as boxes to tick. options is asked again on each refresh; widest: where they go on below.
     private RowControl Ticks(string title, Func<IReadOnlyList<(string Value, string Name)>> options, Func<string, bool> isOn, Action<string, bool> put, double widest = double.PositiveInfinity)
     {

@@ -228,6 +228,14 @@
       <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SettingsFillHover}"/></Trigger><Trigger Property="Tag" Value="Picked"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SettingsFillHover}"/></Trigger></ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
+  <!-- A result of the search. Only the one chosen is filled: the pointer chooses as it moves, as the arrow keys do. -->
+  <Style x:Key="SettingsFound" TargetType="Button">
+    <Setter Property="Cursor" Value="Hand"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+      <Border x:Name="Chrome" CornerRadius="6" Background="Transparent" Padding="11,5"><ContentPresenter VerticalAlignment="Center"/></Border>
+      <ControlTemplate.Triggers><Trigger Property="Tag" Value="Picked"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SettingsFoundFill}"/></Trigger></ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
   <Style x:Key="SettingsOptionFocus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate>
     <Border BorderBrush="{DynamicResource SettingsAccent}" BorderThickness="1.5" CornerRadius="13" Margin="-3,-3,-3,27"/>
   </ControlTemplate></Setter.Value></Setter></Style>

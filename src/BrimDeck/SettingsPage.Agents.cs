@@ -17,9 +17,7 @@ public sealed partial class SettingsWindow
     {
         string[] names = [.. AgentHarnesses.All.Select(tool => tool.Name).Concat(DesktopAgents.All.Select(tool => tool.Name)).Distinct()];
         string answers = Loc.T("工具的审批与提问", "The tools’ approvals and questions");
-        _alsoFound.Add(() => AgentTargets().Select(target => (target.Key, Name: target.Harness.Name + (target.Wsl is { } wsl ? " (WSL · " + wsl.Distro + ")" : ""), Covers: (string?)target.Harness.Components()))
-            .Concat(DesktopTools().Select(tool => (Key: tool.Id, tool.Name, Covers: (string?)tool.Components)))
-            .Select(tool => (tool.Name, new[] { tool.Covers ?? "", "Agent", "Hooks" }, Loc.T("Agent › 本机的工具", "Agents › Tools on this PC"), (Action)(() => RevealAgent(tool.Key)))));
+        _alsoFound.Add(FindableAgents);
         return new()
         {
             Id = SettingsPage.Agents, Title = Loc.T("Agent", "Agents"), Group = FeaturesGroup,
@@ -67,6 +65,60 @@ public sealed partial class SettingsWindow
         _live.Add(() => { show(); find.Visibility = HasAgents ? Visibility.Visible : Visibility.Collapsed; });
         return line;
     }
+
+    // What the search finds of the tools: those on this PC, then those BrimDeck supports that were not found here.
+    private IEnumerable<Findable> FindableAgents()
+    {
+        string place = Loc.T("本机的工具", "Tools on this PC"); string? unused = Features.IsOn(S, SettingsPage.Notices) ? null : OffWords(SettingsPage.Notices);
+        FoundSwitch Switch(string key, string name, Func<bool?> on, Func<bool> usable, Action<bool> turn) => new(Loc.T("开启 ", "Turn on ") + name,
+            () => s_agentBusy.TryGetValue(key, out bool pending) ? pending : on(), turn, () => unused is null && !s_agentBusy.ContainsKey(key) && usable());
+        var targets = AgentTargets(); bool twice = SeveralWslUsers(targets);
+        foreach (var target in targets)
+        {
+            string name = target.Harness.Name + (target.Wsl is { } wsl ? " (WSL · " + wsl.Distro + ")" : ""); string? user = WslUser(target, twice);
+            yield return new(name, SettingsPage.Agents, FoundKind.Thing, user is null ? place : place + " · " + user, () => RevealAgent(target.Key))
+            {
+                Id = target.Key, Words = [target.Harness.Components() ?? "", "Agent", "Hooks"], Icon = () => ToolIcon(target.Harness.Id, target.Harness.Name, 24), More = 2,
+                State = () => unused ?? (StateOf(target) is not { } state ? AgentUnread.Words : IsOn(state) || state == HookState.Unreadable || s_agentProblems.ContainsKey(target.Key) ? AgentStatus(target, state).Words
+                    : CanTurn(target, on: true) ? null : Loc.T("缺少 brim.exe，无法开启", "brim.exe is missing, so it cannot be turned on")),
+                Switch = Switch(target.Key, user is null ? name : name + Loc.T("，", ", ") + user, () => StateOf(target) is { } state ? IsOn(state) : null, () => CanTurn(target, !IsOn(StateOf(target))), on => TurnAgents([target], on, one: true))
+            };
+        }
+        foreach (var tool in DesktopTools())
+            yield return new(tool.Name, SettingsPage.Agents, FoundKind.Thing, place, () => RevealAgent(tool.Id))
+            {
+                Words = [tool.Components ?? "", "Agent", "Hooks"], Icon = () => ToolIcon(tool.Id, tool.Name, 24), More = 2,
+                State = () => unused ?? (S.AgentDesktopOn.Contains(tool.Id) ? DesktopStatus(tool, on: true).Words : null),
+                Switch = Switch(tool.Id, tool.Name, () => S.AgentDesktopOn.Contains(tool.Id), () => DesktopSwitchable(tool, !S.AgentDesktopOn.Contains(tool.Id)), on =>
+                {
+                    // A plugin may have to be installed first, which is asked beside the tool.
+                    if (on && tool.Kind == DesktopAgentKind.AccountPlugin) { CloseHits(); RevealAgent(tool.Id); }
+                    TurnDesktop([tool], on, one: true);
+                })
+            };
+        foreach (var (id, name) in MissingAgents())
+            yield return new(name, SettingsPage.Agents, FoundKind.Thing, place, () => Go(new(SettingsPage.Agents, "tools")))
+            {
+                Icon = () => ToolIcon(id, name, 24), State = () => _agentsLooking ? Loc.T("正在查找…", "Looking…") : Loc.T("在这台电脑上没有找到", "Not found on this PC"),
+                Button = (Loc.T("重新查找", "Look again"), () => { Go(new(SettingsPage.Agents, "tools")); FindAgents(asked: (id, name)); })
+            };
+    }
+    private IEnumerable<(string Id, string Name)> MissingAgents()
+    {
+        var here = AgentTargets().Select(target => target.Harness.Id).Concat(DesktopTools().Select(tool => tool.Id)).ToHashSet(StringComparer.Ordinal);
+        return AgentHarnesses.All.Select(tool => (tool.Id, tool.Name)).Concat(DesktopAgents.All.Select(tool => (tool.Id, tool.Name))).Where(tool => !here.Contains(tool.Id));
+    }
+    // How a tool is is known once its files were read, which the page does as it opens. Each is asked for once: one in a stopped
+    // distribution stays unknown.
+    private readonly HashSet<string> _agentsAsked = new(StringComparer.Ordinal);
+    private void ReadUnreadAgents()
+    {
+        var unread = AgentTargets().Where(target => StateOf(target) is null).Select(target => target.Key).ToList();
+        if (s_doubaoState is null && DesktopTools().Any(tool => tool.Id == DesktopAgents.Doubao)) unread.Add(DesktopAgents.Doubao);
+        if (unread.Count(_agentsAsked.Add) > 0) ReadAgents(AgentTargets(), DesktopTools());
+    }
+    // A tool's first session, heard for the search on any page; the page's own table hears of it itself.
+    private void AgentReported() => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, RefreshHits);
 
     // Leads a search to one tool of the table.
     private void RevealAgent(string key)

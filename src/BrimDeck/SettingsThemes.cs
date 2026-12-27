@@ -350,8 +350,9 @@ public sealed partial class SettingsWindow
             var hours = PanelThemes.DaylightHours(file, S.ThemeDaylight); listed = (file, hours.Day, hours.Night); return hours;
         }
         string Clock((TimeSpan Day, TimeSpan Night) hours) => !OwnSystem() && hours == PanelThemes.DaylightHours(File()) ? "" : PanelThemes.FormatDaylight(hours.Day, hours.Night);
-        // Turned off by the user, the hours listed hold again; restored, the theme's own do.
-        var follow = SwitchRow("themeFollow", Loc.T("跟随系统深浅", "Follow Windows"), Follows, (s, on) => s.ThemeDaylight = on ? OwnSystem() ? "" : PanelThemes.SystemDaylight : Clock(Hours()));
+        // Turned off by the user, the hours listed hold again; restored, the theme's own do. They are read before it is turned on, too: the
+        // search turns it on without the page that lists them.
+        var follow = SwitchRow("themeFollow", Loc.T("跟随系统深浅", "Follow Windows"), Follows, (s, on) => { var hours = Hours(); s.ThemeDaylight = on ? OwnSystem() ? "" : PanelThemes.SystemDaylight : Clock(hours); });
         string Said((TimeSpan Day, TimeSpan Night) hours) => PanelThemes.FormatTimeOfDay(hours.Day) + Loc.T(" 至 ", " to ") + PanelThemes.FormatTimeOfDay(hours.Night);
         return
         [
@@ -359,7 +360,7 @@ public sealed partial class SettingsWindow
             {
                 IsSwitch = true, Control = _ => follow.Control!(follow),
                 Value = Bind(Follows, (s, on) => s.ThemeDaylight = on ? OwnSystem() ? "" : PanelThemes.SystemDaylight : Clock(PanelThemes.DaylightHours(File())))
-            }.ShowIf(Shown, "panelTheme", why).Words("夜间", "昼夜", "night look")
+            }.ShowIf(Shown, "panelTheme", why).ChooseBy(on => SetRow(follow, on)).Words("夜间", "昼夜", "night look")
                 .Help(Loc.T("Windows 使用深色模式时显示夜间外观，浅色模式时显示白天外观；切换时自动渐变。", "The night look is shown while Windows uses dark mode and the day look in light mode; it changes over with a slow fade.")),
             new RowSpec("daytime", Loc.T("白天时段", "Daytime"))
             {

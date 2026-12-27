@@ -109,11 +109,18 @@ public sealed partial class SettingsWindow
         void Arrived(string loaded)
         {
             if (loaded != iconRef) return;
-            center.Icons.Loaded -= Arrived;
+            center.Icons.Loaded -= Arrived; center.Icons.GaveUp -= Missed;
             holder.Child = center.Icons.Get(iconRef, out _) is { } icon ? Picture(icon) : Plate();
             Soft.Enter(holder, 0);
         }
-        center.Icons.Loaded += Arrived;
+        void Missed(string missed)
+        {
+            if (missed != iconRef) return;
+            center.Icons.Loaded -= Arrived; center.Icons.GaveUp -= Missed;
+            holder.Child = Plate();
+            Soft.Enter(holder, 0);
+        }
+        center.Icons.Loaded += Arrived; center.Icons.GaveUp += Missed;
         return holder;
     }
 }

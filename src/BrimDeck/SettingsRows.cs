@@ -58,6 +58,8 @@ public sealed partial class SettingsWindow
         Action write = () => { if (of.Outside) of.Set(S, value); else Change(s => of.Set(s, value), of.Refresh); };
         OnceRefreshed(() => { if (of.Around is { } around) around(write); else write(); row.Changed?.Invoke(); });
     }
+    // Writes it as the row's own control does.
+    private void Choose(RowSpec row, object? value) { if (row.Chosen is { } choose) choose(value); else SetRow(row, value); }
     // Writing a value and what follows from it each bring the page up to date; within one change that happens once, at its end.
     private bool _writing;
     private void OnceRefreshed(Action act)
@@ -370,10 +372,9 @@ public sealed partial class SettingsWindow
     private static RowValue Outside<T>(Func<T> get, Action<T> set, T standard) => new() { Get = _ => get(), Set = (_, value) => set((T)value!), Default = _ => standard, Outside = true };
 
     private RowSpec SwitchRow(string id, string title, Func<DeckSettings, bool> get, Action<DeckSettings, bool> set) => SwitchRow(id, title, Bind(get, set));
-    // ask: a question before the switch goes on; it stays off unless answered with true.
     private RowSpec SwitchRow(string id, string title, RowValue value, Func<bool>? ask = null) => new(id, title)
     {
-        Value = value, IsSwitch = true,
+        Value = value, IsSwitch = true, Ask = ask,
         Control = row =>
         {
             var toggle = new CheckBox { Style = (Style)FindResource("SettingsToggle"), Padding = new Thickness(0) }; AutomationProperties.SetName(toggle, title); AutomationProperties.SetAutomationId(toggle, id);

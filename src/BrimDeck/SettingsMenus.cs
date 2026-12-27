@@ -20,7 +20,7 @@ public sealed partial class SettingsWindow
     // The list of a DropDownButton, with a search field over it: items as they stand while nothing is typed, and what find gives
     // for the words typed; more: rows that follow items, made a few at a time once the menu is open. current is brought into view as it
     // opens. A list wider than the button ends where the button does.
-    private Action SearchMenu(DropDownButton select, string hint, double width, StackPanel items, Button? current, Func<string, IEnumerable<Button>> find, IEnumerable<UIElement>? more = null)
+    private Action SearchMenu(DropDownButton select, string hint, double width, StackPanel items, Button? current, Func<string, IEnumerable<Button>> find, IEnumerable<UIElement>? more = null, Button? offered = null)
     {
         var layer = _sourceLayer;
         var scroll = _scroll;
@@ -89,6 +89,7 @@ public sealed partial class SettingsWindow
             {
                 if (!input.IsKeyboardFocused || visible.Count == 0) return;
                 if (!string.IsNullOrWhiteSpace(input.Text)) visible[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                else if (offered is not null) offered.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 else visible[0].Focus();
             }
             else

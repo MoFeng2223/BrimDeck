@@ -104,8 +104,8 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         Deactivated += (_, _) => { EndAppDrag(false); QueuePreviewDismissal(); };
         // Back from PawnIO's installer or uninstaller: the enhanced sensors page shows what changed.
         Activated += (_, _) => _refreshSensors?.Invoke();
-        SensorOperationChanged += RefreshSensorSettings; AgentsChanged += AgentsKnown; SettingsSorting.Ended += DragEnded;
-        Closed += (_, _) => { SensorOperationChanged -= RefreshSensorSettings; AgentsChanged -= AgentsKnown; SettingsSorting.Ended -= DragEnded; };
+        SensorOperationChanged += RefreshSensorSettings; AgentsChanged += AgentsKnown; _app.AgentSeen += AgentReported; LoginChanged += LoginReported; SettingsSorting.Ended += DragEnded;
+        Closed += (_, _) => { SensorOperationChanged -= RefreshSensorSettings; AgentsChanged -= AgentsKnown; _app.AgentSeen -= AgentReported; LoginChanged -= LoginReported; SettingsSorting.Ended -= DragEnded; };
         // The letters that stand for applications without an icon, on several pages.
         Loaded += (_, _) => Task.Run(NoticeLetter.Warm);
         PreviewMouseDown += (_, e) => DismissPreviewOutsideControl(e.OriginalSource);
@@ -246,10 +246,12 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
     {
         var settings = S.Copy(); edit(settings); Write(settings, refresh);
     }
+    // What takes the changed settings, replaced by the checks, which have no panels.
+    internal Action<DeckSettings, DeckRefresh>? SettingsChange;
     private void Write(DeckSettings settings, DeckRefresh refresh)
     {
         _changing = true;
-        try { _app.UpdateSettings(settings, refresh); } finally { _changing = false; }
+        try { (SettingsChange ?? _app.UpdateSettings)(settings, refresh); } finally { _changing = false; }
         RefreshRows();
     }
 

@@ -25,6 +25,8 @@ public sealed partial class SettingsWindow
     private static readonly Dictionary<(ProviderId Source, Guid Login), bool> _signedIn = [];
     private bool _readingSignedIn, _signedInAgain;
     private void LoginsMoved() { RefreshRows(); ReadSignedIn(); }
+    // A sign-in begun on the usage page goes on after it is left.
+    private void LoginReported() { if (_hits is null || _at.Page == SettingsPage.Usage) return; RefreshHits(); ReadSignedIn(); }
 
     // Null until it is read for the first time.
     private bool? SignedIn(AppEntry app)
@@ -47,7 +49,7 @@ public sealed partial class SettingsWindow
                 var read = await Task.Run(() => asked.ConvertAll(one => (Key: one, On: KeepsSignIn(one.Source, one.Login))));
                 bool changed = false;
                 foreach (var (key, on) in read) if (!_signedIn.TryGetValue(key, out var before) || before != on) { _signedIn[key] = on; changed = true; }
-                if (changed && _at.Page == SettingsPage.Usage) RefreshRows();
+                if (changed) { if (_at.Page == SettingsPage.Usage) RefreshRows(); else RefreshHits(); }
             } while (_signedInAgain);
         }
         finally { _readingSignedIn = false; }

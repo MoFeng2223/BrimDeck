@@ -89,12 +89,72 @@ public sealed partial class SettingsWindow
         return login ? Loc.T("未登录", "Not signed in") : key ? Loc.T("未填写密钥", "No key") : "";
     }
 
-    private void AddUsageApp()
+    // ---- Adding one ----
+    private DropDownButton? _addApp;
+    private FrameworkElement AddAppButton()
+    {
+        string text = Loc.T("添加应用", "Add app");
+        var button = _addApp = new DropDownButton { Style = (Style)FindResource("SettingsOutlineButton"), FontSize = 12.5, Height = 30, Padding = new Thickness(13, 0, 13, 0), Content = PlusMark(text) };
+        AutomationProperties.SetName(button, text); button.Click += (_, _) => { if (button.CloseMenu is { } close) close(); else OpenAddMenu(null); };
+        return button;
+    }
+    // The sources to choose the new application from. offered: the one a search led here for, which Enter adds.
+    private void OpenAddMenu(ProviderId? offered)
+    {
+        if (_addApp is not { IsLoaded: true, IsEnabled: true } button) return;
+        using var fonts = OwnFonts();
+        var search = new SourceSearch(ProviderCatalog.Sources, AppPresets.Name); var added = S.Apps.Select(app => app.QuotaSource).ToHashSet();
+        var (items, options) = SourceOptions(ProviderCatalog.Sources, AppPresets.Name, quota: true, null, source => { button.CloseMenu?.Invoke(); PopupMotion.AfterClose(() => AddUsageApp(source)); },
+            source => string.Join(Loc.T("。", ". "), new[] { AboutSource(source), added.Contains(source) ? Loc.T("已添加，可以再添加一个账号", "Added; another account can be added") : null }.OfType<string>()) is { Length: > 0 } about ? about : null, icons: true);
+        var first = offered is { } asked ? options[asked] : null;
+        if (first is not null) first.Background = UI.Brush(Inset);
+        SearchMenu(button, Loc.T("搜索应用", "Search apps"), 300, items, first, text => search.Find(text).Select(source => options[source]), offered: first)();
+    }
+    // Leads to the list the application is added from, with it in view.
+    private void OfferApp(ProviderId source)
+    {
+        Go(new(SettingsPage.Usage, "apps"));
+        // A menu closes as the page under it scrolls, so the page stands at its top first.
+        WhenShown(() => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () => { if (_at.Page != SettingsPage.Usage || _at.Sub is not null) return; StopScroll(); _scroll.ScrollToTop(); _scroll.UpdateLayout(); OpenAddMenu(source); }));
+    }
+    // Adds an application and opens its page, where it is signed in to. With the AI usage off, its page in the panel is switched on.
+    private void AddUsageApp(ProviderId source)
     {
         // Past the display limit a new app is added switched off.
-        var app = new AppEntry { QuotaSource = ProviderId.Codex, UsageSource = ProviderId.Codex, Enabled = !S.ShownAppsFull };
-        Change(s => s.Apps.Add(app));
-        Go(new(SettingsPage.Usage, "apps", app.InstanceId.ToString("N")));
+        bool off = !Features.IsOn(S, SettingsPage.Usage), full = S.ShownAppsFull; string name = AppPresets.Name(source);
+        var app = new AppEntry { QuotaSource = source, UsageSource = ProviderCatalog.UsageBeside(source), Enabled = !full, LoginRevision = ProviderCatalog.HasLogin(source) ? Guid.NewGuid() : Guid.Empty, Script = source == ProviderId.Custom ? ProviderScripts.Example : "" };
+        var id = app.InstanceId; string sub = id.ToString("N");
+        Change(s => { if (off) s.UsagePage = true; s.Apps.Add(app); });
+        Go(new(SettingsPage.Usage, "apps", sub));
+        Toast((off ? Loc.T($"已开启 AI 用量，并添加“{name}”", $"AI usage turned on and {name} added") : Loc.T($"已添加“{name}”", $"{name} added"))
+            + (full ? Loc.T($"。已显示 {AppPresets.MaximumShownApps} 个应用，它暂不显示", $". {AppPresets.MaximumShownApps} apps are shown already, so it is not shown for now") : ""), () =>
+        {
+            if (S.Entry(id) is null) return;
+            CancelSignIn(id); if (_at.Page == SettingsPage.Usage && _at.Sub == sub) Go(new(SettingsPage.Usage, "apps"));
+            Change(s => { s.Apps.RemoveAll(one => one.InstanceId == id); if (off) s.UsagePage = false; });
+        });
+    }
+
+    // What the search finds of the applications: those added, then every source not added yet.
+    private IEnumerable<Findable> FindableApps()
+    {
+        string place = Loc.T("应用", "Apps"); bool off = !Features.IsOn(S, SettingsPage.Usage); string? unused = off ? OffWords(SettingsPage.Usage) : null;
+        foreach (var app in S.Apps)
+        {
+            var id = app.InstanceId; var source = app.QuotaSource; bool full = !app.Enabled && S.ShownAppsFull;
+            yield return new(app.Name, SettingsPage.Usage, FoundKind.Thing, place, () => Go(new(SettingsPage.Usage, "apps", id.ToString("N"))))
+            {
+                Id = id.ToString("N"), Words = [AppPresets.Name(source), .. SourceSearch.Aliases(source)], Icon = () => SourceIcon(source, 24), More = 2,
+                State = () => unused ?? (full ? TooManyApps : Lacking(app)),
+                Switch = new(Loc.T("显示 ", "Show ") + app.Name, () => app.Enabled, on => Change(s => { if (s.Entry(id) is { } now) now.Enabled = on; }), () => !off && !full)
+            };
+        }
+        foreach (var source in ProviderCatalog.Sources.Except(S.Apps.Select(app => app.QuotaSource)))
+            yield return new(AppPresets.Name(source), SettingsPage.Usage, FoundKind.Thing, place, () => OfferApp(source))
+            {
+                Words = SourceSearch.Aliases(source), Icon = () => SourceIcon(source, 24), More = 1,
+                State = () => Loc.T("未添加", "Not added") + (unused is null ? "" : Loc.T("，", ", ") + unused), Button = (off ? Loc.T("开启并添加", "Turn on and add") : Loc.T("添加", "Add"), () => AddUsageApp(source))
+            };
     }
 
     private FrameworkElement SourceIcon(ProviderId source, double size)
@@ -128,9 +188,19 @@ public sealed partial class SettingsWindow
     {
         var sources = quota ? ProviderCatalog.Sources : ProviderCatalog.UsageSources;
         var search = new SourceSearch(sources, label);
+        var (items, options) = SourceOptions(sources, label, quota, selected, source => { select.CloseMenu?.Invoke(); PopupMotion.AfterClose(() => ChooseSource(app, quota, source)); }, source => quota ? AboutSource(source) : null);
+        // Rank across quota groups while searching.
+        return SearchMenu(select, quota ? Loc.T("搜索额度来源", "Search quota sources") : Loc.T("搜索用量来源", "Search usage sources"), 260, items, options.GetValueOrDefault(selected),
+            text => search.Find(text).Select(source => options[source]));
+    }
+    // Two names say little about what is read, so a line under them does.
+    private static string? AboutSource(ProviderId source) => source switch { ProviderId.Muse => Loc.T("Meta 个人助手，不包含 Muse Code", "Meta's personal agent, without Muse Code"), ProviderId.Cursor => Loc.T("读取桌面版登录的账户，CLI 使用同一账户时共享额度", "Reads the desktop app's account; the CLI shares its quota"), _ => null };
+
+    // The sources as the entries of a list, the quota's under their two headings. about: a line under the name.
+    private (StackPanel Items, Dictionary<ProviderId, Button> Options) SourceOptions(IEnumerable<ProviderId> sources, Func<ProviderId, string> label, bool quota, ProviderId? selected, Action<ProviderId> choose, Func<ProviderId, string?> about, bool icons = false)
+    {
         var items = new StackPanel();
         var options = new Dictionary<ProviderId, Button>();
-        Button? current = null;
         string? group = null;
         foreach (var source in sources)
         {
@@ -141,23 +211,25 @@ public sealed partial class SettingsWindow
                 var header = TextLine(group, 11, TextTertiary); header.Margin = new Thickness(10, 4, 10, 3); items.Children.Add(header);
             }
             var item = MenuEntry(label(source), "", true, source == selected);
-            // Two names say little about what is read, so a line under them does.
-            if (quota && source switch { ProviderId.Muse => Loc.T("Meta 个人助手，不包含 Muse Code", "Meta's personal agent, without Muse Code"), ProviderId.Cursor => Loc.T("读取桌面版登录的账户，CLI 使用同一账户时共享额度", "Reads the desktop app's account; the CLI shares its quota"), _ => null } is { } about)
+            if (about(source) is { } words)
             {
                 var name = (FrameworkElement)item.Content; item.Content = null;
-                var note = TextLine(about, 11, TextTertiary); note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(0, 2, 0, 0);
+                var note = TextLine(words, 11, TextTertiary); note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(0, 2, 0, 0);
                 var lines = new StackPanel(); lines.Children.Add(name); lines.Children.Add(note); item.Content = lines;
+            }
+            if (icons)
+            {
+                var text = (FrameworkElement)item.Content; item.Content = null; text.VerticalAlignment = VerticalAlignment.Center;
+                var icon = SourceIcon(source, 20); icon.VerticalAlignment = VerticalAlignment.Center; icon.Margin = new Thickness(0, 0, 10, 0);
+                var line = new DockPanel(); DockPanel.SetDock(icon, Dock.Left); line.Children.Add(icon); line.Children.Add(text); item.Content = line;
             }
             options.Add(source, item);
             // Each option carries the same note as the selector shows once it is chosen.
             item.ToolTip = quota ? ProviderCatalog.QuotaTip(source) : ProviderCatalog.UsageTip(source);
-            if (source == selected) current = item;
-            item.Click += (_, _) => { select.CloseMenu?.Invoke(); PopupMotion.AfterClose(() => ChooseSource(app, quota, source)); };
+            item.Click += (_, _) => choose(source);
             AutomationProperties.SetName(item, Loc.T("选择 ", "Select ") + label(source)); items.Children.Add(item);
         }
-        // Rank across quota groups while searching.
-        return SearchMenu(select, quota ? Loc.T("搜索额度来源", "Search quota sources") : Loc.T("搜索用量来源", "Search usage sources"), 260, items, current,
-            text => search.Find(text).Select(source => options[source]));
+        return (items, options);
     }
 
     private void ChooseSource(Guid id, bool quota, ProviderId source)

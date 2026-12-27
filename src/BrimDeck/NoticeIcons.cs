@@ -31,6 +31,8 @@ internal sealed class NoticeIcons(System.Windows.Threading.Dispatcher dispatcher
     private static readonly Color[] s_palette = AppPresets.Palette.Take(9).Select(hex => (Color)ColorConverter.ConvertFromString(hex)).ToArray();
     public string Folder { get; set; } = "";
     public event Action<string>? Loaded;
+    // An icon that could not be read for now (its WSL distribution is stopped) and is not kept as missing.
+    public event Action<string>? GaveUp;
 
     // The icon if it is known now; otherwise null, and Loaded follows once it is.
     public BitmapSource? Get(string? iconRef, out Color? accent)
@@ -89,7 +91,7 @@ internal sealed class NoticeIcons(System.Windows.Threading.Dispatcher dispatcher
             _loading.Remove(iconRef);
             // A WSL icon that could not be read while its distribution was stopped is tried again later; one its running
             // distribution does not have is remembered as missing, like any other.
-            if (image is null && WslDistribution(iconRef) is { } distro && !distributionRunning(distro)) return;
+            if (image is null && WslDistribution(iconRef) is { } distro && !distributionRunning(distro)) { GaveUp?.Invoke(iconRef); return; }
             if (_cache.Remove(iconRef, out var earlier)) _order.Remove(earlier.Node);
             _cache[iconRef] = (image, accent, _order.AddFirst(iconRef));
             while (_order.Count > Capacity) { _cache.Remove(_order.Last!.Value); _order.RemoveLast(); }

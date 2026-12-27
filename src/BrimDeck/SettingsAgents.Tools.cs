@@ -83,7 +83,7 @@ public sealed partial class SettingsWindow
         if (!any) Add(AgentsEmpty());
         if (any || _agentsLooked)
         {
-            bool showWslUser = targets.Where(t => t.Wsl is not null).GroupBy(t => (t.Wsl!.Distro, t.Harness.Id)).Any(g => g.Count() > 1);
+            bool showWslUser = SeveralWslUsers(targets);
             var distros = (s_agentPlaces?.Distros ?? []).Concat(targets.Where(t => t.IsWsl).Select(t => t.Wsl!.Distro)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (any) Add(AgentHead(targets, desktop), !HasBrim);
             // The tools by where they are: Windows, then each WSL distribution, so that what is done for a distribution shows by it.
@@ -276,16 +276,18 @@ public sealed partial class SettingsWindow
         "可在岛上审批、可在岛上回答：岛上与工具内都可以处理，以先作出的决定为准。\n仅在岛上审批、仅在岛上回答：只在岛上处理，工具内不显示确认框。提示离开岛后，可以在通知页继续处理；30 分钟内未处理时，改为在工具内显示。\n仅提醒：岛上只显示提醒，需要回到工具内处理。\n不提醒：该工具不报告这一事件，岛上没有提示。\n带箭头的项目可以选择“仅提醒”或“仅在岛上”。",
         "On the island: Answer on the island or in the tool; the first answer counts.\nIsland only: Answered on the island only; the tool shows no prompt of its own. After the notice leaves the island, answer it on the notices page; if it is not answered within 30 minutes, the tool shows its prompt.\nNotice only: The island only tells you; answer in the tool.\nNo notice: The tool does not report it, so the island shows nothing.\nAn item with an arrow lets you choose between “Notice only” and “Island only”.");
 
+    // A WSL tool's Linux user is said where it is root or a tool is there twice.
+    private static bool SeveralWslUsers(IEnumerable<AgentTarget> targets) => targets.Where(t => t.Wsl is not null).GroupBy(t => (t.Wsl!.Distro, t.Harness.Id)).Any(g => g.Count() > 1);
+    private static string? WslUser(AgentTarget target, bool several) => target.Wsl is not { } wsl ? null
+        : wsl.Home == "/root" ? Loc.T("用户 root", "User root") : several ? Loc.T("用户 ", "User ") + System.IO.Path.GetFileName(wsl.Home) : null;
+
     // One tool: its row, the rows of its apps where they answer differently, and its card while open.
     private FrameworkElement AgentToolRow(AgentTarget target, bool showWslUser)
     {
         var harness = target.Harness;
         var forms = harness.Rows;
-        // A WSL tool's distribution is its place's title; its Linux user is said where it is root or the tool is there twice.
-        string? covers = harness.Components();
-        if (target.Wsl is { } wsl)
-            covers = wsl.Home == "/root" ? Loc.T("用户 root", "User root")
-                : showWslUser ? Loc.T("用户 ", "User ") + System.IO.Path.GetFileName(wsl.Home) : null;
+        // A WSL tool's distribution is its place's title.
+        string? covers = target.Wsl is null ? harness.Components() : WslUser(target, showWslUser);
         var row = AgentNameRow(harness.Id, harness.Name, covers);
         var lines = new StackPanel();
         lines.Children.Add(row);
@@ -310,11 +312,12 @@ public sealed partial class SettingsWindow
             () => StateOf(target) is { } state ? AgentStatus(target, state) : AgentUnread, value => TurnAgents([target], value, one: true));
     }
 
+    private FrameworkElement ToolIcon(string id, string name, double size) => NoticeAppIcon(name, _app.Agents?.ToolIcon(id) ?? AgentIcons.Ref(id), size, _app.Notices);
     // A tool's icon, its name and what it covers.
     private Grid AgentNameRow(string id, string title, string? covers)
     {
         var row = AgentGrid(52);
-        var icon = NoticeAppIcon(title, _app.Agents?.ToolIcon(id) ?? AgentIcons.Ref(id), 26, _app.Notices);
+        var icon = ToolIcon(id, title, 26);
         icon.HorizontalAlignment = HorizontalAlignment.Left; icon.VerticalAlignment = VerticalAlignment.Center;
         row.Children.Add(icon);
         var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 6, 10, 6) };

@@ -19,6 +19,8 @@ internal sealed partial class Renderer
     // What the pages that read something show in every picture and timing.
     private void SettingsWindowData()
     {
+        // The applications' and tools' icons come from the notices.
+        if (Program.GetProperty(app, "Notices") is null) Program.SetProperty(app, "Notices", Activator.CreateInstance(Type.GetType("BrimDeck.NoticeCenter, BrimDeck")!, Program.Any, null, [app], null)!);
         // Nothing is located or fetched for the weather page.
         Type.GetType("BrimDeck.WeatherData, BrimDeck")!.GetProperty("Offline", Program.Any)!.SetValue(null, true);
         // The planner's calendars as in China, whatever the time zone of this PC.

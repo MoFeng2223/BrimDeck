@@ -6,14 +6,15 @@ namespace BrimDeck;
 internal sealed class SourceSearch(IEnumerable<ProviderId> sources, Func<ProviderId, string> label)
 {
     private readonly (ProviderId Id, string[] Terms)[] _options = sources.Select(id =>
-        (id, Aliases(id).Prepend(label(id)).Append(ProviderCatalog.Key(id)).Select(Normalize).Distinct().ToArray())).ToArray();
+        (id, Aliases(id).Prepend(label(id)).Append(ProviderCatalog.Key(id)).Select(SearchWords.Plain).Distinct().ToArray())).ToArray();
 
-    private static string[] Aliases(ProviderId id) => id switch
+    internal static string[] Aliases(ProviderId id) => id switch
     {
         ProviderId.Codex => ["ChatGPT", "GPT", "OpenAI"],
         ProviderId.Antigravity => ["Gemini", "Google", "谷歌"],
         ProviderId.Claude => ["Claude Code", "Anthropic"],
         ProviderId.Copilot => ["Copilot CLI"],
+        ProviderId.Cursor => ["Cursor"],
         ProviderId.GlmChina => ["智谱", "Zhipu"],
         ProviderId.ZCode => ["智谱", "Zhipu", "Z.ai", "GLM"],
         ProviderId.Kimi or ProviderId.KimiApi or ProviderId.KimiPlatform => ["Moonshot", "月之暗面"],
@@ -26,11 +27,9 @@ internal sealed class SourceSearch(IEnumerable<ProviderId> sources, Func<Provide
         _ => []
     };
 
-    private static string Normalize(string text) => new(text.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
-
     public IEnumerable<ProviderId> Find(string text)
     {
-        string query = Normalize(text);
+        string query = SearchWords.Plain(text);
         if (query.Length == 0) return [];
         // Score each option once by its best name or alias. OrderBy keeps catalog order for ties.
         return _options.Select(option => (option.Id, Rank: option.Terms.Min(Rank)))

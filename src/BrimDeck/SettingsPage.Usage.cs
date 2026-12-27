@@ -16,29 +16,31 @@ public sealed partial class SettingsWindow
     {
         var usage = Loc.T("AI 用量", "AI usage");
         string words = Loc.T("环旁文字", "Beside the rings"), plain = Loc.T("显示文字", "Words shown");
+        // Every source by its name: one not added yet is found with the page and the list it is added to.
+        string[] sources = [.. ProviderCatalog.Sources.Select(AppPresets.Name)]; _alsoFound.Add(FindableApps);
         // Without rings the words are all the row shows: leaving the rings with none chosen writes the name and the figure, and the
         // last one on stays on.
         static void KeepWords(DeckSettings s) { if (!s.ShowsQuotaRings && !s.QuotaRingNames && !s.QuotaRingLabels && !s.QuotaRingFigures && !s.QuotaRingResets) s.QuotaRingNames = s.QuotaRingFigures = true; }
         return new()
         {
             Id = SettingsPage.Usage, Title = usage, Group = FeaturesGroup, Icon = "M8 2A6 6 0 1 1 2 8M8 2V8H14", Feature = SettingsPage.Usage,
-            Words = ["配额", "额度", "用量", "Token", "费用", "Claude", "Codex", "配额与统计", "quota", "quotas and usage", "cost"],
+            Words = ["配额", "额度", "用量", "Token", "费用", "Cursor", .. sources, "配额与统计", "quota", "quotas and usage", "cost"],
             Keeps = Loc.T("恢复默认不会移除你添加的应用，也不会退出登录。", "The apps you added stay, and so do their sign-ins."),
             Entered = EnterUsage, Left = LeaveUsage,
             Subs = [PricesPage()],
             MakeSub = name => Guid.TryParseExact(name, "N", out var id) && S.Entry(id) is { } app ? AppPage(app) : null,
-            MadeSubs = () => S.Apps.Select(app => (app.InstanceId.ToString("N"), app.Name)),
+            MadeSubs = () => S.Apps.Select(app => (app.InstanceId.ToString("N"), app.Name)), SubsListed = true,
             Sections =
             [
                 new()
                 {
                     Id = "apps", Title = Loc.T("应用", "Apps"),
-                    Words = ["Claude", "Codex", "Grok Build", "Cursor", "Muse", "添加账号", "API 密钥", "配额来源", "统计应用", "显示名称", "低峰时间", "低峰颜色", "目标金额", "目标余额", "站点地址", "登录", "添加应用",
+                    Words = [.. sources, "Cursor", "添加账号", "API 密钥", "配额来源", "统计应用", "显示名称", "低峰时间", "低峰颜色", "目标金额", "目标余额", "站点地址", "登录", "添加应用",
                         "quota source", "usage app", "display name", "off-peak", "target", "API key", "sign in", "account", "add app"],
                     Help = () => Loc.T($"每个应用是面板中的一列，最多同时显示 {AppPresets.MaximumShownApps} 个。单击一行，可以设置它的额度来源、颜色和低峰时间。\n同一来源可以重复添加，各自登录不同的账号。已显示 {AppPresets.MaximumShownApps} 个时，新添加的应用默认不显示。",
                         $"Each app is a column of the panel; up to {AppPresets.MaximumShownApps} are shown at once. Click one to set its quota source, colors and off-peak time.\nThe same source can be added more than once, each signed in to an account of its own. With {AppPresets.MaximumShownApps} shown, a new app is added switched off."),
                     // A new app opens its page, whose settings cannot be used while the feature is off.
-                    Action = () => WhileOn(SettingsPage.Usage, PlusButton(Loc.T("添加应用", "Add app"), AddUsageApp)),
+                    Action = () => WhileOn(SettingsPage.Usage, AddAppButton()),
                     Rows = [AppListRow()]
                 },
                 new()

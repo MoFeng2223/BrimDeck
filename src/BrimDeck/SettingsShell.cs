@@ -158,15 +158,7 @@ public sealed partial class SettingsWindow
     private FrameworkElement FeaturesEntry()
     {
         var page = _pages[SettingsPage.Features];
-        // One switch on and one off, in the list's stroke; the on one's knob is the brand's dot.
-        var icon = new Canvas { Width = 16, Height = 16 };
-        void Pill(double top, double knob, string fill)
-        {
-            var track = new Rectangle { Width = 15.4, Height = 7, RadiusX = 3.5, RadiusY = 3.5, Stroke = UI.Brush(TextPrimary), StrokeThickness = 1.4 };
-            Canvas.SetLeft(track, .3); Canvas.SetTop(track, top); icon.Children.Add(track);
-            var dot = new Ellipse { Width = 2.8, Height = 2.8, Fill = UI.Brush(fill) }; Canvas.SetLeft(dot, knob - 1.4); Canvas.SetTop(dot, top + 2.1); icon.Children.Add(dot);
-        }
-        Pill(.9, 11.9, "#E5A385"); Pill(8.1, 4.1, TextPrimary);
+        var icon = FeaturesIcon();
         var name = TextLine(page.Title, 15, TextPrimary, FontWeights.SemiBold);
         var arrow = Stroke("M 1,1 L 5.5,5.5 L 1,10", 7, 11, TextTertiary); DockPanel.SetDock(arrow, Dock.Right);
         var line = new DockPanel(); line.Children.Add(arrow); line.Children.Add(new MarkedLine(icon, name, 10));
@@ -180,6 +172,20 @@ public sealed partial class SettingsWindow
         var holder = new StackPanel { Margin = new Thickness(12, 0, 12, 6) };
         holder.Children.Add(button); holder.Children.Add(new Border { Height = 1, Background = UI.Brush(Divider), Margin = new Thickness(0, 10, 0, 0) });
         return holder;
+    }
+
+    // One switch on and one off, in the list's stroke; the on one's knob is the brand's dot.
+    private Canvas FeaturesIcon()
+    {
+        var icon = new Canvas { Width = 16, Height = 16 };
+        void Pill(double top, double knob, string fill)
+        {
+            var track = new Rectangle { Width = 15.4, Height = 7, RadiusX = 3.5, RadiusY = 3.5, Stroke = UI.Brush(TextPrimary), StrokeThickness = 1.4 };
+            Canvas.SetLeft(track, .3); Canvas.SetTop(track, top); icon.Children.Add(track);
+            var dot = new Ellipse { Width = 2.8, Height = 2.8, Fill = UI.Brush(fill) }; Canvas.SetLeft(dot, knob - 1.4); Canvas.SetTop(dot, top + 2.1); icon.Children.Add(dot);
+        }
+        Pill(.9, 11.9, "#E5A385"); Pill(8.1, 4.1, TextPrimary);
+        return icon;
     }
 
     // At the right of a page's name: that its feature is off, or that there is a new version.
@@ -618,7 +624,7 @@ public sealed partial class SettingsWindow
         var live = _live;
         using (OwnFonts()) foreach (var update in live.ToArray()) if (!Bring(update)) live.Remove(update);
         if (_host.Shown == _content) { ShowTabs(); TidyReasons(); FitRows(); }
-        RefreshNavigation();
+        RefreshNavigation(); RefreshHits();
     }
     private bool _refreshAsked;
     // Settings changed somewhere else: on the panel, by a shortcut, by a profile's rule.

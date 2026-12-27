@@ -45,6 +45,8 @@ internal sealed record SettingsPalette(bool Dark)
         void Brush(string key, string color) => resources[key] = UI.Brush(color);
         Brush("SettingsTextPrimary", Primary); Brush("SettingsTextSecondary", Secondary);
         Brush("SettingsFillHover", Dark ? "#25252B" : "#E8E9EF");
+        // The result chosen in the search: on the pop-up's own color the dark hover fill hardly shows.
+        Brush("SettingsFoundFill", Dark ? "#363640" : "#E8E9EF");
         Brush("SettingsFillPressed", Dark ? "#363640" : "#DDDFE8");
         Brush("SettingsFillSelected", Dark ? "#41414A" : "#FFFFFF");
         Brush("SettingsNavSelected", Dark ? "#27272D" : "#FFFFFF");

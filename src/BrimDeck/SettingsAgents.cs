@@ -45,7 +45,7 @@ public sealed partial class SettingsWindow
     private static void TellAgents(IReadOnlyList<string> keys) => AgentsChanged?.Invoke(keys);
     private void AgentsKnown(IReadOnlyList<string> keys)
     {
-        if (_at.Page != SettingsPage.Agents) return;
+        if (_at.Page != SettingsPage.Agents) { RefreshHits(); return; }
         // What went wrong shows with its card open.
         foreach (string key in keys) if (s_agentProblems.ContainsKey(key) || s_agentHooks.TryGetValue(key, out var state) && state == HookState.Unreadable) _agentOpen.Add(key);
         if (keys.Count > 0) RefreshAgentRows(keys);
@@ -61,6 +61,7 @@ public sealed partial class SettingsWindow
 
     private void RefreshAgentRows(IEnumerable<string> keys)
     {
+        RefreshHits();
         if (_at.Page != SettingsPage.Agents) return;
         using (OwnFonts())
         {
@@ -251,8 +252,8 @@ public sealed partial class SettingsWindow
 
     // Looks for the tools by their settings folders and program locations, and lists those found: in Windows and in each WSL
     // distribution whose notices are on (reading one starts it, and only those can pass a session on), or in the one distribution
-    // only, whose list alone is then replaced.
-    private void FindAgents(string? only = null)
+    // only, whose list alone is then replaced. asked: the tool a search was for, which the answer names.
+    private void FindAgents(string? only = null, (string Id, string Name)? asked = null)
     {
         if (_agentsLooking) return;
         _agentsLooking = true;
@@ -326,6 +327,12 @@ public sealed partial class SettingsWindow
             }
             finally { _agentFactsFresh = false; }
             if (!here) return;
+            if (asked is { } tool)
+            {
+                string? key = AgentTargets().FirstOrDefault(target => target.Harness.Id == tool.Id)?.Key ?? (winFound.Contains(tool.Id) ? tool.Id : null);
+                if (key is not null) RevealAgent(key);
+                else { Toast(Loc.T($"没有找到 {tool.Name}，请确认它已安装在这台电脑上", $"{tool.Name} was not found. Check that it is installed on this PC")); return; }
+            }
             int count = winFound.Count + wslFound.Count;
             Toast(added > 0 ? before == 0 ? Loc.T($"找到 {count} 个工具", Loc.Count(count, "tool found", "tools found")) : Loc.T($"发现 {added} 个新的工具", Loc.Count(added, "new tool found", "new tools found"))
                 : count == 0 ? Loc.T("没有找到支持的工具", "No supported tool was found") : Loc.T("已重新查找，没有发现新的工具", "Looked again; no new tool was found"));

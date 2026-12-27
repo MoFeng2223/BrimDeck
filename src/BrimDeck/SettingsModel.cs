@@ -32,6 +32,10 @@ internal sealed class PageSpec
     public Func<IEnumerable<(string Id, string Title)>>? MadeSubs { get; init; }
     // Whether they are pages to open. Otherwise they only describe what the page shows one at a time, for restoring all of it.
     public bool SubsOpen { get; init; } = true;
+    // The page itself says what of these the search finds, with those not made yet (SettingsWindow._alsoFound).
+    public bool SubsListed { get; init; }
+    // The icon of one of the pages below, for the search; null for the page's own.
+    public Func<string, FrameworkElement?>? SubIcon { get; init; }
     // The feature this page sets up; while it is off its rows are unavailable, which one line at the top of the page says.
     public SettingsPage? Feature { get; init; }
     // What restoring the page's defaults leaves as it is, said in the question before it.
@@ -168,10 +172,12 @@ internal sealed class RowSpec(string id, string title)
     // Drawn in the app's own fonts even where the window follows the chosen one, so a font that is hard to read can be changed back.
     public bool IsPlain { get; private set; }
     public Action? Changed { get; private set; }
-    // What choosing a value in the demonstration does, where the row's control does more than write it.
+    // What choosing a value in the demonstration or in the search does, where the row's control does more than write it.
     public Action<object?>? Chosen { get; private set; }
     // Whether the control names the row a switch or a choice, for the words of a reason.
     public bool IsSwitch { get; init; }
+    // Asked before the switch goes on; it stays off unless answered with true.
+    public Func<bool>? Ask { get; init; }
     public Func<object?, string>? OptionText { get; init; }
     public string[] OptionWords { get; init; } = [];
 

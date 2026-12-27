@@ -104,6 +104,7 @@ try
     ProfileTests.Run(Check);
     MediaAppTargetTests.Run(Check);
     LyricLeadsTests.Run(Check);
+    SearchWordsTests.Run(Check);
     CollapsedHoverTests.Run(Check);
     EdgeFrameTests.Run(Check);
     CollapsedMoveTests.Run(Check);

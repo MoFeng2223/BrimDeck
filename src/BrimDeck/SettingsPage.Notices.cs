@@ -20,6 +20,7 @@ public sealed partial class SettingsWindow
     {
         (NoticePopupStyle, string)[] popups = [(NoticePopupStyle.Off, Loc.T("不弹出", "None")), (NoticePopupStyle.Auto, Loc.T("自动", "Auto")),
             (NoticePopupStyle.Capsule, StyleName(CompactStyle.Capsule)), (NoticePopupStyle.Notch, StyleName(CompactStyle.Notch))];
+        _alsoFound.Add(FindableMailboxes);
         return new()
         {
             Id = SettingsPage.Notices, Title = Loc.T("通知", "Notices"), Group = FeaturesGroup,
@@ -28,7 +29,7 @@ public sealed partial class SettingsWindow
             Feature = SettingsPage.Notices, Entered = WatchNoticeSources, Left = LeaveNoticeSources,
             Keeps = Loc.T("恢复默认不会断开邮箱，也不会移除添加的应用。", "Mailboxes stay connected, and the apps you added stay listed."),
             Banner = WindowsAccess, BannerKey = () => Center is { } center ? center.WindowsState + center.WindowsFailure : null,
-            MakeSub = NoticeSourceSub, MadeSubs = NoticeSourceSubs,
+            MakeSub = NoticeSourceSub, MadeSubs = NoticeSourceSubs, SubIcon = NoticeSourceIcon,
             Sections =
             [
                 new()

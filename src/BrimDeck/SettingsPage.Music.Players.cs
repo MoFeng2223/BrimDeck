@@ -93,9 +93,17 @@ public sealed partial class SettingsWindow
         }
         else { words.Text = Loc.T("无需开启完整控制", "No full control needed"); words.HorizontalAlignment = HorizontalAlignment.Right; right.Children.Add(words); }
         string key = kind.ToString();
-        return PlayerLine(MusicLauncher.FullName(kind), LateIcon(key, 20, () => Task.Run(() => MusicLauncher.Art(kind))), PlayerSub(kind), () => LyricLeads.Of(S, key), right);
+        return PlayerLine(MusicLauncher.FullName(kind), KnownPlayerIcon(kind, 20), PlayerSub(kind), () => LyricLeads.Of(S, key), right);
     }
 
+    private FrameworkElement KnownPlayerIcon(MusicPlayerKind kind, double size) => LateIcon(kind.ToString(), size, () => Task.Run(() => MusicLauncher.Art(kind)));
+    private FrameworkElement? PlayerIcon(string sub)
+    {
+        var icon = PlayerKinds.Where(kind => PlayerSub(kind) == sub).Select(kind => KnownPlayerIcon(kind, 22)).FirstOrDefault()
+            ?? (S.LyricPlayers.Find(player => AddedPlayerSub(player.AppId) == sub) is { } added ? AppIconOf(added.AppId, added.Path, 22) : null);
+        if (icon is not null) icon.Margin = default;
+        return icon;
+    }
     private FrameworkElement AddedPlayerRow(LyricPlayer player)
     {
         string id = player.AppId, name = PlayerName(player);

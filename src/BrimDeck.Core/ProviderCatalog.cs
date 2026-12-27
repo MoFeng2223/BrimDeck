@@ -16,6 +16,14 @@ public static class ProviderCatalog
     public static readonly ProviderId[] UsageSources = [.. BuiltIns, ProviderId.ZCode, ProviderId.Dsh, ProviderId.Copilot, ProviderId.Kimi, ProviderId.OpenCode, ProviderId.Pi, ProviderId.Hermes, ProviderId.CodeAgent, ProviderId.CommandCode, ProviderId.WorkBuddy, ProviderId.WorkBuddyAi, ProviderId.CodeBuddy, ProviderId.MiMo, ProviderId.Qoder, ProviderId.QoderCn, ProviderId.QwenWorkCn, ProviderId.QwenWork, ProviderId.Trae, ProviderId.TraeCn];
     public static bool IsBuiltIn(ProviderId id) => AutomaticSources.Contains(id);
     public static bool IsUsageSource(ProviderId id) => UsageSources.Contains(id);
+    // The statistics that go with a quota source as it is added: its own, or for one that only reads a quota those of the same maker's
+    // application, else Claude's (AppEntry.UsageSource).
+    public static ProviderId UsageBeside(ProviderId quota) => IsUsageSource(quota) ? quota : quota switch
+    {
+        ProviderId.CodeBuddyCn => ProviderId.CodeBuddy, ProviderId.MiMoLinked or ProviderId.MiMoApi or ProviderId.MiMoTokenPlan => ProviderId.MiMo,
+        ProviderId.KimiApi or ProviderId.KimiPlatform => ProviderId.Kimi, ProviderId.OpenCodeGo => ProviderId.OpenCode, ProviderId.CommandCodeApi => ProviderId.CommandCode,
+        ProviderId.DeepSeek => ProviderId.Dsh, _ => ProviderId.Claude
+    };
     // Which clients a statistics source covers; each reads the local records all of its clients share.
     public static string UsageTip(ProviderId id) => id switch
     {
