@@ -20,7 +20,7 @@ public sealed partial class SettingsWindow
     private List<RowSpec> MonitorExpandedRows()
     {
         static bool Ordered(DeckSettings s) => !s.ExpandedCustomCards;
-        string free = Loc.T("“排版方式”当前为“自由排布”", "The layout is Free now"), ordered = Loc.T("“排版方式”当前为“按顺序排列”", "The layout is In order now");
+        string free = Loc.T("“[排版方式]”当前为“自由排布”", "The [layout] is Free now"), ordered = Loc.T("“[排版方式]”当前为“按顺序排列”", "The [layout] is In order now");
         return
         [
             OnMonitorPage(ChoiceRow("mxMode", Loc.T("排版方式", "Layout"), [(false, Loc.T("按顺序排列", "In order")), (true, Loc.T("自由排布", "Free"))], s => s.ExpandedCustomCards, (s, custom) => s.ExpandedCustomCards = custom))
@@ -55,7 +55,7 @@ public sealed partial class SettingsWindow
             KeepsPreview(ChoiceRow("cores", Loc.T("核心显示", "Cores"), [(CoreDisplay.Auto, Loc.T("自动", "Auto")), (CoreDisplay.Columns, Loc.T("柱状", "Columns")), (CoreDisplay.Matrix, Loc.T("点阵", "Dot matrix"))], s => s.CoreDisplay, (s, v) => s.CoreDisplay = v))
                 // The collapsed core columns are drawn by it too.
                 .Need(s => s.MonitorPage || s.NotchMonitor && (CompactMonitor.Visible(s.CompactReadings) & CompactMonitorItems.Columns) != 0, InPanel(DeckPage.Monitor),
-                    Loc.T("需要先开启系统监控的“展开时”，或在收起时显示核心柱", "Turn on System monitor for Expanded first, or show the core columns while collapsed"))
+                    Loc.T("需要先开启系统监控的“[展开时]”，或在收起时显示[核心柱|mxOrder]", "Turn on System monitor for [Expanded] first, or show the [core columns|mxOrder] while collapsed"))
                 .Help(Loc.T("自动：核心较少时用柱状，柱子多到看不清时用点阵。收起时的核心柱也按此显示。", "Auto: columns while there are few cores, the dot matrix when there are too many columns to read. The collapsed core columns follow it too."))
                 .Words("柱状", "点阵", "columns", "matrix"),
             CoreColumnsRow(),
@@ -72,7 +72,7 @@ public sealed partial class SettingsWindow
         {
             Value = Bind(s => s.CoreMatrixColumns, (s, v) => s.CoreMatrixColumns = v), OptionText = now => now is 0 ? auto : Loc.T($"{now} 个", $"{now}"),
             Control = row => ScaleControl(title, 0, CoreMatrix.MaxPreferredColumns, 1, Loc.T("个", ""), () => S.CoreMatrixColumns, value => SetRow(row, (int)Math.Round(value)), words: () => S.CoreMatrixColumns == 0 ? auto : null)
-        }).Under().Need(s => s.CoreDisplay != CoreDisplay.Columns, "cores", Loc.T("柱状显示时没有点阵", "There is no matrix while the cores are columns"))
+        }).Under().Need(s => s.CoreDisplay != CoreDisplay.Columns, "cores", Loc.T("[柱状]显示时没有点阵", "There is no matrix while the cores are [columns]"))
             .Help(Loc.T("0 为自动。空间不足时自动排列，保留保存的设置。", "0 is automatic. Where there is too little room the cores arrange themselves, and the choice is kept."));
     }
 

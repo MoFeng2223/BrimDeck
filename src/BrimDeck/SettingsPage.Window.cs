@@ -13,7 +13,7 @@ public sealed partial class SettingsWindow
         RowSpec Rule(string id, string title, Func<DeckSettings, WindowBehavior> get, Action<DeckSettings, WindowBehavior> set)
             => ChoiceRow(id, title, rules, get, set).Refresh(DeckRefresh.None).Around(Applied);
         bool Passes(DeckSettings s) => s.ClickThrough || s.Maximized == WindowBehavior.PassThrough || s.Borderless == WindowBehavior.PassThrough || s.Exclusive == WindowBehavior.PassThrough || s.Occupied == WindowBehavior.PassThrough;
-        string passes = Loc.T("需要先开启“鼠标穿透模式”，或在避让规则中选择“开启鼠标穿透”", "Turn on Mouse pass-through, or choose Pass-through in a rule above, first");
+        string passes = Loc.T("需要先开启“[鼠标穿透模式]”，或在避让规则中选择“[开启鼠标穿透|rule-maximized]”", "Turn on [Mouse pass-through], or choose [Pass-through|rule-maximized] in a rule above, first");
         return new()
         {
             Id = SettingsPage.Window, Title = Loc.T("窗口行为", "Window behavior"), Group = BasicsGroup,

@@ -304,7 +304,7 @@ public sealed partial class SettingsWindow
             {
                 Id = row.Id,
                 Words = [.. row.WordList, .. EarlierNames(row.Id), .. row.OptionWords], Help = () => row.HelpText?.Invoke() + "\n" + row.NoteText, More = feature is null ? 0 : 2,
-                State = () => (Hidden() ? row.ShownNeed : Blocked(row)) is { } need ? ReasonOf(need) : null,
+                State = () => (Hidden() ? row.ShownNeed : Blocked(row)) is { } need ? ReasonOf(First(need)).Text : null,
                 Switch = row.IsSwitch ? new(row.Title, () => Hidden() || Blocked(row) is not null ? null : ValueOf(row) is true, on => { if (!on || row.Ask?.Invoke() != false) Choose(row, on); }) : null
             };
             bool Hidden() => row.Shown?.Invoke(S) == false && row.ShownNeed is not null;

@@ -70,7 +70,7 @@ public sealed partial class SettingsWindow
                 .DefaultText(Loc.T("与额度来源相同", "Same as the quota source"))
         ];
     }
-    private static string TooManyApps => Loc.T($"最多同时显示 {AppPresets.MaximumShownApps} 个应用，请先关闭一个", $"Up to {AppPresets.MaximumShownApps} apps can be shown. Switch one off first.");
+    private static LinkedText TooManyApps => Loc.T($"最多同时显示 {AppPresets.MaximumShownApps} 个[应用|usageApps]，请先关闭一个", $"Up to {AppPresets.MaximumShownApps} [apps|usageApps] can be shown. Switch one off first.");
 
     private void RemoveUsageApp(Guid id)
     {
@@ -166,7 +166,7 @@ public sealed partial class SettingsWindow
             .Help(() => S.ShowsQuotaRings ? Loc.T("都不选时，写出配额环上显示的额度。", "With none chosen, those the ring shows are written.")
                 : Loc.T("都不选时，写出账户余额；没有余额时写出已用比例最高的一项。", "With none chosen, the account balance is written, else the most used quota."))
             .ShowIf(s => s.Entry(id) is { } app && (app.CompactQuotas.Count > 0 || QuotaRing.DetailChoices(QuotasOf(app)).Count > 1))
-            .Need(s => s.ShowsQuotaDetails, "ringWords", Loc.T("需要先在“环旁文字”中选择要写的内容", "Choose what is written in Beside the rings first"));
+            .Need(s => s.ShowsQuotaDetails, "ringWords", Loc.T("需要先在“[环旁文字]”中选择要写的内容", "Choose what is written in [Beside the rings] first"));
 
         RowSpec Tint(string name, string title, Func<AppEntry, string> usual, Func<AppEntry, string> get, Action<AppEntry, string> set, params (string, string)[] presets)
         {
@@ -443,7 +443,7 @@ public sealed partial class SettingsWindow
         {
             string Usual() => S.Entry(id) is { } app ? usual(app) : AppPresets.ManualColor; string same = Loc.T("与平时相同", "As at other times");
             return HexColorRow(AppRowId(id, name), label, [("", same, () => UI.Brush(PanelTheme.Readable(Usual())))], OfApp(id, get, (app, color) => set(app, string.Equals(color, usual(app), StringComparison.OrdinalIgnoreCase) ? "" : color)), Usual())
-                .Under().Need(Any, AppRowId(id, "off"), Loc.T("需要先设置低峰时间", "Set an off-peak time first")).DefaultText(same).NotSearched();
+                .Under().Need(Any, AppRowId(id, "off"), Loc.T("需要先设置[低峰时间]", "Set an [off-peak time] first")).DefaultText(same).NotSearched();
         }
         return
         [

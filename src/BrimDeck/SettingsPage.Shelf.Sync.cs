@@ -78,7 +78,7 @@ public sealed partial class SettingsWindow
                 return new(box, () => { if (!box.IsKeyboardFocusWithin) box.Text = service.Accounts.DeviceName; });
             }
         }.Free().Help(Loc.T("其他设备上显示的名称。", "The name other devices show."))
-            .Need(_ => service.CanRename, "syncWe", Loc.T("已关联微信输入法或已登录豆包，解除后才能修改", "WeType is linked or Doubao is signed in; disconnect first to change it"));
+            .Need(_ => service.CanRename, "syncWe", Loc.T("已关联[微信输入法]或已登录[豆包|syncDou]，解除后才能修改", "[WeType] is linked or [Doubao|syncDou] is signed in; disconnect first to change it"));
     }
 
     // ---- One way to sync ----

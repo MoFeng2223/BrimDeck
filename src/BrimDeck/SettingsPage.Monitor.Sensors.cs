@@ -58,7 +58,7 @@ public sealed partial class SettingsWindow
                         : SensorService && PawnIo is null ? (Step.Failed, Loc.T("无法读数", "Not reading"), new(Loc.T("停用", "Turn off"), DisableSensors))
                         : SensorService ? (Step.Done, Loc.T("已启用", "On"), new(Loc.T("停用", "Turn off"), DisableSensors))
                         : (Step.Off, Loc.T("未启用", "Off"), new(Loc.T("启用", "Turn on"), EnableSensors))))
-                .Under().Free().Need(_ => _sensors is null || SensorService || PawnIo is not null, "pawnio", Loc.T("需要先安装 PawnIO", "Install PawnIO first"))
+                .Under().Free().Need(_ => _sensors is null || SensorService || PawnIo is not null, "pawnio", Loc.T("需要先安装 [PawnIO]", "Install [PawnIO] first"))
                 .Message(() => working() ? null
                     : _sensorsFailure is { } failure ? new((SensorService ? Loc.T("停用失败：", "Could not turn it off: ") : Loc.T("启用失败：", "Could not turn it on: ")) + failure, MessageKind.Bad)
                     : SensorService && PawnIo is null ? new(Loc.T("PawnIO 未安装，服务读不到数据。可以重新安装 PawnIO，或停用服务。", "PawnIO is not installed, so the service reads nothing. Install it again, or turn the service off."), MessageKind.Bad) : null)

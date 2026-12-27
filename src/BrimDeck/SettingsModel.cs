@@ -103,17 +103,45 @@ internal sealed class RowValue
         && !a.GetType().IsValueType && a is not string && JsonSerializer.Serialize(a) == JsonSerializer.Serialize(b);
 }
 
-// Something a row needs before it can be used. Row: the row to change first, which the reason names and links to.
+// Something a row needs before it can be used. Row: the row to change first, which a name in the reason links to.
 // RowNow: that row where it depends on the settings as they are.
-internal sealed record RowNeed(Func<DeckSettings, bool> Met, string? Row = null, string? Reason = null)
+internal sealed record RowNeed(Func<DeckSettings, bool> Met, string? Row = null, LinkedText? Reason = null)
 {
     public string? Row { get => RowNow?.Invoke() ?? field; init; } = Row;
     public Func<string>? RowNow { get; init; }
 }
 
+// Words with the names of settings in them, each a link to its row. They are written with those names in brackets: "[name]" leads to the
+// row the words are said about (RowNeed.Row), "[name|row]" to a row of its own.
+internal sealed partial record LinkedText(string Text, params LinkedText.Name[] Names)
+{
+    internal readonly record struct Name(int At, int Length, string? Row);
+    [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(written))]
+    public static implicit operator LinkedText?(string? written)
+    {
+        if (written is null) return null;
+        var names = new List<Name>(); var words = new System.Text.StringBuilder(); int from = 0;
+        foreach (System.Text.RegularExpressions.Match name in Bracketed().Matches(written))
+        {
+            words.Append(written, from, name.Index - from); from = name.Index + name.Length;
+            names.Add(new(words.Length, name.Groups[1].Length, name.Groups[2].Success ? name.Groups[2].Value : null)); words.Append(name.Groups[1].Value);
+        }
+        return new(words.Append(written, from, written.Length - from).ToString(), [.. names]);
+    }
+    // The name of a row, which may have any characters, in place of {0}.
+    public static LinkedText With(string words, string name) => new(words.Replace("{0}", name), new Name(words.IndexOf("{0}", StringComparison.Ordinal), name.Length, null));
+    public LinkedText After(string words) => new(words + Text, [.. Names.Select(name => name with { At = name.At + words.Length })]);
+    [System.Text.RegularExpressions.GeneratedRegex(@"\[([^\[\]|]+)(?:\|([^\[\]|]+))?\]")] private static partial System.Text.RegularExpressions.Regex Bracketed();
+}
+
 internal enum MessageKind { Plain, Good, Caution, Bad }
 // A line under a row about its present state, with links to what can be done about it.
-internal sealed record RowMessage(string Text, MessageKind Kind = MessageKind.Plain, params (string Label, Action Do)[] Actions);
+internal sealed record RowMessage(string Text, MessageKind Kind = MessageKind.Plain, params (string Label, Action Do)[] Actions)
+{
+    // The names of settings in the text that lead to them.
+    public LinkedText.Name[] Names { get; init; } = [];
+    public static RowMessage Linked(LinkedText text, MessageKind kind = MessageKind.Plain) => new(text.Text, kind) { Names = text.Names };
+}
 
 // A row's control: the element, and what brings it up to date with the settings. Wide: it takes the sliders' column. Fit: a
 // segmented control that a drop-down can stand in for where the row is too narrow (SettingsRows.FitRows).
@@ -205,9 +233,9 @@ internal sealed class RowSpec(string id, string title)
     // key: the body is built again when it changes. The row's own value counts too, unless the body follows it by itself (follows).
     public RowSpec Body(Func<FrameworkElement?> build, Func<object?>? key = null, bool follows = false) { BodyBuilder = build; BodyKey = key; BodyFollows = follows; return this; }
     public RowSpec Within(string row) { PartOf = row; return this; }
-    public RowSpec Need(Func<DeckSettings, bool> met, string? row = null, string? reason = null) { Needs.Add(new(met, row, reason)); return this; }
-    public RowSpec NeedFrom(Func<string> row, Func<DeckSettings, bool> met, string reason) { Needs.Add(new(met, null, reason) { RowNow = row }); return this; }
-    public RowSpec ShowIf(Func<DeckSettings, bool> shown, string? row = null, string? reason = null)
+    public RowSpec Need(Func<DeckSettings, bool> met, string? row = null, LinkedText? reason = null) { Needs.Add(new(met, row, reason)); return this; }
+    public RowSpec NeedFrom(Func<string> row, Func<DeckSettings, bool> met, LinkedText reason) { Needs.Add(new(met, null, reason) { RowNow = row }); return this; }
+    public RowSpec ShowIf(Func<DeckSettings, bool> shown, string? row = null, LinkedText? reason = null)
     { Shown = shown; if (row is not null || reason is not null) ShownNeed = new(shown, row, reason); return this; }
     public RowSpec RevealBy(Action reveal) { Reveal = reveal; return this; }
     public RowSpec Kind(string name) { Of = name; return this; }

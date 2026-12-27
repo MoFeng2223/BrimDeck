@@ -77,7 +77,7 @@ public sealed partial class SettingsWindow
             }
         }.Keeps(keeps).ShowIf(WithApp(id, Site)).NotSearched()
             .Help(() => Custom() ? Loc.T("可以不填。填写后作为 ctx.site 传给脚本。", "Optional. Passed to the script as ctx.site.") : Loc.T("末尾的 /、/v1 和控制台路径会自动去掉。", "A trailing /, /v1 or console path is removed automatically."))
-            .Message(() => siteFault.Length > 0 ? new(siteFault, MessageKind.Bad) : Insecure(typedSite) ? new(Loc.T("这是 HTTP 地址，需要开启“允许 HTTP”才能连接。", "This is an HTTP address. Turn on Allow HTTP to connect to it."), MessageKind.Caution) : null);
+            .Message(() => siteFault.Length > 0 ? new(siteFault, MessageKind.Bad) : Insecure(typedSite) ? RowMessage.Linked(Loc.T($"这是 HTTP 地址，需要开启“[允许 HTTP|{AppRowId(id, "http")}]”才能连接。", $"This is an HTTP address. Turn on [Allow HTTP|{AppRowId(id, "http")}] to connect to it."), MessageKind.Caution) : null);
         var http = SwitchRow(AppRowId(id, "http"), Loc.T("允许 HTTP", "Allow HTTP"), OfApp(id, a => a.AllowHttp, (a, on) => a.AllowHttp = on, Site)).Under().Keeps(keeps).ShowIf(WithApp(id, Site)).NotSearched()
             // An HTTP address typed while it was refused is saved now that it is allowed.
             .After(() => { Edited(); if (S.Entry(id)?.AllowHttp == true) saveSite(); })

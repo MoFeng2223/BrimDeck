@@ -10,7 +10,7 @@ public sealed partial class SettingsWindow
     private PageSpec DevicesPage()
     {
         static string Percent(object? value) => value + "%";
-        RowSpec Notified(RowSpec row) => row.Need(s => s.NoticesEnabled, InPanel(DeckPage.Notices), Loc.T("通知已关闭", "Notices are off")).Refresh(DeckRefresh.None);
+        RowSpec Notified(RowSpec row) => row.Need(s => s.NoticesEnabled, InPanel(DeckPage.Notices), Loc.T("[通知]已关闭", "[Notices] are off")).Refresh(DeckRefresh.None);
         var bar = Features.All.First(feature => feature.Part == CompactPart.Devices);
         RowSpec low = ListRow<int>("devLow", Loc.T("低电量的标准", "Counts as critical"), () => [.. Devices.LowChoices.Select(percent => (percent, percent + "%"))], Bind(s => s.DeviceLowPercent, (s, percent) =>
         {

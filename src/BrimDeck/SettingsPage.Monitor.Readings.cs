@@ -33,7 +33,7 @@ public sealed partial class SettingsWindow
                 Value = Bind<List<CompactReading>>(s => [.. s.CompactReadings.Select(PlainReading)], (s, readings) => s.CompactReadings = [.. readings.Select(reading => reading.Copy())])
             }, CompactPart.Monitor).Body(ReadingList, follows: true).DefaultText(Loc.T("初始的内容与顺序", "The first choice and order")).Now(() => Loc.T("已修改内容或顺序", "Changed"))
                 .Message(() => Reading(S, CompactMonitorItems.Frames).Visible && FrameMessage() is { } frames ? frames : !OneReading ? null
-                    : new(Loc.T("至少保留一项。全部不显示时，请关闭系统监控的“收起时”。", "At least one stays. To show none, turn off System monitor for Collapsed."), MessageKind.Plain, (Loc.T("前往", "Go there"), () => Go(new(SettingsPage.Features, Row: InBar(CompactPart.Monitor))))))
+                    : RowMessage.Linked(Loc.T("至少保留一项。全部不显示时，请关闭系统监控的“[收起时|in.Monitor]”。", "At least one stays. To show none, turn off System monitor for [Collapsed|in.Monitor].")))
                 .Words([.. CompactMonitor.Order.Select(ReadingName), "排序", "网速", "占用", "温度", "硬盘", "显示数值", "盘符", "监控项", "显存", "order", "figures", "drive letters", "VRAM"]),
         ];
     }

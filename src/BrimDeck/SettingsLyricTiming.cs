@@ -37,7 +37,7 @@ public sealed partial class SettingsWindow
         }
             .Help(Loc.T("正数让歌词提前出现，负数让歌词延后出现。对这个播放器的所有歌曲生效，不改变播放进度。", "Positive numbers show the lyrics earlier, negative numbers later. It applies to every song of this player and does not move the playback."))
             .Refresh(DeckRefresh.LyricLead).NotSearched()
-            .NeedFrom(() => S.MusicPage ? "mpLyrics" : InPanel(DeckPage.Music), s => s.ShowsLyrics, Loc.T("展开和收起时都没有显示歌词", "Lyrics show neither when expanded nor when collapsed"))
+            .NeedFrom(() => S.MusicPage ? "mpLyrics" : InPanel(DeckPage.Music), s => s.ShowsLyrics, Loc.T("[展开]和[收起时|mText]都没有显示歌词", "Lyrics show neither when [expanded] nor when [collapsed|mText]"))
             .Need(_ => !_untimedLeads.Contains(id), null, Loc.T("这个播放器没有提供播放进度，歌词不能随歌曲滚动，调整后不会生效。", "This player does not report its progress, so its lyrics cannot follow the song and this setting has no effect."))
             .Body(() => live = new LyricLive(this, name, plays, untimed => { if (untimed ? _untimedLeads.Add(id) : _untimedLeads.Remove(id)) RefreshRows(); }), follows: true);
     }

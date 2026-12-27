@@ -20,13 +20,12 @@ public sealed partial class SettingsWindow
     private static string InBar(CompactPart part) => "in." + part;
     private static string InPanel(DeckPage page) => "page." + page;
     // The row counts only while its feature shows on the collapsed island, or in the expanded panel.
-    private static RowSpec NeedsBar(RowSpec row, CompactPart part) => row.Need(Features.All.First(feature => feature.Part == part).InPart, InBar(part),
-        Loc.T($"需要先开启{FeatureName(part)}的“收起时”", $"Turn on {FeatureName(part)} for Collapsed first"));
-    private static RowSpec NeedsPanel(RowSpec row, DeckPage page)
-    {
-        var feature = Features.All.First(feature => feature.Page == page);
-        return row.Need(feature.InPanel!, InPanel(page), Loc.T($"需要先开启{FeatureName(feature.Part)}的“展开时”", $"Turn on {FeatureName(feature.Part)} for Expanded first"));
-    }
+    private static RowSpec NeedsBar(RowSpec row, CompactPart part) { row.Needs.Add(BarNeed(Features.All.First(feature => feature.Part == part))); return row; }
+    private static RowSpec NeedsPanel(RowSpec row, DeckPage page) { row.Needs.Add(PanelNeed(Features.All.First(feature => feature.Page == page))); return row; }
+    private static RowNeed BarNeed(Features.Feature feature) => new(feature.InPart, InBar(feature.Part), Loc.T($"需要先开启{FeatureName(feature.Part)}的“[收起时]”", $"Turn on {FeatureName(feature.Part)} for [Collapsed] first"));
+    private static RowNeed PanelNeed(Features.Feature feature) => new(feature.InPanel!, InPanel(feature.Page!.Value), Loc.T($"需要先开启{FeatureName(feature.Part)}的“[展开时]”", $"Turn on {FeatureName(feature.Part)} for [Expanded] first"));
+    // What switches on the feature a page sets up.
+    private static RowNeed FeatureNeed(SettingsPage page) => Features.All.First(feature => feature.Settings == page) is { Page: not null } shown ? PanelNeed(shown) : BarNeed(Features.All.First(feature => feature.Settings == page));
 
     // ---- The size of a page of the panel ----
     // While a size is changed here, the panel expands and follows; a press elsewhere lets it go (SettingsPreview).

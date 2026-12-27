@@ -57,7 +57,7 @@ public sealed partial class SettingsWindow
                             .Help(Loc.T("配额环、展开面板的进度条和百分比、积分等计数、配额提醒都按这里显示；余额、扣费等金额不受影响。",
                                 "The quota rings, the panel's bars and percentages, credit counts and the quota reminder all follow it. Amounts such as balances and spending stay as they are.")),
                         NeedsBar(SwitchRow("ringLetters", Loc.T("环内显示首字母", "Letter in the rings"), s => s.QuotaRingLetters, (s, v) => s.QuotaRingLetters = v), CompactPart.Rings)
-                            .Need(s => s.ShowsQuotaRings, "ringStyle", Loc.T("选择“不显示环”时没有位置显示首字母", "Without rings there is no place for the letter"))
+                            .Need(s => s.ShowsQuotaRings, "ringStyle", Loc.T("选择“[不显示环]”时没有位置显示首字母", "Without [rings] there is no place for the letter"))
                             .Help(Loc.T("在配额环中间显示应用名称的首字母，以该应用的“显示名称”为准。", "Shows the first letter of the app's display name inside its ring.")),
                         NeedsBar(new RowSpec("ringWords", words)
                         {
@@ -83,7 +83,7 @@ public sealed partial class SettingsWindow
                     [
                         // A rise sends a notice (QuotaNotices).
                         SwitchRow("quotaAlerts", Loc.T("额度快用完时提醒", "Remind when a quota runs low"), s => s.QuotaAlerts, (s, v) => s.QuotaAlerts = v).Refresh(DeckRefresh.None)
-                            .Need(s => Features.IsOn(s, SettingsPage.Notices), InPanel(DeckPage.Notices), Loc.T("通知已关闭", "Notices are off"))
+                            .Need(s => Features.IsOn(s, SettingsPage.Notices), InPanel(DeckPage.Notices), Loc.T("[通知]已关闭", "[Notices] are off"))
                             .Words("预警", "告警", "预警和告警提示", "提示", "warning and critical notices")
                             .Help(Loc.T($"某个应用的已用比例升到 {AppPresets.WarningPercent:0}%（预警）或 {AppPresets.CriticalPercent:0}%（告警）时，在岛上显示名称、比例和重置时间，并记入通知页。",
                                 $"When an app's used share rises to {AppPresets.WarningPercent:0}% (warning) or {AppPresets.CriticalPercent:0}% (critical), its name, share and reset time show on the island and are kept on the notices page."))

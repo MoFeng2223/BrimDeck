@@ -20,7 +20,7 @@ public sealed partial class SettingsWindow
         RowSpec Follows(string id, CompactMusicText text, string title, Func<DeckSettings, bool> get, Action<DeckSettings, bool> set)
         {
             static bool Fits(DeckSettings s) => s.NotchAutoWidth || s.CapsuleAutoWidth;
-            string first = Loc.T("需要先为刘海或胶囊开启“自适应宽度”", "Turn on Fit width to content for the notch or the capsule first");
+            string first = Loc.T("需要先为刘海或胶囊开启“[自适应宽度]”", "Turn on [Fit width to content] for the notch or the capsule first");
             return Bar(SwitchRow(id, title, get, set)).Under().Demo("fit").ShowIf(s => s.MusicText == text, "mText")
                 .Need(s => s.Style == CompactStyle.Capsule || Fits(s), "nAuto", first).Need(s => s.Style != CompactStyle.Capsule || Fits(s), "cAuto", first);
         }
@@ -48,7 +48,7 @@ public sealed partial class SettingsWindow
                         Follows("mFitLyrics", CompactMusicText.Lyrics, Loc.T("宽度随歌词变化", "Width follows the lyrics"), s => s.MusicLyricAutoWidth, (s, v) => s.MusicLyricAutoWidth = v)
                             .Words("歌词区域随歌词长度变化", "lyric area follows the line length"),
                         Bar(SwitchRow("mInstrumental", Loc.T("纯音乐时显示歌名", "Show the title for instrumentals"), s => s.MusicInstrumentalTitle, (s, v) => s.MusicInstrumentalTitle = v)).Refresh(DeckRefresh.InstrumentalTitle).Under()
-                            .Need(s => s.MusicText == CompactMusicText.Lyrics, "mText", Loc.T("只在显示歌词时有效", "Only while lyrics are shown"))
+                            .Need(s => s.MusicText == CompactMusicText.Lyrics, "mText", Loc.T("只在[显示歌词]时有效", "Only while [lyrics] are shown"))
                             .Help(Loc.T("根据歌词内容推断是否为纯音乐，可能判断错误。", "Whether a song is an instrumental is inferred from its lyrics and can be wrong.")),
                         Bar(SwitchRow("mCover", Loc.T("显示封面", "Show cover"), s => s.MusicCompactCover, (s, v) => s.MusicCompactCover = v)).Kind(collapsed),
                         Bar(BackdropRow("mBack", inPanel: false, s => s.MusicCompactBackdrop, (s, v) => s.MusicCompactBackdrop = v)).Kind(collapsed),
@@ -188,6 +188,6 @@ public sealed partial class SettingsWindow
             OptionWords = [Loc.T("堆叠", "Stacked"), Loc.T("居左", "Left"), Loc.T("居中", "Center"), Loc.T("分栏", "Columns")],
             Control = row => PictureCards(title, () => (S.MusicPageCover, S.LyricsEnabled), () => [.. (!S.MusicPageCover && !S.LyricsEnabled ? [] : S.MusicPageCover ? new[] { stacked, columns } : [stacked, centered, columns])
                 .Select(layout => new PictureCard(layout, Name(layout), () => MusicLyricsPreview.Create(_palette, layout.Layout, layout.Align, S.MusicPageCover, S.LyricsEnabled)))], () => ValueOf(row), picked => SetRow(row, picked))
-        }.Stacked().Refresh(DeckRefresh.MusicPage).Need(s => s.MusicPageCover || s.LyricsEnabled, "mpCover", Loc.T("封面和歌词都未显示，没有可选的布局", "Neither the cover nor the lyrics are shown, so there is no layout to choose"));
+        }.Stacked().Refresh(DeckRefresh.MusicPage).Need(s => s.MusicPageCover || s.LyricsEnabled, "mpCover", Loc.T("[封面]和[歌词|mpLyrics]都未显示，没有可选的布局", "Neither the [cover] nor the [lyrics|mpLyrics] are shown, so there is no layout to choose"));
     }
 }

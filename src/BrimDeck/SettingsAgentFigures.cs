@@ -25,7 +25,7 @@ public sealed partial class SettingsWindow
             }.Body(FigureChecks, follows: true).Words([.. AgentFigures.Order.Select(figure => AgentFigures.Name(figure))])
                 .Now(() => FigureCount(S.AgentFiguresShown.Count)).DefaultText(FigureCount(AgentFigures.Default.Count)),
             StatusRow("figTable", Loc.T("布局", "Layout"), () => "", new() { Get = s => s.AgentFiguresTable, Set = (s, table) => s.AgentFiguresTable = table is true, Text = table => LayoutName(table is true) })
-                .Body(FigureLayouts, follows: true).Words(LayoutName(false), LayoutName(true)).Need(s => s.AgentFiguresShown.Count > 0, "figShown", Loc.T("没有选择任何项目", "No item is chosen"))
+                .Body(FigureLayouts, follows: true).Words(LayoutName(false), LayoutName(true)).Need(s => s.AgentFiguresShown.Count > 0, "figShown", Loc.T("没有选择任何[项目]", "No [item] is chosen"))
         ]
     };
     private static string FigureCount(int count) => Loc.T($"{count} 项", Loc.Count(count, "item", "items"));

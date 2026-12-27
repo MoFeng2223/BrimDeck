@@ -29,10 +29,10 @@ public sealed partial class SettingsWindow
     {
         // Nothing here works without the page in the panel: only it takes files, and copies are recorded only for it.
         RowSpec Panel(RowSpec row) => NeedsPanel(row, DeckPage.Clipboard);
-        RowSpec Both(RowSpec row) => Panel(row).Need(s => s.ShelfShown == ShelfShown.Both, "shelfShown", Loc.T("只显示一栏时不需要", "Not needed with one column"));
-        RowSpec Clips(RowSpec row) => Panel(row).Need(s => s.ShelfShown != ShelfShown.Files, "shelfShown", Loc.T("当前只显示文件中转", "Only the file transfer is shown now"));
-        RowSpec Files(RowSpec row) => Panel(row).Need(s => s.ShelfShown != ShelfShown.Clipboard, "shelfShown", Loc.T("当前只显示剪贴板", "Only the clipboard is shown now"));
-        RowSpec Stacked(RowSpec row) => Both(row).Under().ShowIf(s => s.ShelfArrangement == ShelfArrangement.Stacked, "shelfArrange", Loc.T("需要先把“排列方式”改为“叠放”", "Set Arrangement to Stacked first")).Words("切换方式", "叠放", "switching", "stacked");
+        RowSpec Both(RowSpec row) => Panel(row).Need(s => s.ShelfShown == ShelfShown.Both, "shelfShown", Loc.T("[只显示一栏]时不需要", "Not needed with [one column]"));
+        RowSpec Clips(RowSpec row) => Panel(row).Need(s => s.ShelfShown != ShelfShown.Files, "shelfShown", Loc.T("当前[只显示文件中转]", "[Only the file transfer] is shown now"));
+        RowSpec Files(RowSpec row) => Panel(row).Need(s => s.ShelfShown != ShelfShown.Clipboard, "shelfShown", Loc.T("当前[只显示剪贴板]", "[Only the clipboard] is shown now"));
+        RowSpec Stacked(RowSpec row) => Both(row).Under().ShowIf(s => s.ShelfArrangement == ShelfArrangement.Stacked, "shelfArrange", Loc.T("需要先把“[排列方式]”改为“叠放”", "Set [Arrangement] to Stacked first")).Words("切换方式", "叠放", "switching", "stacked");
         RowSpec Recorded(RowSpec row) => Panel(row).Need(s => s.ClipboardRecord, "clipRecord");
         string Categories(ShelfSide side) => ShelfData.OwnCategories(side).Count() is var n and > 0 ? Loc.T($"{n} 个分类", n == 1 ? "1 category" : $"{n} categories")
             : side == ShelfSide.Clipboard ? Loc.T("只有“常用”", "Favorites only") : Loc.T("还没有分类", "None yet");
@@ -68,7 +68,7 @@ public sealed partial class SettingsWindow
                                 [(ShelfArrangement.Split, Loc.T("并排", "Side by side")), (ShelfArrangement.Stacked, Loc.T("叠放", "Stacked"))],
                                 s => s.ShelfArrangement, (s, v) => s.ShelfArrangement = v, ShelfArrangementPreview.Ratio, value => ShelfArrangementPreview.Create(value, _palette, S.ShelfSameSideStack), () => S.ShelfSameSideStack))
                             .Help(Loc.T("叠放时，后面一栏收成侧条。单击侧条、标题或当前页图标可以切换。", "Stacked, the column behind becomes a side strip. A click on the strip, the title or the page's icon switches.")),
-                        Both(ShareRow()).Under().ShowIf(s => s.ShelfArrangement == ShelfArrangement.Split, "shelfArrange", Loc.T("需要先把“排列方式”改为“并排”", "Set Arrangement to Side by side first")),
+                        Both(ShareRow()).Under().ShowIf(s => s.ShelfArrangement == ShelfArrangement.Split, "shelfArrange", Loc.T("需要先把“[排列方式]”改为“并排”", "Set [Arrangement] to Side by side first")),
                         Stacked(ChoiceRow("shelfSide", Loc.T("侧条位置", "Side strip"), [(true, Loc.T("在同一侧", "Same side")), (false, Loc.T("在两侧", "Both sides"))],
                                 s => s.ShelfSameSideStack, (s, v) => s.ShelfSameSideStack = v)).Words("堆叠位置", "同侧堆叠", "异侧堆叠", "stack position")
                             .Help(Loc.T("在同一侧：两栏的侧条都出现在左侧。在两侧：剪贴板的侧条在左侧，文件中转的在右侧。",
@@ -96,7 +96,7 @@ public sealed partial class SettingsWindow
                         Recorded(ChoiceRow("clipFor", Loc.T("保存时长", "Keep for"), [.. Enum.GetValues<HistoryLength>().Select(length => (length, Named(length)))], s => s.ClipboardKeepFor, (s, v) => s.ClipboardKeepFor = v))
                             .Refresh(DeckRefresh.None).Under().Need(s => s.ClipboardKeepHistory, "clipKeep").Help(Loc.T("从最后一次复制起计算。", "Counted from the last copy.")),
                         Recorded(SwitchRow("clipNotice", Loc.T("复制时在岛上提示", "Notify on the island when copying"), s => s.ClipboardCopyNotice, (s, v) => s.ClipboardCopyNotice = v)).Refresh(DeckRefresh.None)
-                            .Need(s => s.NoticesEnabled, InPanel(DeckPage.Notices), Loc.T("需要先开启“通知”", "Turn on Notices first"))
+                            .Need(s => s.NoticesEnabled, InPanel(DeckPage.Notices), Loc.T("需要先开启“[通知]”", "Turn on [Notices] first"))
                             .Help(Loc.T("在岛上短暂显示内容摘要，不进入通知记录。", "Briefly shows a summary on the island; not kept in the notice history.")),
                         Clips(SwitchRow("clipOnly", Loc.T("单击只复制，不粘贴", "Click copies only"), s => s.ClipboardClickCopyOnly, (s, v) => s.ClipboardClickCopyOnly = v)).Refresh(DeckRefresh.None).Words("自动粘贴", "paste")
                             .Help(Loc.T("关闭时，单击一条记录会直接粘贴到当前窗口。开启后，右键菜单仍可粘贴。", "Off, clicking an entry pastes it into the current window. On, its right-click menu can still paste.")),
@@ -243,10 +243,10 @@ public sealed partial class SettingsWindow
                 return new(line, () => count.Text = NowWords(made));
             }
         }.Words("密码", "隐私", "不记录的应用", "password", "privacy")
-            // Syncing leaves these apps out as well, whether or not copies are recorded. No row is named in what is needed: a row named
-            // holds this one up whenever it cannot be used itself, and syncing does not need it.
-            .Free().Need(s => DeckPages.Shown(s, DeckPage.Clipboard) || Syncing(s), null, Loc.T("需要先开启中转站的“展开时”", "Turn on Shelf for Expanded first"))
-            .Need(s => s.ClipboardRecord || Syncing(s), null, Loc.T("需要先开启“记录复制的内容”", "Turn on Record what you copy first"))
+            // Syncing leaves these apps out as well, whether or not copies are recorded. The rows needed are named in the words alone: one
+            // named for the need holds this one up whenever it cannot be used itself, and syncing does not need it.
+            .Free().Need(s => DeckPages.Shown(s, DeckPage.Clipboard) || Syncing(s), null, Loc.T("需要先开启中转站的“[展开时|page.Clipboard]”", "Turn on Shelf for [Expanded|page.Clipboard] first"))
+            .Need(s => s.ClipboardRecord || Syncing(s), null, Loc.T("需要先开启“[记录复制的内容|clipRecord]”", "Turn on [Record what you copy|clipRecord] first"))
             .Help(Loc.T("从这些应用复制的内容不会记录，也不会同步到其他设备。", "What you copy from these apps is not recorded and not synced to other devices."))
             .Body(() =>
             {

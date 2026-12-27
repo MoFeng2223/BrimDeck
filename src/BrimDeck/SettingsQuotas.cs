@@ -75,7 +75,7 @@ public sealed partial class SettingsWindow
             name.Text = now.Name; name.ToolTip = null; dot.Fill = UI.Brush(PanelTheme.AppTheme(now)); state.Text = Lacking(now);
             AutomationProperties.SetName(open, now.Name + (state.Text.Length > 0 ? Loc.T("，", ", ") + state.Text : "")); AutomationProperties.SetName(toggle, Loc.T("显示 ", "Show ") + now.Name);
             bool blocked = !now.Enabled && S.ShownAppsFull;
-            filling = true; toggle.IsChecked = now.Enabled; filling = false; toggle.IsEnabled = !blocked; toggle.ToolTip = blocked ? TooManyApps : null;
+            filling = true; toggle.IsChecked = now.Enabled; filling = false; toggle.IsEnabled = !blocked; toggle.ToolTip = blocked ? TooManyApps.Text : null;
         });
     }
 
@@ -145,7 +145,7 @@ public sealed partial class SettingsWindow
             yield return new(app.Name, SettingsPage.Usage, FoundKind.Thing, place, () => Go(new(SettingsPage.Usage, "apps", id.ToString("N"))))
             {
                 Id = id.ToString("N"), Words = [AppPresets.Name(source), .. SourceSearch.Aliases(source)], Icon = () => SourceIcon(source, 24), More = 2,
-                State = () => unused ?? (full ? TooManyApps : Lacking(app)),
+                State = () => unused ?? (full ? TooManyApps.Text : Lacking(app)),
                 Switch = new(Loc.T("显示 ", "Show ") + app.Name, () => app.Enabled, on => Change(s => { if (s.Entry(id) is { } now) now.Enabled = on; }), () => !off && !full)
             };
         }

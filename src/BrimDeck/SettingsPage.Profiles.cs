@@ -107,7 +107,7 @@ public sealed partial class SettingsWindow
                     });
                     return new(list, () => show(ValueOf(row)));
                 }
-            }.Default(_ => main ? InUse : NoPanel).Under().NotSearched().Need(s => s.Display == DisplayPlacement.Chosen, "display", Loc.T("需要先将“显示在”设为“自选显示器”", "Set Show on to Choose displays first"))
+            }.Default(_ => main ? InUse : NoPanel).Under().NotSearched().Need(s => s.Display == DisplayPlacement.Chosen, "display", Loc.T("需要先将“[显示在]”设为“自选显示器”", "Set [Show on] to Choose displays first"))
                 .Message(() => S.DisplayMonitors.Count > 0 && S.DisplayMonitors.All(chosen => Missing(S, chosen)) && ChosenLayout(S, displays).Shows(display.Id)
                     ? new(Loc.T("所选的显示器都没有连接，面板暂时显示在这里。重新连接后恢复原来的选择。", "None of the chosen displays is connected, so the panel shows here for now. Your choice applies again once one is.")) : null));
         }

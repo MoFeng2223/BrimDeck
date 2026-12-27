@@ -296,8 +296,10 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
     private (string Key, int Index)? _focusToRestore;
     private static string FocusKey(DependencyObject element) =>
         AutomationProperties.GetAutomationId(element) is { Length: > 0 } id ? "#" + id : AutomationProperties.GetName(element);
-    private IEnumerable<FrameworkElement> FocusCandidates(string key) =>
-        new DependencyObject[] { _navigation, _content }.SelectMany(Descendants).OfType<FrameworkElement>().Where(e => e.Focusable && FocusKey(e) == key);
+    private IEnumerable<IInputElement> FocusCandidates(string key) =>
+        new DependencyObject[] { _navigation, _content }.SelectMany(Descendants).Where(e => FocusKey(e) == key).OfType<IInputElement>().Where(e => e.Focusable);
+    // The element itself, or the text a link stands in.
+    private static FrameworkElement? FocusPlace(IInputElement? element) => element as FrameworkElement ?? (element as System.Windows.Documents.Hyperlink)?.Parent as FrameworkElement;
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {
         yield return root;
@@ -306,9 +308,9 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
     }
     private void RememberFocus(bool rebuildingNavigation = false)
     {
-        if (_focusToRestore is not null || Keyboard.FocusedElement is not FrameworkElement focused) return;
-        if (!_content.IsAncestorOf(focused) && !(rebuildingNavigation && _navigation.IsAncestorOf(focused))) return;
-        var key = FocusKey(focused);
+        if (_focusToRestore is not null || Keyboard.FocusedElement is not { } focused || FocusPlace(focused) is not { } place) return;
+        if (!_content.IsAncestorOf(place) && !(rebuildingNavigation && _navigation.IsAncestorOf(place))) return;
+        var key = FocusKey((DependencyObject)focused);
         if (key.Length == 0) return;
         int index = FocusCandidates(key).ToList().IndexOf(focused);
         if (index >= 0) _focusToRestore = (key, index);
@@ -319,8 +321,8 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         _focusToRestore = null;
         Dispatcher.BeginInvoke(() =>
         {
-            if (Keyboard.FocusedElement is FrameworkElement current && IsAncestorOf(current)) return;
-            FocusCandidates(target.Key).Where(e => e.IsVisible && e.IsEnabled).ElementAtOrDefault(target.Index)?.Focus();
+            if (FocusPlace(Keyboard.FocusedElement) is { } current && IsAncestorOf(current)) return;
+            FocusCandidates(target.Key).Where(e => e.IsEnabled && FocusPlace(e)?.IsVisible == true).ElementAtOrDefault(target.Index)?.Focus();
         }, System.Windows.Threading.DispatcherPriority.Loaded);
     }
 }

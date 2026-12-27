@@ -283,7 +283,7 @@ public sealed partial class SettingsWindow
             main.Add(Received(ChoiceRow(prefix + "read", Loc.T("消息的来源", "Messages from"), [(false, Loc.T("任务栏闪烁", "Taskbar flash")), (true, Loc.T("读取消息内容", "Read message content"))],
                 Rule(rule => rule?.ReadContent == true, (rule, on) => rule.ReadContent = on, false), on => !on || AskToRead(key))).Help(ReadHelp(key)));
             main.Add(OnIsland(SwitchRow(prefix + "call", Loc.T("提示来电", "Show calls"), Rule(rule => rule?.Calls != false, (rule, on) => rule.Calls = on, true))).Under()
-                .Need(s => s.NoticeRule(key)?.ReadContent == true, prefix + "read", Loc.T("需要先选择“读取消息内容”", "Choose Read message content first"))
+                .Need(s => s.NoticeRule(key)?.ReadContent == true, prefix + "read", Loc.T("需要先选择“[读取消息内容]”", "Choose [Read message content] first"))
                 .Help(key == DingTalkPopups.AppKey ? Loc.T("语音、视频来电和会议邀请留在岛上，直到接听、挂断或展开面板。", "Voice and video calls and meeting invitations stay on the island until answered, declined or the panel is opened.")
                     : Loc.T("语音和视频来电留在岛上，直到接听、挂断或展开面板。", "Voice and video calls stay on the island until answered, declined or the panel is opened.")));
         }

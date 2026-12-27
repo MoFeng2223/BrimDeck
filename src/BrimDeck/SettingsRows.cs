@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -83,18 +84,47 @@ public sealed partial class SettingsWindow
         if (!row.IsFree && _pages[row.Page].Feature is { } feature && !Features.IsOn(S, feature)) return new(_ => false);
         foreach (var need in row.Needs)
         {
-            if (!need.Met(S)) return need;
+            if (!need.Met(S)) return First(need, depth);
             if (depth < 8 && need.Row is { } id && _rows.TryGetValue(id, out var other) && Blocked(other, depth + 1) is { } above) return above;
         }
         return null;
     }
-    private string ReasonOf(RowNeed need)
+    // What keeps a row itself from being changed: its page's feature is off, it is not on the page now, or it cannot be used.
+    private RowNeed? HeldBy(string id, int depth = 0)
+    {
+        if (depth >= 8 || !_rows.TryGetValue(id, out var row)) return null;
+        if (!row.IsFree && _pages[row.Page].Feature is { } feature && !Features.IsOn(S, feature)) return FeatureNeed(feature);
+        var need = row.Reveal is null && row.ShownNeed is { } hidden && row.Shown?.Invoke(S) == false ? First(hidden, depth + 1) : Blocked(row, depth + 1);
+        return need is { Row: null, Reason: null } ? null : need;
+    }
+    // The one to see to first, where the row a need names is held up by another.
+    private RowNeed First(RowNeed need, int depth = 0) => need.Row is { } id && HeldBy(id, depth) is { } above ? above : need;
+    private LinkedText ReasonOf(RowNeed need)
     {
         if (need.Reason is { } own) return own;
-        if (need.Row is not { } id || !_rows.TryGetValue(id, out var row)) return "";
-        string title = row.TitleNow?.Invoke() ?? row.Title;
-        if (row.IsSwitch) return ValueOf(row) is true ? Loc.T($"需要先关闭“{title}”", $"Turn off {title} first") : Loc.T($"需要先开启“{title}”", $"Turn on {title} first");
-        return Loc.T($"需要先更改“{title}”", $"Change {title} first");
+        if (need.Row is not { } id || !_rows.TryGetValue(id, out var row)) return new("");
+        return LinkedText.With(!row.IsSwitch ? Loc.T("需要先更改“{0}”", "Change {0} first") : ValueOf(row) is true ? Loc.T("需要先关闭“{0}”", "Turn off {0} first") : Loc.T("需要先开启“{0}”", "Turn on {0} first"),
+            row.TitleNow?.Invoke() ?? row.Title);
+    }
+    // Puts words into a line of text with the names in them as links. row: where a name leads that has no row of its own.
+    private void Write(TextBlock line, LinkedText words, string? row = null)
+    {
+        line.Inlines.Clear(); int from = 0;
+        foreach (var name in words.Names)
+        {
+            if ((name.Row ?? row) is not { } to || !_rows.ContainsKey(to)) continue;
+            if (name.At > from) line.Inlines.Add(new System.Windows.Documents.Run(words.Text[from..name.At]));
+            line.Inlines.Add(InlineLink(words.Text.Substring(name.At, name.Length), () => LeadTo(to))); from = name.At + name.Length;
+        }
+        if (from < words.Text.Length) line.Inlines.Add(new System.Windows.Documents.Run(words.Text[from..]));
+        // A screen reader that has read the line before keeps the links it found then.
+        UIElementAutomationPeer.FromElement(line)?.ResetChildrenCache();
+    }
+    // As a search leads to a row, and to the one to see to first where the row cannot be changed now.
+    private void LeadTo(string id)
+    {
+        if (HeldBy(id)?.Row is { } first && _rows.ContainsKey(first)) id = first;
+        RootVisual.Focus(); Go(new(_rows[id].Page, Row: id));
     }
 
     // ---- Cards and rows ----
@@ -188,13 +218,13 @@ public sealed partial class SettingsWindow
         }
         TextBlock Under(string text, double top = 0) { var words = TextLine(text, 12, TextSecondary); words.TextWrapping = TextWrapping.Wrap; words.LineHeight = 18; words.Margin = new Thickness(0, top, 0, 3); return words; }
         if (row.NoteText is { } note) stack.Children.Add(Under(note, 1));
-        var message = new WrapPanel { Visibility = Visibility.Collapsed }; if (row.MessageNow is not null) stack.Children.Add(message);
+        var message = Under(""); message.Visibility = Visibility.Collapsed; AutomationProperties.SetLiveSetting(message, AutomationLiveSetting.Polite); if (row.MessageNow is not null) stack.Children.Add(message);
         var reason = Under(""); reason.Visibility = Visibility.Collapsed; stack.Children.Add(reason);
         Border? body = row.BodyBuilder is null ? null : new Border(); if (body is not null) stack.Children.Add(body);
         var frame = new RowFrame { Child = stack, Padding = new Thickness(row.IsUnder ? RowSide + UnderIndent : RowSide, 8, RowSide, 8), BorderBrush = UI.Brush(_palette.RowDivider), Background = Brushes.Transparent, BorderThickness = new Thickness(0, 0, 0, 1) };
         AutomationProperties.SetAutomationId(frame, "row-" + row.Id); AutomationProperties.SetName(frame, row.TitleNow?.Invoke() ?? row.Title);
 
-        List<Action> bodyLive = []; object? bodyKey = null; bool bodyBuilt = false, updated = false; string messageShown = "", reasonShown = "";
+        List<Action> bodyLive = []; object? bodyKey = null; bool bodyBuilt = false, updated = false; string messageShown = ""; (string, string?) reasonShown = ("", null);
         void Update()
         {
             bool shown = row.Shown?.Invoke(S) != false;
@@ -205,30 +235,28 @@ public sealed partial class SettingsWindow
             if (control is not null) { control.Element.IsEnabled = usable; control.Element.Opacity = usable ? 1 : .42; }
             if (name is not null) { name.Opacity = usable ? 1 : .42; if (row.TitleNow is { } title) name.Text = title(); }
             if (body is not null) { body.IsEnabled = usable; body.Opacity = usable ? 1 : .45; }
-            string why = blocked is null ? "" : ReasonOf(blocked);
-            if (why != reasonShown)
-            {
-                reasonShown = why; reason.Inlines.Clear(); reason.Text = why;
-                if (why.Length > 0 && blocked!.Row is { } id && _rows.TryGetValue(id, out var target) && (target.Page != row.Page || target.Section != row.Section || target.Sub != row.Sub))
-                {
-                    reason.Inlines.Add(new System.Windows.Documents.Run("  "));
-                    reason.Inlines.Add(InlineLink(Loc.T("前往", "Go there"), () => Go(new(target.Page, Row: id))));
-                }
-            }
-            reason.Visibility = why.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            var why = blocked is null ? new("") : ReasonOf(blocked);
+            // The same words can lead to another row (RowNow).
+            if ((why.Text, blocked?.Row) != reasonShown) { reasonShown = (why.Text, blocked?.Row); Write(reason, why, blocked?.Row); }
+            reason.Visibility = why.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             if (row.MessageNow is { } say)
             {
                 var now = usable ? say() : null; string key = now is null ? "" : now.Kind + now.Text + string.Join('|', now.Actions.Select(action => action.Label));
                 if (key != messageShown)
                 {
                     // One that was there when the row was made is read with the row.
-                    messageShown = key; message.Children.Clear(); message.Visibility = now is null ? Visibility.Collapsed : Visibility.Visible;
+                    messageShown = key; message.Inlines.Clear(); message.Visibility = now is null ? Visibility.Collapsed : Visibility.Visible;
                     if (now is not null)
                     {
-                        var words = Under(now.Text); words.Margin = new Thickness(0, 0, 10, 3); words.Foreground = UI.Brush(now.Kind switch { MessageKind.Good => _palette.Positive, MessageKind.Caution => _palette.CautionText, MessageKind.Bad => _palette.Negative, _ => TextSecondary });
-                        AutomationProperties.SetLiveSetting(words, AutomationLiveSetting.Polite); message.Children.Add(words); if (told) Announce(words);
-                        foreach (var (text, act) in now.Actions) { var link = TextLink(text, act, 12); link.Margin = new Thickness(0, 0, 10, 3); message.Children.Add(link); }
+                        Write(message, new(now.Text, now.Names)); message.Foreground = UI.Brush(now.Kind switch { MessageKind.Good => _palette.Positive, MessageKind.Caution => _palette.CautionText, MessageKind.Bad => _palette.Negative, _ => TextSecondary });
+                        // In the text itself, so that the links stand on its baseline.
+                        // Words that end in a colon lead into the first one.
+                        string gap = now.Text.EndsWith('：') ? "" : now.Text.EndsWith(':') ? " " : "  ";
+                        foreach (var (text, act) in now.Actions) { message.Inlines.Add(new System.Windows.Documents.Run(gap)); message.Inlines.Add(InlineLink(text, act)); gap = "  "; }
+                        if (told) Announce(message);
                     }
+                    // A screen reader that has read the row before keeps the links it found then.
+                    UIElementAutomationPeer.FromElement(message)?.ResetChildrenCache();
                 }
             }
             if (reset is not null) reset.Visibility = usable && IsChanged(row) ? Visibility.Visible : Visibility.Hidden;
@@ -294,7 +322,7 @@ public sealed partial class SettingsWindow
             foreach (var row in section.Spec.Rows)
             {
                 if (!_drawn.TryGetValue(row.Id, out var drawn) || drawn.Element.Visibility != Visibility.Visible || drawn.Reason is not { } reason) continue;
-                string text = Blocked(row) is { } need ? ReasonOf(need) : "";
+                string text = Blocked(row) is { } need ? ReasonOf(need).Text : "";
                 reason.Visibility = text.Length > 0 && text != before ? Visibility.Visible : Visibility.Collapsed;
                 before = text;
             }
@@ -336,8 +364,10 @@ public sealed partial class SettingsWindow
         row.Reveal?.Invoke();
         if (row.Shown?.Invoke(S) == false)
         {
-            if (row.ShownNeed is { Row: { } first } need && first != id && _rows.ContainsKey(first)) { Go(new(_rows[first].Page, Row: first)); Toast(Loc.T($"“{row.Title}”目前没有显示：{ReasonOf(need)}", $"{row.Title} is not shown now: {ReasonOf(need)}")); }
-            else if (row.ShownNeed is { } other) Toast(Loc.T($"“{row.Title}”目前没有显示：{ReasonOf(other)}", $"{row.Title} is not shown now: {ReasonOf(other)}"));
+            if (row.ShownNeed is not { } hidden) return;
+            var need = First(hidden); string why = ReasonOf(need).Text;
+            if (need.Row is { } first && first != id && _rows.TryGetValue(first, out var target)) Go(new(target.Page, Row: first));
+            Toast(Loc.T($"“{row.Title}”目前没有显示：{why}", $"{row.Title} is not shown now: {why}"));
             return;
         }
         if (!_drawn.TryGetValue(id, out var drawn)) return;

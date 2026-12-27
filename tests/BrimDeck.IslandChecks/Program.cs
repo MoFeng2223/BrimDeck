@@ -53,6 +53,8 @@ internal static class Checks
         if (args is ["data-access"]) return DataFolderAccessChecks.Run();
         // "settings-switches": the settings window with tools and settings held in memory; "settings-lists": only its long lists.
         if (args is ["settings-switches" or "settings-lists"]) return SettingsSwitchChecks.Run(args[0] == "settings-lists");
+        // "settings-reasons [language] [folder]": why a row cannot be used, and where the names in it lead (SettingsReasonChecks).
+        if (args is ["settings-reasons", .. var reasons]) return SettingsSwitchChecks.RunReasons(reasons);
         // "settings-sorting": dragging and moving items in the settings, and the order it saves (SettingsSortingChecks).
         if (args is ["settings-sorting"]) return SettingsSortingChecks.Run();
         // "agent-icons": the copies of the icons coding agents' reports name (AgentIconChecks), and the time their rings are at (AgentTurnChecks).

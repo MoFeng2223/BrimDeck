@@ -174,7 +174,7 @@ public sealed partial class SettingsWindow
             if (!_demo.Beside) for (int i = 0; i < _notes.Count; i++) _notes[i].Visibility = i == _option ? Visibility.Visible : Visibility.Hidden;
             for (int i = 0; i < _dots.Children.Count; i++) ((Ellipse)((Button)_dots.Children[i]).Content).SetResourceReference(Shape.FillProperty, i == Stage.Index ? "SettingsAccent" : "SettingsBorder");
             _play.Content = Stage.Playing ? Loc.T("暂停", "Pause") : !Stage.Paused && Stage.Index == _demo.Options[_option].Steps.Count - 1 ? Loc.T("重新播放", "Play again") : Loc.T("播放", "Play");
-            var blocked = _demo.Applies ? _window.Blocked(_row) : null; _reason.Text = blocked is null ? "" : _window.ReasonOf(blocked);
+            var blocked = _demo.Applies ? _window.Blocked(_row) : null; _reason.Text = blocked is null ? "" : _window.ReasonOf(blocked).Text;
             foreach (var (button, option) in _uses)
             {
                 var shown = _demo.Options[option < 0 ? _option : option]; bool now = IsNow(shown);

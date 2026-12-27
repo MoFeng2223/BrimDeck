@@ -343,7 +343,7 @@ public sealed partial class SettingsWindow
         bool OwnSystem() => PanelThemes.DaylightModeOf(File()) == DaylightMode.System;
         bool Follows(DeckSettings s) => PanelThemes.DaylightModeOf(File(), s.ThemeDaylight) == DaylightMode.System;
         bool Shown(DeckSettings s) => File().Night is not null;
-        string why = Loc.T("只用于带有夜间外观的主题，例如“海岛假日”", "Only for a theme with a night look, such as Island Holiday");
+        string why = Loc.T("只用于带有夜间外观的[主题]，例如“海岛假日”", "Only for a [theme] with a night look, such as Island Holiday");
         // The hours as listed: those last chosen while the theme follows Windows, to go back to.
         (PanelThemeFile File, TimeSpan Day, TimeSpan Night)? listed = null;
         (TimeSpan Day, TimeSpan Night) Hours()

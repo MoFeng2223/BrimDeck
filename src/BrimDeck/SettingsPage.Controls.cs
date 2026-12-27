@@ -40,7 +40,7 @@ public sealed partial class SettingsWindow
                         ChoiceRow("clickExpand", Loc.T("展开方式", "Expand on"), [(false, Loc.T("悬停展开", "Hover")), (true, Loc.T("点击展开", "Click"))], s => s.ClickToExpand, (s, v) => s.ClickToExpand = v)
                             .Demo("way").Words("误触", "点击弹出", "鼠标经过"),
                         ScaleRow("openDelay", Loc.T("展开延迟", "Expand delay"), s => s.OpenDelay, (s, v) => s.OpenDelay = (int)v, 0, 2000, 50, Loc.T("毫秒", "ms")).Refresh(DeckRefresh.None)
-                            .Need(s => !s.ClickToExpand, "clickExpand", Loc.T("点击展开没有延迟", "Expanding on a click has no delay"))
+                            .Need(s => !s.ClickToExpand, "clickExpand", Loc.T("[点击展开]没有延迟", "Expanding on a [click] has no delay"))
                             .Help(Loc.T("鼠标停在收起的面板或指示条上多久后展开。0 毫秒表示立即展开。", "How long the pointer rests on the collapsed panel or indicator before it expands. 0 ms expands at once.")),
                         ScaleRow("closeDelay", Loc.T("收起延迟", "Collapse delay"), s => s.CloseDelay, (s, v) => s.CloseDelay = (int)v, 0, 2000, 50, Loc.T("毫秒", "ms")).Refresh(DeckRefresh.None)
                             .Help(Loc.T("鼠标离开展开的面板多久后收起。0 毫秒表示立即收起。", "How long after the pointer leaves the expanded panel it collapses. 0 ms collapses at once.")),
@@ -51,7 +51,7 @@ public sealed partial class SettingsWindow
                             .Demo("segment").Words("默认页面", "首页", "剪贴板与文件中转", "default page", "first page")
                             .Help(Loc.T("选择“鼠标所在的区段”时，鼠标靠近收起的面板会框出所在区段，展开后显示对应的页面，例如歌名对应音乐。停在时间上时显示上次停留的页面。",
                                 "With Part under pointer, a frame marks the part of the collapsed panel the pointer is near, and the panel opens on its page, such as music for the title. The clock opens the last viewed page."))
-                            .Message(() => Hidden() is { } hidden ? new(Loc.T($"“{PageName(hidden)}”的“展开时”已关闭，目前打开上次停留的页面。", $"{PageName(hidden)} is off for Expanded, so the last viewed page opens for now."), MessageKind.Caution, (Loc.T("前往“功能开关”", "Go to Features"), () => Go(new(SettingsPage.Features, Row: InPanel(hidden)))))
+                            .Message(() => Hidden() is { } hidden ? RowMessage.Linked(Loc.T($"“{PageName(hidden)}”的“[展开时|{InPanel(hidden)}]”已关闭，目前打开上次停留的页面。", $"{PageName(hidden)} is off for [Expanded|{InPanel(hidden)}], so the last viewed page opens for now."), MessageKind.Caution)
                                 : S.NoticeOpensPage && S.NoticesEnabled && DeckPages.Shown(S, DeckPage.Notices) ? new(Loc.T("岛上正在显示通知时，打开通知页。", "While a notice shows on the island, the Notices page opens."), Actions: (Loc.T("更改", "Change"), () => Go(new(SettingsPage.Notices, "bar", Row: "nOpens")))) : null)
                     ]
                 },
@@ -89,7 +89,7 @@ public sealed partial class SettingsWindow
                     Rows =
                     [
                         HotkeyRow(HotkeyKind.NextPage), HotkeyRow(HotkeyKind.PreviousPage),
-                        HotkeyRow(HotkeyKind.Notices).Need(s => s.NoticesEnabled || !NoticesIdle(s), InPanel(DeckPage.Notices), NoticesIdleReason).Need(s => s.NoticesEnabled, InPanel(DeckPage.Notices), Loc.T("“通知”的“收起时”和“展开时”都已关闭", "Notices are off for both Collapsed and Expanded")),
+                        HotkeyRow(HotkeyKind.Notices).Need(s => s.NoticesEnabled || !NoticesIdle(s), InPanel(DeckPage.Notices), NoticesIdleReason).Need(s => s.NoticesEnabled, InPanel(DeckPage.Notices), Loc.T("“通知”的“[收起时|in.Notices]”和“[展开时]”都已关闭", "Notices are off for both [Collapsed|in.Notices] and [Expanded]")),
                         OpenRow("pageHk", Loc.T("直接打开某个页面", "Open a certain page"), () => new(SettingsPage.Controls, "pageKeys", "pages"), () =>
                         {
                             int set = Enumerable.Range(0, 10).Count(place => S.Hotkey(HotkeyKind.Page1 + place).Length > 0);

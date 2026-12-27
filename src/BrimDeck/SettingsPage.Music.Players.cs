@@ -175,7 +175,7 @@ public sealed partial class SettingsWindow
             rows.Add(NeedsPanel(SwitchRow("fcAuto", Loc.T("启动后自动启用完整控制", "Enable full control when it starts"), Bind(s => s.NeteaseAutoFullControl, (s, on) => s.NeteaseAutoFullControl = on),
                     // Switching it on is confirmed with the explanation of the debugging port.
                     () => new NeteaseControlWindow(S.Theme, NeteaseControlAction.Auto) { Owner = this }.ShowModal() == true), DeckPage.Music)
-                .Need(_ => !FullControlOn(_fullControls[MusicPlayerKind.Netease]), null, Loc.T("已开启“完整控制”，不需要这一项", "Not needed while Full control is on"))
+                .Need(_ => !FullControlOn(_fullControls[MusicPlayerKind.Netease]), "fc." + PlayerSub(MusicPlayerKind.Netease), Loc.T("已开启“[完整控制]”，不需要这一项", "Not needed while [Full control] is on"))
                 .Help(Loc.T("不修改文件，改为每次以普通方式启动网易云音乐后，自动将它重启一次，通常需要几秒钟。", "Changes no file: each time NetEase Cloud Music is started the normal way, BrimDeck restarts it once with full control, which usually takes a few seconds.")));
         rows.Add(LeadRow("lead." + PlayerSub(kind), name, s => LyricLeads.Of(s, key), (s, seconds) => s.PlayerLyricLeads[key] = seconds, track => LyricLeads.Adapted(track.Source) == key));
         return new() { Id = PlayerSub(kind), Title = name, Section = "players", Sections = [new() { Rows = rows }] };

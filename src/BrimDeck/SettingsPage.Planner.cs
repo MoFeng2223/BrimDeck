@@ -18,7 +18,7 @@ public sealed partial class SettingsWindow
     private PageSpec PlannerPage()
     {
         RowSpec InBar(RowSpec row) => NeedsBar(row, CompactPart.Agenda);
-        RowSpec Notified(RowSpec row) => row.Need(s => s.NoticesEnabled, InPanel(DeckPage.Notices), Loc.T("通知已关闭", "Notices are off"));
+        RowSpec Notified(RowSpec row) => row.Need(s => s.NoticesEnabled, InPanel(DeckPage.Notices), Loc.T("[通知]已关闭", "[Notices] are off"));
         string events = Loc.T("日程", "Events"), todos = Loc.T("待办", "To-dos"), note = Loc.T("便签", "Note");
         var kinds = Bind<PlannerKinds>(s => new(s.AgendaStripEvents, s.AgendaStripTodos, s.AgendaStripNote), (s, now) => (s.AgendaStripEvents, s.AgendaStripTodos, s.AgendaStripNote) = now);
         kinds.Text = now => now is PlannerKinds { Events: var e, Todos: var t, Note: var n } && (e || t || n)
@@ -45,9 +45,9 @@ public sealed partial class SettingsWindow
                             .Help(Loc.T("自动：依次是进行中或一小时内开始的日程、今日便签、未完成的待办、今天稍后的日程，没有内容的跳过。",
                                 "Automatic: the first that has something of an event under way or starting within the hour, today's note, unfinished to-dos, and a later event today.")),
                         InBar(ChoiceRow("agEvent", Loc.T("日程的写法", "Events as"), [(AgendaStripEventForm.Title, Loc.T("时间和标题", "Time and title")), (AgendaStripEventForm.Time, Loc.T("只显示时间", "Time only"))], s => s.AgendaStripEventForm, (s, v) => s.AgendaStripEventForm = v))
-                            .Need(s => s.AgendaStripEvents, "agShow", Loc.T("没有选择显示日程", "Events are not chosen above")),
+                            .Need(s => s.AgendaStripEvents, "agShow", Loc.T("没有选择显示[日程]", "[Events] are not chosen above")),
                         InBar(ChoiceRow("agTodo", Loc.T("待办的写法", "To-dos as"), [(AgendaStripTodoForm.Count, Loc.T("未完成的数量", "Number unfinished")), (AgendaStripTodoForm.Text, Loc.T("第一条的文字", "First one's words"))], s => s.AgendaStripTodoForm, (s, v) => s.AgendaStripTodoForm = v))
-                            .Need(s => s.AgendaStripTodos, "agShow", Loc.T("没有选择显示待办", "To-dos are not chosen above"))
+                            .Need(s => s.AgendaStripTodos, "agShow", Loc.T("没有选择显示[待办]", "[To-dos] are not chosen above"))
                     ]
                 },
                 MonthSection(),

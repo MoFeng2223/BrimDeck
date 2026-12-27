@@ -17,7 +17,7 @@ public sealed partial class SettingsWindow
         // The place, the source and the style are read by the panels' weather itself, after the settings are written.
         void Reads() { foreach (var deck in _app.Decks) deck.WeatherSelectionChanged(); }
         RowSpec InBar(RowSpec row) => NeedsBar(row, CompactPart.Weather);
-        RowSpec Alert(RowSpec row) => row.Refresh(DeckRefresh.None).After(Reads).Need(s => s.NoticesEnabled, InPanel(DeckPage.Notices), Loc.T("通知已关闭", "Notices are off"));
+        RowSpec Alert(RowSpec row) => row.Refresh(DeckRefresh.None).After(Reads).Need(s => s.NoticesEnabled, InPanel(DeckPage.Notices), Loc.T("[通知]已关闭", "[Notices] are off"));
         string automatic = Loc.T("自动", "Automatic"), qweather = WeatherSources.Name(HeFengSource.Id);
         return new()
         {
@@ -62,7 +62,7 @@ public sealed partial class SettingsWindow
                             s => s.Weather.Style, (s, v) => s.Weather.Style = v).After(Reads)
                             .Help(Loc.T("展开的天气页和收起时的天气图标都使用这个样式。两种样式的面板尺寸分别保存。", "Used by the weather page and by the icon on the collapsed island. Each style keeps a panel size of its own.")),
                         NeedsPanel(ListRow("wBack", Loc.T("点阵天空的背景", "Dot-matrix backdrop"), Backdrops(), s => s.Weather.DotBackdrop, (s, v) => s.Weather.DotBackdrop = v), DeckPage.Weather).After(Reads).Under()
-                            .Need(s => s.Weather.Style == WeatherViewStyle.DotMatrix, "wStyle", Loc.T("只用于“点阵天空”样式", "Only for the Dot matrix style")).Words("点阵天空背景", "地形", "horizon", "sky")
+                            .Need(s => s.Weather.Style == WeatherViewStyle.DotMatrix, "wStyle", Loc.T("只用于“[点阵天空]”样式", "Only for the [Dot matrix] style")).Words("点阵天空背景", "地形", "horizon", "sky")
                             .Help(Loc.T("“自动”按所在位置的海拔和周边地形选择地平线的样式。", "Automatic picks the horizon by the elevation and terrain around the place."))
                     ]
                 },

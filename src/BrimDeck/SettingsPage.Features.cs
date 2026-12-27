@@ -50,9 +50,9 @@ public sealed partial class SettingsWindow
         var row = SwitchRow(InBar(feature.Part), Loc.T(name + "：收起时显示", name + " while collapsed"), feature.InPart, feature.SetPart)
             .Words("刘海", "胶囊", "收起外观", PartName(feature.Part), "关闭" + name, "开启" + name, "隐藏" + name, "notch", "capsule");
         if (feature.Part == CompactPart.Transfer)
-            row.Need(s => s.ClipboardPage, InPanel(DeckPage.Clipboard), Loc.T("需要先开启中转站的“展开时”", "Turn on Shelf for Expanded first"))
-                .Need(s => s.ShelfShown != ShelfShown.Clipboard, "shelfShown", Loc.T("当前只显示剪贴板", "Only the clipboard is shown now"));
-        if (feature.Part == CompactPart.Agenda) row.Need(s => s.AgendaPage, InPanel(DeckPage.Agenda), Loc.T("需要先开启计划的“展开时”", "Turn on Planner for Expanded first"));
+            row.Need(s => s.ClipboardPage, InPanel(DeckPage.Clipboard), Loc.T("需要先开启中转站的“[展开时]”", "Turn on Shelf for [Expanded] first"))
+                .Need(s => s.ShelfShown != ShelfShown.Clipboard, "shelfShown", Loc.T("当前[只显示剪贴板]", "[Only the clipboard] is shown now"));
+        if (feature.Part == CompactPart.Agenda) row.Need(s => s.AgendaPage, InPanel(DeckPage.Agenda), Loc.T("需要先开启计划的“[展开时]”", "Turn on Planner for [Expanded] first"));
         return row;
     }
     private RowSpec? PageSwitch(Features.Feature feature)
@@ -92,7 +92,7 @@ public sealed partial class SettingsWindow
 
     // The notices' collapsed switch is on but counts for nothing: the indicator opens the panel (DeckSettings.NoticesOn).
     private static bool NoticesIdle(DeckSettings s) => s.NotchNotices && !s.NoticesOn;
-    private static string NoticesIdleReason => Loc.T("指示条直接展开为面板时，“收起时”不起作用。需要开启“展开时”才能收到通知。", "Collapsed has no effect while the indicator opens the panel. Turn on Expanded to get notices.");
+    private static string NoticesIdleReason => Loc.T("指示条直接展开为面板时，“[收起时|in.Notices]”不起作用。需要开启“[展开时|page.Notices]”才能收到通知。", "[Collapsed|in.Notices] has no effect while the indicator opens the panel. Turn on [Expanded|page.Notices] to get notices.");
 
     // The equalizer is set up on the Music page and has no page icon of its own: Lucide's audio-lines (ISC), scaled from 24 to 16.
     private const string EqualizerIcon = "M1.33 6.67V8.67M4 4V11.33M6.67 2V14M9.33 5.33V10M12 3.33V12M14.67 6.67V8.67";
@@ -133,7 +133,7 @@ public sealed partial class SettingsWindow
                 toggle.HorizontalAlignment = HorizontalAlignment.Center; toggle.VerticalAlignment = VerticalAlignment.Center; ToolTipService.SetShowOnDisabled(toggle, true); Grid.SetColumn(toggle, column); line.Children.Add(toggle);
                 updates.Add(() =>
                 {
-                    var blocked = Blocked(row); filling = true; toggle.IsChecked = blocked is null && ValueOf(row) is true; filling = false; toggle.IsEnabled = blocked is null; toggle.Opacity = blocked is null ? 1 : .42; toggle.ToolTip = blocked is null ? null : ReasonOf(blocked);
+                    var blocked = Blocked(row); filling = true; toggle.IsChecked = blocked is null && ValueOf(row) is true; filling = false; toggle.IsEnabled = blocked is null; toggle.Opacity = blocked is null ? 1 : .42; toggle.ToolTip = blocked is null ? null : ReasonOf(blocked).Text;
                 });
             }
             Switch(InBar(feature.Part), 1);
@@ -155,13 +155,11 @@ public sealed partial class SettingsWindow
                 foreach (var update in updates) update();
                 bool any = changed().Count > 0; restore.Visibility = any ? Visibility.Visible : Visibility.Hidden; if (any) restore.ToolTip = Loc.T("恢复默认：", "Restore default: ") + Said();
                 var blocked = Blocked(rows[0]); bool idle = feature.Part == CompactPart.Notices && NoticesIdle(S);
-                string why = idle ? NoticesIdleReason
-                    : blocked is null ? "" : CollapsedWord + Loc.T("：", ": ") + (blocked.Row == InPanel(feature.Page ?? default) ? Loc.T("需要先开启“展开时”", "turn on Expanded first") : ReasonOf(blocked));
-                reason.Visibility = why.Length > 0 ? Visibility.Visible : Visibility.Collapsed; title.Margin = new Thickness(0, why.Length > 0 ? 6 : 0, 0, 0);
-                if (why == shown) return;
-                shown = why; reason.Text = why;
-                if (blocked?.Row is { } id && id != InPanel(feature.Page ?? default) && _rows.TryGetValue(id, out var target))
-                { reason.Inlines.Add(new System.Windows.Documents.Run("  ")); reason.Inlines.Add(InlineLink(Loc.T("前往", "Go there"), () => Go(new(target.Page, Row: id)))); }
+                LinkedText why = idle ? NoticesIdleReason : blocked is null ? "" : blocked.Row == InPanel(feature.Page ?? default) ? Loc.T("需要先开启“[展开时]”", "turn on [Expanded] first") : ReasonOf(blocked);
+                if (!idle && blocked is not null) why = why.After(CollapsedWord + Loc.T("：", ": "));
+                reason.Visibility = why.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; title.Margin = new Thickness(0, why.Text.Length > 0 ? 6 : 0, 0, 0);
+                if (why.Text == shown) return;
+                shown = why.Text; Write(reason, why, blocked?.Row);
             });
             table.Children.Add(frame);
         }
