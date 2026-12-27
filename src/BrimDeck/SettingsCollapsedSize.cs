@@ -62,7 +62,6 @@ public sealed partial class SettingsWindow
             s => s.CompactEdge(style), (s, edge) => { if (style == CompactStyle.Line) s.LineEdge = edge; else s.NotchEdge = edge; })).Demo("edge").Words("侧边", "任务栏", "dock");
 
         RowSpec Offset(CompactStyle style, string id, Func<DeckSettings, double> get, Action<DeckSettings, double> set) => Size(style, id, Loc.T("水平偏移", "Horizontal offset"), get, set, -far, far, 1, () => Offsets(style), () => Along(style))
-            .Help(style == CompactStyle.Capsule ? Loc.T("从屏幕的正中间算起，正数向右。", "Counted from the middle of the screen; a positive number is to the right.") : Loc.T("从所在一侧的正中间算起，正数向右或向下。", "Counted from the middle of the edge; a positive number is to the right, or down."))
             .Message(() => Across(style) ? AtEnd(get(S), Offsets(style), Loc.T("已到达屏幕上边缘，不能再向上移动。", "At the top edge of the screen; it cannot move further up."), Loc.T("已到达屏幕下边缘，不能再向下移动。", "At the bottom edge of the screen; it cannot move further down."))
                 : AtEnd(get(S), Offsets(style), Loc.T("已到达屏幕左边缘，不能再向左移动。", "At the left edge of the screen; it cannot move further left."), Loc.T("已到达屏幕右边缘，不能再向右移动。", "At the right edge of the screen; it cannot move further right.")));
 

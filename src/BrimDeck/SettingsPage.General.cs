@@ -31,10 +31,10 @@ public sealed partial class SettingsWindow
                                 var before = S.StartupMode;
                                 if (await SetStartupAsync(_defaults.StartupMode)) Toast(Loc.T("已恢复“开机自启动”", "Start with Windows restored"), () => _ = SetStartupAsync(before));
                             })
-                            .Help(Loc.T("高优先级：在电脑上安装“BrimDeck 启动服务”。这个服务在开机时运行，登录后立即启动 BrimDeck。\n开启和关闭高优先级时，Windows 会请求管理员确认。选择高优先级后，任务管理器的“启动应用”中不再列出 BrimDeck。",
-                                "High priority: installs the “BrimDeck Startup Service” on this PC. The service runs when the PC starts and starts BrimDeck as soon as you sign in.\nWindows asks for administrator approval when you turn high priority on or off. With high priority, BrimDeck no longer appears in Task Manager › Startup apps.")),
+                            .Help(Loc.T("高优先级：开机启动速度比选择“开”更快。\n需要安装“BrimDeck 启动服务”，开启和关闭时 Windows 会请求管理员确认。\n选择高优先级后，任务管理器的“启动应用”中不再列出 BrimDeck。",
+                                "High priority: starts faster than On.\nIt needs the “BrimDeck Startup Service” installed, and Windows asks for administrator approval when you turn it on or off.\nWith high priority, BrimDeck no longer appears in Task Manager › Startup apps.")),
                         SwitchRow("tray", Loc.T("显示托盘图标", "Show tray icon"), s => s.ShowTrayIcon, (s, v) => s.ShowTrayIcon = v).Refresh(DeckRefresh.None).Words("任务栏图标", "右下角", "通知区域", "system tray")
-                            .Help(Loc.T("关闭后，再次打开 BrimDeck 即可显示隐藏的面板并打开设置。", "When off, open BrimDeck again to show hidden panels and open the settings.")),
+                            .Help(Loc.T("在任务栏右侧显示 BrimDeck 图标。双击图标可打开设置，右键单击可隐藏面板或退出。\n如果面板已隐藏，又没有托盘图标，再次点击桌面或“开始”菜单中的 BrimDeck 图标，即可重新显示面板并打开设置。", "Shows the BrimDeck icon at the right of the taskbar. Double-click it to open the settings, or right-click it to hide the panel or exit.\nIf the panel is hidden and there is no tray icon, click BrimDeck on the desktop or in the Start menu again to bring the panel back and open the settings.")),
                         ButtonRow("exit", Loc.T("退出 BrimDeck", "Exit BrimDeck"), new RowButton(Loc.T("退出", "Exit"), () =>
                         {
                             if (Confirm(Loc.T("退出 BrimDeck", "Exit BrimDeck"), Loc.T("退出后，面板不再显示，通知和提醒也会停止。", "The panel is no longer shown, and notices and reminders stop."), Loc.T("退出", "Exit"), danger: false)) _app.ExitApplication();
@@ -49,11 +49,11 @@ public sealed partial class SettingsWindow
                         // From the least kept to the most.
                         ChoiceRow("memory", Loc.T("资源占用", "Resource use"), [(MemoryMode.Saver, Loc.T("省资源", "Saver")), (MemoryMode.Balanced, Loc.T("平衡", "Balanced")), (MemoryMode.Smooth, Loc.T("流畅", "Smooth"))], s => s.MemoryMode, (s, v) => s.MemoryMode = v)
                             .Words("内存", "省电", "帧率", "不流畅", "卡顿", "占用高", "memory", "battery", "frame rate")
-                            .Help(Loc.T("省资源：占用内存最少，收起时动画每秒 15 帧，系统数据每 2 秒读取一次；再次展开时可能稍慢。\n平衡：收起时动画每秒 30 帧，系统数据每秒读取一次。\n流畅：动画最高每秒 60 帧，展开和切换页面最快，占用的内存和处理器时间最多。\n熄屏或锁屏时，三种模式都会释放内存并暂停后台工作。",
-                                "Saver: uses the least memory; while collapsed, animations draw 15 frames a second and the system is read every 2 seconds. Opening the panel again may be slightly slower.\nBalanced: while collapsed, animations draw 30 frames a second and the system is read every second.\nSmooth: animations draw up to 60 frames a second, and opening the panel and switching pages are quickest, using the most memory and processor time.\nIn every mode, memory is released and background work pauses while the display is off or the PC is locked.")),
+                            .Help(Loc.T("省资源：占用最少，动画流畅度较低。\n平衡：兼顾流畅度和资源占用。\n流畅：动画最流畅，占用最多。",
+                                "Saver: lowest resource use, with less smooth animations.\nBalanced: a balance of smoothness and resource use.\nSmooth: the smoothest animations, with the highest resource use.")),
                         SwitchRow("fullSpeed", Loc.T("提高运行优先级", "Higher run priority"), s => s.FullSpeed, (s, v) => s.FullSpeed = v).Refresh(DeckRefresh.None).Words("卡顿", "掉帧", "能效模式", "efficiency mode")
-                            .Help(Loc.T("打开后，Windows 不会再给 BrimDeck 降速，电脑繁忙时面板和动画更流畅，但耗电会增加。",
-                                "When on, Windows no longer slows BrimDeck down, so the panel and animations stay smoother on a busy PC, at the cost of more power."))
+                            .Help(Loc.T("避免 Windows 为了省电而降低 BrimDeck 的运行速度，使动画更流畅，但会增加耗电。",
+                                "Keeps Windows from slowing BrimDeck down to save power, for smoother animations at the cost of more power."))
                     ]
                 },
                 new()
@@ -69,13 +69,13 @@ public sealed partial class SettingsWindow
                 },
                 new()
                 {
-                    Id = "window", Title = Loc.T("设置窗口", "Settings window"), Words = ["外观与语言"],
-                    Help = () => Loc.T("窗口可以自由调整大小，最小为 840 × 640。再次打开时，恢复上次的大小和最大化状态。", "The window can be resized, down to 840 × 640. It opens again at the size it was closed at, maximized if it was."),
+                    Id = "window", Title = Loc.T("主题", "Theme"), Words = ["设置窗口", "外观与语言", "settings window"],
                     Rows =
                     [
-                        ChoiceRow("theme", Loc.T("颜色", "Colors"), [(SettingsTheme.System, Loc.T("跟随系统", "System")), (SettingsTheme.Light, Loc.T("浅色", "Light")), (SettingsTheme.Dark, Loc.T("深色", "Dark"))], s => s.Theme, (s, v) => s.Theme = v)
-                            .After(RebuildTheme).Words("主题", "深色模式", "浅色模式", "夜间", "theme", "dark mode")
-                            .Help(Loc.T("只改变这个设置窗口。面板的颜色在“外观 › 主题”中选择。", "Changes this window only. The panel’s colors are chosen in Appearance › Theme."))
+                        ChoiceRow("theme", Loc.T("设置窗口主题", "Settings window theme"), [(SettingsTheme.System, Loc.T("跟随系统", "System")), (SettingsTheme.Light, Loc.T("浅色", "Light")), (SettingsTheme.Dark, Loc.T("深色", "Dark"))], s => s.Theme, (s, v) => s.Theme = v)
+                            .After(RebuildTheme).Words("颜色", "深色模式", "浅色模式", "夜间", "colors", "dark mode")
+                            .Message(() => new(Loc.T("刘海、胶囊和展开后面板的主题在这里设置：", "The theme of the notch, the capsule and the expanded panel is set here:"), MessageKind.Plain,
+                                (Loc.T("面板主题", "Panel theme"), () => Go(new(SettingsPage.Look, Row: "panelTheme")))))
                     ]
                 },
                 new()
@@ -95,8 +95,10 @@ public sealed partial class SettingsWindow
                     Rows =
                     [
                         DataRow("dataHome", Loc.T("数据位置", "Data folder"), null, moved).Words("C 盘", "移动数据", "数据文件夹", "move the data"),
-                        OpenRow("dataParts", Loc.T("分别设置各类数据", "Where each kind of data is kept"), () => new(SettingsPage.General, "data", "places"), () => DataHome.Places.Parts.Count is > 0 and var apart
-                                ? Loc.T($"{apart} 项单独存放", $"{apart} kept elsewhere") : Loc.T("全部跟随数据位置", "All in the data folder")).Words("各项位置", "单独设置各项的位置")
+                        OpenRow("dataParts", Loc.T("单独存放部分数据", "Keep some data elsewhere"), () => new(SettingsPage.General, "data", "places"), () => DataHome.Places.Parts.Count is > 0 and var apart
+                                ? Loc.T($"{apart} 项单独存放", $"{apart} kept elsewhere") : Loc.T("全部跟随数据位置", "All in the data folder")).Words("各项位置", "单独设置各项的位置", "分别设置各类数据")
+                            .Help(Loc.T("以下数据可以存放到其他文件夹：日程、待办和便签，剪贴板与文件中转，通知历史，已下载的更新包，自定义主题，配置备份。\n其余数据始终保存在“数据位置”中。",
+                                "These can be kept in other folders: events, to-dos and notes; the clipboard and file transfer; the notice history; downloaded updates; custom themes; settings backups.\nEverything else always stays in the data folder."))
                             .Message(DataPartsMessage)
                     ]
                 }
@@ -105,7 +107,7 @@ public sealed partial class SettingsWindow
             [
                 new()
                 {
-                    Id = "places", Title = Loc.T("各类数据的位置", "Where the data is kept"), Section = "data",
+                    Id = "places", Title = Loc.T("单独存放部分数据", "Keep some data elsewhere"), Section = "data",
                     Sections = [new() { Rows = [.. Enum.GetValues<DataPart>().Select(part => DataRow("place." + part.ToString().ToLowerInvariant(), PartName(part), part, moved).Words(PartWords(part)))] }]
                 }
             ]

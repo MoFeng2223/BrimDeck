@@ -32,8 +32,8 @@ public sealed partial class SettingsWindow
                 new()
                 {
                     Id = "order", Title = Loc.T("排列顺序", "Order"), Words = ["排序", "顺序", "两个孔", "sort"],
-                    Help = () => Loc.T("按住一项左右拖动，或选中后按左右方向键，即可调整顺序。\n只列出已开启的功能，图中的内容是固定的示例。贴靠屏幕左侧或右侧时，从上到下排列。",
-                        "Drag an item left or right, or select it and press the left and right arrow keys, to change the order.\nOnly features that are switched on are listed, each with a fixed sample. At the left or right edge of the screen they stand from top to bottom."),
+                    Help = () => Loc.T("用鼠标左右拖动各项，可以调整顺序。只列出已开启的功能。\n预览只表示各项的位置，其中的内容是固定的示例。",
+                        "Drag an item left or right with the mouse to change the order. Only features that are switched on are listed.\nThe previews only show where each item stands; what they contain is a fixed sample."),
                     Rows =
                     [
                         CollapsedOrderRow(), PageOrderRow()

@@ -38,8 +38,8 @@ public sealed partial class SettingsWindow
     private BackupExportParts BackupExportView(int themes, int sounds, int prices, int keys, bool customScripts)
     {
         var root = new StackPanel();
-        var intro = BackupText(Loc.T("设置会全部导出，包括所有配置、自动切换规则和每台显示器使用的配置。",
-            "All the settings are exported, with every profile, the automatic switch rules and the profile each display uses."), TextPrimary);
+        var intro = BackupText(Loc.T("导出 BrimDeck 的全部设置，包括所有配置方案、自动切换规则和每台显示器使用的配置方案。可以在其他电脑上导入。",
+            "Exports all of BrimDeck's settings, with every profile, the automatic switch rules and the profile each display uses. They can be imported on another PC."), TextPrimary);
         root.Children.Add(intro);
         var rows = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
         CheckBox? Part(string title, string count, bool on)
@@ -66,13 +66,14 @@ public sealed partial class SettingsWindow
             keySwitch.Unchecked += (_, _) => warning.Visibility = Visibility.Collapsed;
             root.Children.Add(warning);
         }
-        var left = BackupText(Loc.T("登录状态（包括邮箱的授权码）、剪贴板同步的连接、剪贴板记录、文件中转和通知记录不会导出。",
-            "Sign-ins (the mailboxes' codes included), the clipboard sync's connections, the clipboard history, the file transfer and the notices are not exported."), TextTertiary, 11.5);
+        var left = BackupText(Loc.T("账号登录状态和剪贴板同步的连接不会导出，导入后需要重新登录和连接。",
+            "Sign-ins and the clipboard sync's connections are not exported; sign in and connect again after importing."), TextTertiary, 11.5);
         left.Margin = new Thickness(0, 14, 0, 0);
         root.Children.Add(left);
-        var agenda = BackupText(Loc.T("日程、待办和便签在“计划 › 数据”中单独导出。", "Events, to-dos and notes are exported in Planner › Data."), TextTertiary, 11.5);
-        agenda.Margin = new Thickness(0, 4, 0, 0);
-        root.Children.Add(agenda);
+        var data = BackupText(Loc.T("剪贴板记录、文件中转、通知记录、日程、待办和便签也不会导出。",
+            "The clipboard history, the file transfer, the notices, events, to-dos and notes are not exported either."), TextTertiary, 11.5);
+        data.Margin = new Thickness(0, 4, 0, 0);
+        root.Children.Add(data);
         if (customScripts)
         {
             var scripts = BackupText(Loc.T("自定义来源的脚本会原样导出，写在脚本里的密钥也会一起导出。",

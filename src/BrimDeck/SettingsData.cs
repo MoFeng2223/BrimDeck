@@ -14,10 +14,10 @@ public sealed partial class SettingsWindow
 {
     internal static string PartName(DataPart part) => part switch
     {
-        DataPart.Agenda => Loc.T("计划", "Planner"),
-        DataPart.Shelf => Loc.T("中转站", "Shelf"),
+        DataPart.Agenda => Loc.T("日程、待办和便签", "Events, to-dos and notes"),
+        DataPart.Shelf => Loc.T("剪贴板与文件中转", "Clipboard and file transfer"),
         DataPart.Notices => Loc.T("通知历史", "Notice history"),
-        DataPart.Updates => Loc.T("更新下载", "Update downloads"),
+        DataPart.Updates => Loc.T("已下载的更新包", "Downloaded updates"),
         DataPart.Themes => Loc.T("自定义主题", "Custom themes"),
         _ => Loc.T("配置备份", "Settings backups"),
     };
@@ -35,10 +35,10 @@ public sealed partial class SettingsWindow
 
     private static string[] PartWords(DataPart part) => part switch
     {
-        DataPart.Agenda => ["日程", "待办", "便签", "events", "to-dos", "notes"],
-        DataPart.Shelf => ["剪贴板记录", "文件中转", "clipboard history", "file transfer"],
+        DataPart.Agenda => ["计划", "日程", "待办", "便签", "planner", "events", "to-dos", "notes"],
+        DataPart.Shelf => ["中转站", "剪贴板记录", "文件中转", "shelf", "clipboard history", "file transfer"],
         DataPart.Notices => ["通知记录", "notices"],
-        DataPart.Updates => ["安装包", "installer"],
+        DataPart.Updates => ["更新下载", "安装包", "update downloads", "installer"],
         DataPart.Themes => ["主题文件", "theme files"],
         _ => ["导入前的备份", "backup"],
     };

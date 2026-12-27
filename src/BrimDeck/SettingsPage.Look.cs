@@ -63,7 +63,7 @@ public sealed partial class SettingsWindow
     };
 
     // ---- Style ----
-    private RowSpec StyleRow() => new RowSpec("style", Loc.T("平时显示为", "Normally shown as"))
+    private RowSpec StyleRow() => new RowSpec("style", Loc.T("收起样式", "Collapsed style"))
     {
         Value = Bind(s => s.Style, (s, style) => s.Style = style), OptionText = now => StyleName((CompactStyle)now!), OptionWords = [.. Enum.GetValues<CompactStyle>().Select(StyleName)],
         Control = row =>
