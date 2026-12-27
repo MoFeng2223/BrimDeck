@@ -275,9 +275,14 @@ internal sealed class MediaSessions : IDisposable
             manager.CurrentSessionChanged += CurrentChanged;
             _sessionListDirty = true; Error = null; Schedule();
         }
-        catch (Exception ex) { Error = Loc.T("无法读取媒体会话：", "Media sessions could not be read: ") + ex.Message; }
+        catch (Exception ex) { Error = SessionReadError(ex.Message); }
         finally { _requestingManager = false; }
     }
+    // A WinRT error can include the same Windows message twice, separated by a blank line.
+    internal static string SessionReadError(string message)
+        => Loc.T("无法读取媒体会话：", "Media sessions could not be read: ") +
+            string.Join(" ", message.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct());
+
     private void SessionsChanged(GlobalSystemMediaTransportControlsSessionManager sender, SessionsChangedEventArgs args)
         => _dispatcher.BeginInvoke(() => { _sessionListDirty = true; Schedule(); });
     private void CurrentChanged(GlobalSystemMediaTransportControlsSessionManager sender, CurrentSessionChangedEventArgs args) => Schedule();

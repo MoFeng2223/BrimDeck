@@ -125,7 +125,6 @@ public partial class MainWindow
     // The players installed on this PC, listed while nothing plays (MusicLauncher); null until the first detection ends.
     private IReadOnlyList<MusicPlayerTarget>? _musicLaunchers;
     private bool _musicLaunchersLoading;
-    private TextBlock? _musicLauncherNote;
     private readonly Dictionary<MediaCommand, (MusicControlButton Button, string Icon)> _musicControlButtons = new();
     // The transport button the pointer last clicked, and when (Environment.TickCount64): only its own new glyph grows into place
     // (motion-review F10, GlyphGrowth).
@@ -563,39 +562,67 @@ public partial class MainWindow
         titles.BeginAnimation(OpacityProperty, fade);
         return new Decorator { Child = titles, RenderTransform = shift };
     }
-    // The players found on this PC, in the order the launcher detects them, take the empty page's top spot; a detection that is
-    // running leaves the page as it is until it ends, when the page is built again with the players (RefreshMusicLaunchersAsync
-    // clears the render key then, so the key itself need not carry the list). Returns whether the tiles were added.
-    private bool AddMusicLaunchers(StackPanel empty, double height)
+    internal static StackPanel EmptyMusicPage(MusicLayout layout, PanelLook look, IReadOnlyList<MusicPlayerTarget> players, Style tileStyle, string? error)
     {
-        // MusicLauncher owns the five-minute cache: ask on every empty-page render so a newly installed player is picked up
-        // once it expires. Cached replies are immediate; only a real change rebuilds the tiles.
-        _ = RefreshMusicLaunchersAsync();
-        if (_musicLaunchers is null) return false;
-        if (_musicLaunchers.Count == 0) return false;
-        // A tile takes 54 with its margins. Rows that do not fit above the page's words scroll.
-        const double tile = 54;
-        var rows = new StackPanel();
-        foreach (var players in _musicLaunchers.Chunk(Math.Max(1, (int)(empty.MaxWidth / tile))))
+        // At the minimum height the body holds exactly one tile row, the caption and one line of detail.
+        const double tile = 54, caption = 22, gap = 10, line = 16;
+        var empty = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Width = layout.BodyWidth, UseLayoutRounding = false };
+        var idle = UI.Fixed(Loc.T("没有正在播放的媒体", "Nothing is playing"), 14, caption, look.Secondary);
+        idle.TextAlignment = TextAlignment.Center;
+        var note = UI.Line("", 11.5, look.Tertiary);
+        note.TextAlignment = TextAlignment.Center;
+        note.TextWrapping = TextWrapping.Wrap;
+        note.LineHeight = line;
+        note.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+        note.SetValue(SuppressToolTipsProperty, false);
+
+        double room = layout.BodyHeight - caption;
+        if (players.Count == 0)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-            foreach (var player in players) row.Children.Add(MusicLauncherTile(player));
-            rows.Children.Add(row);
+            var icon = MusicVisuals.Icon("music", 26, look: look);
+            icon.HorizontalAlignment = HorizontalAlignment.Center;
+            empty.Children.Add(icon);
+            room -= icon.Height;
         }
-        int fit = Math.Max(1, (int)(height / tile));
-        empty.Children.Add(rows.Children.Count <= fit ? rows : PassWheel(new ScrollViewer
+        else
         {
-            Content = rows, MaxHeight = fit * tile, Focusable = false,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
-        }));
-        // A failed open reports it here; there is no idle caption below the tiles.
-        _musicLauncherNote = UI.Text("", 10.5, Look.Tertiary);
-        _musicLauncherNote.TextAlignment = TextAlignment.Center;
-        _musicLauncherNote.HorizontalAlignment = HorizontalAlignment.Center;
-        _musicLauncherNote.Margin = new Thickness(0, 8, 0, 0);
-        _musicLauncherNote.Visibility = Visibility.Collapsed;
-        empty.Children.Add(_musicLauncherNote);
-        return true;
+            int fit = Math.Max(1, (int)((room - gap - 2 * line) / tile));
+            int columns = Math.Max(1, (int)(layout.BodyWidth / tile));
+            // The vertical scrollbar takes 6 DIP plus its 3 DIP margin.
+            if (players.Count > fit * columns) columns = Math.Max(1, (int)((layout.BodyWidth - 9) / tile));
+            var rows = new StackPanel();
+            foreach (var group in players.Chunk(columns))
+            {
+                var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+                foreach (var player in group) row.Children.Add(MusicLauncherTile(player, tileStyle, look, ShowNote));
+                rows.Children.Add(row);
+            }
+            room -= Math.Min(fit, rows.Children.Count) * tile;
+            empty.Children.Add(rows.Children.Count <= fit ? rows : PassWheel(new ScrollViewer
+            {
+                Content = rows, MaxHeight = fit * tile, Focusable = false,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+            }));
+        }
+        empty.Children.Add(idle);
+        empty.Children.Add(note);
+        ShowNote(null);
+        return empty;
+
+        // A launch failure takes the session message's place until the next attempt.
+        void ShowNote(string? launchError)
+        {
+            note.Text = launchError ?? error ?? "";
+            note.Foreground = UI.Brush(launchError is null ? look.Tertiary : look.Hex("danger"));
+            note.Visibility = note.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            note.MaxHeight = double.PositiveInfinity;
+            note.Measure(new Size(layout.BodyWidth, double.PositiveInfinity));
+            double limit = room >= 2 * line ? 2 * line : line;
+            note.ToolTip = note.DesiredSize.Height > limit ? note.Text : null;
+            idle.Margin = new Thickness(0, Math.Clamp(room - Math.Min(limit, note.DesiredSize.Height), 0, gap), 0, 0);
+            note.MaxHeight = limit;
+        }
     }
 
     private async Task RefreshMusicLaunchersAsync()
@@ -623,39 +650,27 @@ public partial class MainWindow
         if (IsMusicPage) _ = Dispatcher.BeginInvoke(new Action(RenderMusic));
     }
 
-    private Button MusicLauncherTile(MusicPlayerTarget player)
+    private static Button MusicLauncherTile(MusicPlayerTarget player, Style style, PanelLook look, Action<string?> showNote)
     {
         FrameworkElement icon = player.Art is { } art
             ? new Image { Source = art, Width = 34, Height = 34, Stretch = Stretch.Uniform }
-            : MusicVisuals.Icon("music", 22, look: Look);
+            : MusicVisuals.Icon("music", 22, look: look);
         // An icon of up to 88 pixels (MusicLauncher.Art) drawn at 34 DIP: without WPF's best downscale filter it looks soft and steps along its edges.
         RenderOptions.SetBitmapScalingMode(icon, BitmapScalingMode.HighQuality);
         string opens = Loc.T("打开", "Open ") + player.Name;
         // The icon says which player it opens: no tooltip, as on the rest of the music page; screen readers still hear the name.
-        var tile = new Button { Style = (Style)FindResource("MusicLauncherTile"), Content = icon };
+        var tile = new Button { Style = style, Content = icon };
         AutomationProperties.SetName(tile, opens);
-        tile.Click += async (_, _) => await OpenMusicPlayer(player, tile);
+        tile.Click += async (_, _) =>
+        {
+            if (!tile.IsEnabled) return;
+            tile.IsEnabled = false;
+            showNote(null);
+            var result = await MusicLauncher.LaunchAsync(player);
+            tile.IsEnabled = true;
+            if (!result.Ok) showNote(Loc.T("无法打开播放器：", "Could not open the player: ") + (result.Error ?? Loc.T("未知错误", "unknown error")));
+        };
         return tile;
-    }
-
-    // Opening only starts the player. Whether it resumes its last song is the player's own setting; nothing here tells it to play.
-    private async Task OpenMusicPlayer(MusicPlayerTarget player, Button tile)
-    {
-        if (!tile.IsEnabled) return;
-        tile.IsEnabled = false;
-        if (_musicLauncherNote is not null) _musicLauncherNote.Visibility = Visibility.Collapsed;
-        var result = await MusicLauncher.LaunchAsync(player);
-        if (!tile.IsLoaded) return;
-        tile.IsEnabled = true;
-        if (!result.Ok) ShowMusicLauncherError(result.Error);
-    }
-
-    private void ShowMusicLauncherError(string? error)
-    {
-        if (_musicLauncherNote is null) return;
-        _musicLauncherNote.Text = Loc.T("无法打开播放器：", "Could not open the player: ") + (error ?? Loc.T("未知错误", "unknown error"));
-        _musicLauncherNote.Foreground = UI.Brush(Look.Hex("danger"));
-        _musicLauncherNote.Visibility = Visibility.Visible;
     }
 
     private void RenderMusic()
@@ -774,18 +789,8 @@ public partial class MainWindow
         {
             MusicContent.Children.Clear(); _musicControls = null; _musicFullControl = null; _musicSmtcHint = null; _musicControlButtons.Clear();
             _musicVolume = null; _musicTranslation = null; CloseVolumeLever(); _volumeLeverBuilt = default;
-            var empty = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MaxWidth = Math.Max(200, w - 60) };
-            // The installed players take the top spot that the music icon used to hold; without any, the icon stays in its place.
-            // Below them the page's words take 32, and 30 is left for why a player did not open.
-            if (!AddMusicLaunchers(empty, h - _header.Row - c.Bottom - 62))
-            {
-                var icon = MusicVisuals.Icon("music", 26, look: Look); icon.HorizontalAlignment = HorizontalAlignment.Center; empty.Children.Add(icon);
-            }
-            var idle = UI.Fixed(Loc.T("没有正在播放的媒体", "Nothing is playing"), 14, 22, Look.Secondary); idle.HorizontalAlignment = HorizontalAlignment.Center; idle.Margin = new Thickness(0, 10, 0, 0); empty.Children.Add(idle);
-            if (_media?.Error is { } error)
-            {
-                var hint = UI.Line(error, 11.5, Look.Tertiary); hint.TextWrapping = TextWrapping.Wrap; hint.TextAlignment = TextAlignment.Center; hint.HorizontalAlignment = HorizontalAlignment.Center; empty.Children.Add(hint);
-            }
+            _ = RefreshMusicLaunchersAsync();
+            var empty = EmptyMusicPage(layout, Look, _musicLaunchers ?? [], (Style)FindResource("MusicLauncherTile"), _media?.Error);
             MusicContent.Children.Add(empty); _handover.Release(empty, motion); return;
         }
         var body = new Grid();
