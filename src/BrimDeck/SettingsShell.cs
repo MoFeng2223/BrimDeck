@@ -80,10 +80,11 @@ public sealed partial class SettingsWindow
         DockPanel.SetDock(tabsHolder, Dock.Top); main.Children.Add(tabsHolder);
         _status.Margin = new Thickness(HeadLeft, 12, 32, 0); _status.FontSize = 12; DockPanel.SetDock(_status, Dock.Top); main.Children.Add(_status);
         DockPanel.SetDock(_foot, Dock.Bottom); main.Children.Add(_foot);
-        // The scroll area clips at its edges; the page keeps 4 DIP inside it at the left for the focus outlines that reach past a control.
+        // The scroll area clips at its edges; the page keeps 4 DIP inside it at the left for the focus outlines that reach past a control,
+        // and 12 at the right, where a button beside a section's title reaches past the cards so that its words end with them.
         // Only the controls inside take focus; a focusable scroll area would draw the system outline around the whole page.
-        _scroll = new ScrollViewer { Style = (Style)FindResource("SettingsPageScrollViewer"), Content = new LeftColumn { Limit = ContentWidth + 8, Child = _host },
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Margin = new Thickness(HeadLeft - 4, 0, 0, 0), Padding = new Thickness(0, 0, 12, 0), Focusable = false };
+        _scroll = new ScrollViewer { Style = (Style)FindResource("SettingsPageScrollViewer"), Content = new LeftColumn { Limit = ContentWidth + 8, Child = _host, Margin = new Thickness(0, 0, 12, 0) },
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Margin = new Thickness(HeadLeft - 4, 0, 0, 0), Focusable = false };
         _scroll.ScrollChanged += PageScrolled; _scroll.SizeChanged += PageResized;
         _scroll.PreviewMouseWheel += (_, _) => ReaderScrolls(); _scroll.PreviewMouseDown += (_, _) => ReaderScrolls(); _scroll.PreviewTouchDown += (_, _) => ReaderScrolls();
         main.Children.Add(_scroll);
@@ -145,10 +146,10 @@ public sealed partial class SettingsWindow
             _navigationItems[page.Id] = (button, icon, label, note);
         }
         // The list always keeps the scroll bar's column, here in place of its right margin, so the buttons keep their width when the bar
-        // appears; the 4 DIP inside it hold the keyboard's outline.
-        _navigation.Margin = new Thickness(4, 2, 0, 14);
+        // appears.
+        _navigation.Margin = new Thickness(0, 2, 0, 14);
         var scroll = new ScrollViewer { Style = (Style)FindResource("SettingsPageScrollViewer"), Content = _navigation, Focusable = false,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Margin = new Thickness(8, 0, 0, 0) };
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Margin = new Thickness(12, 0, 0, 0) };
         Grid.SetRow(scroll, 2); sidebar.Children.Add(scroll);
         MarkNavigation(_marked, true); RefreshNavigation();
         return sidebar;
@@ -165,7 +166,7 @@ public sealed partial class SettingsWindow
         var use = TextLine(Loc.T("选择收起和展开时的功能", "What shows on the island"), 12, TextSecondary); use.Margin = new Thickness(0, 3, 0, 0);
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; words.Children.Add(line); words.Children.Add(use);
         var button = new Button { Style = (Style)FindResource("SettingsNav"), Content = words, Height = 60, Tag = null, ToolTip = null };
-        NavMark.SetMargin(button, new Thickness(2, 0, 0, 20));
+        NavMark.SetMargin(button, new Thickness(3, 0, 0, 20));
         button.Click += (_, _) => Navigate(SettingsPage.Features);
         AutomationProperties.SetName(button, page.Title);
         _navigationItems[SettingsPage.Features] = (button, null, name, null);
@@ -796,7 +797,7 @@ internal sealed class LeftColumn : Decorator
 // lines, whose mark belongs to the first).
 internal static class NavMark
 {
-    public static readonly DependencyProperty MarginProperty = DependencyProperty.RegisterAttached("Margin", typeof(Thickness), typeof(NavMark), new PropertyMetadata(new Thickness(2, 0, 0, 0)));
+    public static readonly DependencyProperty MarginProperty = DependencyProperty.RegisterAttached("Margin", typeof(Thickness), typeof(NavMark), new PropertyMetadata(new Thickness(3, 0, 0, 0)));
     public static Thickness GetMargin(DependencyObject element) => (Thickness)element.GetValue(MarginProperty);
     public static void SetMargin(DependencyObject element, Thickness value) => element.SetValue(MarginProperty, value);
 }

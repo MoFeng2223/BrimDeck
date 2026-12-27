@@ -267,7 +267,7 @@ public sealed partial class SettingsWindow
         static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
         string pending = AppPresets.NormalizeColor(current) is { Length: > 0 } valid ? valid : "#FFFFFF";
         var panel = new StackPanel { Width = width };
-        var area = new HsvColorPicker(width, 132, _palette.Border) { Margin = new Thickness(0, 0, 0, 12) };
+        var area = new HsvColorPicker(width, 132, _palette.Border, (Style)FindResource("SettingsMarkFocus")) { Margin = new Thickness(0, 0, 0, 12) };
         AutomationProperties.SetName(area, Loc.T("颜色选择器", "Color picker"));
         panel.Children.Add(area);
         var palette = new UniformGrid { Columns = 6 };

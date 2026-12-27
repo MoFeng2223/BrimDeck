@@ -16,28 +16,45 @@
   <SolidColorBrush x:Key="SettingsFillPressed" Color="#24FFFFFF"/>
   <SolidColorBrush x:Key="SettingsFillSelected" Color="#2EFFFFFF"/>
   <!-- Focus outlines are drawn only while moving focus with the keyboard, never after a mouse click. -->
+  <!-- On the edge of the control's own frame, within it (FocusFrame). -->
   <Style x:Key="SettingsFocus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate>
-    <Border BorderBrush="{DynamicResource SettingsAccent}" BorderThickness="1" CornerRadius="6" Margin="-2"/>
+    <local:FocusFrame Stroke="{DynamicResource SettingsAccent}"/>
   </ControlTemplate></Setter.Value></Setter></Style>
-  <!-- Rings the preview card only; the caption row below it (30 + 4 DIP) stays outside. -->
-  <Style x:Key="SettingsCardFocus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate>
-    <Border BorderBrush="{DynamicResource SettingsAccent}" BorderThickness="1.5" CornerRadius="15" Margin="-3,-3,-3,31"/>
+  <!-- Around a mark that has a color or a frame of its own: a switch, a box to tick, a slider's knob, a color, a picture card. -->
+  <Style x:Key="SettingsMarkFocus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate>
+    <local:FocusFrame Stroke="{DynamicResource SettingsAccent}" Gap="2"/>
   </ControlTemplate></Setter.Value></Setter></Style>
-  <Style x:Key="SettingsRoundFocus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate>
-    <Ellipse Stroke="{DynamicResource SettingsAccent}" StrokeThickness="2"/>
+  <!-- Within a button filled with the accent or red, on which the accent does not show. -->
+  <Style x:Key="SettingsFilledFocus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate>
+    <local:FocusFrame Stroke="White" Inset="1.5"/>
   </ControlTemplate></Setter.Value></Setter></Style>
-  <!-- The switch is docked right in its control, so the outline hugs only the switch.
-       No fixed height: an outline taller than its slot is cut off at the top and bottom. -->
-  <Style x:Key="SettingsSwitchFocus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate>
-    <Border BorderBrush="{DynamicResource SettingsAccent}" BorderThickness="1" CornerRadius="13" Width="42" HorizontalAlignment="Right" Margin="-2"/>
+  <!-- Around one of several colors to choose from, which stand so close that the outline met the ring of the chosen one beside it. -->
+  <Style x:Key="SettingsSwatchFocus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate>
+    <local:FocusFrame Stroke="{DynamicResource SettingsAccent}" Gap="2" Apart="1"/>
   </ControlTemplate></Setter.Value></Setter></Style>
-  <!-- The steppers sit inside the number box, so their outline stays within the button. -->
-  <Style x:Key="SettingsStepperFocus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate>
-    <Border BorderBrush="{DynamicResource SettingsAccent}" BorderThickness="1" CornerRadius="4" Margin="0,2"/>
+  <!-- Within one of several controls that stand edge to edge. -->
+  <Style x:Key="SettingsTightFocus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate>
+    <local:FocusFrame Stroke="{DynamicResource SettingsAccent}" Apart="1"/>
   </ControlTemplate></Setter.Value></Setter></Style>
-  <!-- Help marks: a circle around the 14 DIP mark in its 22 × 24 target, and around the 12 DIP column mark. -->
-  <Style x:Key="SettingsHelpFocus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate>
-    <Ellipse Stroke="{DynamicResource SettingsAccent}" StrokeThickness="1" Margin="2,3"/>
+  <!-- Around words that have no frame and no room of their own. -->
+  <Style x:Key="SettingsTextFocus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate>
+    <local:FocusFrame Stroke="{DynamicResource SettingsAccent}" Gap="0" Sides="4"/>
+  </ControlTemplate></Setter.Value></Setter></Style>
+  <!-- Around a name that is a button as high as its words, with another line close under it: half over the edge. -->
+  <Style x:Key="SettingsNameFocus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate>
+    <local:FocusFrame Stroke="{DynamicResource SettingsAccent}" Gap="-0.75"/>
+  </ControlTemplate></Setter.Value></Setter></Style>
+  <!-- Around a theme's name, a button as high as the whole band under the card: clear of the card above. -->
+  <Style x:Key="SettingsCaptionFocus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate>
+    <local:FocusFrame Stroke="{DynamicResource SettingsAccent}" Gap="-4" Sides="8" Radius="8"/>
+  </ControlTemplate></Setter.Value></Setter></Style>
+  <!-- On the dark strip at the window's bottom. -->
+  <Style x:Key="SettingsToastFocus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate>
+    <local:FocusFrame Stroke="#9CC2FF"/>
+  </ControlTemplate></Setter.Value></Setter></Style>
+  <!-- The info mark, which is a circle already, and a link within a sentence: a soft fill (FocusMark). -->
+  <Style x:Key="SettingsSoftFocus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate>
+    <local:FocusMark Stroke="{DynamicResource SettingsAccent}"/>
   </ControlTemplate></Setter.Value></Setter></Style>
   <Style x:Key="SettingsButton" TargetType="Button">
     <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsFocus}"/>
@@ -56,7 +73,7 @@
     </ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style x:Key="SettingsColorButton" TargetType="Button">
-    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsRoundFocus}"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsMarkFocus}"/>
     <Setter Property="Width" Value="32"/><Setter Property="Height" Value="32"/>
     <Setter Property="HorizontalAlignment" Value="Center"/><Setter Property="VerticalAlignment" Value="Center"/>
     <Setter Property="Cursor" Value="Hand"/>
@@ -75,6 +92,7 @@
     </ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style x:Key="SettingsPrimaryButton" TargetType="Button" BasedOn="{StaticResource SettingsButton}">
+    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsFilledFocus}"/>
     <Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="{DynamicResource SettingsAccentFill}"/><Setter Property="FontWeight" Value="SemiBold"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
       <Border x:Name="Chrome" CornerRadius="6" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
@@ -102,7 +120,7 @@
   </Style>
   <!-- A custom theme's name under its card: plain text that renames the theme when clicked. -->
   <Style x:Key="SettingsCardName" TargetType="Button">
-    <Setter Property="Cursor" Value="IBeam"/><Setter Property="FocusVisualStyle" Value="{DynamicResource SettingsGlyphFocus}"/>
+    <Setter Property="Cursor" Value="IBeam"/><Setter Property="FocusVisualStyle" Value="{StaticResource SettingsNameFocus}"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
       <Border Background="Transparent" Padding="4,0">
         <local:BrowserLabel x:Name="Text" Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" Foreground="{TemplateBinding Foreground}"
@@ -118,16 +136,10 @@
     <Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/><Setter Property="Background" Value="{DynamicResource SettingsInput}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource SettingsBorder}"/><Setter Property="Padding" Value="14,6"/>
   </Style>
-  <!-- Drawn only while moving focus with the keyboard, never after a mouse click. -->
-  <Style x:Key="SettingsGlyphFocus">
-    <Setter Property="Control.Template"><Setter.Value><ControlTemplate>
-      <Border BorderBrush="{DynamicResource SettingsAccent}" BorderThickness="1" CornerRadius="4"/>
-    </ControlTemplate></Setter.Value></Setter>
-  </Style>
   <!-- A bare icon button: hover brightens the icon instead of filling a box behind it. -->
   <Style x:Key="SettingsGlyphButton" TargetType="Button">
     <Setter Property="Foreground" Value="{DynamicResource SettingsTextSecondary}"/><Setter Property="Background" Value="Transparent"/>
-    <Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource SettingsGlyphFocus}"/>
+    <Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource SettingsFocus}"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
       <Border x:Name="Chrome" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="4">
         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -139,7 +151,7 @@
   </Style>
   <!-- An external link shown as plain text, so it lines up with neighbouring values. -->
   <Style x:Key="SettingsLink" TargetType="Button" BasedOn="{StaticResource SettingsButton}">
-    <Setter Property="Padding" Value="0"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsTextFocus}"/><Setter Property="Padding" Value="0"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
       <!-- The text is 16 DIP tall; a transparent edge 4 DIP above and below makes the link 24 DIP to the pointer (SW-08) without
            moving it or anything around it. -->
@@ -180,14 +192,15 @@
   </Style>
   <!-- A tab under a page's title: words alone; the line under the marked one is the strip's own (SettingsTabs). -->
   <Style x:Key="SettingsTab" TargetType="Button">
-    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsStepperFocus}"/><Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsFocus}"/><Setter Property="Cursor" Value="Hand"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-      <Border Background="Transparent" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border>
+      <!-- Item: where the keyboard's outline goes, clear of the line under the marked tab. -->
+      <Grid Background="Transparent"><Border Padding="{TemplateBinding Padding}"><ContentPresenter/></Border><Border x:Name="Item" CornerRadius="6" Margin="0,2,0,4" IsHitTestVisible="False"/></Grid>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
   <!-- The page above, in the title of a page below it. -->
   <Style x:Key="SettingsCrumb" TargetType="Button">
-    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsFocus}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="VerticalAlignment" Value="Center"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsTextFocus}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="VerticalAlignment" Value="Center"/>
     <Setter Property="Foreground" Value="{DynamicResource SettingsTextSecondary}"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
       <Border Background="Transparent"><ContentPresenter VerticalAlignment="Center"/></Border>
@@ -206,7 +219,7 @@
   </Style>
   <Style x:Key="SettingsRestoreButton" TargetType="Button" BasedOn="{StaticResource SettingsButton}"><Setter Property="Padding" Value="0"/></Style>
   <Style x:Key="SettingsInlineLink" TargetType="Button">
-    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsFocus}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="{DynamicResource SettingsLinkText}"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsTextFocus}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="{DynamicResource SettingsLinkText}"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
       <Border Background="Transparent"><Grid><ContentPresenter VerticalAlignment="Center"/><Border x:Name="Under" Height="1" VerticalAlignment="Bottom" Background="{TemplateBinding Foreground}" Visibility="Hidden"/></Grid></Border>
       <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Under" Property="Visibility" Value="Visible"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger></ControlTemplate.Triggers>
@@ -214,7 +227,7 @@
   </Style>
   <!-- On the dark strip at the window's bottom, in both themes. -->
   <Style x:Key="SettingsToastButton" TargetType="Button">
-    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsFocus}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#9CC2FF"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="12.5"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsToastFocus}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="#9CC2FF"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="12.5"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
       <Border x:Name="Chrome" CornerRadius="5" Background="Transparent" Padding="8,4"><ContentPresenter VerticalAlignment="Center" ContentTemplateSelector="{x:Static local:InkCentredLabel.Selector}"/></Border>
       <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="#26FFFFFF"/></Trigger></ControlTemplate.Triggers>
@@ -222,7 +235,7 @@
   </Style>
   <!-- One result under the search field; Picked is the one Enter opens. -->
   <Style x:Key="SettingsHit" TargetType="Button">
-    <Setter Property="Cursor" Value="Hand"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsFocus}"/><Setter Property="Cursor" Value="Hand"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
       <Border x:Name="Chrome" CornerRadius="6" Background="Transparent" Padding="11,7"><ContentPresenter/></Border>
       <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SettingsFillHover}"/></Trigger><Trigger Property="Tag" Value="Picked"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SettingsFillHover}"/></Trigger></ControlTemplate.Triggers>
@@ -236,34 +249,49 @@
       <ControlTemplate.Triggers><Trigger Property="Tag" Value="Picked"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SettingsFoundFill}"/></Trigger></ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
-  <Style x:Key="SettingsOptionFocus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate>
-    <Border BorderBrush="{DynamicResource SettingsAccent}" BorderThickness="1.5" CornerRadius="13" Margin="-3,-3,-3,27"/>
-  </ControlTemplate></Setter.Value></Setter></Style>
-  <!-- One of a few choices shown as pictures (SettingsCards): the picture in a frame that takes the accent once chosen. Its name stands
-       under it, in Tag. -->
+  <!-- The room a card's picture takes in its frame, and the frame's place in it. -->
+  <Style x:Key="SettingsOptionRoom" TargetType="Border"><Setter Property="BorderThickness" Value="1.5"/><Setter Property="Padding" Value="3"/></Style>
+  <!-- One of a few choices shown as pictures (SettingsCards): the picture in a frame, which once chosen is thicker and takes the accent,
+       with a tick on the picture's bottom right corner. Its name stands under it, in Tag, and takes the card's Foreground. -->
   <Style x:Key="SettingsOptionCard" TargetType="RadioButton">
-    <Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource SettingsOptionFocus}"/>
-    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource SettingsMarkFocus}"/>
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Foreground" Value="{DynamicResource SettingsTextSecondary}"/>
+    <!-- The tick comes and goes in code (SettingsMotion.Mark), on the app's animation rule. -->
+    <Setter Property="local:SettingsMotion.Mark" Value="True"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
       <StackPanel Background="Transparent">
-        <Border x:Name="Chrome" CornerRadius="10" BorderBrush="{DynamicResource SettingsBorder}" BorderThickness="1.5" Padding="3"><ContentPresenter x:Name="Preview" HorizontalAlignment="Stretch"/></Border>
+        <Grid>
+          <!-- Holds the picture where it is; the frame is drawn over it, so that its thickness moves nothing. -->
+          <Border Style="{StaticResource SettingsOptionRoom}"><ContentPresenter x:Name="Preview" HorizontalAlignment="Stretch"/></Border>
+          <Border x:Name="Chrome" CornerRadius="10" BorderBrush="{DynamicResource SettingsBorder}" BorderThickness="1.5" IsHitTestVisible="False"/>
+          <Viewbox x:Name="Mark" Width="24" Height="24" Margin="0,0,7,7" HorizontalAlignment="Right" VerticalAlignment="Bottom" IsHitTestVisible="False" Opacity="0" RenderTransformOrigin="0.5,0.5">
+            <Viewbox.RenderTransform><ScaleTransform x:Name="MarkScale" ScaleX="0.7" ScaleY="0.7"/></Viewbox.RenderTransform>
+            <Grid Width="24" Height="24" UseLayoutRounding="False" SnapsToDevicePixels="False">
+              <Ellipse Fill="{DynamicResource SettingsCard}"/>
+              <Ellipse Width="20" Height="20" Fill="{DynamicResource SettingsAccent}"/>
+              <Path Data="M 6.2,10.1 L 8.9,12.8 L 13.8,7.2" Width="20" Height="20" Stroke="White" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+            </Grid>
+          </Viewbox>
+        </Grid>
         <ContentPresenter Content="{TemplateBinding Tag}" Height="30"/>
       </StackPanel>
       <ControlTemplate.Triggers>
-        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource SettingsInputBorder}"/></Trigger>
-        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource SettingsAccent}"/></Trigger>
+        <Trigger Property="local:OptionMark.Small" Value="True"><Setter TargetName="Mark" Property="Width" Value="20"/><Setter TargetName="Mark" Property="Height" Value="20"/><Setter TargetName="Mark" Property="Margin" Value="0,0,2,2"/></Trigger>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource SettingsInputBorder}"/><Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/></Trigger>
+        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource SettingsAccent}"/><Setter TargetName="Chrome" Property="BorderThickness" Value="2"/><Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/></Trigger>
         <Trigger Property="IsPressed" Value="True"><Setter TargetName="Preview" Property="Opacity" Value="0.85"/></Trigger>
         <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
-  <!-- The card beside them that adds one: a plus in a dashed frame, as high as a theme's picture
-       in its own (CompactStylePreview.Theme). -->
+  <!-- The card beside them that adds one: a plus in a dashed frame, as high as a theme's picture in its own at every display scale:
+       it holds the same room, for a picture of the same height. -->
   <Style x:Key="SettingsAddCard" TargetType="Button">
-    <Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource SettingsOptionFocus}"/><Setter Property="Foreground" Value="{DynamicResource SettingsTextTertiary}"/>
+    <Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource SettingsMarkFocus}"/><Setter Property="Foreground" Value="{DynamicResource SettingsTextTertiary}"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
       <StackPanel Background="Transparent">
-        <Grid Height="93">
+        <Grid>
+          <Border Style="{StaticResource SettingsOptionRoom}"><FrameworkElement Height="{x:Static local:CompactStylePreview.ThemeHeight}"/></Border>
           <Rectangle x:Name="Chrome" RadiusX="10" RadiusY="10" Stroke="{DynamicResource SettingsBorder}" StrokeThickness="1.5" StrokeDashArray="3 2.5" Fill="Transparent"/>
           <Path Data="M 8,0 V 16 M 0,8 H 16" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
         </Grid>
@@ -277,7 +305,7 @@
   </Style>
   <!-- A clock color: the color as a disc, ringed in the accent once chosen. -->
   <Style x:Key="SettingsClockSwatch" TargetType="RadioButton">
-    <Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource SettingsRoundFocus}"/>
+    <Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{StaticResource SettingsSwatchFocus}"/>
     <Setter Property="Width" Value="32"/><Setter Property="Height" Value="32"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
       <Grid Width="32" Height="32" Background="Transparent" UseLayoutRounding="False" SnapsToDevicePixels="False">
@@ -308,7 +336,7 @@
     </ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style x:Key="SettingsSlider" TargetType="Slider">
-    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsFocus}"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsMarkFocus}"/>
     <Setter Property="Height" Value="24"/><Setter Property="Focusable" Value="True"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Slider">
       <Grid Background="Transparent">
@@ -331,7 +359,6 @@
           </Thumb></Track.Thumb>
           <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource SettingsTrack}" Background="Transparent" Command="Slider.IncreaseLarge"/></Track.IncreaseRepeatButton>
         </Track>
-        <Border x:Name="Focus" BorderThickness="1" BorderBrush="#800A84FF" CornerRadius="8" IsHitTestVisible="False" Visibility="Collapsed"/>
       </Grid>
       <ControlTemplate.Triggers>
         <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger>
@@ -340,7 +367,7 @@
   </Style>
   <!-- A slider whose zero sits in the middle: the fill runs from the center tick to the thumb. Code places CenterFill. -->
   <Style x:Key="SettingsCenteredSlider" TargetType="Slider">
-    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsFocus}"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsMarkFocus}"/>
     <Setter Property="Height" Value="24"/><Setter Property="Focusable" Value="True"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Slider">
       <Grid Background="Transparent">
@@ -365,7 +392,6 @@
           </Thumb></Track.Thumb>
           <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource SettingsTrack}" Background="Transparent" Command="Slider.IncreaseLarge"/></Track.IncreaseRepeatButton>
         </Track>
-        <Border x:Name="Focus" BorderThickness="1" BorderBrush="#800A84FF" CornerRadius="8" IsHitTestVisible="False" Visibility="Collapsed"/>
       </Grid>
       <ControlTemplate.Triggers>
         <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35"/></Trigger>
@@ -373,7 +399,7 @@
     </ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style x:Key="SettingsToggle" TargetType="CheckBox">
-    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsSwitchFocus}"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsMarkFocus}"/>
     <Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/><Setter Property="Cursor" Value="Hand"/>
     <Setter Property="Padding" Value="16,0,0,0"/>
     <!-- The knob slides in code (SettingsMotion.Switch): placed at once when shown, and only with animations allowed after
@@ -401,8 +427,8 @@
     </ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style x:Key="SettingsSegment" TargetType="RadioButton">
-    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsFocus}"/>
-    <Setter Property="Foreground" Value="{DynamicResource SettingsTextSecondary}"/><Setter Property="FontSize" Value="12"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Padding" Value="8,5"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsTightFocus}"/>
+    <Setter Property="Foreground" Value="{DynamicResource SettingsTextSecondary}"/><Setter Property="FontSize" Value="12"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Padding" Value="8,5"/><Setter Property="VerticalContentAlignment" Value="Center"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
       <Border x:Name="Selection" CornerRadius="6" Background="Transparent" Padding="{TemplateBinding Padding}" BorderThickness="1" BorderBrush="Transparent"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
       <ControlTemplate.Triggers>
@@ -415,7 +441,7 @@
   <!-- One of a few choices listed one under another, each with lines of its own (WeChat's two ways): a round mark beside the
        content, filled with the accent when chosen. The whole choice takes the click. -->
   <Style x:Key="SettingsRadio" TargetType="RadioButton">
-    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsFocus}"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsMarkFocus}"/>
     <Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/><Setter Property="Cursor" Value="Hand"/>
     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
@@ -436,7 +462,7 @@
   </Style>
   <!-- A box to tick beside its words (the kinds in a category's rule), for choices that stand side by side. -->
   <Style x:Key="SettingsCheck" TargetType="CheckBox">
-    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsFocus}"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsMarkFocus}"/>
     <Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/><Setter Property="FontSize" Value="12.5"/><Setter Property="Cursor" Value="Hand"/><Setter Property="MinHeight" Value="26"/><Setter Property="VerticalContentAlignment" Value="Center"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
       <Grid Background="Transparent">
@@ -453,7 +479,7 @@
     </ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style x:Key="SettingsStepper" TargetType="RepeatButton">
-    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsStepperFocus}"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsTightFocus}"/>
     <Setter Property="Width" Value="21"/><Setter Property="Height" Value="26"/><Setter Property="Focusable" Value="True"/><Setter Property="Delay" Value="400"/><Setter Property="Interval" Value="80"/>
     <Setter Property="Foreground" Value="{DynamicResource SettingsTextSecondary}"/><Setter Property="Cursor" Value="Hand"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton">
@@ -519,7 +545,6 @@
             </ScrollViewer>
           </Border>
         </Popup>
-        <Border x:Name="Focus" IsHitTestVisible="False" Visibility="Collapsed" BorderBrush="{DynamicResource SettingsAccent}" BorderThickness="1" CornerRadius="6"/>
       </Grid>
       <ControlTemplate.Triggers>
         <!-- Keep the time horizontally centred; offset its natural line box to centre the visible digits vertically. -->
@@ -530,7 +555,7 @@
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
     <Setter Property="ItemContainerStyle"><Setter.Value><Style TargetType="ComboBoxItem">
-      <Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/><Setter Property="Padding" Value="9,6"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsFocus}"/><Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/><Setter Property="Padding" Value="9,6"/>
       <!-- Moving onto a partly shown item does not scroll the list under the pointer. -->
       <Setter Property="local:ComboLists.Steady" Value="True"/>
       <Setter Property="HorizontalContentAlignment" Value="{Binding HorizontalContentAlignment, RelativeSource={RelativeSource AncestorType=ItemsControl}}"/>
@@ -617,7 +642,7 @@
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DataGridColumnHeader"><Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/></Border></ControlTemplate></Setter.Value></Setter>
     </Style></Setter.Value></Setter>
     <Setter Property="CellStyle"><Setter.Value><Style TargetType="DataGridCell">
-      <Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="8,0"/><Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/>
+      <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsFocus}"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="8,0"/><Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="DataGridCell"><Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter VerticalAlignment="Center"/></Border></ControlTemplate></Setter.Value></Setter>
     </Style></Setter.Value></Setter>
     <Setter Property="RowStyle"><Setter.Value><Style TargetType="DataGridRow">

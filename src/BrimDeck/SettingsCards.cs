@@ -25,9 +25,8 @@ public sealed partial class SettingsWindow
     private RadioButton CardButton(string group, string name, object picture)
     {
         var button = new RadioButton { Style = (Style)FindResource("SettingsOptionCard"), GroupName = group, Content = picture };
-        var (line, mark) = CardName(name, out _); button.Tag = line; button.ToolTip = null;
+        button.Tag = CardName(name); button.ToolTip = null;
         AutomationProperties.SetName(button, name);
-        button.Checked += (_, _) => mark(true); button.Unchecked += (_, _) => mark(false);
         return button;
     }
 
@@ -80,22 +79,21 @@ public sealed partial class SettingsWindow
         });
     }
 
-    // A card's name in the middle under its picture, with a tick before it while it is chosen.
-    private (FrameworkElement Line, Action<bool> Mark) CardName(string name, out TextBlock label)
+    // A card's name in the middle under its picture, in the color of the control it stands in.
+    private InkCentredText CardName(string name)
     {
-        var text = label = TextLine(name, 12.5, TextSecondary); text.TextTrimming = TextTrimming.CharacterEllipsis;
-        var tick = Stroke("M 3.1,7.4 L 5.8,10 L 10.9,4.4", 14, 14, TextPrimary); tick.StrokeThickness = 1.75;
-        const double gap = 6;
-        var line = new MarkedLine(tick, text, gap) { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        void Mark(bool on)
-        {
-            tick.Visibility = on ? Visibility.Visible : Visibility.Collapsed; line.Margin = new Thickness(on ? 0 : -gap, 0, 0, 0);
-            text.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
-            text.SetResourceReference(TextBlock.ForegroundProperty, on ? "SettingsTextPrimary" : "SettingsTextSecondary");
-        }
-        Mark(false);
-        return (line, Mark);
+        var text = TextLine(name, 12.5); text.ClearValue(TextBlock.ForegroundProperty);
+        return new InkCentredText(text) { Band = 30, HorizontalAlignment = HorizontalAlignment.Center };
     }
+}
+
+// On a picture card (SettingsOptionCard): a smaller tick, close in the corner, where the picture is so low that the usual one would
+// cover what it shows.
+internal static class OptionMark
+{
+    public static readonly DependencyProperty SmallProperty = DependencyProperty.RegisterAttached("Small", typeof(bool), typeof(OptionMark), new PropertyMetadata(false));
+    public static bool GetSmall(DependencyObject element) => (bool)element.GetValue(SmallProperty);
+    public static void SetSmall(DependencyObject element, bool value) => element.SetValue(SmallProperty, value);
 }
 
 // Lays its children out in columns of one width, as many as fit when each is at least Least wide.

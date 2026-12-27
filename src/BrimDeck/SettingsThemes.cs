@@ -242,7 +242,7 @@ public sealed partial class SettingsWindow
         });
         create.ToolTip = Loc.T("把当前主题的全部颜色写入一个新的自定义主题，并切换到它。", "Writes every color of the current theme into a new custom theme and switches to it.");
         create.Style = (Style)FindResource("SettingsAddCard"); create.Content = null;
-        var name = TextLine(Loc.T("以当前主题新建", "New from current theme"), 12.5, TextSecondary); name.HorizontalAlignment = HorizontalAlignment.Center; name.VerticalAlignment = VerticalAlignment.Center; name.TextTrimming = TextTrimming.CharacterEllipsis; create.Tag = name;
+        var name = CardName(Loc.T("以当前主题新建", "New from current theme")); name.Text.SetResourceReference(TextBlock.ForegroundProperty, "SettingsTextSecondary"); create.Tag = name;
         AutomationProperties.SetName(create, Loc.T("以当前主题新建主题", "New theme from current theme"));
         return create;
     }
@@ -264,9 +264,12 @@ public sealed partial class SettingsWindow
         var path = theme.Path!;
         var cell = new Grid(); cell.Children.Add(card); card.Tag = null;
         var row = new Grid { Height = 30, VerticalAlignment = VerticalAlignment.Bottom };
-        var (line, mark) = CardName(theme.DisplayName, out var label); mark(card.IsChecked == true); card.Checked += (_, _) => mark(true); card.Unchecked += (_, _) => mark(false);
-        var name = new Button { Content = line, Style = (Style)FindResource("SettingsCrumb"), HorizontalAlignment = HorizontalAlignment.Center, Cursor = System.Windows.Input.Cursors.IBeam,
+        var line = CardName(theme.DisplayName); var label = line.Text;
+        var name = new Button { Content = line, Style = (Style)FindResource("SettingsCrumb"), FocusVisualStyle = (Style)FindResource("SettingsCaptionFocus"), HorizontalAlignment = HorizontalAlignment.Center, Cursor = System.Windows.Input.Cursors.IBeam,
             ToolTip = Loc.T($"{theme.DisplayName}（单击重命名）", $"{theme.DisplayName} (click to rename)") };
+        // As the names within the other cards: the primary color while the card is chosen or the pointer is on it.
+        void Tint() => name.SetResourceReference(ForegroundProperty, card.IsChecked == true || cell.IsMouseOver ? "SettingsTextPrimary" : "SettingsTextSecondary");
+        Tint(); card.Checked += (_, _) => Tint(); card.Unchecked += (_, _) => Tint(); cell.MouseEnter += (_, _) => Tint(); cell.MouseLeave += (_, _) => Tint();
         name.MouseEnter += (_, _) => label.TextDecorations = TextDecorations.Underline; name.MouseLeave += (_, _) => label.TextDecorations = null;
         AutomationProperties.SetName(name, Loc.T("重命名主题 ", "Rename theme ") + theme.DisplayName);
         // The text box, made when the name is clicked.

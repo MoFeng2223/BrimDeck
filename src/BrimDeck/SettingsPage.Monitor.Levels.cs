@@ -205,7 +205,7 @@ public sealed partial class SettingsWindow
             Border Rail() => new() { Height = 3, CornerRadius = new CornerRadius(1.5), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
             _rails = [Rail(), Rail(), Rail()]; _rails[0].SetResourceReference(Border.BackgroundProperty, "SettingsTrackBrush");
             foreach (var rail in _rails) Children.Add(rail);
-            _knobs = [.. new[] { false, true }.Select(critical => new LimitKnob(this, critical, Loc.T($"{title}的{LevelName(critical)}值", $"{title}, {LevelName(critical).ToLowerInvariant()} number"), (Style)owner.FindResource("SettingsRoundFocus")))];
+            _knobs = [.. new[] { false, true }.Select(critical => new LimitKnob(this, critical, Loc.T($"{title}的{LevelName(critical)}值", $"{title}, {LevelName(critical).ToLowerInvariant()} number"), (Style)owner.FindResource("SettingsFocus")))];
             foreach (var knob in _knobs) Children.Add(knob);
             SizeChanged += (_, _) => Place();
             MouseLeftButtonDown += (_, e) => { Press(e.GetPosition(this).X); e.Handled = true; };

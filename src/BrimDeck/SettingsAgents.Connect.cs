@@ -178,7 +178,7 @@ public sealed partial class SettingsWindow
         TextBlock.SetLineHeight(code, 17); TextBlock.SetLineStackingStrategy(code, LineStackingStrategy.BlockLineHeight);
         AutomationProperties.SetName(code, what);
         var view = new ScrollViewer { Style = (Style)FindResource("SettingsScrollViewer"), Content = code, Focusable = false,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = wrap ? double.PositiveInfinity : 166, Margin = new Thickness(12, 10, 0, 10) };
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = wrap ? double.PositiveInfinity : 166, Margin = new Thickness(11, 9, 0, 9) };
         // The text box would take the wheel for itself without scrolling; the block scrolls, and past its ends the window does.
         view.PreviewMouseWheel += (_, e) =>
         {
@@ -198,14 +198,15 @@ public sealed partial class SettingsWindow
         });
         copy.Style = (Style)FindResource("SettingsOutlineButton");
         copy.Padding = new Thickness(10, 3, 10, 3); copy.FontSize = 11.5;
-        copy.HorizontalAlignment = HorizontalAlignment.Right; copy.VerticalAlignment = VerticalAlignment.Top; copy.Margin = new Thickness(0, 7, 7, 0);
+        copy.HorizontalAlignment = HorizontalAlignment.Right; copy.VerticalAlignment = VerticalAlignment.Top; copy.Margin = new Thickness(0, 6, 6, 0);
         AutomationProperties.SetName(copy, copyName + " " + what);
         var block = new Grid();
-        block.ColumnDefinitions.Add(new ColumnDefinition()); block.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(78) });
+        block.ColumnDefinitions.Add(new ColumnDefinition()); block.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(77) });
         block.Children.Add(view);
         Grid.SetColumnSpan(copy, 2); block.Children.Add(copy);
-        var frame = new Border { Child = block, CornerRadius = new CornerRadius(8) };
-        frame.SetResourceReference(Border.BackgroundProperty, "SettingsInset");
+        // The frame shows only while the text has the focus.
+        var frame = new Border { Child = block, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent };
+        frame.SetResourceReference(Border.BackgroundProperty, "SettingsInset"); FieldFocus(frame, code, () => Brushes.Transparent);
         parts.Add(() => { string now = text(); if (code.Text != now) code.Text = now; });
         return frame;
     }

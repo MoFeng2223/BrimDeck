@@ -166,6 +166,9 @@ public sealed partial class SettingsWindow
         menu.Resources["MenuEdge"] = UI.Brush(_palette.Border);
         menu.Resources["MenuHover"] = UI.Brush(_palette.Dark ? "#25252B" : "#E8E9EF");
         menu.Resources["MenuRule"] = UI.Brush(_palette.Divider);
+        // The outline around the item the keyboard is on, as in the settings' own lists.
+        menu.Resources["SettingsAccent"] = UI.Brush(_palette.Accent);
+        menu.Resources[typeof(MenuItem)] = new Style(typeof(MenuItem), Application.Current.TryFindResource(typeof(MenuItem)) as Style) { Setters = { new Setter(FocusVisualStyleProperty, FindResource("SettingsFocus")) } };
         return menu;
     }
 

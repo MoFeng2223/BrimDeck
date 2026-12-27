@@ -22,7 +22,9 @@ internal sealed class HsvColorPicker : StackPanel
     public event Action<Color>? Changed;
     public Color Color { get { var (r, g, b) = ColorMath.FromHsv(_h, _s, _v); return Color.FromRgb(r, g, b); } }
 
-    public HsvColorPicker(double width, double height, string border)
+    // focus: the outline of the part the keyboard is on: around the whole square or strip, as one around the thumb would not show on
+    // blue. It passes behind the thumb (FocusFrame.Over).
+    public HsvColorPicker(double width, double height, string border, Style focus)
     {
         _width = width; _height = height;
         var outline = (SolidColorBrush)new BrushConverter().ConvertFromString(border)!;
@@ -33,7 +35,7 @@ internal sealed class HsvColorPicker : StackPanel
         layers.Children.Add(new Border { Background = new LinearGradientBrush(Color.FromArgb(0, 0, 0, 0), Colors.Black, 90) });
         layers.Children.Add(new Border { BorderBrush = outline, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Opacity = .6 });
         _squareThumb = ThumbShape(Thumb, _current);
-        var square = new Grid { Width = width, Height = height, Background = Brushes.Transparent, Focusable = true, FocusVisualStyle = null, Cursor = Cursors.Cross };
+        var square = new Grid { Width = width, Height = height, Background = Brushes.Transparent, Focusable = true, FocusVisualStyle = focus, Cursor = Cursors.Cross };
         square.Children.Add(layers);
         var squareCanvas = new Canvas { IsHitTestVisible = false }; squareCanvas.Children.Add(_squareThumb); square.Children.Add(squareCanvas);
         AutomationProperties.SetName(square, Loc.T("饱和度和亮度", "Saturation and brightness"));
@@ -56,13 +58,13 @@ internal sealed class HsvColorPicker : StackPanel
         // The hue strip: a rounded rainbow with a round thumb that shows the pure hue.
         var strip = new Border
         {
-            Height = HueHeight, CornerRadius = new CornerRadius(HueHeight / 2), VerticalAlignment = VerticalAlignment.Center,
+            Name = "Track", Height = HueHeight, CornerRadius = new CornerRadius(HueHeight / 2), VerticalAlignment = VerticalAlignment.Center,
             Background = new LinearGradientBrush(new GradientStopCollection(
                 new[] { "#FF0000", "#FFFF00", "#00FF00", "#00FFFF", "#0000FF", "#FF00FF", "#FF0000" }
                     .Select((c, i) => new GradientStop((Color)ColorConverter.ConvertFromString(c), i / 6d))), new Point(0, 0), new Point(1, 0))
         };
         _hueThumb = ThumbShape(HueThumb, _hueColor);
-        var hue = new Grid { Width = width, Height = HueThumb, Background = Brushes.Transparent, Focusable = true, FocusVisualStyle = null, Cursor = Cursors.Hand, Margin = new Thickness(0, 10, 0, 0) };
+        var hue = new Grid { Width = width, Height = HueThumb, Background = Brushes.Transparent, Focusable = true, FocusVisualStyle = focus, Cursor = Cursors.Hand, Margin = new Thickness(0, 10, 0, 0) };
         hue.Children.Add(strip);
         var hueCanvas = new Canvas { IsHitTestVisible = false }; hueCanvas.Children.Add(_hueThumb); hue.Children.Add(hueCanvas);
         AutomationProperties.SetName(hue, Loc.T("色相", "Hue"));
@@ -86,7 +88,7 @@ internal sealed class HsvColorPicker : StackPanel
 
     private static Ellipse ThumbShape(double size, Brush fill) => new()
     {
-        Width = size, Height = size, Fill = fill, Stroke = Brushes.White, StrokeThickness = 2,
+        Name = FocusFrame.Over, Width = size, Height = size, Fill = fill, Stroke = Brushes.White, StrokeThickness = 2,
         Effect = new DropShadowEffect { BlurRadius = 4, ShadowDepth = 0, Opacity = .55, Color = Colors.Black }
     };
 

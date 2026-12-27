@@ -215,7 +215,7 @@ public sealed partial class SettingsWindow
             {
                 var name = (FrameworkElement)item.Content; item.Content = null;
                 var note = TextLine(words, 11, TextTertiary); note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(0, 2, 0, 0);
-                var lines = new StackPanel(); lines.Children.Add(name); lines.Children.Add(note); item.Content = lines;
+                var lines = new StackPanel(); lines.Children.Add(name); lines.Children.Add(note); item.Content = lines; item.Padding = new Thickness(9, 4, 9, 4);
             }
             if (icons)
             {

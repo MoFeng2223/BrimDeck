@@ -217,7 +217,6 @@ internal sealed class OffPeakGrid : RasterTextElement
         }
 
         if (_outlinePen is null) { _outlinePen = new Pen(Outline, 1.5); _outlinePen.Freeze(); }
-        if (_focusPen is null) { _focusPen = new Pen(FocusRing, 2); _focusPen.Freeze(); }
         // The marked rectangle while dragging or extending, else the keyboard's cell while the grid has focus.
         (int First, int Last, int From, int To)? frame = _marking ? Marked : IsKeyboardFocused && _keys ? (_cursor.Day, _cursor.Day, _cursor.Cell * Cell, (_cursor.Cell + 1) * Cell) : null;
         if (frame is null && _hover is { } h && !_dragging)
@@ -228,7 +227,17 @@ internal sealed class OffPeakGrid : RasterTextElement
         if (frame is { } f)
         {
             var box = new Rect(left + f.From * minute - 2, Top(f.First) - 2, (f.To - f.From) * minute + 4, Top(f.Last) - Top(f.First) + Row + 4);
-            dc.DrawRoundedRectangle(null, _keys && IsKeyboardFocused ? _focusPen : _outlinePen, box, 3, 3);
+            var pen = _outlinePen;
+            if (_keys && IsKeyboardFocused)
+            {
+                // As thick as the outline of every other control (FocusFrame), in whole device pixels like the cells: over the gap around
+                // the marked cells and their edge, so that it covers nothing of the cells beside them.
+                double Whole(double size) => Math.Round(size * dip, MidpointRounding.AwayFromZero) / dip;
+                double line = Whole(FocusFrame.Line), room = Whole(Gap) - line / 2; int start = f.From / Cell;
+                if (_focusPen?.Thickness != line) _focusPen = Frozen(new Pen(FocusRing, line));
+                box = new Rect(new Point(Edge(start) + (start % 12 == 0 && start > 0 ? 2 : 0) - room, Whole(Top(f.First)) - room), new Point(Whole(Edge(f.To / Cell) - Gap) + room, Whole(Top(f.Last) + Row) + room)); pen = _focusPen;
+            }
+            dc.DrawRoundedRectangle(null, pen, box, 3, 3);
         }
     }
 }

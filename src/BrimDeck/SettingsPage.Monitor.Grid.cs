@@ -303,11 +303,7 @@ public sealed partial class SettingsWindow
                 if (handle is Border pill && pill.Tag is GridEdges own) pill.SetResourceReference(Border.BackgroundProperty, edges.HasFlag(own) ? "SettingsTextPrimary" : "SettingsAccentText");
             }
         }
-        void Outline(GridTileView view, bool over)
-        {
-            if (view.IsKeyboardFocused) view.SetResourceReference(Border.BorderBrushProperty, "SettingsAccentText");
-            else view.BorderBrush = UI.Brush(over ? _palette.InputBorder : _palette.CardLine);
-        }
+        void Outline(GridTileView view, bool over) => view.BorderBrush = UI.Brush(over ? _palette.InputBorder : _palette.CardLine);
         board.MouseMove += (_, e) =>
         {
             if (dragged is not null || press is not null) return;
@@ -347,7 +343,6 @@ public sealed partial class SettingsWindow
             // The board finds which tile and edge the pointer is at (Hit) and starts the drag; the tile only shows its handles.
             foreach (var edge in new[] { GridEdges.Left, GridEdges.Right, GridEdges.Top, GridEdges.Bottom }) { var pill = Pill(edge); view.Handles.Add(pill); content.Children.Add(pill); }
             var remove = RemoveCross(Loc.T($"将{name}移出网格", $"Remove {name} from the grid"), () => Remove(view.Tile)); view.Handles.Add(remove); content.Children.Add(remove);
-            view.IsKeyboardFocusedChanged += (_, _) => Outline(view, view == hovered);
             view.KeyDown += (_, e) =>
             {
                 var now = view.Tile;

@@ -31,7 +31,7 @@ public sealed partial class SettingsWindow
         {
             Width = size + 8, Height = 24, Margin = new Thickness(3, 0, 0, 0), Background = Brushes.Transparent,
             VerticalAlignment = VerticalAlignment.Center, Focusable = true, Cursor = Cursors.Help,
-            Child = icon, FocusVisualStyle = (Style)FindResource("SettingsHelpFocus")
+            Child = icon, FocusVisualStyle = (Style)FindResource("SettingsSoftFocus")
         };
         AttachSettingHelp(info, title, help);
         return info;
@@ -104,9 +104,14 @@ public sealed partial class SettingsWindow
     }
 
     // A text field's keyboard focus: the field draws no outline of its own (FocusVisualStyle is off in SettingsNumber), so its frame
-    // turns to the accent color while input has the focus. rest: the frame's color without focus.
-    private void FieldFocus(Border frame, UIElement input, Func<Brush> rest) =>
-        input.IsKeyboardFocusWithinChanged += (_, _) => frame.BorderBrush = input.IsKeyboardFocusWithin ? UI.Brush(_palette.Accent) : rest();
+    // turns to the accent color while input has the focus. A button within the field has an outline of its own, so the frame stays as it is
+    // for that one. rest: the frame's color without focus.
+    private void FieldFocus(Border frame, UIElement input, Func<Brush> rest)
+    {
+        void Show() => frame.BorderBrush = input.IsKeyboardFocusWithin && Keyboard.FocusedElement is not ButtonBase ? UI.Brush(_palette.Accent) : rest();
+        input.IsKeyboardFocusWithinChanged += (_, _) => Show();
+        input.AddHandler(Keyboard.GotKeyboardFocusEvent, new KeyboardFocusChangedEventHandler((_, _) => Show()));
+    }
 
     // Where each segmented control's highlight stood when the user last pressed it, so a page rebuilt by that
     // choice (theme, quick size) can still slide the highlight from the old option instead of jumping.

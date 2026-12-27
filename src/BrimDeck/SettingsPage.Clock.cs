@@ -103,6 +103,7 @@ public sealed partial class SettingsWindow
         {
             var face = new Border { Height = 50, CornerRadius = new CornerRadius(9), Background = UI.Brush(PanelTheme.Hex("surface")) };
             var card = CardButton(group, ClockFace.Title(style), face); card.Opacity = 1; // The row dims all of them together.
+            OptionMark.SetSmall(card, true); // The usual tick covers the last digit.
             AutomationProperties.SetName(card, Loc.T("时间样式 · ", "Clock style · ") + ClockFace.Title(style)); AutomationProperties.SetAutomationId(card, "clockStyle." + style);
             card.Checked += (_, _) => { if (!filling) SetRow(_rows["clockStyle"], style); };
             all.Add((style, card, face)); cards.Children.Add(card);
