@@ -71,7 +71,7 @@ internal static class DemoInk
 internal sealed class DemoWallpaper : FrameworkElement
 {
     private static readonly WeakReference<BitmapSource?> Kept = new(null);
-    private static readonly Brush NameShade = UI.Brush("#48101820");
+    private static readonly Brush NameShade = UI.Brush("#68101820");
     private readonly BitmapSource _picture;
     public DemoWallpaper()
     {
