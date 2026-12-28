@@ -51,7 +51,11 @@ internal sealed partial class Renderer
 
     private async Task<SearchStage> SearchStageAsync()
     {
-        _settings.Animations = false; SettingsWindowData();
+        // BRIMDECK_SEARCH_SETTINGS: a folder with a settings.json to search in instead of the invented settings (a copy: it may be
+        // written to), with its animations as they are set there.
+        if (Environment.GetEnvironmentVariable("BRIMDECK_SEARCH_SETTINGS") is { Length: > 0 } folder) { _settings = new SettingsStore(folder).Load(); Program.SetProperty(app, "Settings", _settings); }
+        else _settings.Animations = false;
+        SettingsWindowData();
         if (Environment.GetEnvironmentVariable("BRIMDECK_SEARCH_DATA") == "heavy")
         {
             _settings.AgentHarnessesFound = [.. BrimDeck.Core.Agents.AgentHarnesses.All.Select(tool => tool.Id)];
@@ -69,7 +73,9 @@ internal sealed partial class Renderer
         root.UseLayoutRounding = true; root.SnapsToDevicePixels = true; TextOptions.SetTextFormattingMode(root, TextFormattingMode.Ideal);
         var source = new HwndSource(new HwndSourceParameters("settings-search") { WindowStyle = unchecked((int)0x80000000), ExtendedWindowStyle = 0x08000080, PositionX = -20000, PositionY = -20000, Width = (int)width, Height = (int)height }) { RootVisual = root };
         var stage = new SearchStage(window, root, source, width, height);
-        window.Go(new(BrimDeck.SettingsPage.General)); stage.Lay(); await Settle(); stage.Lay();
+        // The page behind the list: BRIMDECK_SEARCH_PAGE, the first one unless set.
+        var page = Enum.TryParse<BrimDeck.SettingsPage>(Environment.GetEnvironmentVariable("BRIMDECK_SEARCH_PAGE"), out var asked) ? asked : BrimDeck.SettingsPage.General;
+        window.Go(new(page)); stage.Lay(); await Settle(); stage.Lay();
         return stage;
     }
 
@@ -156,11 +162,14 @@ internal sealed partial class Renderer
         Timed("Find \"" + text + "\"", () => window.Find(text));
         Timed("Find \"" + text[..1] + "\"", () => window.Find(text[..1]));
         foreach (string name in new[] { "ReadUnreadAgents", "ReadSignedIn" }) Timed(name, () => stage.Call(name));
-        // What drawing the list costs where a window is drawn in software, as this draws: the render thread's work, which the steps
-        // above do not have. The longest list of the words, its shadow alone, and nothing, for what a picture costs by itself.
+        // What drawing the list costs where a window is drawn in software, as this draws and as the app draws all its windows
+        // (Direct3D9Block): the render thread's work, which the steps above do not have. The longest list of the words, its shadow
+        // alone, the whole window with the list open, and nothing, for what a picture costs by itself; at the scale of the screen
+        // in BRIMDECK_SEARCH_SCALE (1 unless set).
         box.Text = text[..1]; stage.Lay(); await Settle(); stage.Lay();
-        void Drawn(string name, Visual? what) => Timed(name, () => { var picture = new RenderTargetBitmap(1040, 780, 96, 96, PixelFormats.Pbgra32); if (what is not null) picture.Render(what); }, 10);
-        Drawn("draw: an empty picture", null); Drawn("draw: the list", stage.List); Drawn("draw: its shadow", Program.Field(window, "_hitShade") as Visual);
+        double scale = double.TryParse(Environment.GetEnvironmentVariable("BRIMDECK_SEARCH_SCALE"), CultureInfo.InvariantCulture, out double larger) ? larger : 1;
+        void Drawn(string name, Visual? what) => Timed(name, () => { var picture = new RenderTargetBitmap((int)(1040 * scale), (int)(780 * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32); if (what is not null) picture.Render(what); }, 10);
+        Drawn("draw: an empty picture", null); Drawn("draw: the list", stage.List); Drawn("draw: its shadow", Program.Field(window, "_hitShade") as Visual); Drawn("draw: the whole window", stage.Root);
         // What the list keeps after it closed, and with the words gone.
         // Before it nothing is kept of an earlier list (ForgetHits, where the list is kept at all).
         long Held() { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); return GC.GetTotalMemory(true); }

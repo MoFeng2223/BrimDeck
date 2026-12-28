@@ -55,6 +55,8 @@ internal static class Checks
         if (args is ["data-access"]) return DataFolderAccessChecks.Run();
         // "settings-switches": the settings window with tools and settings held in memory; "settings-lists": only its long lists.
         if (args is ["settings-switches" or "settings-lists"]) return SettingsSwitchChecks.Run(args[0] == "settings-lists");
+        // "settings-search-shown": how long the settings' search takes until its list is drawn, in a window that is really drawn.
+        if (args is ["settings-search-shown"]) return SettingsSwitchChecks.SearchShown();
         // "settings-reasons [language] [folder]": why a row cannot be used, and where the names in it lead (SettingsReasonChecks).
         if (args is ["settings-reasons", .. var reasons]) return SettingsSwitchChecks.RunReasons(reasons);
         // "settings-help [folder]": the descriptions of the settings' info marks, and the names in them that lead to other settings (SettingsHelpChecks).
