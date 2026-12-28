@@ -21,7 +21,14 @@ internal sealed partial class Renderer
 
     private async Task DemoFacesNotices()
     {
-        DemoChatIcon(); await DemoNoticesPage();
+        // The notices' icons come from the demonstrations' own application only while these pictures are taken.
+        var others = DemoChatIcon();
+        try { await DemoNoticePictures(); } finally { others(); }
+    }
+
+    private async Task DemoNoticePictures()
+    {
+        await DemoNoticesPage();
         // Notices scroll and spring only with animations.
         _settings.Animations = true;
         Notice message = DemoNotice(Loc.T("妈妈", "Mom"), Loc.T("周末回家吃饭吗？", "Coming home for dinner this weekend?")), call = DemoNotice(Loc.T("妈妈", "Mom"), Loc.T("邀请你语音通话", "Incoming voice call"));
@@ -58,20 +65,19 @@ internal sealed partial class Renderer
     // whose window opens from a notice (SettingsDemos.Notices.cs).
     private const string DemoChatId = "BrimDeck.Demo.Chat", DemoChatRef = "aumid:" + DemoChatId;
     private static string DemoChatName => Loc.T("聊天", "Chat");
-    private bool _demoChatIcon;
 
     // Its icon reaches the notices as a Windows application's logo does: the tile to the picture's corners, of which the island shows a
-    // circle and the page a rounded square.
-    private void DemoChatIcon()
+    // circle and the page a square. Returns what gives the logos back to the applications' own source.
+    private Action DemoChatIcon()
     {
-        if (_demoChatIcon) return;
         const int size = 128; double scale = size / 22d; var drawn = new DrawingVisual();
         using (var drawing = drawn.RenderOpen()) { drawing.PushTransform(new MatrixTransform(scale, 0, 0, scale, -scale, -scale)); DemoTaskbar.Chat(drawing, 0); drawing.Pop(); }
         var picture = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32); picture.Render(drawn);
         var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(picture)); using var stream = new MemoryStream(); encoder.Save(stream); byte[] png = stream.ToArray();
         var icons = Program.GetProperty(_noticeCenter!, "Icons")!; var logos = icons.GetType().GetFields(Program.Any).First(field => field.FieldType == typeof(Func<string, Task<byte[]?>>));
         var others = (Func<string, Task<byte[]?>>)logos.GetValue(icons)!;
-        logos.SetValue(icons, (Func<string, Task<byte[]?>>)(id => id == DemoChatId ? Task.FromResult<byte[]?>(png) : others(id))); _demoChatIcon = true;
+        logos.SetValue(icons, (Func<string, Task<byte[]?>>)(id => id == DemoChatId ? Task.FromResult<byte[]?>(png) : others(id)));
+        return () => logos.SetValue(icons, others);
     }
 
     // A message in it.
@@ -87,8 +93,8 @@ internal sealed partial class Renderer
     {
         var kept = (IList)Program.Field(_noticeHub!, "_notices")!; var before = kept.Cast<object>().ToList(); var at = DateTimeOffset.UtcNow;
         foreach (var notice in _noticeHub!.Notices.Where(notice => notice.AppKey == NoticeKeys.Windows(OutlookId) || notice.AppKey == NoticeKeys.Windows(Family.Id) || notice.Body.StartsWith(Loc.T("阿杰", "Jie"))).ToList()) _noticeHub.Delete(notice.Id);
-        _noticeHub.Receive(new NoticeInput { Origin = NoticeOrigin.Windows, AppKey = NoticeKeys.Windows(DemoChatId), AppName = DemoChatName, AppId = DemoChatId, IconRef = DemoChatRef, InstanceKey = "demo", Title = Loc.T("妈妈", "Mom"),
-            Body = Loc.T("周末回家吃饭吗？", "Coming home for dinner this weekend?"), Capabilities = NoticeCapabilities.OpenApp, CreatedAt = at }, at);
+        var shown = _noticeHub.Receive(new NoticeInput { Origin = NoticeOrigin.Windows, AppKey = NoticeKeys.Windows(DemoChatId), AppName = DemoChatName, AppId = DemoChatId, IconRef = DemoChatRef, InstanceKey = "demo", Title = Loc.T("妈妈", "Mom"),
+            Body = Loc.T("周末回家吃饭吗？", "Coming home for dinner this weekend?"), Capabilities = NoticeCapabilities.OpenApp, CreatedAt = at }, at).Notice;
         // The icons built into BrimDeck, not those of the applications on the computer that takes the pictures. The README's chats, which
         // differ with the language, are all in the demonstrations' own application here.
         var icons = _noticeHub.Notices.Select(notice => (Notice: notice, notice.IconRef, notice.AppName)).ToList();
@@ -103,6 +109,9 @@ internal sealed partial class Renderer
         await Settle(); await Task.Delay(800); await Settle(); await DemoFace("notices", 2);
         foreach (var (notice, icon, app) in icons) (notice.IconRef, notice.AppName) = (icon, app);
         _deck.SetExpanded(false, true); kept.Clear(); foreach (var notice in before) kept.Add(notice);
+        // With the list, what the hub keeps beside it: the notices by their ids, how many are unread, and the applications it has met.
+        var byId = (IDictionary)Program.Field(_noticeHub, "_byId")!; if (shown is not null) byId.Remove(shown.Id); foreach (Notice notice in before) byId[notice.Id] = notice;
+        ((IDictionary)Program.Field(_noticeHub, "_apps")!).Remove(NoticeKeys.Windows(DemoChatId)); Program.Call(_noticeHub, "Recount", []);
         SelectPage(DeckPage.Usage); Refresh(); await Settle();
     }
 
