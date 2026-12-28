@@ -14,8 +14,8 @@ public sealed class WindowsHost : IDisposable
     private readonly Func<IntPtr> _monitor;
     // The foreground window's app, as the detection reads it: the empty pair on the desktop.
     private string _appName = "", _appPath = "";
-    // The app the answer resolves for: the window whose context was detected. On a background full screen that is the
-    // window behind the foreground one, which is the window the user is looking at, so its own rule has to answer.
+    // The app the answer resolves for: the window whose context was detected. On a background full screen, or with a window
+    // behind the foreground one over the panel's place, that is the window behind, so its own rule has to answer.
     private string _resolvedName = "", _resolvedPath = "";
     public (string Name, string Path) App => (_resolvedName, _resolvedPath);
     // How that background window fills the screen — Maximized or Borderless — so that the app's own rule can answer for
@@ -25,6 +25,8 @@ public sealed class WindowsHost : IDisposable
     // The background window's app, kept apart from the foreground one: another app taking the screen behind the
     // foreground window changes which rule speaks, but it is not the foreground app changing.
     private string _backgroundName = "", _backgroundPath = "";
+    // Whether the last answer was found in a window behind the foreground one.
+    private bool _answeredBehind;
     // The foreground window changes rarely but is polled several times a second, so its process is read once per window.
     private IntPtr _identityWindow;
     private uint _identityPid;
@@ -33,6 +35,8 @@ public sealed class WindowsHost : IDisposable
     private IntPtr _backgroundWindow;
     private uint _backgroundPid;
     private string _backgroundIdentityName = "", _backgroundIdentityPath = "";
+    // So do the windows found over the panel's place, as several can be there; the ones gone from it are dropped with each look.
+    private Dictionary<IntPtr, (uint Pid, string Name, string Path)> _overlapping = [];
     public event Action<ScreenContext>? ContextChanged;
     // A panel that took the foreground for the keyboard (PanelKeyboard). While it is the foreground window the user's
     // application has not changed: every panel keeps the context and app it had, so nothing closes or hides because of it.
@@ -58,14 +62,16 @@ public sealed class WindowsHost : IDisposable
     // detected for, and a change of either is a change: two apps can read as the same context with different app rules.
     // backgroundWindows says whether a full-screen window behind the foreground one counts; off, only the foreground is read.
     // alwaysOnTop says whether the panel is a topmost overlay; off, it is an ordinary window (see WatchDesktop).
-    // occupiedArea gives the place a window must overlap for the Occupied context; null while that rule is not in use.
+    // occupiedArea gives the place a window must overlap for the Occupied context; null while no rule asks for it.
+    // givesWay says whether the panel gives way to an overlapping window of this app (process name and executable). A window it
+    // does not give way to is passed over, so that it does not hide another one behind it from the rules.
     public WindowsHost(Func<IntPtr> monitor, Func<IntPtr> window, Func<Rect?> island, Func<bool>? forceTopmost = null,
         Func<bool>? backgroundWindows = null, Func<bool>? alwaysOnTop = null, Func<Rect?>? occupiedArea = null,
-        Func<bool>? interactingWithCapturePanel = null)
+        Func<bool>? interactingWithCapturePanel = null, Func<string, string, bool>? givesWay = null)
     {
         _monitor = monitor; _window = window; _island = island; _forceTopmost = forceTopmost; _backgroundWindows = backgroundWindows;
         _alwaysOnTop = alwaysOnTop; _occupiedArea = occupiedArea;
-        _interactingWithCapturePanel = interactingWithCapturePanel;
+        _interactingWithCapturePanel = interactingWithCapturePanel; _givesWay = givesWay;
         _timer.Tick += (_, _) => Poll();
         _timer.Start();
         DisplayPower.Changed += DisplayChanged;
@@ -159,15 +165,17 @@ public sealed class WindowsHost : IDisposable
     internal Func<bool>? HoldContext { get; init; }
     // So does a panel that holds the keyboard, and is therefore in front: nothing has changed (KeyboardPanel). What a panel read for
     // itself since the last poll stays with it until then; answered with the poll's older context, the panel closed.
-    private bool Held => HoldContext?.Invoke() == true || KeyboardWithPanel(GetForegroundWindow());
+    private bool Held(IntPtr foreground) => HoldContext?.Invoke() == true || KeyboardWithPanel(foreground);
     private static bool KeyboardWithPanel(IntPtr front) => front != IntPtr.Zero && front == KeyboardPanel
         ? IsWindowVisible(front) && !IsIconic(front)
         : ScreenPolicy.HandingOver(front, s_givenUpBy, Environment.TickCount64, s_handOverEnds);
     internal void Poll()
     {
-        if (Held) { WatchOrder(_window()); return; }
+        // Looked at once: a panel that takes the keyboard meanwhile counts from the next poll.
+        var foreground = Foreground();
+        if (Held(foreground)) { WatchOrder(_window()); return; }
         var taken = _taken;
-        var now = Read();
+        var now = Read(foreground);
         _taken = null;
         var change = ScreenPolicy.WhatChanged(now, Raised, taken);
         if (change == ScreenPolicy.ForegroundChange.None) { WatchOrder(_window()); return; }
@@ -483,16 +491,17 @@ public sealed class WindowsHost : IDisposable
     // The context right now, without raising ContextChanged; a caller applies it itself, for instance at startup.
     public ScreenContext DetectNow()
     {
-        if (Held) return (_taken ?? Raised).Context;
-        _taken = Read();
+        var foreground = Foreground();
+        if (Held(foreground)) return (_taken ?? Raised).Context;
+        _taken = Read(foreground);
         return _taken.Value.Context;
     }
-    private ScreenReading Read()
+    private ScreenReading Read(IntPtr foreground)
     {
-        var context = Detect(_monitor());
-        // A background full screen is answered for by the window behind the foreground one; every other context by the
+        var context = Detect(_monitor(), foreground);
+        // What was found behind the foreground window is answered for by the window it was found in; everything else by the
         // foreground app the detection has just read.
-        (_resolvedName, _resolvedPath) = context == ScreenContext.BackgroundFullscreen
+        (_resolvedName, _resolvedPath) = _answeredBehind
             ? (_backgroundName, _backgroundPath) : (_appName, _appPath);
         return new(context, _resolvedName, _resolvedPath, _backgroundKind);
     }
@@ -613,11 +622,13 @@ public sealed class WindowsHost : IDisposable
         return foreground;
     }
 
+    // The foreground window; a check gives one of its own.
+    internal Func<IntPtr> Foreground { get; init; } = GetForegroundWindow;
     // Only a foreground window on the given monitor counts; each panel follows the windows on its own monitor.
-    private ScreenContext Detect(IntPtr monitor)
+    private ScreenContext Detect(IntPtr monitor, IntPtr foreground)
     {
-        var foreground = ForegroundForRules(GetForegroundWindow());
-        _backgroundName = ""; _backgroundPath = ""; _backgroundKind = ScreenContext.Desktop;
+        foreground = ForegroundForRules(foreground);
+        _backgroundName = ""; _backgroundPath = ""; _backgroundKind = ScreenContext.Desktop; _answeredBehind = false;
         // Nothing but the desktop: a full-screen window elsewhere on this monitor still owns the screen, so the answer is
         // BackgroundFullscreen rather than Desktop, and a window behind that overlaps the panel's place makes it Occupied.
         // Looked up once, only where it can matter, and only while the settings ask for windows behind the foreground one to count.
@@ -630,7 +641,7 @@ public sealed class WindowsHost : IDisposable
                 bool behind = _backgroundWindows?.Invoke() != false;
                 var (filled, filledKind) = behind ? BackgroundFilled(monitor, foreground) : (IntPtr.Zero, ScreenContext.Desktop);
                 background = filled != IntPtr.Zero ? ScreenContext.BackgroundFullscreen
-                    : behind && area is { } place && AnyOccupies(place) ? ScreenContext.Occupied : ScreenContext.Desktop;
+                    : behind && area is { } place && OverlapBehind(place, out _backgroundName, out _backgroundPath) ? ScreenContext.Occupied : ScreenContext.Desktop;
                 if (filled != IntPtr.Zero)
                 {
                     // The rules answer for the app that fills the screen, so its identity and the way it fills the screen
@@ -639,6 +650,7 @@ public sealed class WindowsHost : IDisposable
                     DescribeBackground(filled, filledPid, out _backgroundName, out _backgroundPath);
                     _backgroundKind = filledKind;
                 }
+                _answeredBehind = background != ScreenContext.Desktop;
             }
             return background.Value;
         }
@@ -649,16 +661,18 @@ public sealed class WindowsHost : IDisposable
         if (IsShell(foreground)) { _appName = ""; _appPath = ""; return Desktop(); }
         // The window's app travels with its context, so the app rules can answer for it; the read is cached per window.
         Describe(foreground, pid, out _appName, out _appPath);
-        if (SHQueryUserNotificationState(out var state) == 0 && state == 3) return ScreenContext.Exclusive;
+        // An app in exclusive full screen (state 3) fills the screen, whatever its window looks like.
+        if (SHQueryUserNotificationState(out var state) == 0 && state == 3) return ScreenContext.Borderless;
         var info = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() };
         GetMonitorInfo(monitor, ref info);
         if (DwmGetWindowAttribute(foreground, 9, out RECT rect, Marshal.SizeOf<RECT>()) != 0) GetWindowRect(foreground, out rect);
         var style = GetWindowLongPtr(foreground, -16).ToInt64();
         bool caption = (style & 0x00C00000) != 0;
         bool covers = rect.Left <= info.Monitor.Left + 2 && rect.Top <= info.Monitor.Top + 2 && rect.Right >= info.Monitor.Right - 2 && rect.Bottom >= info.Monitor.Bottom - 2;
-        var context = ScreenPolicy.Classify(false, covers, caption, IsZoomed(foreground));
+        var context = ScreenPolicy.Classify(covers, caption, IsZoomed(foreground));
         if (context != ScreenContext.Desktop) return context;
-        return area is { } own && Occupies(foreground, own) ? ScreenContext.Occupied : Desktop();
+        // The window in use answers before every other one over the place, one kept on top of it included.
+        return area is { } own && Occupies(foreground, own) && GivesWay(_appName, _appPath) ? ScreenContext.Occupied : Desktop();
     }
     // Whether a window overlaps the place of the collapsed panel (in screen physical pixels). Windows that let the mouse
     // through and tool windows are passed over: overlays and floating palettes are not where the user works.
@@ -672,10 +686,14 @@ public sealed class WindowsHost : IDisposable
         return r.Right > r.Left && r.Bottom > r.Top
             && r.Left < area.Right && r.Right > area.Left && r.Top < area.Bottom && r.Bottom > area.Top;
     }
-    // Whether any shown window of another app, in front or behind, overlaps that place. The desktop, the taskbars, minimised
-    // windows and the ones the window manager keeps cloaked are passed over.
-    private static bool AnyOccupies(Rect area)
+    private readonly Func<string, string, bool>? _givesWay;
+    private bool GivesWay(string name, string path) => _givesWay?.Invoke(name, path) != false;
+    // Whether a shown window of another app that the panel gives way to overlaps that place, and the app of the frontmost one. The
+    // desktop, the taskbars, minimised windows and the ones the window manager keeps cloaked are passed over.
+    private bool OverlapBehind(Rect area, out string name, out string path)
     {
+        name = path = "";
+        var known = _overlapping; _overlapping = [];
         for (var window = GetTopWindow(IntPtr.Zero); window != IntPtr.Zero; window = GetWindow(window, 2)) // GW_HWNDNEXT
         {
             if (!IsWindowVisible(window) || IsIconic(window)) continue;
@@ -684,6 +702,10 @@ public sealed class WindowsHost : IDisposable
             if (pid == Environment.ProcessId || IsShell(window)) continue;
             if (!Occupies(window, area)) continue;
             if (DwmGetWindowAttribute(window, 14, out int cloaked, sizeof(int)) == 0 && cloaked != 0) continue;
+            if (!known.TryGetValue(window, out var app) || app.Pid != pid) { var read = AppIdentity.NameAndPath((int)pid); app = (pid, read.Name, read.Path); }
+            _overlapping[window] = app;
+            if (!GivesWay(app.Name, app.Path)) continue;
+            (name, path) = (app.Name, app.Path);
             return true;
         }
         return false;
@@ -705,20 +727,18 @@ public sealed class WindowsHost : IDisposable
             if (!IsWindowVisible(window) || IsIconic(window)) return true;
             if ((GetWindowLongPtr(window, -20).ToInt64() & 0x00000080) != 0) return true;              // WS_EX_TOOLWINDOW
             if (MonitorFromWindow(window, 2) != monitor) return true;
-            // Fast local checks before DWM IPC: maximized windows match directly, and non-maximized captioned windows never do.
-            bool zoomed = IsZoomed(window);
-            ScreenContext matchedKind;
-            if (zoomed) matchedKind = ScreenContext.Maximized;
-            else
+            // Judged as the window in front is (Detect), but for a window with a caption that is not maximized, which never fills the
+            // screen here. Only one without a caption can be full screen, so only its bounds are asked of DWM.
+            bool zoomed = IsZoomed(window), caption = (GetWindowLongPtr(window, -16).ToInt64() & 0x00C00000) != 0, coversMonitor = false;
+            if (caption && !zoomed) return true;
+            if (!caption)
             {
-                bool caption = (GetWindowLongPtr(window, -16).ToInt64() & 0x00C00000) != 0;
-                if (caption) return true;
                 if (DwmGetWindowAttribute(window, 9, out RECT rect, Marshal.SizeOf<RECT>()) != 0) GetWindowRect(window, out rect);
-                bool coversMonitor = rect.Left <= info.Monitor.Left + 2 && rect.Top <= info.Monitor.Top + 2
-                                  && rect.Right >= info.Monitor.Right - 2 && rect.Bottom >= info.Monitor.Bottom - 2;
-                if (!coversMonitor) return true;
-                matchedKind = ScreenContext.Borderless;
+                coversMonitor = rect.Left <= info.Monitor.Left + 2 && rect.Top <= info.Monitor.Top + 2
+                             && rect.Right >= info.Monitor.Right - 2 && rect.Bottom >= info.Monitor.Bottom - 2;
             }
+            var matchedKind = ScreenPolicy.Classify(coversMonitor, caption, zoomed);
+            if (matchedKind == ScreenContext.Desktop) return true;
             // Asked only of a window that fills the screen, which few do.
             if (DwmGetWindowAttribute(window, 14, out int cloaked, sizeof(int)) == 0 && cloaked != 0) return true;
             GetWindowThreadProcessId(window, out var pid);

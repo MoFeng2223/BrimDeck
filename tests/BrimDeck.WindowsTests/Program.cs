@@ -14,6 +14,8 @@ internal static class Program
     {
         // No check writes to the user's real log: the monitor's failure notes go nowhere here (SensorGuardChecks looks at them by itself).
         MonitorLog.Sink = _ => { };
+        // One of the other apps OverlapChecks starts.
+        if (OverlapChecks.Asked(args)) return OverlapChecks.StandIn();
         try
         {
             // "--only power": just the power and battery checks, for a quick look at what this machine reports.
@@ -27,6 +29,7 @@ internal static class Program
             if (args is ["--only", "ringletter", ..]) { RingLetterChecks.Run(Check, args.Length > 2 ? args[2] : null); return Finish(); }
             if (args is ["--only", "audio"]) { AudioMeterChecks.Run(Check); return Finish(); }
             if (args is ["--only", "quiet"]) { QuietWindowChecks.Run(Check); return Finish(); }
+            if (args is ["--only", "overlap"]) { OverlapChecks.Run(Check); return Finish(); }
             if (args is ["--only", "restore"]) { NoticeChatRestoreWindowsTests.Run(Check); return Finish(); }
             if (args is ["--only", "appicon"]) { AppIconChecks.Run(Check); return Finish(); }
             if (args is ["--only", "drawn"]) { DrawnAutomationTests.Run(Check); return Finish(); }
@@ -90,6 +93,7 @@ internal static class Program
             NoticeFlashWatchTests.Run(Check);
             NoticeChatRestoreWindowsTests.Run(Check);
             QuietWindowChecks.Run(Check);
+            OverlapChecks.Run(Check);
             var bannerRoot = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "BrimDeck-WindowsTests-" + Guid.NewGuid().ToString("N"));
             try { NoticeBannerRegistryTests.Run(bannerRoot, Check); }
             finally { if (System.IO.Directory.Exists(bannerRoot)) System.IO.Directory.Delete(bannerRoot, true); }

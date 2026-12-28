@@ -28,9 +28,8 @@ public static class ScreenPolicy
     // foreground then says nothing about the user's app. ends: when that stops being waited for.
     public static bool HandingOver(nint front, nint panel, long now, long ends) => now < ends && (front == 0 || front == panel);
 
-    public static ScreenContext Classify(bool exclusive, bool coversMonitor, bool hasCaption, bool maximized)
+    public static ScreenContext Classify(bool coversMonitor, bool hasCaption, bool maximized)
     {
-        if (exclusive) return ScreenContext.Exclusive;
         if (coversMonitor && !hasCaption) return ScreenContext.Borderless;
         if (maximized) return ScreenContext.Maximized;
         return coversMonitor ? ScreenContext.Borderless : ScreenContext.Desktop;
@@ -42,10 +41,13 @@ public static class ScreenPolicy
     public static bool Matches(FullscreenRule? exception, string? processName, string? imagePath)
     {
         if (exception is null) return false;
-        if (NormalizePath(exception.Path).Length > 0 && NormalizePath(imagePath).Length > 0 &&
-            string.Equals(NormalizePath(exception.Path), NormalizePath(imagePath), StringComparison.OrdinalIgnoreCase)) return true;
-        return SameName(exception.Name, processName);
+        return SamePath(exception.Path, imagePath) || SameName(exception.Name, processName);
     }
+
+    // The rule among these for an app: the one that names its executable, else the first that names its process, so that two apps
+    // whose executables share a file name each follow their own.
+    public static FullscreenRule? RuleFor(IReadOnlyList<FullscreenRule> rules, string? processName, string? imagePath)
+        => rules.FirstOrDefault(rule => SamePath(rule.Path, imagePath)) ?? rules.FirstOrDefault(rule => SameName(rule.Name, processName));
 
     // The setting list's identity: the path when one is saved, the process name otherwise. Case and slash direction do not
     // make a second entry.
@@ -62,6 +64,12 @@ public static class ScreenPolicy
     }
 
     public static string NormalizePath(string? path) => (path ?? "").Trim().Replace('/', '\\');
+
+    private static bool SamePath(string? left, string? right)
+    {
+        var path = NormalizePath(left);
+        return path.Length > 0 && string.Equals(path, NormalizePath(right), StringComparison.OrdinalIgnoreCase);
+    }
 
     private static bool SameName(string? left, string? right)
     {

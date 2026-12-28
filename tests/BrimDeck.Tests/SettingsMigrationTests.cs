@@ -121,5 +121,48 @@ internal static class SettingsMigrationTests
         file = SettingsMigrations.Parse(File.ReadAllText(Path.Combine(many, "settings.json")));
         check("at most five earlier versions are kept", file["Snapshots"] is System.Text.Json.Nodes.JsonObject kept && kept.Count == 5
             && kept.ContainsKey("0.7.0") && kept.ContainsKey("0.3.0") && !kept.ContainsKey("0.2.0"));
+        ExclusiveRule(root, check);
+    }
+
+    // The rule for exclusive full screen, gone after 1.4.4: files of the same version, of an earlier one, and a backup.
+    private static void ExclusiveRule(string root, Action<string, bool> check)
+    {
+        // A: both chosen; B: exclusive full screen only; C: borderless only; D: neither; E: a borderless choice no version knows.
+        const string settings = """
+            "Borderless":1,"Exclusive":3,
+            "FullscreenRules":[{"Name":"A","Path":"C:\\A.exe","Maximized":0,"Borderless":2,"Exclusive":0},{"Name":"B","Maximized":2,"Borderless":null,"Exclusive":0},
+              {"Name":"C","Borderless":1,"Exclusive":null,"Occupied":2},{"Name":"D","Maximized":1},{"Name":"E","Borderless":9,"Exclusive":1}],
+            "CurrentProfile":"11111111-1111-1111-1111-111111111111","Profiles":[
+              {"Id":"11111111-1111-1111-1111-111111111111","Name":"current","Values":{"Borderless":1,"Exclusive":3,"FullscreenRules":[{"Name":"B","Maximized":2,"Exclusive":0}]}},
+              {"Id":"22222222-2222-2222-2222-222222222222","Name":"other","Values":{"Borderless":3,"Exclusive":0,"FullscreenRules":[{"Name":"B","Borderless":null,"Exclusive":2,"Occupied":1},{"Name":"F","Exclusive":1}]}},
+              {"Id":"33333333-3333-3333-3333-333333333333","Name":"partial","Values":{"Exclusive":0,"FullscreenRules":null}}]
+            """;
+        static bool Moved(DeckSettings read) => read.Borderless == WindowBehavior.Line && read.FullscreenRules is [var a, var b, var c, var d, var e]
+            && a is { Name: "A", Path: "C:\\A.exe", Maximized: WindowBehavior.Normal, Borderless: WindowBehavior.Hide, Occupied: null } && b is { Name: "B", Maximized: WindowBehavior.Hide, Borderless: WindowBehavior.Normal }
+            && c is { Name: "C", Maximized: null, Borderless: WindowBehavior.Line, Occupied: WindowBehavior.Hide } && d is { Name: "D", Maximized: WindowBehavior.Line, Borderless: null, Occupied: null } && e is { Name: "E", Borderless: WindowBehavior.Line }
+            && Profiles.Switch(read, new("22222222-2222-2222-2222-222222222222")) is { Borderless: WindowBehavior.PassThrough, FullscreenRules: [{ Name: "B", Borderless: WindowBehavior.Hide, Occupied: WindowBehavior.Line }, { Name: "F", Borderless: WindowBehavior.Line, Occupied: null }] }
+            && Profiles.Switch(read, new("33333333-3333-3333-3333-333333333333")) is { Borderless: WindowBehavior.Hide, FullscreenRules: [] };
+        string File(string name, string text) { var folder = Path.Combine(root, name); Directory.CreateDirectory(folder); System.IO.File.WriteAllText(Path.Combine(folder, "settings.json"), text); return folder; }
+
+        var same = File("exclusive-same", $$"""{"AppVersion":"1.4.4",{{settings}},"Unknown":1}""");
+        var store = new SettingsStore(same, "1.4.4"); var read = store.Load(); store.Save(read);
+        var once = System.IO.File.ReadAllText(store.FilePath);
+        var again = new SettingsStore(same, "1.4.4"); var reread = again.Load(); again.Save(reread);
+        check("the exclusive full-screen rule is dropped from a file of the same version, an app's own choice carried over in every profile",
+            Moved(read) && !once.Contains("\"Exclusive\"") && once.Contains("\"Unknown\""));
+        check("reading the converted file again changes nothing", Moved(reread) && System.IO.File.ReadAllText(store.FilePath) == once);
+
+        // 1.4.5 keeps what 1.4.4 saved as it was, for a 1.4.4 that still has the rule; read from there, it is converted all the same.
+        var upgraded = new SettingsStore(File("exclusive-earlier", $$"""{"AppVersion":"1.4.4",{{settings}}}"""), "1.4.5"); var later = upgraded.Load(); upgraded.Save(later);
+        var file = SettingsMigrations.Parse(System.IO.File.ReadAllText(upgraded.FilePath)); var snapshot = file["Snapshots"]!["1.4.4"]!;
+        file.Remove("Snapshots");
+        check("an earlier version's file is converted while its snapshot keeps the rule, and the snapshot converts when it is read",
+            Moved(later) && !file.ToJsonString().Contains("\"Exclusive\"") && (int)snapshot["Exclusive"]! == 3 && (int)snapshot["FullscreenRules"]![1]!["Exclusive"]! == 0
+            && (int)snapshot["Profiles"]![1]!["Values"]!["Exclusive"]! == 0 && Moved(new SettingsStore(upgraded.DirectoryPath, "1.4.4").Load()));
+
+        using var package = new MemoryStream();
+        ConfigBackup.Write(package, new BackupContent(new BackupManifest { Version = "1.4.4" }, $$"""{"AppVersion":"1.4.4",{{settings}}}""", new Dictionary<string, byte[]>(), null, null));
+        package.Position = 0;
+        check("a backup made with the rule is converted as it is imported", Moved(ConfigBackup.Read(package, new Version(1, 4, 4)).Settings));
     }
 }

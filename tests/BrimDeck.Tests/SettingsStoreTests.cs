@@ -6,11 +6,10 @@ internal static class SettingsStoreTests
     public static void Run(string root, Action<string, bool> check)
     {
         var defaults = new DeckSettings();
-        check("Borderless fullscreen classified independently", ScreenPolicy.Classify(false, true, false, true) == ScreenContext.Borderless);
-        check("Auto-hidden taskbar does not turn captioned maximization into fullscreen", ScreenPolicy.Classify(false, true, true, true) == ScreenContext.Maximized);
-        check("Exclusive mode wins over window shape", ScreenPolicy.Classify(true, false, true, true) == ScreenContext.Exclusive);
+        check("Borderless fullscreen classified independently", ScreenPolicy.Classify(true, false, true) == ScreenContext.Borderless);
+        check("Auto-hidden taskbar does not turn captioned maximization into fullscreen", ScreenPolicy.Classify(true, true, true) == ScreenContext.Maximized);
         defaults.Borderless = WindowBehavior.Normal;
-        check("Fullscreen override independent", defaults.Behavior(ScreenContext.Borderless) == WindowBehavior.Normal && defaults.Behavior(ScreenContext.Exclusive) == WindowBehavior.Hide);
+        check("Fullscreen override independent", defaults.Behavior(ScreenContext.Borderless) == WindowBehavior.Normal && defaults.Behavior(ScreenContext.Maximized) == WindowBehavior.Line);
         defaults.SetEnabled(ProviderId.Codex, false);
         check("Provider toggles independent", defaults.Enabled(ProviderId.Claude) && !defaults.Enabled(ProviderId.Codex) && defaults.EnabledApps.Count == 1);
         defaults.Width = double.NaN; defaults.Height = 99999; defaults.OpenDelay = -10; defaults.Style = (CompactStyle)99; defaults.Normalize();

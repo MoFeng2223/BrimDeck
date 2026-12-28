@@ -106,7 +106,7 @@ public sealed partial class SettingsWindow
         }
         Pick(Loc.T("窗口最大化时", "Maximized"), entry => entry.Maximized, (entry, choice) => entry with { Maximized = choice });
         Pick(Loc.T("无边框全屏时", "Borderless full screen"), entry => entry.Borderless, (entry, choice) => entry with { Borderless = choice });
-        Pick(Loc.T("独占全屏时", "Exclusive full screen"), entry => entry.Exclusive, (entry, choice) => entry with { Exclusive = choice });
+        Pick(Loc.T("窗口与 BrimDeck 重叠时", "Overlapping BrimDeck"), entry => entry.Occupied, (entry, choice) => entry with { Occupied = choice });
         Complete();
         return (panel, now => { foreach (var show in shows) show(now); });
 
@@ -192,7 +192,7 @@ public sealed partial class SettingsWindow
     private void AddException(FullscreenRule rule)
     {
         if (S.FullscreenRules.Any(entry => string.Equals(ScreenPolicy.Key(entry), ScreenPolicy.Key(rule), StringComparison.OrdinalIgnoreCase))) { Toast(Loc.T("这个应用已在列表中", "This app is already listed")); return; }
-        Change(s => s.FullscreenRules.Add(rule with { Maximized = WindowBehavior.Normal, Borderless = WindowBehavior.Normal, Exclusive = WindowBehavior.Normal }));
+        Change(s => s.FullscreenRules.Add(rule with { Maximized = WindowBehavior.Normal, Borderless = WindowBehavior.Normal, Occupied = WindowBehavior.Normal }));
     }
 
     private static string FileName(string processName, string path)

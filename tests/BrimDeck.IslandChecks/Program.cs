@@ -71,6 +71,7 @@ internal static class Checks
         try
         {
             CheckMoveContext();
+            CheckOwnArea();
             if (MainWindow.CompactHostWidth(1000, 1920, 1920, false, 0) != 1120 ||
                 MainWindow.CompactHostWidth(1056, 1920, 1120, true, 0) != 1120 ||
                 MainWindow.CompactHostWidth(1056.1, 1920, 1120, true, 0) != 1177 ||
@@ -211,6 +212,57 @@ internal static class Checks
         if (host.Current != ScreenContext.Desktop || reads != 1)
             throw new InvalidOperationException("the final position was not checked after a move");
         Console.WriteLine("PASS: moves hold overlap and full-screen rules until the final position");
+    }
+
+    // The place the rule for overlapping windows looks at, on a stand-in panel laid out on a monitor of 1920 x 1080: a capsule at the
+    // top whose rule turns it into an indicator at the bottom, and a notice that shows the capsule there.
+    private static void CheckOwnArea()
+    {
+        const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
+        var settings = new DeckSettings { Style = CompactStyle.Capsule, Occupied = WindowBehavior.Line, LineEdge = ScreenEdge.Bottom };
+        var app = (App)RuntimeHelpers.GetUninitializedObject(typeof(App));
+        Set(app, "Settings", settings);
+        var deck = (MainWindow)RuntimeHelpers.GetUninitializedObject(typeof(MainWindow));
+        void SetField(string name, object? value) => typeof(MainWindow).GetField(name, instance)!.SetValue(deck, value);
+        SetField("_app", app); SetField("_scale", 1d); SetField("_peek", new IndicatorPeek());
+        SetField("_host", RuntimeHelpers.GetUninitializedObject(typeof(WindowsHost)));
+        var layOut = typeof(MainWindow).GetMethod("UpdateCollapsedGeometry", instance, [typeof(System.Windows.Rect), typeof(System.Windows.Rect), typeof(double)])!;
+        var area = typeof(MainWindow).GetMethod("OccupiedArea", instance)!;
+        System.Windows.Rect? LaidOut(ScreenContext context, CompactStyle? notice)
+        {
+            SetField("_context", context); SetField("_noticePopup", notice);
+            layOut.Invoke(deck, [new System.Windows.Rect(0, 0, 1920, 1080), new System.Windows.Rect(0, 0, 1920, 1032), 1d]);
+            return (System.Windows.Rect?)area.Invoke(deck, null);
+        }
+        var own = LaidOut(ScreenContext.Desktop, null);
+        if (own is not { Top: < 100, Width: > 0, Height: > 0 }) throw new InvalidOperationException("the capsule's own place was not noted: " + own);
+        if (LaidOut(ScreenContext.Occupied, null) != own) throw new InvalidOperationException("the indicator's place replaced the capsule's own");
+        bool kept = LaidOut(ScreenContext.Occupied, CompactStyle.Capsule) == own;
+        if (deck.Collapsed.Style != CompactStyle.Capsule) throw new InvalidOperationException("the notice did not show the capsule");
+        // The notice has ended, and the screen is read before the panel is laid out again.
+        SetField("_noticePopup", null);
+        if (!kept || (System.Windows.Rect?)area.Invoke(deck, null) != own)
+            throw new InvalidOperationException("a notice in the indicator's place replaced the place the rule for overlapping windows looks at");
+        settings.Occupied = WindowBehavior.Normal;
+        if (area.Invoke(deck, null) is not null) throw new InvalidOperationException("a place was given while no rule asks for it");
+        // Another place or style, as a profile brings it: the place left is not looked at, and the new one is after the next lay-out.
+        settings.Occupied = WindowBehavior.Line;
+        foreach (var move in new Action[] { () => settings.CapsuleTop += 300, () => settings.CapsuleOffsetX += 200, () => settings.Style = CompactStyle.Notch, () => settings.NotchEdge = ScreenEdge.Right })
+        {
+            move();
+            if (area.Invoke(deck, null) is not null) throw new InvalidOperationException("the place the panel has left was still looked at");
+            if (LaidOut(ScreenContext.Desktop, null) is not { } next || next == own) throw new InvalidOperationException("the panel's new place was not noted");
+            own = next;
+        }
+        // A capsule as wide as its content, far narrower than its saved width, which would cut both offsets to the same place.
+        settings.Style = CompactStyle.Capsule; settings.CapsuleAutoWidth = true; settings.CapsuleWidth = 800; settings.CapsuleOffsetX = 600;
+        own = LaidOut(ScreenContext.Desktop, null);
+        settings.CapsuleOffsetX = 800;
+        if (own is null || area.Invoke(deck, null) is not null || LaidOut(ScreenContext.Desktop, null) is not { } narrow || narrow == own)
+            throw new InvalidOperationException("the place a capsule as wide as its content has left was still looked at");
+        SetField("_monitorOriginPx", new System.Windows.Point(1920, 0));
+        if (area.Invoke(deck, null) is not null) throw new InvalidOperationException("the place on another monitor was still looked at");
+        Console.WriteLine("PASS: the rule for overlapping windows keeps looking at the panel's own place during and after a notice at the indicator");
     }
 
     private static void CheckBinaryRows()

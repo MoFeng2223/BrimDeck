@@ -23,8 +23,9 @@ public enum WindowBehavior { Normal, Line, Hide, PassThrough }
 // capsule or the notch in its place.
 public enum IndicatorOpens { Panel, Capsule, Notch }
 // BackgroundFullscreen: a full-screen window on the panel's monitor that is not the foreground window.
+// Borderless: an app fills the screen, with a window or with exclusive full screen.
 // Occupied: a window that neither is maximized nor fills the screen overlaps the place of the collapsed panel.
-public enum ScreenContext { Desktop, Maximized, Borderless, Exclusive, BackgroundFullscreen, Occupied }
+public enum ScreenContext { Desktop, Maximized, Borderless, BackgroundFullscreen, Occupied }
 // The monitors that show the panel. Chosen uses DisplayMonitors and falls back to the primary monitor while none of them is connected.
 public enum DisplayPlacement { Primary, Chosen }
 // A chosen monitor: its device path, and its name at the time, so that a disconnected monitor can still be named. Profile is
@@ -34,15 +35,15 @@ public sealed record ChosenDisplay(string Id, string Name)
     public string? HardwareKey { get; init; }
     public Guid? Profile { get; init; }
 }
-// One app's own answers to the three window rules, as "app rules": for each of the three contexts the app can be in, the
-// panel can follow the global rules (null) or choose one of the behaviors they offer. An app with all three set to Normal
-// is the full-screen exception as it began: its covering windows leave the panel alone. Path is the executable when it is
-// known; an entry with only a name matches any process of that name.
+// One app's own answers to the window rules, as "app rules": for the app maximized, for the app in full screen and for its
+// window over the collapsed panel, the panel can follow the global rules (null) or choose one of the behaviors they offer.
+// An app with the first two set to Normal is the full-screen exception as it began: its covering windows leave the panel
+// alone. Path is the executable when it is known; an entry with only a name matches any process of that name.
 public sealed record FullscreenRule(string Name = "", string Path = "")
 {
     public WindowBehavior? Maximized { get; init; }
     public WindowBehavior? Borderless { get; init; }
-    public WindowBehavior? Exclusive { get; init; }
+    public WindowBehavior? Occupied { get; init; }
 }
 // An application whose playback the panel leaves out: AppId is the id its media session reports (MediaAppTarget.Ignores),
 // Name the name the panel gave it when it was added, and Path its executable when one was found, for the list's icon.
@@ -920,15 +921,13 @@ public sealed class DeckSettings
     public bool PixelShift { get; set; }
     public WindowBehavior Maximized { get; set; } = WindowBehavior.Line;
     public WindowBehavior Borderless { get; set; } = WindowBehavior.Hide;
-    public WindowBehavior Exclusive { get; set; } = WindowBehavior.Hide;
     // A window that overlaps the place of the collapsed panel in its own style, such as one dragged under it. Maximized and
-    // full-screen windows follow the rules above; the app rules do not choose for this one.
+    // full-screen windows follow the rules above.
     public WindowBehavior Occupied { get; set; } = WindowBehavior.Line;
     // Whether a window behind the foreground one counts too: maximized or borderless across the panel's monitor, it calls for
     // the same rule as if it were in front. Off, only the foreground window is read, as before the background was looked at.
     public bool BackgroundWindows { get; set; } = true;
-    // Applications whose windows are not counted as full screen, so that a desktop beautification tool does not hide the
-    // panel. Empty by default: every app follows the rules above.
+    // Applications with rules of their own, which come before the ones above. Empty by default: every app follows those.
     public List<FullscreenRule> FullscreenRules { get; set; } = [];
     // Read only to carry the exceptions of a file saved before app rules existed; Normalize moves them across and the
     // member then disappears from the saved file.
@@ -1371,8 +1370,10 @@ public sealed class DeckSettings
     [JsonIgnore] public bool ShowsCompactLyrics => MusicText == CompactMusicText.Lyrics && (ShowsMusic(Style) || IslandFromIndicator is { } island && ShowsMusic(island));
     // Whether the indicator may show: the chosen style, or a window rule, global or an app's, that turns the panel into it.
     [JsonIgnore] public bool IndicatorMayShow => Style == CompactStyle.Line || Maximized == WindowBehavior.Line || Borderless == WindowBehavior.Line
-        || Exclusive == WindowBehavior.Line || Occupied == WindowBehavior.Line
-        || FullscreenRules.Any(rule => rule.Maximized == WindowBehavior.Line || rule.Borderless == WindowBehavior.Line || rule.Exclusive == WindowBehavior.Line);
+        || Occupied == WindowBehavior.Line
+        || FullscreenRules.Any(rule => rule.Maximized == WindowBehavior.Line || rule.Borderless == WindowBehavior.Line || rule.Occupied == WindowBehavior.Line);
+    // Whether any window over the collapsed panel makes it give way: by the global rule, or by an app's own. Without one, the windows are not looked at.
+    [JsonIgnore] public bool OverlapMatters => Occupied != WindowBehavior.Normal || FullscreenRules.Any(rule => rule.Occupied is { } own && own != WindowBehavior.Normal);
     // The style an indicator may open into (LineOpens), whose content is then wanted too; null when it opens the panel or cannot show.
     [JsonIgnore] public CompactStyle? IslandFromIndicator => !IndicatorMayShow ? null
         : LineOpens switch { IndicatorOpens.Capsule => CompactStyle.Capsule, IndicatorOpens.Notch => CompactStyle.Notch, _ => null };
@@ -1417,22 +1418,16 @@ public sealed class DeckSettings
         ScreenContext? backgroundKind = null)
     {
         var kind = context == ScreenContext.BackgroundFullscreen ? backgroundKind ?? ScreenContext.Desktop : context;
-        if (processName is not null || imagePath is not null)
-            foreach (var rule in FullscreenRules)
-                if (ScreenPolicy.Matches(rule, processName, imagePath))
-                {
-                    var own = kind switch
-                    {
-                        ScreenContext.Maximized => rule.Maximized, ScreenContext.Borderless => rule.Borderless,
-                        ScreenContext.Exclusive => rule.Exclusive, _ => null
-                    };
-                    if (own is { } choice) return choice;
-                    break;
-                }
-        return kind switch
+        var rule = ScreenPolicy.RuleFor(FullscreenRules, processName, imagePath);
+        var own = kind switch
+        {
+            ScreenContext.Maximized => rule?.Maximized, ScreenContext.Borderless => rule?.Borderless,
+            ScreenContext.Occupied => rule?.Occupied, _ => null
+        };
+        return own ?? kind switch
         {
             ScreenContext.Maximized => Maximized, ScreenContext.Borderless => Borderless,
-            ScreenContext.Exclusive => Exclusive, ScreenContext.Occupied => Occupied, _ => WindowBehavior.Normal
+            ScreenContext.Occupied => Occupied, _ => WindowBehavior.Normal
         };
     }
     public DeckSettings Copy()
@@ -1667,7 +1662,6 @@ public sealed class DeckSettings
         if (QuickSize is { } quick && !Enum.IsDefined(quick)) QuickSize = null;
         if (!Enum.IsDefined(Maximized)) Maximized = WindowBehavior.Line;
         if (!Enum.IsDefined(Borderless)) Borderless = WindowBehavior.Hide;
-        if (!Enum.IsDefined(Exclusive)) Exclusive = WindowBehavior.Hide;
         if (!Enum.IsDefined(Occupied)) Occupied = WindowBehavior.Line;
         if (!Enum.IsDefined(Display)) Display = DisplayPlacement.Primary;
         // A file saved before MouseWheel had the page switch turned off as MouseWheelPages = false.
@@ -1675,19 +1669,19 @@ public sealed class DeckSettings
         MouseWheelPages = null;
         if (!Enum.IsDefined(MouseWheel)) MouseWheel = MouseWheelAction.Pages;
         // A file saved before app rules carried plain exceptions: each becomes a rule that keeps the panel's own style in
-        // all three contexts, which is what an exception did.
+        // both of its contexts, which is what an exception did.
         if (FullscreenExceptions is { Count: > 0 } legacy)
         {
             var carried = legacy.Where(entry => entry is not null)
                 .Select(entry => new FullscreenRule(ScreenPolicy.NormalizeName(entry.Name), ScreenPolicy.NormalizePath(entry.Path))
-                    { Maximized = WindowBehavior.Normal, Borderless = WindowBehavior.Normal, Exclusive = WindowBehavior.Normal });
+                    { Maximized = WindowBehavior.Normal, Borderless = WindowBehavior.Normal });
             FullscreenRules = carried.Concat(FullscreenRules ?? []).ToList();
             FullscreenExceptions = [];
         }
         // A path-only entry takes its name from the executable, so it can also be matched when the path cannot be read.
         FullscreenRules = (FullscreenRules ?? []).OfType<FullscreenRule>()
             .Select(r => new FullscreenRule(ScreenPolicy.NormalizeName(r.Name), ScreenPolicy.NormalizePath(r.Path))
-                { Maximized = Valid(r.Maximized), Borderless = Valid(r.Borderless), Exclusive = Valid(r.Exclusive) })
+                { Maximized = Valid(r.Maximized), Borderless = Valid(r.Borderless), Occupied = Valid(r.Occupied) })
             .Select(r => r.Name.Length == 0 && r.Path.Length > 0 ? r with { Name = System.IO.Path.GetFileNameWithoutExtension(r.Path) } : r)
             .Where(r => r.Name.Length > 0 || r.Path.Length > 0)
             .DistinctBy(ScreenPolicy.Key, StringComparer.OrdinalIgnoreCase)

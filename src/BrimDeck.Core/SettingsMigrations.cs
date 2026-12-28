@@ -45,6 +45,7 @@ public static class SettingsMigrations
         SurfaceTransparencyApart(root);
         PlannerWeeksKept(root);
         IslandPartsShared(root);
+        ExclusiveRuleGone(root);
         var settings = root.Deserialize<DeckSettings>() ?? new();
         settings.Normalize();
         return settings;
@@ -121,11 +122,11 @@ public static class SettingsMigrations
     }
 
     // 1.3.0: the window rules apply to a panel that is not kept above other windows too; before, it was always left covered.
-    // Such a panel keeps that: its three global rules are set to keep the style, which leaves it covered.
+    // Such a panel keeps that: its global rules are set to keep the style, which leaves it covered.
     private static void OrdinaryPanelRules(JsonObject root)
     {
         if (root["AlwaysOnTop"] is not NodeValue above || !above.TryGetValue(out bool on) || on) return;
-        foreach (var name in new[] { "Maximized", "Borderless", "Exclusive" }) root[name] = (int)WindowBehavior.Normal;
+        foreach (var name in new[] { "Maximized", "Borderless" }) root[name] = (int)WindowBehavior.Normal;
     }
 
     // 1.3.0: "free memory when idle" (TrimMemoryWhenIdle) became one of three modes (MemoryMode). Switched on, it did what the
@@ -342,6 +343,25 @@ public static class SettingsMigrations
                 if (!values.ContainsKey(used + part) && !values.ContainsKey(other + part)) continue;
                 var kept = values[used + part] ?? standard[used + part];
                 if (!JsonNode.DeepEquals(values[other + part], kept)) values[other + part] = kept?.DeepClone();
+            }
+        }
+    }
+
+    // The rule for an app in exclusive full screen (Exclusive) is gone, among the global rules and in each app's own: such an app now
+    // follows the full-screen rule (Borderless). The global one is dropped. An app's own choice for it carries over to Borderless where
+    // the app has none there, and is dropped where it has. Not a step: it changed after 1.4.4 was released, while the builds still
+    // count as 1.4.4. It runs on any file or profile that has the old member, which nothing writes any more.
+    private static void ExclusiveRuleGone(JsonObject root)
+    {
+        static bool Chosen(JsonNode? choice) => choice is NodeValue value && value.TryGetValue(out int number) && Enum.IsDefined((WindowBehavior)number);
+        var profiles = (root[nameof(DeckSettings.Profiles)] as JsonArray ?? []).OfType<JsonObject>().Select(profile => profile[nameof(DeckProfile.Values)]).OfType<JsonObject>();
+        foreach (var values in profiles.Prepend(root))
+        {
+            values.Remove("Exclusive");
+            foreach (var rule in (values[nameof(DeckSettings.FullscreenRules)] as JsonArray ?? []).OfType<JsonObject>())
+            {
+                if (Chosen(rule["Exclusive"]) && !Chosen(rule[nameof(FullscreenRule.Borderless)])) rule[nameof(FullscreenRule.Borderless)] = rule["Exclusive"]!.DeepClone();
+                rule.Remove("Exclusive");
             }
         }
     }

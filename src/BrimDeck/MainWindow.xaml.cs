@@ -141,7 +141,8 @@ public partial class MainWindow : Window
         _app = app; _lead = lead;
         _host = new WindowsHost(() => MonitorHandle, () => Handle, IslandStrip,
             () => Settings.ForceTopmost, () => Settings.BackgroundWindows, () => KeepsAbove, OccupiedArea,
-            () => Settings.WindowCapture && _expanded && !_preview && InsideOpenPanel(WindowsHost.Cursor()))
+            () => Settings.WindowCapture && _expanded && !_preview && InsideOpenPanel(WindowsHost.Cursor()),
+            (name, path) => Settings.Behavior(ScreenContext.Occupied, name, path) != WindowBehavior.Normal)
         { HoldContext = () => _moveArmed || Lifting };
         UpdateCollapsedGeometry();
         _hover = new(Dispatcher, () =>
@@ -314,19 +315,35 @@ public partial class MainWindow : Window
         return new Rect(Island.PointToScreen(new Point(0, 0)), Island.PointToScreen(new Point(Island.ActualWidth, Island.ActualHeight)));
     }
     // The place the collapsed panel takes in its own style, in screen physical pixels: a window that overlaps it calls for the
-    // Occupied rule (DeckSettings.Occupied). Null while that rule keeps the style. The place is kept from the last time the panel
-    // had its own style, so that the indicator's smaller place does not let the window go and bring the panel back at once.
-    private Rect? _ownArea;
-    private Rect? OccupiedArea()
+    // Occupied rule, the app's own or DeckSettings.Occupied. Null while every one of them keeps the style (OverlapMatters).
+    // The place is kept from the last time the panel was laid out there in its own style (NoteOwnArea), so that the indicator's
+    // smaller place does not let the window go and bring the panel back at once.
+    private (Rect Place, object Basis)? _ownArea;
+    // Null as well once the settings, a profile or the monitor put the panel elsewhere: a window over the place it has left would
+    // turn it into the indicator, and the new place would never be noted. The panel is laid out first, and the next poll looks there.
+    private Rect? OccupiedArea() => Settings.OverlapMatters && _ownArea is { } own && own.Basis.Equals(OwnAreaBasis()) ? own.Place : null;
+    // What the place depends on besides the width of the content. The numbers as saved: how far they are cut to the monitor depends
+    // on that width.
+    private object OwnAreaBasis()
     {
-        if (Settings.Occupied == WindowBehavior.Normal) return null;
-        if (Collapsed.Style == Settings.Style && !IslandFromLine && _pixelsPerDip > 0 && Collapsed.Surface.Width > 0 && Collapsed.Surface.Height > 0)
+        var style = Settings.Style;
+        var saved = style switch
         {
-            var r = _frame.ToScreen(Collapsed.Surface);
-            _ownArea = new Rect((MonitorBoundsDip.X + r.X) * _pixelsPerDip, (MonitorBoundsDip.Y + r.Y) * _pixelsPerDip,
-                r.Width * _pixelsPerDip, r.Height * _pixelsPerDip);
-        }
-        return _ownArea;
+            CompactStyle.Capsule => (Settings.CapsuleOffsetX, Settings.CapsuleTop, Settings.CapsuleWidth, Settings.CapsuleHeight),
+            CompactStyle.Line => (Settings.LineOffsetX, Settings.LineTop, Settings.LineLength, Settings.LineThickness),
+            _ => (Settings.NotchOffsetX, 0d, Settings.NotchWidth, Settings.NotchHeight)
+        };
+        return (style, Settings.Dock(style), saved, Settings.CompactAutoWidth(style), _scale, (_monitorOriginPx, _screenMonitor, _screenWork, _pixelsPerDip));
+    }
+    // Noted as the shape is built, by the same reading of the screen: a notice or the pointer's preview can show the same style in
+    // the indicator's place (PositionedAtLine), and once it has ended that shape stays until the next lay-out, which reads the
+    // screen first.
+    private void NoteOwnArea(CollapsedShape shape)
+    {
+        if (shape.Style != Settings.Style || PositionedAtLine || !(_pixelsPerDip > 0) || !(shape.Surface.Width > 0) || !(shape.Surface.Height > 0)) return;
+        var r = _frame.ToScreen(shape.Surface);
+        _ownArea = (new Rect((MonitorBoundsDip.X + r.X) * _pixelsPerDip, (MonitorBoundsDip.Y + r.Y) * _pixelsPerDip,
+            r.Width * _pixelsPerDip, r.Height * _pixelsPerDip), OwnAreaBasis());
     }
     // The island with room for its resize grips beside it (they reach up to about 22 DIP past its ends) while the pointer is near
     // it or a resize runs, in screen physical pixels: what the taskbar mirror shows. Away from the pointer the island alone, so
@@ -748,7 +765,9 @@ public partial class MainWindow : Window
     private CollapsedShape CollapsedNow()
     {
         _shapeAsks = ShapeAsks;
-        return ShapeFor(EffectiveStyle);
+        var shape = ShapeFor(EffectiveStyle);
+        NoteOwnArea(shape);
+        return shape;
     }
     // The width the collapsed column asks for (CompactColumn.Width); NaN until it is first built.
     private double _compactColumn = double.NaN;

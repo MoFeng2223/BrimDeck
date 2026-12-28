@@ -317,7 +317,7 @@ internal static class CompactReadingTests
         check("MediaWanted: the indicator's progress counts while the music part or the equalizer is on, and not with all of them off",
             Indicator(true, false).MediaWanted && Indicator(false, true).MediaWanted && !Indicator(false, false).MediaWanted && !ruled.MediaWanted && !Indicator(true, true, progress: false).MediaWanted);
 
-        DeckSettings Lyric(bool page, bool pageLyrics, bool part, CompactMusicText text) => new() { MusicPage = page, LyricsEnabled = pageLyrics, NotchMusic = part, MusicText = text, Maximized = WindowBehavior.Normal, Borderless = WindowBehavior.Normal, Exclusive = WindowBehavior.Normal, Occupied = WindowBehavior.Normal };
+        DeckSettings Lyric(bool page, bool pageLyrics, bool part, CompactMusicText text) => new() { MusicPage = page, LyricsEnabled = pageLyrics, NotchMusic = part, MusicText = text, Maximized = WindowBehavior.Normal, Borderless = WindowBehavior.Normal, Occupied = WindowBehavior.Normal };
         var opens = Lyric(false, true, true, CompactMusicText.Lyrics); opens.Style = CompactStyle.Line; opens.LineOpens = IndicatorOpens.Notch;
         check("Lyrics show on the page with both of its switches, or in the collapsed music, also where an indicator opens into it",
             Lyric(true, true, false, CompactMusicText.Title).ShowsLyrics && !Lyric(true, false, true, CompactMusicText.Title).ShowsLyrics && !Lyric(false, true, false, CompactMusicText.Lyrics).ShowsLyrics

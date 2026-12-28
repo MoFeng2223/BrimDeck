@@ -13,8 +13,8 @@ public sealed partial class SettingsWindow
         RowSpec Rule(string id, string title, Func<DeckSettings, WindowBehavior> get, Action<DeckSettings, WindowBehavior> set)
             => ChoiceRow(id, title, rules, get, set).Refresh(DeckRefresh.None).Around(Applied);
         // Whether mouse pass-through can come about: by its switch, by a window rule, one app's own or a rule that switches profiles.
-        bool Passes(DeckSettings s) => s.ClickThrough || s.Maximized == WindowBehavior.PassThrough || s.Borderless == WindowBehavior.PassThrough || s.Exclusive == WindowBehavior.PassThrough || s.Occupied == WindowBehavior.PassThrough
-            || s.FullscreenRules.Any(rule => rule.Maximized == WindowBehavior.PassThrough || rule.Borderless == WindowBehavior.PassThrough || rule.Exclusive == WindowBehavior.PassThrough) || s.ProfileRules.Any(rule => rule.Enabled && rule.ClickThrough);
+        bool Passes(DeckSettings s) => s.ClickThrough || s.Maximized == WindowBehavior.PassThrough || s.Borderless == WindowBehavior.PassThrough || s.Occupied == WindowBehavior.PassThrough
+            || s.FullscreenRules.Any(rule => rule.Maximized == WindowBehavior.PassThrough || rule.Borderless == WindowBehavior.PassThrough || rule.Occupied == WindowBehavior.PassThrough) || s.ProfileRules.Any(rule => rule.Enabled && rule.ClickThrough);
         return new()
         {
             Id = SettingsPage.Window, Title = Loc.T("窗口行为", "Window behavior"), Group = BasicsGroup,
@@ -27,13 +27,10 @@ public sealed partial class SettingsWindow
                     Id = "rules", Title = Loc.T("避让规则", "Making room"), Words = ["全屏", "最大化", "游戏", "挡住", "full screen", "maximized"],
                     Rows =
                     [
-                        Rule("rule-maximized", Loc.T("前台窗口最大化时", "When the window in front is maximized"), s => s.Maximized, (s, v) => s.Maximized = v).Demo("avoid", "maximized").Words("最大化", "挡住标题栏"),
-                        Rule("rule-borderless", Loc.T("前台窗口无边框全屏时", "When the window in front is in borderless full screen"), s => s.Borderless, (s, v) => s.Borderless = v).Demo("avoid", "fullscreen").Words("看视频", "浏览器全屏", "F11")
+                        Rule("rule-maximized", Loc.T("前台窗口最大化时", "Front window maximized"), s => s.Maximized, (s, v) => s.Maximized = v).Demo("avoid", "maximized").Words("最大化", "挡住标题栏"),
+                        Rule("rule-borderless", Loc.T("前台窗口无边框全屏时", "Front window in borderless full screen"), s => s.Borderless, (s, v) => s.Borderless = v).Demo("avoid", "fullscreen").Words("看视频", "浏览器全屏", "F11", "游戏", "独占全屏", "games", "exclusive")
                             .Help(Loc.T("例如浏览器按 F11、视频全屏播放，以及大多数新游戏的“无边框窗口”模式。", "Such as a browser after F11, a video in full screen, and the borderless mode of most recent games.")),
-                        Rule("rule-exclusive", Loc.T("有应用处于独占全屏时", "When an app is in exclusive full screen"), s => s.Exclusive, (s, v) => s.Exclusive = v).Words("游戏", "games")
-                            .Help(Loc.T("例如游戏的“全屏”模式。", "Such as the full screen mode of a game."))
-                            .Note(Loc.T("游戏独占屏幕时，BrimDeck 通常无法显示在它上方，选择哪一项都看不到。", "While a game has the screen to itself, BrimDeck usually cannot show above it, whichever is chosen.")),
-                        Rule("rule-overlap", Loc.T("前台窗口与 BrimDeck 重叠时", "When the window in front overlaps BrimDeck"), s => s.Occupied, (s, v) => s.Occupied = v).Demo("avoid", "overlap").Words("挡住", "遮挡")
+                        Rule("rule-overlap", Loc.T("前台窗口与 BrimDeck 重叠时", "Front window overlaps BrimDeck"), s => s.Occupied, (s, v) => s.Occupied = v).Demo("avoid", "overlap").Words("挡住", "遮挡")
                             .Help(Loc.T("BrimDeck 收起时，有窗口移到它所在的位置就生效，移开后恢复。最大化和全屏窗口按上面的规则处理。",
                                 "Applies when a window is moved onto the collapsed BrimDeck, and ends when it is moved away. Maximized and full-screen windows follow the rules above.")),
                         SwitchRow("rule-behind", Loc.T("同时检测后方窗口", "Also check windows behind"), s => s.BackgroundWindows, (s, v) => s.BackgroundWindows = v).Refresh(DeckRefresh.None).Demo("behind")

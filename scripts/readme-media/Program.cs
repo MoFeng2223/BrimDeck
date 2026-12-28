@@ -674,7 +674,7 @@ internal sealed partial class Renderer(App app, string output, string language, 
             Language = language, Style = CompactStyle.Notch, UsagePage = true, MusicPage = true, Width = 760, Height = 240,
             MusicWidth = MusicReadmeWidth, MusicHeight = MusicReadmeHeight, OpenDelay = 0, CloseDelay = 3_600_000, AnimationDuration = 360, Animations = true,
             // Nor does a window that lies where the island is on this computer turn it into the line.
-            Maximized = WindowBehavior.Normal, Borderless = WindowBehavior.Normal, Exclusive = WindowBehavior.Normal, Occupied = WindowBehavior.Normal,
+            Maximized = WindowBehavior.Normal, Borderless = WindowBehavior.Normal, Occupied = WindowBehavior.Normal,
             MusicTrackNotice = false, QuotaAlerts = true, UsageAutoSync = true, MusicText = CompactMusicText.None,
             // The file transfer's count joins the collapsed row only in the image that is about it (DevicesScene).
             NotchTransfer = false, CapsuleTransfer = false,

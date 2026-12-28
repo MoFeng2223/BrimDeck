@@ -14,9 +14,9 @@ internal static class IndicatorCapsuleTests
             && saved.LineOpens == IndicatorOpens.Notch && unknown.LineOpens == IndicatorOpens.Panel);
 
         var notch = new DeckSettings { Style = CompactStyle.Notch, NotchSummary = false, CapsuleSummary = true, UsagePage = false, Maximized = WindowBehavior.Normal,
-            Borderless = WindowBehavior.Normal, Exclusive = WindowBehavior.Normal, Occupied = WindowBehavior.Normal, LineOpens = IndicatorOpens.Capsule };
+            Borderless = WindowBehavior.Normal, Occupied = WindowBehavior.Normal, LineOpens = IndicatorOpens.Capsule };
         var rule = notch.Copy(); rule.Maximized = WindowBehavior.Line;
-        var appRule = notch.Copy(); appRule.FullscreenRules = [new FullscreenRule("Game") { Exclusive = WindowBehavior.Line }];
+        var appRule = notch.Copy(); appRule.FullscreenRules = [new FullscreenRule("Game") { Borderless = WindowBehavior.Line }];
         var line = notch.Copy(); line.Style = CompactStyle.Line;
         var toNotch = line.Copy(); toNotch.LineOpens = IndicatorOpens.Notch;
         bool notchQuotaBefore = toNotch.QuotaWanted;
