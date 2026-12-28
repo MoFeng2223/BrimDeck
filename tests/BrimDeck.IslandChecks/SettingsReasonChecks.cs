@@ -297,8 +297,6 @@ internal static partial class SettingsSwitchChecks
         Leads("nWidth", 0, "nAuto", () => { s.Style = CompactStyle.Notch; s.NotchAutoWidth = true; });
         Leads("cWidth", 0, "cAuto", () => { s.Style = CompactStyle.Notch; s.CapsuleAutoWidth = true; });
         Leads("mText", 0, "in.Music", () => Feature(CompactPart.Music, false, true));
-        Leads("through-transparency", 0, "click-through", () => s.ClickThrough = false);
-        Leads("through-transparency", 1, "rule-maximized", () => s.ClickThrough = false);
         Leads("lineProgress", 1, "in.Equalizer", () => { Feature(CompactPart.Music, false, false); Feature(CompactPart.Equalizer, false, false); });
         Leads("hk.Notices", 1, "page.Notices", () => Feature(CompactPart.Notices, false, false));
         Leads("in.Agenda", 0, "page.Agenda", () => s.AgendaPage = false);
@@ -321,8 +319,8 @@ internal static partial class SettingsSwitchChecks
         }
         Draw("same-section", new(SettingsPage.Look, Row: "nWidth"), 1040, () => { s.Style = CompactStyle.Notch; s.NotchAutoWidth = true; });
         Draw("same-section-after", new(SettingsPage.Look, Row: "nWidth"), 1040, () => { }, "nWidth");
-        Draw("two-names", new(SettingsPage.Window, Row: "through-panel"), 1040, () => { s.ClickThrough = false; });
-        Draw("two-names-narrow", new(SettingsPage.Window, Row: "through-panel"), 840, () => { });
+        Draw("two-names", new(SettingsPage.Look, Row: "lineProgress"), 1040, () => { s.Style = CompactStyle.Line; foreach (var feature in Features.All.Where(feature => feature.Part is CompactPart.Music or CompactPart.Equalizer)) { feature.SetPart(s, false); feature.SetPanel?.Invoke(s, false); } });
+        Draw("two-names-narrow", new(SettingsPage.Look, Row: "lineProgress"), 840, () => { });
         Draw("other-page", new(SettingsPage.Music, Row: "mText"), 1040, () => { s.NotchMusic = false; });
         Draw("other-page-after", new(SettingsPage.Music, Row: "mText"), 1040, () => { }, "mText");
         Draw("features", new(SettingsPage.Features), 1040, () => { s.ClipboardPage = false; s.Style = CompactStyle.Line; s.LineOpens = IndicatorOpens.Panel; s.NoticesPage = false; Features.All.First(feature => feature.Part == CompactPart.Notices).SetPart(s, true); });
