@@ -12,21 +12,21 @@ namespace BrimDeck;
 internal sealed class HelpHeading : Panel
 {
     private readonly TextBlock _label;
-    private readonly FrameworkElement _icon;
-    private readonly TranslateTransform _shift = new();
+    private readonly (FrameworkElement Icon, TranslateTransform Shift)[] _icons;
 
-    public HelpHeading(TextBlock label, FrameworkElement icon)
+    // The info icon, and what stands after it.
+    public HelpHeading(TextBlock label, params FrameworkElement[] icons)
     {
-        _label = label; _icon = icon;
-        label.VerticalAlignment = VerticalAlignment.Top; icon.VerticalAlignment = VerticalAlignment.Top; icon.RenderTransform = _shift;
-        Children.Add(label); Children.Add(icon);
+        _label = label; label.VerticalAlignment = VerticalAlignment.Top; Children.Add(label);
+        _icons = [.. icons.Select(icon => (icon, new TranslateTransform()))];
+        foreach (var (icon, shift) in _icons) { icon.VerticalAlignment = VerticalAlignment.Top; icon.RenderTransform = shift; Children.Add(icon); }
     }
 
     protected override Size MeasureOverride(Size available)
     {
         var free = new Size(double.PositiveInfinity, available.Height);
-        _label.Measure(free); _icon.Measure(free);
-        return new Size(_label.DesiredSize.Width + _icon.DesiredSize.Width, Math.Max(_label.DesiredSize.Height, _icon.DesiredSize.Height));
+        foreach (UIElement each in Children) each.Measure(free);
+        return new Size(Children.Cast<UIElement>().Sum(each => each.DesiredSize.Width), Children.Cast<UIElement>().Max(each => each.DesiredSize.Height));
     }
 
     protected override Size ArrangeOverride(Size final)
@@ -37,16 +37,22 @@ internal sealed class HelpHeading : Panel
         _label.Arrange(new Rect(0, top, _label.DesiredSize.Width, _label.DesiredSize.Height));
         // To the nearest half of a device pixel, where a round mark is drawn the same above its middle as below it.
         double middle = Math.Round((top + ink) * scale * 2, MidpointRounding.AwayFromZero) / (scale * 2);
-        _icon.Arrange(new Rect(_label.DesiredSize.Width, middle - _icon.DesiredSize.Height / 2, _icon.DesiredSize.Width, _icon.DesiredSize.Height));
+        double x = _label.DesiredSize.Width;
+        foreach (var (icon, shift) in _icons) { Place(icon, shift, x, middle); x += icon.DesiredSize.Width; }
+        return final;
+    }
+    private static void Place(FrameworkElement icon, TranslateTransform shift, double x, double middle)
+    {
+        icon.Arrange(new Rect(x, middle - icon.DesiredSize.Height / 2, icon.DesiredSize.Width, icon.DesiredSize.Height));
         // Layout rounding moves the icon's box, and again the mark inside it, to whole device pixels; at 150% the two
         // together left the mark half a pixel low. The shift takes the remainder back.
-        var mark = (_icon as Decorator)?.Child as FrameworkElement ?? (_icon as ContentControl)?.Content as FrameworkElement ?? _icon;
+        var mark = (icon as Decorator)?.Child as FrameworkElement ?? (icon as ContentControl)?.Content as FrameworkElement ?? icon;
         // A path is drawn from the top of its box at the size it was given, also where rounding made the box larger (14.4 for 14
         // at 125%).
         double half = (mark is System.Windows.Shapes.Path { Stretch: Stretch.None } && double.IsFinite(mark.Height) ? mark.Height : mark.RenderSize.Height) / 2;
-        double center = VisualTreeHelper.GetOffset(_icon).Y + mark.TranslatePoint(new Point(0, half), _icon).Y;
-        _shift.Y = middle - center;
-        return final;
+        // Its middle across too: a mark that turns has only that in one place.
+        double center = VisualTreeHelper.GetOffset(icon).Y + mark.TranslatePoint(new Point(mark.RenderSize.Width / 2, half), icon).Y;
+        shift.Y = middle - center;
     }
 
     // The baseline moves with the display scale even when the label's size in DIPs stays the same.

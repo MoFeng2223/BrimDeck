@@ -8,12 +8,14 @@ namespace BrimDeck.Native;
 // when it arrives or the worker reads everything again (ReadNow); a reading is handed back to the worker, which lists it. A
 // device read before is asked on the timer only once it has been used since it was last asked (DeviceUse). A
 // receiver that does not answer keeps the last reading it gave, asleep (it cannot tell a resting device from one switched
-// off). Only get-property requests are sent. Handles of its own.
+// off). A receiver the user asks for is read alone (ReadOne). Only get-property requests are sent. Handles of its own.
 internal sealed class CorsairReader(Action<string, DeviceBattery> received) : IDisposable
 {
     private readonly object _gate = new();
     private readonly AutoResetEvent _wake = new(false);
     private IReadOnlyList<HidInfo> _wanted = [];
+    // What is known of each receiver without asking it, by its group (DeviceReadSwitches).
+    private IReadOnlyDictionary<string, DeviceLink> _links = new Dictionary<string, DeviceLink>();
     // _atOnce: the next read asks every device whatever its use (one came, the computer woke).
     private bool _stopped = true, _now, _atOnce, _disposed;
     private Thread? _thread;
@@ -22,7 +24,7 @@ internal sealed class CorsairReader(Action<string, DeviceBattery> received) : ID
     private readonly Dictionary<string, DeviceBattery> _last = [];
 
     // The receivers' vendor collections, from the worker's latest pass. One that was not there before is read at once.
-    public void Watch(IReadOnlyList<HidInfo> collections)
+    public void Watch(IReadOnlyList<HidInfo> collections, IReadOnlyDictionary<string, DeviceLink> links)
     {
         lock (_gate)
         {
@@ -37,7 +39,7 @@ internal sealed class CorsairReader(Action<string, DeviceBattery> received) : ID
             }
             bool added = collections.Any(info => _wanted.All(known => known.Path != info.Path));
             if (added) _now = _atOnce = true;
-            _wanted = collections; _stopped = false;
+            _wanted = collections; _links = links; _stopped = false;
             if (_thread is null)
             {
                 _activeThreads++;
@@ -59,6 +61,24 @@ internal sealed class CorsairReader(Action<string, DeviceBattery> received) : ID
             if (_thread is not null) _wake.Set();
         }
     }
+
+    // The receivers (HidInfo.Group) of one device the user asked for: read now whatever their interval and use, the others left
+    // alone. Done once their reading was handed on, or once nothing is read any longer. Asked for while a round runs, they are
+    // read after it.
+    public Task ReadOne(IReadOnlySet<string> groups, CancellationToken end)
+    {
+        lock (_gate)
+        {
+            if (_disposed || _stopped || _thread is null) return Task.CompletedTask;
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _asked.Add((groups, end, done));
+            _wake.Set();
+            return done.Task;
+        }
+    }
+    private readonly List<(IReadOnlySet<string> Groups, CancellationToken End, TaskCompletionSource Done)> _asked = [];
+    // Under _gate.
+    private void EndAsked() { foreach (var (_, _, done) in _asked) done.TrySetResult(); _asked.Clear(); }
 
     public void Stop()
     {
@@ -89,45 +109,64 @@ internal sealed class CorsairReader(Action<string, DeviceBattery> received) : ID
             while (true)
             {
                 IReadOnlyList<HidInfo> wanted;
-                bool atOnce;
+                bool atOnce, due;
+                List<(IReadOnlySet<string> Groups, CancellationToken End, TaskCompletionSource Done)> asked;
                 lock (_gate)
                 {
                     if (_stopped || _wanted.Count == 0)
                     {
                         if (ReferenceEquals(_thread, Thread.CurrentThread)) _thread = null;
                         _last.Clear();
+                        EndAsked();
                         return;
                     }
-                    bool due = _now || DevicePolling.Slow.Due(at);
-                    wanted = due ? _wanted : [];
+                    asked = [.. _asked]; _asked.Clear();
+                    due = _now || DevicePolling.Slow.Due(at);
+                    wanted = due || asked.Count > 0 ? _wanted : [];
                     atOnce = due && _atOnce;
                     if (due) _now = _atOnce = false;
                 }
                 if (wanted.Count > 0)
+                try
                 {
-                    at = Environment.TickCount64;
+                    if (due) at = Environment.TickCount64;
                     var round = new HashSet<string>();
+                    // Asked before each report sent, so one turned off meanwhile is sent nothing more, nor one the user's time has
+                    // run out for that was not due by itself.
+                    bool Asked(string group) => asked.Any(each => !each.End.IsCancellationRequested && each.Groups.Contains(group));
+                    HidDevice.Halted = info =>
+                    {
+                        lock (_gate) if (_stopped || !_links.TryGetValue(info.Group, out var link) || DeviceReadSwitches.Off(link) is not null) return true;
+                        return !due && !Asked(info.Group);
+                    };
                     foreach (var group in wanted.GroupBy(info => info.Group))
                     {
                         if (Corsair.Find(group.First().Vendor, group.First().Product) is not { } model) continue;
                         var first = group.First();
                         // A headset's receiver and its cable share the key (the receiver's product), so they are one device.
                         string key = $"corsair:{first.Vendor:X4}:{(model.Receiver >= 0 ? model.Receiver : model.Product):X4}";
+                        bool mine = Asked(group.Key);
+                        // Another device is asked for, and this one is not due.
+                        if (!due && !mine) { round.Add(key); continue; }
                         // Read before and not used since it was last asked: sent nothing, its reading standing with the worker.
                         if (_last.ContainsKey(key) && DeviceUses.Of(model.Kind) is not null)
                         {
                             string? physical = DeviceUse.Of(first.Path);
-                            if (atOnce) DeviceUse.Asked(physical, InputFrom.Any, "corsair");
+                            if (atOnce || mine) DeviceUse.Asked(physical, InputFrom.Any, "corsair");
                             else if (!DeviceUse.Due(physical, InputFrom.Any, "corsair")) { round.Add(key); continue; }
                         }
                         DeviceBattery? device = null;
+                        if (HidDevice.IsHalted(first)) { round.Add(key); continue; }
                         try
                         {
                             if (Read(model, [.. group.OrderBy(info => Corsair.Collection(info.UsagePage) && info.Usage == 0x0001 ? 0 : 1)]) is { } battery)
                                 device = new DeviceBattery(key, first.ProductName.Length > 0 ? first.ProductName : model.Name, model.Kind, DeviceSource.Hid, battery.Percent)
                                     { Charging = battery.Charging, Hardware = Devices.Hardware(first.Vendor, first.Product) };
                         }
+                        catch (OperationCanceledException) { round.Add(key); continue; }
                         catch { }
+                        // Answered too late, or once turned off: its last reading stands.
+                        if (HidDevice.IsHalted(first)) { round.Add(key); continue; }
                         device ??= _last.TryGetValue(key, out var last) ? last with { Charging = false, Asleep = true, Hardware = Devices.Hardware(first.Vendor, first.Product) } : null;
                         if (device is null) continue;
                         // A headset answering on its receiver and its cable in one round is one device: the reading that charges wins,
@@ -138,6 +177,7 @@ internal sealed class CorsairReader(Action<string, DeviceBattery> received) : ID
                     }
                     foreach (var gone in _last.Keys.Where(key => !round.Contains(key)).ToList()) _last.Remove(gone);
                 }
+                finally { foreach (var (_, _, done) in asked) done.TrySetResult(); }
                 long wait = Math.Max(500L, DevicePolling.Slow.Left(at));
                 _wake.WaitOne((int)Math.Min(wait, int.MaxValue));
             }
@@ -146,7 +186,7 @@ internal sealed class CorsairReader(Action<string, DeviceBattery> received) : ID
         {
             lock (_gate)
             {
-                if (ReferenceEquals(_thread, Thread.CurrentThread)) _thread = null;
+                if (ReferenceEquals(_thread, Thread.CurrentThread)) { _thread = null; EndAsked(); }
                 if (--_activeThreads == 0 && _disposed) _wake.Dispose();
             }
         }

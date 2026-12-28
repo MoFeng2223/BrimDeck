@@ -3,7 +3,7 @@ using BrimDeck.Native;
 
 namespace BrimDeck;
 
-// Device batteries: the list of devices (SettingsDevices.cs), how the collapsed row shows them, the levels that count as low, the
+// Device batteries: the lists of devices (SettingsDevices.cs), how the collapsed row shows them, the levels that count as low, the
 // notices about them, and the page's size.
 public sealed partial class SettingsWindow
 {
@@ -34,15 +34,22 @@ public sealed partial class SettingsWindow
             Keeps = Loc.T("恢复默认不会改变设备列表中的名称和颜色。", "The names and colors in the list of devices are kept."),
             // The devices are read while this page is open, so the list is current even with the panel collapsed.
             Entered = () => { _app.DevicesChanged -= RefreshRows; _app.DevicesChanged += RefreshRows; _app.WatchDevicesForSettings(true); },
-            Left = () => { _app.DevicesChanged -= RefreshRows; _app.WatchDevicesForSettings(false); _devicesLater?.Stop(); _devicesLater = null; _deviceRows.Clear(); _deviceGrids.Clear(); _deviceHeads = null; },
+            Left = () => { _app.DevicesChanged -= RefreshRows; _app.WatchDevicesForSettings(false); _devicesLater?.Stop(); _devicesLater = null; _deviceRows.Clear(); _deviceGrids.Clear(); _deviceGone.Clear(); _deviceSought = null; },
             Sections =
             [
                 new()
                 {
-                    Id = "list", Title = Loc.T("我的设备", "My devices"), Words = ["重命名", "忘记", "设备颜色", "调整顺序", "读取电量", "rename", "forget", "device color", "order", "read battery"],
-                    Help = () => Loc.T("连接过的无线设备会自动出现在这里。拖动左侧的手柄调整顺序，单击名称可以重命名，清空后恢复原名。",
-                        "Wireless devices show here once connected. Drag the handle at the left to reorder them. Click a name to change it; an empty name goes back to the device’s own."),
-                    Rows = [new RowSpec("deviceList", "").Body(DeviceTable).Holds(() => S.DeviceChoices.Select(device => new Held(device.Label is { Length: > 0 } label ? label : device.Name, device.Key) { Words = [device.Name] }))]
+                    Id = "list", Title = Loc.T("我的设备", "My devices"), Words = ["重命名", "设备颜色", "调整顺序", "读取电量", "立即读取", "关闭读取", "重新查找设备", "刷新", "rename", "device color", "order", "read battery", "read now", "find devices again", "refresh"],
+                    Beside = FindDevicesButton,
+                    Help = () => Loc.T("连接过的无线设备会自动出现在这里。拖动左侧的手柄调整顺序，单击名称可以重命名，清空后恢复原名。收起时和展开时都关闭后，不再读取这台设备。",
+                        "Wireless devices show here once connected. Drag the handle at the left to reorder them. Click a name to change it; an empty name goes back to the device’s own. With both Collapsed and Expanded off, the device is no longer read."),
+                    Rows = [new RowSpec("deviceList", "").Body(DeviceTable).Holds(HeldDevices)]
+                },
+                new()
+                {
+                    Id = "gone", Title = Loc.T("未连接的设备", "Disconnected devices"), Top = DevicesGoneNote,
+                    Words = ["忘记", "删除记录", "断开", "离线", "forget", "delete record", "offline", "not connected"],
+                    Rows = [new RowSpec("deviceGone", "").Body(DevicesGoneTable).Holds(() => DeviceGroups().Gone.Select(HeldDevice))]
                 },
                 new()
                 {

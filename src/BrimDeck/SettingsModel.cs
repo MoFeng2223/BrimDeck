@@ -76,6 +76,8 @@ internal sealed class SectionSpec
     // The demonstration shown from beside the title (SettingsDemos.cs), for what the section's rows have in common.
     public string? Demo { get; init; }
     public string[] Words { get; init; } = [];
+    // Right after the title: a button for the whole section.
+    public Func<FrameworkElement>? Beside { get; init; }
     // At the right of the title.
     public Func<FrameworkElement>? Action { get; init; }
     // Between the title and the rows: a preview.
@@ -165,6 +167,8 @@ internal sealed record SegmentFit(string Key, FrameworkElement Segments, Framewo
 internal sealed record Held(string Name, string? Id = null)
 {
     public IReadOnlyList<string> Words { get; init; } = [];
+    // Leads to it, where that is not to the row as a whole.
+    public Action? Go { get; init; }
 }
 
 internal sealed class RowSpec(string id, string title)

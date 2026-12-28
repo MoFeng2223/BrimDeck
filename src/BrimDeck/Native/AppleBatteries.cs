@@ -48,6 +48,17 @@ internal sealed class AppleBatteries(Dispatcher dispatcher, Action<DeviceSource,
     public void Stop() { _demand = DeviceDemand.None; _target = null; _last = null; Update(); report(DeviceSource.Apple, []); }
     public void Refresh() { }
     public void ReadNow(bool woke) { }
+    // Nothing can be asked of the buds, which are only listened to: the next advertisement counts at once, and a scan the stack
+    // ended is started again now.
+    public Task ReadOne(DeviceBattery device, IReadOnlyList<DeviceBattery> behind, CancellationToken end)
+    {
+        if (_target is { } target && target.Key == device.Key)
+        {
+            lock (_bleGate) { _lastRawBytes = null; _lastDispatchedAt = 0; }
+            if (_watcher is null) { _retry?.Stop(); _backOff = FirstRetry; Update(); }
+        }
+        return Task.CompletedTask;
+    }
     public void Dispose() => Stop();
 
     // Every list the Bluetooth source reports: whether an Apple device is connected, which the scan is for.

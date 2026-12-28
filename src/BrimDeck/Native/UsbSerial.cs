@@ -42,7 +42,8 @@ internal static class UsbSerial
     // the port opened with DTR and RTS raised (as the device's own app opens it), settleMs waited and what came in meanwhile
     // dropped, the request written, then the bytes gathered until parse finds the whole answer in them or timeoutMs passes.
     // Null when the port could not be opened (held by another program, gone), nothing answered, or the answer was no reading.
-    public static T? AskStream<T>(string port, int baud, byte[] request, ParseStream<T> parse, int settleMs, int timeoutMs) where T : struct
+    // sending: told just before the request is written.
+    public static T? AskStream<T>(string port, int baud, byte[] request, ParseStream<T> parse, int settleMs, int timeoutMs, Action sending) where T : struct
     {
         try
         {
@@ -53,6 +54,7 @@ internal static class UsbSerial
             serial.Open();
             Thread.Sleep(settleMs);
             serial.DiscardInBuffer();
+            sending();
             serial.Write(request, 0, request.Length);
             var received = new List<byte>();
             var chunk = new byte[256];
@@ -77,8 +79,8 @@ internal static class UsbSerial
     public delegate T? ParseStream<T>(ReadOnlySpan<byte> received, out bool whole) where T : struct;
 
     // One request and its answer: the request written, then the packets read (each packetLength bytes) until one parses or
-    // timeoutMs passes. Null when the port could not be opened (held by another program, gone) or nothing answered.
-    public static T? Exchange<T>(string port, int baud, byte[] request, int packetLength, Func<byte[], T?> parse, int timeoutMs) where T : struct
+    // timeoutMs passes. Null when the port could not be opened (held by another program, gone) or nothing answered. sending: as AskStream's.
+    public static T? Exchange<T>(string port, int baud, byte[] request, int packetLength, Func<byte[], T?> parse, int timeoutMs, Action sending) where T : struct
     {
         try
         {
@@ -88,6 +90,7 @@ internal static class UsbSerial
             };
             serial.Open();
             serial.DiscardInBuffer();
+            sending();
             serial.Write(request, 0, request.Length);
             var packet = new byte[packetLength];
             int filled = 0;

@@ -34,6 +34,13 @@ public sealed record DeviceBattery(string Key, string Name, DeviceKind Kind, Dev
     // controller and as a Bluetooth device is one device.
     public string? Hardware { get; init; }
     public IReadOnlyList<PartBattery> Parts { get; init; } = [];
+    // The device's slot on its Logitech receiver (DeviceLink.PlaceOf), which tells it apart there without asking it.
+    public string? Place { get; init; }
+    // Its reading is turned off (DeviceReadSwitches): nothing is sent to it.
+    public bool Off { get; init; }
+    // A device the settings remember that is there without a reading (asleep since its receiver was plugged in, a phone that tells no
+    // level): only the settings list it, as connected.
+    public bool Quiet { get; init; }
     // The reading of the last time the devices were read, shown faded while they are being read again (DeviceRoster.WithEarlier).
     public bool Earlier { get; init; }
     // The lowest of the parts with a reading (the earbuds, not the case), or the device's own.
@@ -51,7 +58,7 @@ public sealed record DeviceBattery(string Key, string Name, DeviceKind Kind, Dev
         };
     }
     public bool Same(DeviceBattery other) => Key == other.Key && Name == other.Name && Kind == other.Kind && Source == other.Source && Percent == other.Percent
-        && Charging == other.Charging && Accuracy == other.Accuracy && Asleep == other.Asleep && Earlier == other.Earlier && Parts.SequenceEqual(other.Parts);
+        && Charging == other.Charging && Accuracy == other.Accuracy && Asleep == other.Asleep && Earlier == other.Earlier && Off == other.Off && Quiet == other.Quiet && Place == other.Place && Parts.SequenceEqual(other.Parts);
 }
 
 // A device's own choices (DeckSettings.DeviceChoices): a name of the user's (Label, null for the device's own), and whether it
@@ -71,10 +78,11 @@ public sealed class DeviceChoice
     public string? ChargeColor { get; set; }
     public string? WarningColor { get; set; }
     public string? CriticalColor { get; set; }
-    // The device's vendor and product ("VVVV:PPPP", DeviceBattery.Hardware), and whether its battery is read: turned off, nothing
-    // is sent to it any more (DeviceReadSwitches) and it is listed without a reading.
+    // What a device turned off is told by without being asked: its vendor and product and its place (DeviceBattery.Hardware, Place).
     public string? Hardware { get; set; }
-    public bool Read { get; set; } = true;
+    public string? Place { get; set; }
+    // Shown nowhere, it is not read: nothing is sent to it any more (DeviceReadSwitches) and it is listed without a reading.
+    [System.Text.Json.Serialization.JsonIgnore] public bool Off => !Collapsed && !Expanded;
     public DeviceChoice Copy() => (DeviceChoice)MemberwiseClone();
 }
 
@@ -86,21 +94,9 @@ public static class DeviceLists
     // How many devices the settings remember (DeckSettings.Normalize).
     public const int MaximumRemembered = 256;
 
-    // The devices whose reading the user turned off.
-    public static IEnumerable<string> ReadOff(IReadOnlyList<DeviceChoice> choices)
-        => choices.Where(choice => !choice.Read && !string.IsNullOrEmpty(choice.Hardware)).Select(choice => choice.Hardware!).Distinct(StringComparer.OrdinalIgnoreCase);
-    // The sources whose readers send to or listen on the device's USB collections, which the read switch stops; the others
-    // (Windows' Bluetooth and controller levels) have no switch, and their choices keep no hardware. Earbuds whose control
-    // channel is read (BudsLinks.Readable) have one too, keyed by their address whichever source reads them now.
-    public static bool ReadSwitchable(DeviceSource source)
+    // The sources whose readers keep which read a device answered, and stop reading one that misbehaves (DeviceReadBook).
+    public static bool KeepsReads(DeviceSource source)
         => source is DeviceSource.Hid or DeviceSource.Logitech or DeviceSource.Razer or DeviceSource.SteelSeries or DeviceSource.HyperX or DeviceSource.Sony;
-    // The read switch is the hardware's: every choice of that hardware takes it (two keys of one device, such as the one it
-    // was read under and the one it was listed under before it answered, never disagree).
-    public static void SetRead(List<DeviceChoice> choices, string hardware, bool on)
-    {
-        foreach (var choice in choices)
-            if (string.Equals(choice.Hardware, hardware, StringComparison.OrdinalIgnoreCase)) choice.Read = on;
-    }
 
     // Remember's list with one device changed by the user; null when it would hold too many (Fit). device: as the list showed it.
     // Come back under another key since, it is that one (Adopt); gone since and not remembered, it is kept as it was known.
@@ -113,6 +109,29 @@ public static class DeviceLists
         return Fit(listed, choices);
     }
 
+    // Where a device shows, for every record that is of it (one it was read under and one it was listed under before it answered), so
+    // none keeps it off once it is turned on.
+    public static void Show(List<DeviceChoice> choices, DeviceChoice device, bool collapsed, bool expanded)
+    {
+        foreach (var choice in choices)
+            if (choice.Key == device.Key || Devices.SameIdentity(choice.Key, device.Key)) { choice.Collapsed = collapsed; choice.Expanded = expanded; }
+    }
+
+    // The devices connected and those remembered that are not, by whether they are there alone: one asleep, without a level or turned off
+    // is. settled: whether what is connected is known; until then one not found yet is in neither.
+    public static (List<DeviceChoice> Here, List<DeviceChoice> Gone) Groups(IReadOnlyList<DeviceBattery> all, IReadOnlyList<DeviceChoice> choices, bool settled)
+    {
+        var there = all.Select(device => device.Key).ToHashSet(StringComparer.Ordinal);
+        var listed = Remember(all, choices);
+        // Another record of a device that is connected is not a device that is gone.
+        bool Here(DeviceChoice device) => there.Contains(device.Key);
+        return ([.. listed.Where(Here)], settled ? [.. listed.Where(device => !Here(device) && !there.Any(key => Devices.SameIdentity(key, device.Key)))] : []);
+    }
+    // Whether another device, connected or remembered, is read as this one is (its hardware's record, DeviceReadBook).
+    public static bool SharesRead(IReadOnlyList<DeviceBattery> all, IReadOnlyList<DeviceChoice> choices, DeviceChoice device)
+        => choices.Any(other => other.Key != device.Key && string.Equals(other.Hardware, device.Hardware, StringComparison.OrdinalIgnoreCase))
+            || all.Any(other => string.Equals(other.Hardware, device.Hardware, StringComparison.OrdinalIgnoreCase));
+
     // A list the settings can hold (MaximumRemembered). Devices without a setting of the user's give way, those not remembered
     // yet first and then from the end; null when that is not enough, as no device's settings are dropped for another's.
     public static List<DeviceChoice>? Fit(List<DeviceChoice> listed, IReadOnlyList<DeviceChoice> remembered)
@@ -123,13 +142,15 @@ public static class DeviceLists
         var plain = listed.Where(Plain).Reverse().OrderBy(choice => known.Contains(choice.Key)).Take(over).ToHashSet();
         return plain.Count < over ? null : [.. listed.Where(choice => !plain.Contains(choice))];
     }
-    private static bool Plain(DeviceChoice choice) => choice is { Label: null, Color: null, ChargeColor: null, WarningColor: null, CriticalColor: null, Collapsed: true, Expanded: true, Read: true };
+    private static bool Plain(DeviceChoice choice) => choice is { Label: null, Color: null, ChargeColor: null, WarningColor: null, CriticalColor: null, Collapsed: true, Expanded: true };
 
-    // Puts a forgotten device back where it was, the others as they are now; null when there is no room for it any more.
-    public static List<DeviceChoice>? PutBack(IReadOnlyList<DeviceChoice> choices, DeviceChoice forgotten, int at)
+    // Puts a deleted device back where it was, the others as they are now; null when there is no room for it any more. Connected again
+    // meanwhile, it may be remembered anew: that record gives way unless the user has changed it.
+    public static List<DeviceChoice>? PutBack(IReadOnlyList<DeviceChoice> choices, DeviceChoice deleted, int at)
     {
         List<DeviceChoice> listed = [.. choices.Select(choice => choice.Copy())];
-        if (Find(listed, forgotten.Key) is null) listed.Insert(Math.Clamp(at, 0, listed.Count), forgotten.Copy());
+        listed.RemoveAll(choice => choice.Key == deleted.Key && Plain(choice));
+        if (Find(listed, deleted.Key) is null) listed.Insert(Math.Clamp(at, 0, listed.Count), deleted.Copy());
         return Fit(listed, choices);
     }
 
@@ -140,26 +161,28 @@ public static class DeviceLists
     }
 
     // Moves a remembered choice onto a device that came back under another key (such as a new Bluetooth address or switching
-    // between its receiver, cable and Bluetooth) while its old entry is offline, when only one offline choice matches it.
-    // Returns the updated list, or null when nothing changed.
+    // between its receiver, cable and Bluetooth) while its old entry is offline, when only one offline choice matches it. A device
+    // turned off is told by DeviceReadSwitches and listed under its own key, so its choice is never moved onto one that is read.
+    // A choice also takes the place its device is at now. Returns the updated list, or null when nothing changed.
     public static List<DeviceChoice>? Adopt(IReadOnlyList<DeviceBattery> all, IReadOnlyList<DeviceChoice> choices)
     {
         if (all.Count == 0 || choices.Count == 0) return null;
+        // One that is only known to be there (Quiet) is listed for its choice, which another entry may turn out to be.
+        all = [.. all.Where(device => !device.Quiet)];
         var knownKeys = choices.Select(choice => choice.Key).ToHashSet(StringComparer.Ordinal);
         var activeKeys = all.Select(device => device.Key).ToHashSet(StringComparer.Ordinal);
         var unmatched = Enumerable.Range(0, all.Count).Where(i => !knownKeys.Contains(all[i].Key)).ToList();
-        var offline = Enumerable.Range(0, choices.Count).Where(i => !activeKeys.Contains(choices[i].Key)).ToList();
-        if (unmatched.Count == 0 || offline.Count == 0) return null;
+        var offline = Enumerable.Range(0, choices.Count).Where(i => !activeKeys.Contains(choices[i].Key) && !choices[i].Off).ToList();
+        var moved = all.Where(device => device.Place is not null && Find(choices, device.Key) is { } choice && choice.Place != device.Place).ToList();
+        if ((unmatched.Count == 0 || offline.Count == 0) && moved.Count == 0) return null;
 
         static bool CompatibleKind(DeviceKind a, DeviceKind b) => a == b || a == DeviceKind.Other || b == DeviceKind.Other;
+        // Two of one model that say who they are, each with a record of its own.
+        static bool Another(DeviceChoice choice, DeviceBattery device) => DeviceReadSwitches.Apart(choice.Key, DeviceLink.Of(device));
         static bool SameName(string a, DeviceKind ak, string b, DeviceKind bk)
             => ak == DeviceKind.Phone && bk == DeviceKind.Phone
                 ? Devices.SamePhone(a, b)
                 : string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
-        static bool CanTake(DeviceChoice choice, DeviceBattery device)
-            => choice.Read || string.IsNullOrEmpty(choice.Hardware)
-                || ReadSwitchable(device.Source) && string.Equals(choice.Hardware, device.Hardware, StringComparison.OrdinalIgnoreCase)
-                || BudsLinks.Readable(device) && string.Equals(choice.Hardware, BudsLinks.SwitchKey(device), StringComparison.OrdinalIgnoreCase);
 
         var pairs = new List<(int ChoiceIndex, int DeviceIndex)>();
         var takenChoices = new HashSet<int>();
@@ -177,7 +200,7 @@ public static class DeviceLists
                 if (takenChoices.Contains(ci)) continue;
                 var choice = choices[ci];
                 if (!string.Equals(choice.Hardware, device.Hardware, StringComparison.OrdinalIgnoreCase)) continue;
-                if (!CompatibleKind(choice.Kind, device.Kind) || !CanTake(choice, device)) continue;
+                if (!CompatibleKind(choice.Kind, device.Kind) || Another(choice, device)) continue;
                 match = ci; count++;
             }
             if (count == 1)
@@ -202,7 +225,7 @@ public static class DeviceLists
                 if (takenChoices.Contains(ci)) continue;
                 var choice = choices[ci];
                 if (!SameName(choice.Name, choice.Kind, name, device.Kind)) continue;
-                if (!CompatibleKind(choice.Kind, device.Kind) || !CanTake(choice, device)) continue;
+                if (!CompatibleKind(choice.Kind, device.Kind) || Another(choice, device)) continue;
                 match = ci; count++;
             }
             if (count == 1)
@@ -213,7 +236,7 @@ public static class DeviceLists
             }
         }
 
-        if (pairs.Count == 0) return null;
+        if (pairs.Count == 0 && moved.Count == 0) return null;
 
         var result = choices.Select(choice => choice.Copy()).ToList();
         foreach (var (ci, di) in pairs)
@@ -223,10 +246,9 @@ public static class DeviceLists
             updated.Key = device.Key;
             updated.Name = device.Name;
             if (device.Kind != DeviceKind.Other) updated.Kind = device.Kind;
-            if (ReadSwitchable(device.Source)) updated.Hardware = device.Hardware ?? updated.Hardware;
-            else if (BudsLinks.Readable(device)) updated.Hardware = BudsLinks.SwitchKey(device);
-            else { updated.Hardware = null; updated.Read = true; }
+            updated.Hardware = device.Hardware; updated.Place = device.Place;
         }
+        foreach (var device in moved) if (Find(result, device.Key) is { } there) there.Place = device.Place;
         return [.. result.DistinctBy(choice => choice.Key, StringComparer.Ordinal)];
     }
 
@@ -247,42 +269,36 @@ public static class DeviceLists
     public static List<DeviceBattery> Expanded(IReadOnlyList<DeviceBattery> all, IReadOnlyList<DeviceChoice> choices, Func<string, bool>? stopped = null)
     {
         choices = Adopt(all, choices) ?? choices;
-        var off = ReadOff(choices).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return [.. OrderedAdopted(all, choices).Where(device => (Find(choices, device.Key)?.Expanded ?? true) && !Unread(device, off, stopped))];
+        return [.. OrderedAdopted(all, choices).Where(device => (Find(choices, device.Key)?.Expanded ?? true) && !Unread(device, stopped))];
     }
 
     // The devices the collapsed row shows, in the list's order.
     public static List<DeviceBattery> Collapsed(IReadOnlyList<DeviceBattery> all, IReadOnlyList<DeviceChoice> choices, Func<string, bool>? stopped = null)
     {
         choices = Adopt(all, choices) ?? choices;
-        var off = ReadOff(choices).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return [.. OrderedAdopted(all, choices).Where(device => (Find(choices, device.Key)?.Collapsed ?? true) && !Unread(device, off, stopped))];
+        return [.. OrderedAdopted(all, choices).Where(device => (Find(choices, device.Key)?.Collapsed ?? true) && !Unread(device, stopped))];
     }
 
-    // A device that is not read (its reading turned off, or stopped for misbehaving) and has no level from another source: the
-    // settings still list it, but neither the page nor the collapsed row shows it or keeps a place for it, whatever its switches.
-    private static bool Unread(DeviceBattery device, HashSet<string> off, Func<string, bool>? stopped)
-    {
-        if (device.Percent is not null || device.Parts.Any(part => part.Percent is not null)) return false;
-        string? key = ReadSwitchable(device.Source) ? device.Hardware : BudsLinks.Readable(device) ? BudsLinks.SwitchKey(device) : null;
-        return key is not null && (off.Contains(key) || stopped?.Invoke(key) == true);
-    }
+    // A device without a level that only the settings list: turned off, there without a reading (Quiet), or stopped for misbehaving.
+    // Neither the page nor the collapsed row shows it or keeps a place for it.
+    private static bool Unread(DeviceBattery device, Func<string, bool>? stopped)
+        => device.Percent is null && device.Parts.All(part => part.Percent is null)
+            && (device.Off || device.Quiet || KeepsReads(device.Source) && device.Hardware is { } hardware && stopped?.Invoke(hardware) == true);
 
-    // The list as the user changed it: every device read now and every one remembered, in its order, with the names and kinds
-    // they have now.
+    // The list as the user changed it: every device remembered, in its order whether connected or not, then those there now that are
+    // not, with the names and kinds they have now.
     public static List<DeviceChoice> Remember(IReadOnlyList<DeviceBattery> all, IReadOnlyList<DeviceChoice> choices)
     {
         choices = Adopt(all, choices) ?? choices;
-        var listed = OrderedAdopted(all, choices).Select(device => device.Key).Concat(choices.Select(choice => choice.Key)).Distinct().ToList();
+        // One turned off or without a reading is listed for its choice alone, and goes with it (Adopt, a record deleted).
+        var listed = choices.Select(choice => choice.Key).Concat(all.Where(device => !device.Off && !device.Quiet).Select(device => device.Key)).Distinct().ToList();
         return [.. listed.Select(key =>
         {
             var choice = Find(choices, key)?.Copy() ?? new DeviceChoice { Key = key };
             if (all.FirstOrDefault(device => device.Key == key) is { } device)
             {
                 choice.Name = device.Name; choice.Kind = device.Kind;
-                if (ReadSwitchable(device.Source)) choice.Hardware = device.Hardware ?? choice.Hardware;
-                else if (BudsLinks.Readable(device)) choice.Hardware = BudsLinks.SwitchKey(device);
-                else { choice.Hardware = null; choice.Read = true; }
+                choice.Hardware = device.Hardware ?? choice.Hardware; choice.Place = device.Place ?? choice.Place;
             }
             return choice;
         })];
@@ -415,6 +431,19 @@ public static partial class Devices
     }
     public static string Hardware(int vendor, int product) => $"{vendor & 0xFFFF:X4}:{product & 0xFFFF:X4}";
 
+    // What a key says of the device itself, whichever reader named it: "VVVV:PPPP", with its serial after it where it has one
+    // ("razer:1532:00B7:X" and "hid:1532:00B7:X" are one device). Null for a key of another shape (Bluetooth's, Logitech's).
+    public static string? Identity(string key)
+    {
+        int at = key.IndexOf(':') + 1;
+        if (at == 0 || key.Length < at + 9 || key.StartsWith("bt:", StringComparison.Ordinal) || key.StartsWith("logitech:", StringComparison.Ordinal)) return null;
+        var rest = key[at..];
+        for (int i = 0; i < 9; i++) if (i == 4 ? rest[i] != ':' : !char.IsAsciiHexDigit(rest[i])) return null;
+        return rest.Length == 9 || rest[9] == ':' ? rest : null;
+    }
+    public static bool Serial(string identity) => identity.Length > 9;
+    public static bool SameIdentity(string a, string b) => Identity(a) is { } one && one == Identity(b);
+
     // A Bluetooth address from a device instance or interface path ("..._cd5994078968\..." or "Dev_CD5994078968"); null when
     // there is none.
     public static string? AddressIn(string? id)
@@ -502,10 +531,35 @@ public sealed class DeviceRoster
     public bool Set(DeviceSource source, IReadOnlyList<DeviceBattery> devices)
     {
         if (devices.Count == 0) _sources.Remove(source); else _sources[source] = devices;
-        var merged = Merge(_sources.Values.SelectMany(list => list), _addresses, Told);
+        return Merge();
+    }
+    // The list made again, for a device whose reading was turned off or on. Returns whether it changed.
+    public bool Merge()
+    {
+        var merged = WithoutOff(Merge(_sources.Values.SelectMany(list => list), _addresses, Told));
         bool changed = merged.Count != All.Count || merged.Where((device, i) => !device.Same(All[i])).Any();
         All = merged;
         return changed;
+    }
+
+    // A device turned off is listed under the key, name and kind the settings know it by, without a level, whichever source still
+    // has one (Windows' own of a Bluetooth device, a reading that was under way).
+    private static List<DeviceBattery> WithoutOff(List<DeviceBattery> merged)
+    {
+        if (DeviceReadSwitches.OffKeys.Count == 0) return merged;
+        List<DeviceBattery> listed = [.. merged.Select(device => DeviceReadSwitches.Off(DeviceLink.Of(device)) is { } off
+            ? new DeviceBattery(off.Key, off.Name, off.Kind, device.Source, null) { Address = device.Address, Hardware = off.Hardware ?? device.Hardware, Place = device.Place ?? off.Place, Off = true }
+            : device).DistinctBy(device => device.Key)];
+        listed.Sort(Devices.Order);
+        return listed;
+    }
+    // Every source's entries of one device, by its merged key.
+    public IReadOnlyList<DeviceBattery> Behind(string key)
+    {
+        // A controller's entry without an address joined it by its vendor and product (Merge).
+        string? pad = All.FirstOrDefault(one => one.Key == key) is { Kind: DeviceKind.Controller } own && All.Count(one => one.Hardware == own.Hardware) == 1 ? own.Hardware : null;
+        return [.. _sources.Values.SelectMany(list => list).Where(device => device.Key == key || device.Address is { } address && key == "bt:" + address
+            || pad is not null && device is { Kind: DeviceKind.Controller, Address: null } && device.Hardware == pad)];
     }
 
     // Stopping readers drops readings, not the identities already established in this session.
@@ -575,7 +629,7 @@ public sealed class DeviceRoster
         var result = new List<DeviceBattery>();
         foreach (var group in list.Select((device, i) => (device, i)).GroupBy(entry => Find(entry.i), entry => entry.device))
         {
-            var ranked = group.OrderBy(device => device.Percent is null && device.Parts.Count == 0 ? 1 : 0).ThenBy(Rank).ToList();
+            var ranked = group.OrderBy(device => device.Percent is null && device.Parts.Count == 0 ? device.Quiet ? 2 : 1 : 0).ThenBy(Rank).ToList();
             var best = ranked[0];
             // A device with a Bluetooth address keeps "bt:<address>" as its key, whichever source reads it and whether or not the
             // Bluetooth source lists it now, so a device switched off in the settings stays off.

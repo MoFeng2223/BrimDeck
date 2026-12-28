@@ -462,12 +462,11 @@ public partial class App : Application
         bool profileChanged = settings.CurrentProfile != Settings.CurrentProfile || settings.ReturnProfile != Settings.ReturnProfile || !settings.Profiles.Select(p => (p.Id, p.Name)).SequenceEqual(Settings.Profiles.Select(p => (p.Id, p.Name)));
         settings.Normalize(); Profiles.Keep(settings);
         // A device's reading turned on again may be tried afresh, what went wrong on it forgotten (DeviceReadBook.Resume).
-        var readOff = DeviceLists.ReadOff(settings.DeviceChoices).ToList();
-        var resumed = DeviceReadSwitches.Off.Except(readOff, StringComparer.OrdinalIgnoreCase).ToList();
-        foreach (var device in resumed) DeviceReadStore.Book.Resume(device);
-        bool switched = !DeviceReadSwitches.Off.SetEquals(readOff);
+        var readOff = DeviceReadSwitches.OffKeys;
         DeviceReadSwitches.Use(settings.DeviceChoices);
-        if (switched) Devices?.Refresh();
+        var resumed = settings.DeviceChoices.Where(device => !device.Off && readOff.Contains(device.Key)).Select(device => device.Hardware).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        foreach (var device in resumed) DeviceReadStore.Book.Resume(device);
+        if (!ReferenceEquals(readOff, DeviceReadSwitches.OffKeys)) Devices?.Switched();
         // Kept now, off the UI thread: the worker may not run again before the app ends (the page closed).
         if (resumed.Count > 0 || DeviceReadStore.Book.Dirty) ThreadPool.QueueUserWorkItem(_ => DeviceReadStore.Save());
         // An upgraded session may still serve other rows, including disabled ones.

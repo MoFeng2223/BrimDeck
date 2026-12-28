@@ -204,6 +204,8 @@ internal static partial class SettingsSwitchChecks
             finally { release.Set(); next.Close(); }
             window.Go(new(SettingsPage.Agents)); Built(window); Pump(150);
 
+            // With the feature off every device remembered is listed, whether or not it is connected.
+            var read = (settings.DevicesPage, settings.NotchDevices, settings.CapsuleDevices); settings.DevicesPage = settings.NotchDevices = settings.CapsuleDevices = false;
             var rows = new StackPanel();
             var fill = typeof(SettingsWindow).GetMethod("FillDeviceRows", Fields)!;
             settings.DeviceChoices = [new DeviceChoice { Key = "test", Name = "Test" }];
@@ -214,6 +216,7 @@ internal static partial class SettingsSwitchChecks
             Check(switches.Length >= 2 && switches[0].IsChecked == false && switches.SequenceEqual(Tree(rows).OfType<CheckBox>()),
                 "Updating a device switch replaced its row or missed the new value.");
             CheckManyDevices(window, settings);
+            (settings.DevicesPage, settings.NotchDevices, settings.CapsuleDevices) = read;
             CheckPaceErase();
             CheckSyncNotSaved(app, settings);
             CheckNavigation(window);

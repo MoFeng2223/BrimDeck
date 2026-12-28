@@ -20,14 +20,15 @@ internal sealed class GamingBatteries(Dispatcher dispatcher, Action<DeviceSource
     // The last readings reported, by key: what a controller left alone shows.
     private Dictionary<string, DeviceBattery> _shown = [];
     private int _generation;
-    // Read at once when it starts; listening only, it reads nothing.
-    public bool Listed => true;
+    // Once its first read is told; listening only, it reads nothing.
+    public bool Listed => !_running || _listed;
+    private bool _listed;
 
     public void Start(DeviceDemand demand)
     {
         if (demand != DeviceDemand.Watch) { Stop(); return; }
         if (_running) return;
-        _running = true;
+        _running = true; _listed = false;
         try
         {
             RawGameController.RawGameControllerAdded += Changed;
@@ -46,6 +47,7 @@ internal sealed class GamingBatteries(Dispatcher dispatcher, Action<DeviceSource
         _running = false;
         _reading = false;
         _rerun = _rerunAtOnce = false;
+        while (_asked.TryDequeue(out var asked)) asked.Done.TrySetResult();
         _shown = [];
         try
         {
@@ -59,6 +61,52 @@ internal sealed class GamingBatteries(Dispatcher dispatcher, Action<DeviceSource
 
     public void Refresh() { if (_running) Read(atOnce: false); }
     public void ReadNow(bool woke) { if (_running) Read(atOnce: woke); }
+    // The controllers the user asked for, by key or, one without an entry here, by its vendor and product; read with none other.
+    private readonly Queue<(HashSet<string> Keys, string? Hardware, CancellationToken End, TaskCompletionSource Done)> _asked = [];
+    public Task ReadOne(DeviceBattery device, IReadOnlyList<DeviceBattery> behind, CancellationToken end)
+    {
+        if (!_running) return Task.CompletedTask;
+        var keys = behind.Where(entry => entry.Source == DeviceSource.Gaming).Select(entry => entry.Key).ToHashSet(StringComparer.Ordinal);
+        if (keys.Count == 0 && (device.Kind != DeviceKind.Controller || device.Hardware is null)) return Task.CompletedTask;
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _asked.Enqueue((keys, keys.Count == 0 ? device.Hardware : null, end, done));
+        ReadAsked();
+        return done.Task;
+    }
+    private void ReadAsked()
+    {
+        if (_reading) return;
+        (HashSet<string> Keys, string? Hardware, CancellationToken End, TaskCompletionSource Done) one;
+        do { if (!_asked.TryDequeue(out one)) return; if (one.End.IsCancellationRequested) one.Done.TrySetResult(); }
+        while (one.End.IsCancellationRequested);
+        _reading = true;
+        int generation = _generation;
+        var shown = _shown;
+        _ = Task.Run(() =>
+        {
+            var devices = ReadBackground(shown, atOnce: true, (key, hardware) => one.Keys.Contains(key) || hardware == one.Hardware, one.End);
+            // Answered too late, it is passed over: what showed before stands.
+            dispatcher.BeginInvoke(DispatcherPriority.Background, () => { if (Ended(generation, one.End.IsCancellationRequested ? null : devices)) Next(); one.Done.TrySetResult(); });
+        });
+    }
+    // A read is over: its list, if any, is what shows. False when the source has stopped meanwhile.
+    private bool Ended(int generation, List<DeviceBattery>? devices)
+    {
+        if (generation != _generation) return false;
+        _reading = false;
+        if (!_running) return false;
+        if (devices is null) return true;
+        _shown = devices.GroupBy(device => device.Key).ToDictionary(group => group.Key, group => group.First());
+        report(DeviceSource.Gaming, devices);
+        _listed = true;
+        return true;
+    }
+    // What was asked for meanwhile: the controllers of the user's, then a read of all.
+    private void Next()
+    {
+        if (_asked.Count > 0) ReadAsked();
+        else if (_rerun) { bool again = _rerunAtOnce; _rerun = _rerunAtOnce = false; Read(again); }
+    }
     private void Changed(object? sender, RawGameController controller) => dispatcher.BeginInvoke(DispatcherPriority.Background, () => { if (_running) Read(atOnce: true); });
 
     // atOnce: every controller whatever its use (one came or went, the computer woke).
@@ -72,18 +120,12 @@ internal sealed class GamingBatteries(Dispatcher dispatcher, Action<DeviceSource
         _ = Task.Run(() =>
         {
             var devices = ReadBackground(shown, atOnce);
-            dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
-            {
-                _reading = false;
-                if (generation != _generation || !_running) return;
-                _shown = devices.GroupBy(device => device.Key).ToDictionary(group => group.Key, group => group.First());
-                report(DeviceSource.Gaming, devices);
-                if (_rerun) { bool again = _rerunAtOnce; _rerun = _rerunAtOnce = false; Read(again); }
-            });
+            dispatcher.BeginInvoke(DispatcherPriority.Background, () => { if (Ended(generation, devices)) Next(); });
         });
     }
 
-    private static List<DeviceBattery> ReadBackground(IReadOnlyDictionary<string, DeviceBattery> shown, bool atOnce)
+    // only: the controllers (by key, vendor and product) the user asked for; every other keeps the reading shown, asked nothing.
+    private static List<DeviceBattery> ReadBackground(IReadOnlyDictionary<string, DeviceBattery> shown, bool atOnce, Func<string, string, bool>? only = null, CancellationToken end = default)
     {
         var devices = new List<DeviceBattery>();
         bool any = false;
@@ -91,18 +133,37 @@ internal sealed class GamingBatteries(Dispatcher dispatcher, Action<DeviceSource
         {
             foreach (var controller in RawGameController.RawGameControllers)
             {
+                if (end.IsCancellationRequested) return devices;
                 any = true;
                 if (!controller.IsWireless) continue;
                 string key = "gip:" + (controller.NonRoamableId ?? Devices.Hardware(controller.HardwareVendorId, controller.HardwareProductId));
+                if (only is not null && !only(key, Devices.Hardware(controller.HardwareVendorId, controller.HardwareProductId)))
+                {
+                    if (shown.TryGetValue(key, out var other)) devices.Add(other);
+                    continue;
+                }
+                // Turned off, it is asked nothing; it stays listed.
+                string ids = Devices.Hardware(controller.HardwareVendorId, controller.HardwareProductId);
+                string named = controller.DisplayName is { Length: > 0 } display ? display : Loc.T("游戏手柄", "Game controller");
+                var bare = new DeviceBattery(key, named, DeviceKind.Controller, DeviceSource.Gaming, null) { Hardware = ids };
+                if (DeviceReadSwitches.Off(DeviceLink.Of(bare)) is not null) { devices.Add(bare with { Off = true }); continue; }
                 // Read before and not played since it was last asked: its reading stands, nothing is asked.
-                if (shown.TryGetValue(key, out var standing))
+                if (shown.TryGetValue(key, out var standing) && standing is { Off: false, Quiet: false })
                 {
                     string? pad = DeviceUse.PadWith(controller.HardwareVendorId, controller.HardwareProductId);
                     if (atOnce) DeviceUse.Asked(pad, InputFrom.Pad, "gaming");
                     else if (!DeviceUse.Due(pad, InputFrom.Pad, "gaming")) { devices.Add(standing); continue; }
                 }
+                if (end.IsCancellationRequested) return devices;
                 var battery = controller.TryGetBatteryReport();
-                if (battery is null || battery.Status == Windows.System.Power.BatteryStatus.NotPresent) continue;
+                if (battery is null || battery.Status == Windows.System.Power.BatteryStatus.NotPresent)
+                {
+                    // A read the user asked for that gives nothing leaves the reading there was.
+                    if (only is not null && standing is { Percent: not null }) devices.Add(standing);
+                    // Connected without a level, one the settings remember is listed there all the same.
+                    else if (DeviceReadSwitches.Devices.Any(known => known.Key == key)) devices.Add(bare with { Quiet = true });
+                    continue;
+                }
                 // A Flydigi pad's report is a constant placeholder (Flydigi.WindowsPlaceholder): a pad the Flydigi family reads over
                 // HID is listed there, any other (the Vader 4 Pro) is listed here without a level.
                 int vendor = controller.HardwareVendorId, product = controller.HardwareProductId;
@@ -111,20 +172,16 @@ internal sealed class GamingBatteries(Dispatcher dispatcher, Action<DeviceSource
                 bool placeholder = Flydigi.WindowsPlaceholder(vendor, product, xbox360 ? HidName(vendor, product) : null, left, capacity);
                 if (placeholder && Flydigi.ReadOverHid(vendor, product)) continue;
                 var read = placeholder ? new BatteryRead(null) : GamepadBattery.Read(vendor, product, left, capacity, battery.DesignCapacityInMilliwattHours);
-                string hardware = Devices.Hardware(controller.HardwareVendorId, controller.HardwareProductId);
-                string name = controller.DisplayName is { Length: > 0 } display ? display : Loc.T("游戏手柄", "Game controller");
-                devices.Add(new DeviceBattery(key, name, DeviceKind.Controller, DeviceSource.Gaming, read.Percent)
-                {
-                    Charging = battery.Status == Windows.System.Power.BatteryStatus.Charging, Accuracy = read.Accuracy, Hardware = hardware
-                });
+                if (read.Percent is null && only is not null && standing is { Percent: not null }) { devices.Add(standing); continue; }
+                devices.Add(bare with { Percent = read.Percent, Charging = battery.Status == Windows.System.Power.BatteryStatus.Charging, Accuracy = read.Accuracy });
             }
         }
-        catch { }
+        catch { if (only is not null) devices.AddRange(shown.Values.Where(other => devices.All(device => device.Key != other.Key))); }
         // The Xbox 360 wireless receiver's controllers, through XInput (XInputBattery): asked only while some controller is
         // there, and not when Windows.Gaming.Input already gave the receiver's battery.
         string receiver = Devices.Hardware(XInputBattery.Microsoft, XInputBattery.Receiver360);
-        if (any && !devices.Any(device => device.Hardware == receiver))
-            try { devices.AddRange(XInput.Receiver360(receiver)); } catch { }
+        if (any && !end.IsCancellationRequested && !devices.Any(device => device.Hardware == receiver))
+            try { devices.AddRange(XInput.Receiver360(receiver, shown, only, end)); } catch { }
         return devices;
     }
 
@@ -181,15 +238,26 @@ internal sealed class GamingBatteries(Dispatcher dispatcher, Action<DeviceSource
             return (Marshal.GetDelegateForFunctionPointer<GetCapabilitiesEx>(capabilities), Marshal.GetDelegateForFunctionPointer<GetBatteryInformation>(battery));
         });
 
-        public static IEnumerable<DeviceBattery> Receiver360(string hardware)
+        public static IEnumerable<DeviceBattery> Receiver360(string hardware, IReadOnlyDictionary<string, DeviceBattery> shown, Func<string, string, bool>? only, CancellationToken end)
         {
             if (Api.Value is not { } api) yield break;
-            for (uint slot = 0; slot < 4; slot++)
+            for (uint slot = 0; slot < 4 && !end.IsCancellationRequested; slot++)
             {
+                string key = $"xinput:{hardware}:{slot}";
+                var bare = new DeviceBattery(key, Loc.T("Xbox 360 无线手柄", "Xbox 360 Wireless Controller"), DeviceKind.Controller, DeviceSource.Gaming, null) { Hardware = hardware };
+                if (DeviceReadSwitches.Off(DeviceLink.Of(bare)) is not null)
+                {
+                    if (api.Capabilities(1, slot, 0, out var there) == Success && XInputBattery.Receiver360Slot(there.ProductId, there.Flags)) yield return bare with { Off = true };
+                    continue;
+                }
+                if (only is not null && !only(key, hardware)) { if (shown.TryGetValue(key, out var other)) yield return other; continue; }
                 if (api.Capabilities(1, slot, 0, out var capabilities) != Success || !XInputBattery.Receiver360Slot(capabilities.ProductId, capabilities.Flags)) continue;
-                if (api.Battery(slot, GamepadBattery, out var information) != Success || XInputBattery.Battery(information.Type, information.Level) is not { } read) continue;
-                yield return new DeviceBattery($"xinput:{hardware}:{slot}", Loc.T("Xbox 360 无线手柄", "Xbox 360 Wireless Controller"), DeviceKind.Controller,
-                    DeviceSource.Gaming, read.Percent) { Charging = read.Charging, Accuracy = read.Accuracy, Hardware = hardware };
+                if (api.Battery(slot, GamepadBattery, out var information) != Success || XInputBattery.Battery(information.Type, information.Level) is not { } read)
+                {
+                    if (only is not null && shown.TryGetValue(key, out var before) && before.Percent is not null) yield return before;
+                    continue;
+                }
+                yield return bare with { Percent = read.Percent, Charging = read.Charging, Accuracy = read.Accuracy };
             }
         }
     }

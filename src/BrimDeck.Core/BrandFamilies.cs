@@ -88,6 +88,9 @@ public sealed record BrandWay(string Name, WayTransport Transport, byte[] Reques
     // At most one read in this time on one collection; between, the last reading stands (a device whose link suffers from
     // being asked often).
     public int MinIntervalMs { get; init; }
+    // The same limit for a read the user asked for (DeviceBatteries.Read), which MinIntervalMs does not hold back: only for a
+    // device whose link suffers from it.
+    public int AskedIntervalMs { get; init; }
     // A second question, asked the same way only once the level came, whose answer says whether the device charges (a headset
     // that tells it only there): Then is sent, Charging reads its answer (null: not its answer). Unanswered, the level stands
     // as read. Not for Listen (nothing is sent).

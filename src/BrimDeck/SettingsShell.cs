@@ -529,7 +529,7 @@ public sealed partial class SettingsWindow
             var panel = new StackPanel { Margin = new Thickness(0, first ? 6 : 40, 0, 0) }; TextBlock? title = null; first = false; int from = _live.Count;
             using (new Collecting(this, panel))
             {
-                if (section.Title.Length > 0) title = SectionHeading(section.Title, section.Action?.Invoke(), section.Help, section.Demo);
+                if (section.Title.Length > 0) title = SectionHeading(section.Title, section.Action?.Invoke(), section.Help, section.Demo, section.Beside?.Invoke());
                 try
                 {
                     if (section.Top is { } top) panel.Children.Add(top());

@@ -21,7 +21,7 @@ namespace BrimDeck.Core;
 // Synapse's wired profile sends it (OpenSynapse, and the same layout Razer's MediaTek headsets use: RazerHeadsets), then
 // as a dongle. The dongle resets its radio link when asked often (OpenRazer's daemon, asking every 2 seconds, kept resetting
 // it; the driver's author advises minutes between queries): each read at most once in five minutes, the last reading
-// standing between, and a single try. A dongle has only the one read; a cable, until one of its two reads is kept, may be
+// standing between (one the user asks for: once in a minute), and a single try. A dongle has only the one read; a cable, until one of its two reads is kept, may be
 // asked both ways in the same pass. A switched-off headset does not answer (Windows gives no other sign of it).
 [BrandFamilies]
 public static class RazerBlackSharkV3
@@ -66,11 +66,11 @@ public static class RazerBlackSharkV3
 
     private static BrandWay DongleRead() => new("blackshark-v3.battery", WayTransport.Output, Frame(Battery), Level)
     {
-        Before = [Frame(Init, Wired), Frame(Charging, Wired), Frame(Charging)], GapMs = 50, TimeoutMs = 1000, Attempts = 1, MinIntervalMs = 300_000
+        Before = [Frame(Init, Wired), Frame(Charging, Wired), Frame(Charging)], GapMs = 50, TimeoutMs = 1000, Attempts = 1, MinIntervalMs = 300_000, AskedIntervalMs = 60_000
     };
     private static BrandWay CableRead() => new("blackshark-v3.cable", WayTransport.Output, Frame(Battery, Wired), Level)
     {
-        GapMs = 50, TimeoutMs = 1000, Attempts = 1, MinIntervalMs = 300_000
+        GapMs = 50, TimeoutMs = 1000, Attempts = 1, MinIntervalMs = 300_000, AskedIntervalMs = 60_000
     };
 
     public static IEnumerable<BrandFamily> Families =>

@@ -139,6 +139,7 @@ try
     SmoothCornerRuleTests.Run(Check);
     OwnerModalTests.Run(Check);
     DeviceReadTests.Run(Check);
+    DeviceSwitchTests.Run(Check);
     BrandFamilyTests.Run(Check);
     AjazzDeviceTests.Run(Check);
     BrandsControllerTests.Run(Check);

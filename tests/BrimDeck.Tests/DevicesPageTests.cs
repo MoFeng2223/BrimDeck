@@ -84,37 +84,27 @@ static class DevicesPageTests
         IReadOnlyList<DeviceBattery> all = [Device("a", "A", 80), Device("b", "B", 20), Device("c", "C", null, DeviceKind.Pen), Device("d", "D", 50)];
         List<DeviceChoice> choices = [new() { Key = "c" }, new() { Key = "b", Label = "Mine", Collapsed = false }, new() { Key = "gone", Name = "Gone", Expanded = false }];
         var remembered = DeviceLists.Remember(all, choices);
-        check("Device lists: Ordered/Expanded/Collapsed apply user order, labels and switches; Remember retains offline entries",
+        check("Device lists: Ordered/Expanded/Collapsed apply user order, labels and switches; Remember retains offline entries in their place",
             DeviceLists.Ordered(all, choices).Select(d => d.Name).SequenceEqual(["C", "Mine", "A", "D"])
             && DeviceLists.Expanded(all, [new() { Key = "a", Expanded = false }]).Select(d => d.Key).SequenceEqual(["b", "c", "d"])
             && DeviceLists.Collapsed(all, choices).Select(d => d.Key).SequenceEqual(["c", "a", "d"])
-            && remembered.Select(c => c.Key).SequenceEqual(["c", "b", "a", "d", "gone"])
-            && remembered[1] is { Name: "B", Label: "Mine", Collapsed: false } && remembered[4] is { Name: "Gone", Expanded: false }
+            && remembered.Select(c => c.Key).SequenceEqual(["c", "b", "gone", "a", "d"])
+            && remembered[1] is { Name: "B", Label: "Mine", Collapsed: false } && remembered[2] is { Name: "Gone", Expanded: false }
             && remembered[0].Kind == DeviceKind.Pen && !ReferenceEquals(remembered[1], choices[1]));
 
-        // A device whose reading is off (or stopped) and that has no level takes no place on the page or the collapsed row, with
-        // its switches on or off; one with a level from elsewhere still shows, and the settings keep listing it.
+        // A device without a level that is turned off, stopped or only known to be there takes no place on the page or the collapsed row,
+        // while the settings keep listing it. One turned off or only known to be there is listed for its record.
         IReadOnlyList<DeviceBattery> unread =
         [
-            new("hid:373B:1234", "ATK Mouse 8K Dongle", DeviceKind.Mouse, DeviceSource.Hid, null) { Hardware = "373B:1234" },
+            new("hid:373B:1234", "ATK Mouse 8K Dongle", DeviceKind.Mouse, DeviceSource.Hid, null) { Hardware = "373B:1234", Off = true },
             new("hid:1111:2222", "Stopped", DeviceKind.Keyboard, DeviceSource.Hid, null) { Hardware = "1111:2222" },
-            new("hid:3333:4444", "Read off, level", DeviceKind.Mouse, DeviceSource.Hid, 40) { Hardware = "3333:4444" },
+            new("hid:3333:4444", "Asleep", DeviceKind.Mouse, DeviceSource.Hid, null) { Hardware = "3333:4444", Quiet = true },
             Device("t7", "T7", 100, DeviceKind.Headphones)
         ];
-        foreach (bool on in new[] { true, false })
-        {
-            List<DeviceChoice> offChoices =
-            [
-                new() { Key = "hid:373B:1234", Hardware = "373B:1234", Read = false, Expanded = on, Collapsed = on },
-                new() { Key = "hid:1111:2222", Hardware = "1111:2222", Expanded = on, Collapsed = on },
-                new() { Key = "hid:3333:4444", Hardware = "3333:4444", Read = false }
-            ];
-            Func<string, bool> stopped = hardware => hardware == "1111:2222";
-            check($"Device lists: an unread device without a level takes no place (switches {(on ? "on" : "off")})",
-                DeviceLists.Expanded(unread, offChoices, stopped).Select(d => d.Key).SequenceEqual(["hid:3333:4444", "t7"])
-                && DeviceLists.Collapsed(unread, offChoices, stopped).Select(d => d.Key).SequenceEqual(["hid:3333:4444", "t7"])
-                && DeviceLists.Remember(unread, offChoices).Count == 4);
-        }
+        Func<string, bool> stopped = hardware => hardware == "1111:2222";
+        check("Device lists: an unread device without a level takes no place",
+            DeviceLists.Expanded(unread, [], stopped).Select(d => d.Key).SequenceEqual(["t7"]) && DeviceLists.Collapsed(unread, [], stopped).Select(d => d.Key).SequenceEqual(["t7"])
+            && DeviceLists.Remember(unread, []).Select(d => d.Key).SequenceEqual(["hid:1111:2222", "t7"]));
     }
 
     private static void Adoption(Action<string, bool> check)
@@ -127,17 +117,17 @@ static class DevicesPageTests
         List<DeviceChoice> btChoices =
         [
             new() { Key = "bt:AA11", Name = "HUAWEI Mouse WYN", Kind = DeviceKind.Mouse, Label = "Work Mouse",
-                Collapsed = false, Expanded = false, Color = "#112233", ChargeColor = "#00FF00", WarningColor = "#FFAA00", CriticalColor = "#FF0000" },
+                Collapsed = false, Expanded = true, Color = "#112233", ChargeColor = "#00FF00", WarningColor = "#FFAA00", CriticalColor = "#FF0000" },
             new() { Key = "bt:OTHER", Name = "Keyboard", Kind = DeviceKind.Keyboard }
         ];
         List<DeviceChoice> btShownChoices = [new() { Key = "bt:AA11", Name = "HUAWEI Mouse WYN", Kind = DeviceKind.Mouse, Label = "Desk", Collapsed = true, Expanded = true, Color = "#224466" }];
         var btAdopted = DeviceLists.Adopt(btNew, btChoices);
         check("Device adoption: Bluetooth re-addressing preserves label, colors, switches (both Collapsed false and true) and position",
             btAdopted is { Count: 2 }
-            && btAdopted[0] is { Key: "bt:AA12", Name: "HUAWEI Mouse WYN", Kind: DeviceKind.Mouse, Label: "Work Mouse", Collapsed: false, Expanded: false, Color: "#112233", ChargeColor: "#00FF00", WarningColor: "#FFAA00", CriticalColor: "#FF0000" }
+            && btAdopted[0] is { Key: "bt:AA12", Name: "HUAWEI Mouse WYN", Kind: DeviceKind.Mouse, Label: "Work Mouse", Collapsed: false, Expanded: true, Color: "#112233", ChargeColor: "#00FF00", WarningColor: "#FFAA00", CriticalColor: "#FF0000" }
             && DeviceLists.Ordered(btNew, btChoices).Select(d => d.Name).SequenceEqual(["Work Mouse", "Keyboard"])
             && DeviceLists.Collapsed(btNew, btChoices).Select(d => d.Key).SequenceEqual(["bt:OTHER"])
-            && DeviceLists.Expanded(btNew, btChoices).Select(d => d.Key).SequenceEqual(["bt:OTHER"])
+            && DeviceLists.Expanded(btNew, btChoices).Select(d => d.Key).SequenceEqual(["bt:AA12", "bt:OTHER"])
             && DeviceLists.Remember(btNew, btChoices).Select(c => c.Key).SequenceEqual(["bt:AA12", "bt:OTHER"])
             && DeviceLists.Collapsed(btNew, btShownChoices).Single(d => d.Key == "bt:AA12").Name == "Desk"
             && DeviceLists.Adopt(btNew, btShownChoices)?[0] is { Key: "bt:AA12", Collapsed: true, Color: "#224466" });
@@ -151,7 +141,7 @@ static class DevicesPageTests
             && backEdit!.Count == btNew.Count && backEdit.Single(c => c.Label is not null) is { Key: "bt:AA12", Label: "Desk" });
 
         // At the limit no device's settings give way to another's; devices without any do.
-        static List<DeviceChoice> Many(int count, int plain) => [.. Enumerable.Range(0, count).Select(i => new DeviceChoice { Key = "m" + i, Name = "M" + i, Read = i < plain, Collapsed = i < plain })];
+        static List<DeviceChoice> Many(int count, int plain) => [.. Enumerable.Range(0, count).Select(i => new DeviceChoice { Key = "m" + i, Name = "M" + i, Collapsed = i < plain })];
         DeviceChoice fresh = new() { Key = "new", Name = "New" };
         List<DeviceChoice>? AddTo(List<DeviceChoice> saved) => DeviceLists.Edit([new("new", "New", DeviceKind.Mouse, DeviceSource.Bluetooth, 50), new("other", "Other", DeviceKind.Mouse, DeviceSource.Bluetooth, 50)], saved, fresh, (_, one) => one.Label = "Mine");
         var full = Many(DeviceLists.MaximumRemembered, 0);
@@ -175,11 +165,11 @@ static class DevicesPageTests
         List<DeviceChoice> unreadChoices = [new() { Key = "hid:3837:1015", Name = "3837:1015", Kind = DeviceKind.Other, Hardware = "3837:1015", Label = "G75", Color = "#AABBCC", Collapsed = false }];
         check("Device adoption: tri-mode dongle/cable/BT switching and unread USB upgrade preserve user choices",
             onCable?.Single() is { Key: "razer:1532:00C0", Hardware: "1532:00C0", Label: "Viper", Color: "#00FF88", Collapsed: false }
-            && onBt?.Single() is { Key: "bt:CCDD", Hardware: null, Read: true, Label: "Viper", Color: "#00FF88", Collapsed: false }
+            && onBt?.Single() is { Key: "bt:CCDD", Hardware: null, Label: "Viper", Color: "#00FF88", Collapsed: false }
             && backOnDongle?.Single() is { Key: "razer:1532:00C1", Hardware: "1532:00C1", Label: "Viper", Color: "#00FF88", Collapsed: false }
             && DeviceLists.Adopt(mchose, unreadChoices)?.Single() is { Key: "mchose:3837:1015", Name: "MCHOSE G75 Pro", Kind: DeviceKind.Keyboard, Hardware: "3837:1015", Label: "G75", Color: "#AABBCC", Collapsed: false });
 
-        // Non-adoption safety guards: never guess ambiguous identical models, never steal active/offline sibling, never erase USB Read = false via BT.
+        // Non-adoption safety guards: never guess ambiguous identical models, never steal active/offline sibling, never move a device turned off onto one that is read.
         IReadOnlyList<DeviceBattery> twoPads =
         [
             new("ps:1", "DualSense", DeviceKind.Controller, DeviceSource.Sony, 40) { Hardware = "054C:0CE6" },
@@ -199,12 +189,11 @@ static class DevicesPageTests
         ];
         IReadOnlyList<DeviceBattery> btSameName = [new("bt:1122", "MCHOSE G75 Pro", DeviceKind.Keyboard, DeviceSource.Bluetooth, 70) { Address = "1122" }];
         IReadOnlyList<DeviceBattery> usbSameHw = [new("mchose:3837:1015", "MCHOSE G75 Pro", DeviceKind.Keyboard, DeviceSource.Hid, null) { Hardware = "3837:1015" }];
-        List<DeviceChoice> readOffChoice = [new() { Key = "hid:3837:1015", Name = "MCHOSE G75 Pro", Kind = DeviceKind.Keyboard, Hardware = "3837:1015", Read = false, Label = "KB" }];
-        check("Device adoption guards: ambiguous models and sibling pads are never guessed, and USB Read = false is kept on USB and never erased by Bluetooth",
+        List<DeviceChoice> readOffChoice = [new() { Key = "hid:3837:1015", Name = "MCHOSE G75 Pro", Kind = DeviceKind.Keyboard, Hardware = "3837:1015", Collapsed = false, Expanded = false, Label = "KB" }];
+        check("Device adoption guards: ambiguous models and sibling pads are never guessed, and a device turned off keeps its own key",
             DeviceLists.Adopt(twoPads, oneOfflinePad) is null && DeviceLists.Adopt(onePad, twoOfflinePads) is null
             && DeviceLists.Adopt(twoPads, activePlusOffline) is null
-            && DeviceLists.Adopt(btSameName, readOffChoice) is null
-            && DeviceLists.Adopt(usbSameHw, readOffChoice)?.Single() is { Key: "mchose:3837:1015", Hardware: "3837:1015", Read: false, Label: "KB" });
+            && DeviceLists.Adopt(btSameName, readOffChoice) is null && DeviceLists.Adopt(usbSameHw, readOffChoice) is null);
     }
 
     private static void Strip(Action<string, bool> check)

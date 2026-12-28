@@ -43,6 +43,7 @@ public static class SettingsMigrations
         DriveBoxes(root);
         DriveFigures(root);
         SurfaceTransparencyApart(root);
+        DevicesWithoutReadSwitch(root);
         PlannerWeeksKept(root);
         IslandPartsShared(root);
         ExclusiveRuleGone(root);
@@ -311,6 +312,29 @@ public static class SettingsMigrations
         var profiles = (root[nameof(DeckSettings.Profiles)] as JsonArray ?? []).OfType<JsonObject>().Select(profile => profile[nameof(DeckProfile.Values)]).OfType<JsonObject>();
         foreach (var values in profiles.Prepend(root))
             Split(values, "SurfaceTransparency", nameof(DeckSettings.CompactSurfaceTransparency), nameof(DeckSettings.ExpandedSurfaceTransparency));
+    }
+
+    // Whether a device is read had a switch of its own (Read), which every device of its vendor and product took; a device is now not read
+    // when it shows nowhere (DeviceChoice.Off). One turned off keeps that: it and the others of its vendor and product show nowhere.
+    // Earbuds kept their address in place of a vendor and product. Not a step: it changed while the builds count as 1.4.4. It runs on
+    // any file or profile that still has the old member, which no later version writes.
+    private static void DevicesWithoutReadSwitch(JsonObject root)
+    {
+        const string read = "Read", hardware = nameof(DeviceChoice.Hardware);
+        static string? Of(JsonObject device) => device[hardware] is NodeValue value && value.TryGetValue(out string? text) && text is { Length: > 0 } ? text : null;
+        var profiles = (root[nameof(DeckSettings.Profiles)] as JsonArray ?? []).OfType<JsonObject>().Select(profile => profile[nameof(DeckProfile.Values)]).OfType<JsonObject>();
+        foreach (var values in profiles.Prepend(root))
+        {
+            var devices = (values[nameof(DeckSettings.DeviceChoices)] as JsonArray ?? []).OfType<JsonObject>().Where(device => device.ContainsKey(read)).ToList();
+            var off = devices.Where(device => !Flag(device, read)).ToList();
+            var models = off.Select(Of).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var device in devices)
+            {
+                if (off.Contains(device) || Of(device) is { } model && models.Contains(model)) { device[nameof(DeviceChoice.Collapsed)] = false; device[nameof(DeviceChoice.Expanded)] = false; }
+                if (Of(device)?.StartsWith("BT:", StringComparison.Ordinal) == true) device.Remove(hardware);
+                device.Remove(read);
+            }
+        }
     }
 
     // A new user's weeks and calendar follow the country of the time zone; whoever used the planner before that keeps the Gregorian month,

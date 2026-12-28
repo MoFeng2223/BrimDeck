@@ -23,6 +23,38 @@ internal interface IDeviceSource : IDisposable
     void ReadNow(bool woke);
     // Whether it has listed what is connected since it started (an empty list then means none).
     bool Listed { get; }
+    // Reads one device now, as the user asked (DeviceBatteries.Read), whatever its intervals and its use, found out about afresh, and
+    // no other device; done once what it gave is reported, whatever that is. Asked while the source reads anyway, it follows that
+    // read, so the device is never sent two requests at once. behind: the sources' own entries of the device. end: called off, it
+    // sends nothing more.
+    Task ReadOne(DeviceBattery device, IReadOnlyList<DeviceBattery> behind, CancellationToken end);
+    // Looks again for what is connected and reads what is not read yet, as the user asked; done once that is reported.
+    Task Find(CancellationToken end) { ReadNow(woke: true); return Task.CompletedTask; }
+}
+
+// What the user asked a source for while it reads: the next read answers it.
+internal sealed class WaitingReads
+{
+    private readonly List<(TaskCompletionSource Done, CancellationToken End, CancellationTokenRegistration Off)> _waiting = [];
+    // One called off while it waits is over at once, and no reason to read; once taken, it is over when its read is.
+    public bool Any => _waiting.Any(each => !each.End.IsCancellationRequested);
+    public Task Add(CancellationToken end)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _waiting.RemoveAll(each => each.End.IsCancellationRequested);
+        _waiting.Add((done, end, end.Register(() => done.TrySetResult())));
+        return done.Task;
+    }
+    // Those the read that starts now answers.
+    public List<(TaskCompletionSource Done, CancellationToken End)> Take() 
+    {
+        foreach (var each in _waiting) each.Off.Dispose();
+        List<(TaskCompletionSource, CancellationToken)> taken = [.. _waiting.Where(each => !each.Done.Task.IsCompleted).Select(each => (each.Done, each.End))];
+        _waiting.Clear();
+        return taken;
+    }
+    public static void Done(List<(TaskCompletionSource Done, CancellationToken End)> taken) { foreach (var (done, _) in taken) done.TrySetResult(); }
+    public void EndAll() => Done(Take());
 }
 
 // The batteries of the connected wireless devices, from every source, merged (DeviceRoster). It runs only as far as the demand
@@ -43,6 +75,7 @@ internal sealed class DeviceBatteries : IDisposable
     public DeviceBatteries(Dispatcher dispatcher)
     {
         _dispatcher = dispatcher;
+        _reads = new DeviceReadRuns(() => { if (!_disposed) Changed?.Invoke(); });
         _idle = new DispatcherTimer(DispatcherPriority.Background, dispatcher) { Interval = TimeSpan.FromSeconds(2) };
         _idle.Tick += (_, _) => Idle();
         SystemEvents.PowerModeChanged += PowerModeChanged;
@@ -72,7 +105,12 @@ internal sealed class DeviceBatteries : IDisposable
     {
         if (_disposed || _running == DeviceDemand.None) return;
         bool changed = _roster.Set(source, devices);
-        if (source == DeviceSource.Bluetooth) { _apple.Consider(_roster.Of(DeviceSource.Bluetooth)); _buds.Consider(_roster.Of(DeviceSource.Bluetooth)); _link.Consider(_roster.Of(DeviceSource.Bluetooth)); _encoDeck.Consider(_roster.Of(DeviceSource.Bluetooth)); }
+        if (source == DeviceSource.Bluetooth)
+        {
+            // Earbuds turned off are not listened for either.
+            var read = devices.Where(device => !device.Off).ToList();
+            _apple.Consider(read); _buds.Consider(read); _link.Consider(devices); _encoDeck.Consider(read);
+        }
         if (changed) { Show(); Changed?.Invoke(); }
     }
 
@@ -85,6 +123,8 @@ internal sealed class DeviceBatteries : IDisposable
     private void Show() => Showing = Settled || _running == DeviceDemand.None ? _roster.All : DeviceRoster.WithEarlier(_roster.All, _earlier);
     // Whether the sources have run long enough to have listed what is connected (the page says "no devices" only then).
     public bool Settled { get; private set; }
+    // Whether every source has: only then is a device not found one that is not connected.
+    public bool Searched { get; private set; }
     public DeviceDemand Demand => _running;
     // Raised on the UI thread when the list or any reading changes.
     public event Action? Changed;
@@ -100,6 +140,44 @@ internal sealed class DeviceBatteries : IDisposable
         if (demand < _running) { if (!_linger.IsEnabled) _linger.Start(); return; }
         _linger.Stop();
         Run(demand);
+    }
+
+    // A device's reading was turned off or on (DeviceReadSwitches): a read of one turned off is called off, and the list says so at once.
+    public void Switched()
+    {
+        foreach (var key in DeviceReadSwitches.OffKeys) _reads?.End(key);
+        if (_running != DeviceDemand.Watch) return;
+        if (_roster.Merge()) { Show(); _dispatcher.BeginInvoke(() => { if (!_disposed) Changed?.Invoke(); }); }
+        Refresh();
+    }
+
+    // ----- What the user asks for (the settings) -----
+
+    private readonly DeviceReadRuns? _reads;
+    private const string Everything = "";
+    // Whether the device is being read as the user asked, and whether what is connected is being looked for.
+    public bool Reading(string key) => _reads?.Running(key) == true;
+    public bool Finding => _running != DeviceDemand.None && !Settled || Reading(Everything);
+
+    // Reads one device now, found out about afresh. Nothing for one turned off or already being read.
+    public void Read(string key)
+    {
+        if (_disposed || _running != DeviceDemand.Watch || All.FirstOrDefault(device => device.Key == key) is not { Off: false } device) return;
+        var behind = _roster.Behind(key);
+        // One source after another: two of them may reach the same device (a pair of earbuds' level service and control channel).
+        Ask(key, async end => { foreach (var source in _sources) if (!end.IsCancellationRequested) await source.ReadOne(device, behind, end); });
+    }
+    // Looks for the devices again. What is read already keeps its reading and its read; a search for a read that ran out is made once more.
+    public void FindAgain()
+    {
+        if (_disposed || _running != DeviceDemand.Watch || Finding) return;
+        DeviceReadStore.Book.Again(Environment.TickCount64, woke: true);
+        Ask(Everything, end => Task.WhenAll(_sources.Select(source => source.Find(end))));
+    }
+    private async void Ask(string key, Func<CancellationToken, Task> read)
+    {
+        try { await _reads!.Run(key, read); }
+        catch (Exception ex) { NoticeCenter.Log(ex); }
     }
 
     public void Refresh() { if (_running == DeviceDemand.Watch) foreach (var source in _sources) source.Refresh(); }
@@ -159,9 +237,10 @@ internal sealed class DeviceBatteries : IDisposable
         if (demand == DeviceDemand.Watch) { _idle.Start(); DeviceUse.Start(); } else { _idle.Stop(); DeviceUse.Stop(); }
         if (demand == DeviceDemand.None)
         {
+            _reads!.EndAll();
             foreach (var source in _sources) source.Stop();
             _earlier = [.. Showing.Where(device => device.Lowest is not null)];
-            _roster.Clear(); Settled = false; _settle?.Stop();
+            _roster.Clear(); Settled = Searched = false; _settle?.Stop();
             Show();
             Changed?.Invoke();
             return;
@@ -176,8 +255,9 @@ internal sealed class DeviceBatteries : IDisposable
         foreach (var source in _sources) source.Start(demand);
         if (was == DeviceDemand.None)
         {
-            // Enumerating takes a moment; until every source has listed what is connected (or ten seconds have passed, should one
-            // hang), an empty list means "not read yet", not "no devices".
+            // Enumerating takes a moment; until every source has listed what is connected (or ten seconds have passed, should one be
+            // slow), an empty list means "not read yet", not "no devices". A device remembered is said to be away only once all have
+            // (Searched), or after a minute, should one hang.
             _settleStarted = DateTime.UtcNow;
             _settle ??= new DispatcherTimer(DispatcherPriority.Background, _dispatcher) { Interval = TimeSpan.FromMilliseconds(250) };
             _settle.Tick -= Settle; _settle.Tick += Settle; _settle.Start();
@@ -186,16 +266,18 @@ internal sealed class DeviceBatteries : IDisposable
     private DateTime _settleStarted;
     private void Settle(object? sender, EventArgs e)
     {
-        if (_running == DeviceDemand.None || Settled) { _settle?.Stop(); return; }
-        if (!_sources.All(source => source.Listed) && DateTime.UtcNow - _settleStarted < TimeSpan.FromSeconds(10)) return;
-        _settle?.Stop();
-        Settled = true; _earlier = []; Show(); Changed?.Invoke();
+        if (_running == DeviceDemand.None || Searched) { _settle?.Stop(); return; }
+        var since = DateTime.UtcNow - _settleStarted; bool listed = _sources.All(source => source.Listed);
+        bool settles = !Settled && (listed || since >= TimeSpan.FromSeconds(10)), searched = listed || since >= TimeSpan.FromMinutes(1);
+        if (searched) { _settle?.Stop(); Searched = true; }
+        if (settles) { Settled = true; _earlier = []; Show(); }
+        if (settles || searched) Changed?.Invoke();
     }
 
     public void Dispose()
     {
         if (_disposed) return;
-        _disposed = true; _linger.Stop(); _settle?.Stop(); _idle.Stop(); DeviceUse.Stop();
+        _disposed = true; _reads!.EndAll(); _linger.Stop(); _settle?.Stop(); _idle.Stop(); DeviceUse.Stop();
         SystemEvents.PowerModeChanged -= PowerModeChanged;
         foreach (var source in _sources) { try { source.Dispose(); } catch { } }
     }

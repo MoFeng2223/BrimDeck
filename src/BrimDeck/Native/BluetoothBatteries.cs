@@ -75,12 +75,34 @@ internal sealed class BluetoothBatteries(Dispatcher dispatcher, Action<DeviceSou
         _followUps.Clear();
         foreach (var gatt in _gatt.Values) gatt.Dispose();
         _gatt.Clear(); _endpoints.Clear(); _nodes.Clear(); _nodesListed = false; _listed = 0; _readingAll = false; _pendingForceAll = _pendingAtOnce = false; _disconnectedReadAt = 0;
+        DeviceReadSwitches.Bluetooth = null;
         report(DeviceSource.Bluetooth, []); report(DeviceSource.Gatt, []);
     }
 
     // The page opened: Windows' levels at once, the GATT ones that send no notices as their minute allows.
-    public void Refresh() => ReadAll(force: false);
+    public void Refresh() { Publish(); ReadAll(force: false); }
     public void ReadNow(bool woke) => ReadAll(force: true, atOnce: woke);
+    // One device: its own battery service asked (GattBattery.ReadNow), then what Windows keeps for it read again, which reaches no
+    // device.
+    public async Task ReadOne(DeviceBattery device, IReadOnlyList<DeviceBattery> behind, CancellationToken end)
+    {
+        if (_demand != DeviceDemand.Watch || device.Address is not { } address) return;
+        int generation = _generation;
+        if (_gatt.TryGetValue(address, out var reader)) await reader.ReadNow(end);
+        if (generation != _generation || end.IsCancellationRequested) return;
+        var ids = _endpoints.Values.Where(endpoint => endpoint.Address == address).Select(endpoint => endpoint.Id).ToList();
+        var endpoints = await Task.Run(async () =>
+        {
+            var read = new List<(string Id, Dictionary<string, object?> Props)>();
+            foreach (var id in ids)
+                try { read.Add((id, Copy((await DeviceInformation.CreateFromIdAsync(id, EndpointProperties, DeviceInformationKind.AssociationEndpoint)).Properties))); }
+                catch { }
+            return read;
+        });
+        if (generation != _generation) return;
+        foreach (var (id, props) in endpoints) Update(id, props);
+        await RereadAddressNodes(address, generation);
+    }
 
     // Windows' own levels for the connected devices (a property read from its cache, about half a millisecond each), and the
     // GATT values whose devices send no notices, once a minute or (force) now. Connected endpoints are read every tick, while
@@ -158,18 +180,18 @@ internal sealed class BluetoothBatteries(Dispatcher dispatcher, Action<DeviceSou
                 }
                 if (changed) Publish();
                 if (reconnected is not null)
-                    foreach (var address in reconnected) { RereadAddressNodes(address, generation); ScheduleNodeFollowUp(address, generation); }
+                    foreach (var address in reconnected) { _ = RereadAddressNodes(address, generation); ScheduleNodeFollowUp(address, generation); }
                 if (_pendingForceAll) { _pendingForceAll = false; bool atOnce = _pendingAtOnce; _pendingAtOnce = false; ReadAll(force: true, atOnce); }
             });
         });
     }
-    private void RereadAddressNodes(string address, int generation)
+    private Task RereadAddressNodes(string address, int generation)
     {
         var nodeIds = new List<string>();
         foreach (var node in _nodes)
             if (node.Value.Address == address && ShouldRereadNode(node)) nodeIds.Add(node.Key);
-        if (nodeIds.Count == 0) return;
-        _ = Task.Run(async () =>
+        if (nodeIds.Count == 0) return Task.CompletedTask;
+        return Task.Run(async () =>
         {
             var nodeProps = new List<(string Id, Dictionary<string, object?> Props)>(nodeIds.Count);
             foreach (var id in nodeIds)
@@ -178,7 +200,7 @@ internal sealed class BluetoothBatteries(Dispatcher dispatcher, Action<DeviceSou
                 catch { }
             }
             if (nodeProps.Count == 0) return;
-            _ = dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+            await dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
             {
                 if (generation != _generation) return;
                 bool changed = false;
@@ -197,7 +219,7 @@ internal sealed class BluetoothBatteries(Dispatcher dispatcher, Action<DeviceSou
             timer.Stop();
             _followUps.Remove(timer);
             if (generation != _generation || _demand != DeviceDemand.Watch) return;
-            RereadAddressNodes(address, generation);
+            _ = RereadAddressNodes(address, generation);
             if (_gatt.TryGetValue(address, out var reader)) reader.Poll(force: true, atOnce: true);
         };
         timer.Start();
@@ -256,7 +278,7 @@ internal sealed class BluetoothBatteries(Dispatcher dispatcher, Action<DeviceSou
             Publish();
             if (newlyConnected is not null)
             {
-                RereadAddressNodes(newlyConnected, _generation);
+                _ = RereadAddressNodes(newlyConnected, _generation);
                 ScheduleNodeFollowUp(newlyConnected, _generation);
             }
         }
@@ -287,6 +309,7 @@ internal sealed class BluetoothBatteries(Dispatcher dispatcher, Action<DeviceSou
         var plain = new List<DeviceBattery>();
         var gatt = new List<DeviceBattery>();
         var wanted = new HashSet<string>();
+        DeviceReadSwitches.Bluetooth = _demand == DeviceDemand.Watch ? _endpoints.Values.Where(endpoint => endpoint.Connected).Select(endpoint => endpoint.Address).OfType<string>().ToHashSet(StringComparer.Ordinal) : null;
         foreach (var endpoint in _endpoints.Values)
         {
             if (!endpoint.Connected) continue;
@@ -296,6 +319,11 @@ internal sealed class BluetoothBatteries(Dispatcher dispatcher, Action<DeviceSou
                 LinkConnected(address, lowEnergy: false), LinkConnected(address, lowEnergy: true));
             string? hardware = _nodes.Where(node => node.Value.Address == address).Select(node => Devices.HardwareIn(node.Key)).FirstOrDefault(found => found is not null);
             var kind = Devices.Kind(endpoint.Category, endpoint.Appearance, endpoint.Name);
+            var bare = new DeviceBattery("bt:" + address, endpoint.Name, kind, DeviceSource.Bluetooth, null) { Address = address, Hardware = hardware };
+            // Turned off, its battery service is let go of and not opened; it stays listed.
+            if (DeviceReadSwitches.Off(DeviceLink.Of(bare)) is not null) { plain.Add(bare with { Off = true }); continue; }
+            // Connected without a level (yet), a device the settings remember is listed there all the same.
+            void Quiet() { if (DeviceReadSwitches.Devices.Any(known => known.Key == bare.Key)) plain.Add(bare with { Quiet = true }); }
             // A connected LE device is followed through its own battery service once the nodes are listed: its level where Windows
             // has none, and whether it charges where it tells.
             bool charging = false;
@@ -318,15 +346,14 @@ internal sealed class BluetoothBatteries(Dispatcher dispatcher, Action<DeviceSou
                         gatt.Add(new DeviceBattery("bt:" + address, endpoint.Name, kind, DeviceSource.Gatt, own.Percent) { Address = address, Hardware = hardware, Charging = charging, Accuracy = own.Accuracy });
                         continue;
                     }
-                    if (!reader.Done) continue;
+                    if (!reader.Done) { Quiet(); continue; }
                 }
             }
             // A peripheral that reports nothing shows as not available. Anything else (a phone, a computer, a display, a network
             // device) is listed only with a level: without one it is a line that says nothing. The settings can switch each off.
-            if (level is null && kind is DeviceKind.Other or DeviceKind.Phone) continue;
+            if (level is null && kind is DeviceKind.Other or DeviceKind.Phone) { Quiet(); continue; }
             var shown = level is { } l ? Razer.Level(hardware, Devices.Clamp(l)) : new BatteryRead(null);
-            plain.Add(new DeviceBattery("bt:" + address, endpoint.Name, kind, DeviceSource.Bluetooth, shown.Percent)
-            { Address = address, Hardware = hardware, Charging = charging, Accuracy = shown.Accuracy });
+            plain.Add(bare with { Percent = shown.Percent, Charging = charging, Accuracy = shown.Accuracy });
         }
         foreach (var gone in _gatt.Keys.Where(address => !wanted.Contains(address)).ToList()) { _gatt[gone].Dispose(); _gatt.Remove(gone); }
         report(DeviceSource.Bluetooth, plain);
@@ -356,8 +383,19 @@ internal sealed class BluetoothBatteries(Dispatcher dispatcher, Action<DeviceSou
         private BluetoothLEDevice? _device;
         private GattDeviceService? _service;
         private GattCharacteristic? _level, _status;
-        private bool _levelNotifies, _statusNotifies, _busy, _disposed, _sawDisconnect, _reopen;
+        private bool _levelNotifies, _statusNotifies, _disposed, _sawDisconnect, _reopen;
+        // Set and cleared on the UI thread around what is asked of the device; Idle is done once nothing is.
+        private bool _asking;
+        private TaskCompletionSource? _idle;
+        private bool _busy
+        {
+            get => _asking;
+            set { _asking = value; if (!value) { _idle?.TrySetResult(); _idle = null; } }
+        }
+        private Task Idle() => _asking ? (_idle ??= new(TaskCreationOptions.RunContinuationsAsynchronously)).Task : Task.CompletedTask;
         private long _readAt;
+        // Whether the last read gave the level.
+        private bool _got;
         private int _retries;
         private DispatcherTimer? _retry;
         public string EndpointId => endpointId;
@@ -368,7 +406,8 @@ internal sealed class BluetoothBatteries(Dispatcher dispatcher, Action<DeviceSou
         public DeviceKind Kind { get; set; } = DeviceKind.Other;
         private string Physical => DeviceUse.Bluetooth(address.ToString("X12"));
 
-        public async void Open()
+        // end: called off, what is open so far stays, and the timer reads it on.
+        public async void Open(CancellationToken end = default)
         {
             if (_busy || _disposed) return;
             _busy = true;
@@ -376,23 +415,23 @@ internal sealed class BluetoothBatteries(Dispatcher dispatcher, Action<DeviceSou
             try
             {
                 _device = await BluetoothLEDevice.FromIdAsync(endpointId) ?? await BluetoothLEDevice.FromBluetoothAddressAsync(address);
-                if (_device is not null && !_disposed)
+                if (_device is not null && !_disposed && !end.IsCancellationRequested)
                 {
                     _device.ConnectionStatusChanged += ConnectionChanged;
                     var services = await _device.GetGattServicesForUuidAsync(GattServiceUuids.Battery, BluetoothCacheMode.Cached);
                     if ((services.Status != GattCommunicationStatus.Success || services.Services.Count == 0)
-                        && !_disposed && _device.ConnectionStatus == BluetoothConnectionStatus.Connected)
+                        && !_disposed && !end.IsCancellationRequested && _device.ConnectionStatus == BluetoothConnectionStatus.Connected)
                     {
                         foreach (var old in services.Services) old.Dispose();
                         services = await _device.GetGattServicesForUuidAsync(GattServiceUuids.Battery, BluetoothCacheMode.Uncached);
                     }
-                    if (services.Status == GattCommunicationStatus.Success && services.Services.Count > 0)
+                    if (services.Status == GattCommunicationStatus.Success && services.Services.Count > 0 && !_disposed && !end.IsCancellationRequested)
                     {
                         _service = services.Services[0];
                         foreach (var other in services.Services.Skip(1)) other.Dispose();
                         var characteristics = await _service.GetCharacteristicsAsync(BluetoothCacheMode.Cached);
                         if (characteristics.Status != GattCommunicationStatus.Success
-                            && !_disposed && _device.ConnectionStatus == BluetoothConnectionStatus.Connected)
+                            && !_disposed && !end.IsCancellationRequested && _device.ConnectionStatus == BluetoothConnectionStatus.Connected)
                         {
                             characteristics = await _service.GetCharacteristicsAsync(BluetoothCacheMode.Uncached);
                         }
@@ -407,9 +446,9 @@ internal sealed class BluetoothBatteries(Dispatcher dispatcher, Action<DeviceSou
                         foreach (var old in services.Services) old.Dispose();
                     }
                 }
-                if (_level is not null && !_disposed) _levelNotifies = await Follow(_level);
-                if (_status is not null && !_disposed) _statusNotifies = await Follow(_status);
-                await Read(all: true);
+                if (_level is not null && !_disposed && !end.IsCancellationRequested) _levelNotifies = await Follow(_level);
+                if (_status is not null && !_disposed && !end.IsCancellationRequested) _statusNotifies = await Follow(_status);
+                await Read(all: true, end);
             }
             catch { }
             await dispatcher.InvokeAsync(() =>
@@ -418,7 +457,7 @@ internal sealed class BluetoothBatteries(Dispatcher dispatcher, Action<DeviceSou
                 if (_disposed) { Close(); return; }
                 if (_reopen) { _reopen = false; Close(); Done = false; _retries = 0; Open(); return; }
                 Done = true;
-                if (Level is null) ScheduleRetry();
+                if (!Found) ScheduleRetry();
                 changed();
             });
         }
@@ -439,9 +478,11 @@ internal sealed class BluetoothBatteries(Dispatcher dispatcher, Action<DeviceSou
             });
         }
 
+        // A level, and the service it is followed by: lost with a level read before, it is looked for again as before the first.
+        private bool Found => Level is not null && _level is not null;
         private void ScheduleRetry()
         {
-            if (_disposed || Level is not null || _retries >= RetryDelaysMs.Length || _retry?.IsEnabled == true) return;
+            if (_disposed || Found || _retries >= RetryDelaysMs.Length || _retry?.IsEnabled == true) return;
             _retry ??= new DispatcherTimer(DispatcherPriority.Background, dispatcher);
             _retry.Tick -= RetryTick; _retry.Tick += RetryTick;
             _retry.Interval = TimeSpan.FromMilliseconds(RetryDelaysMs[_retries++]);
@@ -450,7 +491,7 @@ internal sealed class BluetoothBatteries(Dispatcher dispatcher, Action<DeviceSou
         private void RetryTick(object? sender, EventArgs e)
         {
             _retry?.Stop();
-            if (_disposed || Level is not null) return;
+            if (_disposed || Found) return;
             PollAsync(force: false, retry: true);
         }
 
@@ -477,6 +518,19 @@ internal sealed class BluetoothBatteries(Dispatcher dispatcher, Action<DeviceSou
         // The values whose devices send no notices, once a minute or (force) now; a keyboard or mouse only when it has been used
         // since its last read, or (atOnce) whatever its use.
         public void Poll(bool force, bool atOnce = false) => PollAsync(force, retry: false, atOnce);
+        // The user asked for the device: its values are read now, those it sends notices of too, whatever its use; where that gives no
+        // level its service is looked for afresh, the last level standing meanwhile. After what is under way.
+        public async Task ReadNow(CancellationToken end)
+        {
+            while (_busy && !_disposed) await Idle();
+            if (_disposed || end.IsCancellationRequested) return;
+            if (DeviceUses.Of(Kind) is not null) DeviceUse.Asked(Physical, InputFrom.Any, "gatt");
+            _retry?.Stop(); _retries = 0;
+            if (_level is not null) await Ask(all: true, end);
+            if (_got || _disposed || _busy || end.IsCancellationRequested) return;
+            Close(); Open(end);
+            while (_busy && !_disposed) await Idle();
+        }
         private async void PollAsync(bool force, bool retry, bool atOnce = false)
         {
             if (!Done || _busy || _disposed) return;
@@ -501,24 +555,30 @@ internal sealed class BluetoothBatteries(Dispatcher dispatcher, Action<DeviceSou
                 if (atOnce || retry) DeviceUse.Asked(Physical, InputFrom.Any, "gatt");
                 else if (!DeviceUse.Due(Physical, InputFrom.Any, "gatt")) return;
             }
+            await Ask(all: false);
+        }
+        // end: called off, nothing more is asked, and what comes after is passed over.
+        private async Task Ask(bool all, CancellationToken end = default)
+        {
             _busy = true;
-            try { await Read(all: false); } catch { }
+            try { await Read(all, end); } catch { }
             _busy = false;
             if (_disposed) Close();
             else if (_reopen) { _reopen = false; Close(); Done = false; _retries = 0; Open(); }
             else if (Level is null) ScheduleRetry();
         }
 
-        private async Task Read(bool all)
+        private async Task Read(bool all, CancellationToken end = default)
         {
-            _readAt = Environment.TickCount64;
+            _readAt = Environment.TickCount64; _got = false;
             foreach (var (characteristic, need, level) in new[] { (_level, all || !_levelNotifies || Level is null, true), (_status, all || !_statusNotifies, false) })
             {
-                if (characteristic is null || !need || _disposed) continue;
+                if (characteristic is null || !need || _disposed || end.IsCancellationRequested) continue;
                 var result = await characteristic.ReadValueAsync(BluetoothCacheMode.Uncached);
+                if (end.IsCancellationRequested) return;
                 if (result.Status == GattCommunicationStatus.Success && result.Value is { } value)
                 {
-                    var bytes = value.ToArray();
+                    var bytes = value.ToArray(); _got |= level && bytes.Length > 0;
                     await dispatcher.InvokeAsync(() => Take(level, bytes));
                 }
             }

@@ -1,7 +1,7 @@
 using BrimDeck.Core;
 
 // Which read a device is asked (DeviceReadBook): the kept read alone, a limited search otherwise, a check after many misses,
-// reads that went wrong never again, and all of it kept across runs and versions. Then the switches, the read runner's pieces
+// reads that went wrong never again, and all of it kept across runs and versions. Then a read the user asks for, the read runner's pieces
 // and the rules that keep one device one entry.
 static class DeviceReadTests
 {
@@ -138,40 +138,35 @@ static class DeviceReadTests
         check("Device reads: the book never holds more than its limit, the oldest found let go first",
             DeviceReadBook.Parse(full.Serialize()).Entry("1234:0000") is null && full.Entry($"1234:{DeviceReadBook.MaximumEntries + 39:X4}") is not null);
 
-        Switches(check);
+        Afresh(check);
         Exchange(check);
         Merges(check);
     }
 
-    private static void Switches(Action<string, bool> check)
+    // A read the user asks for searches a device afresh (Take); where it gives no level the read it was known by stands again (End).
+    private static void Afresh(Action<string, bool> check)
     {
-        var choices = new List<DeviceChoice>
-        {
-            new() { Key = "compx:3554:F5DF", Name = "VXE R1", Kind = DeviceKind.Mouse, Hardware = "3554:F5DF", Read = false },
-            new() { Key = "hid:3554:F5DF", Name = "Receiver", Hardware = "3554:F5DF", Read = false },
-            new() { Key = "b", Hardware = "046D:C548" }, new() { Key = "c", Read = false }
-        };
-        DeviceReadSwitches.Use(choices);
-        bool off = DeviceReadSwitches.IsOff("3554:F5DF") && !DeviceReadSwitches.IsOff("046D:C548") && !DeviceReadSwitches.IsOff("3837:100B");
-        var remembered = DeviceReadSwitches.Remembered("3554:F5DF");
-        var set = DeviceReadSwitches.Off;
-        DeviceReadSwitches.Use([.. choices.Select(choice => { var copy = choice.Copy(); copy.Name = "renamed"; return copy; })]);
-        bool kept = ReferenceEquals(set, DeviceReadSwitches.Off) && DeviceReadSwitches.Remembered("3554:F5DF")?.Name == "renamed";
-        DeviceReadSwitches.Use([]);
-        off &= kept && !ReferenceEquals(set, DeviceReadSwitches.Off);
-        check("Device reads: the devices the user turned off, by their hardware, each remembered under the key it was read under",
-            off && DeviceLists.ReadOff(choices).SequenceEqual(["3554:F5DF"]) && !DeviceReadSwitches.IsOff("3554:F5DF")
-            && remembered is { Key: "compx:3554:F5DF", Name: "VXE R1", Kind: DeviceKind.Mouse });
-        DeviceLists.SetRead(choices, "3554:f5df", true);
-        check("Device reads: the switch is the hardware's, every key of it turned on together",
-            choices.Where(choice => choice.Hardware == "3554:F5DF").All(choice => choice.Read) && !choices[3].Read);
-
-        var listed = new List<DeviceChoice> { new() { Key = "bt:AABBCCDDEEFF", Hardware = "046D:B023", Read = false }, new() { Key = "razer:1532:00B7", Hardware = "1532:00B7" } };
-        var now = DeviceLists.Remember([new DeviceBattery("bt:AABBCCDDEEFF", "MX Master 3", DeviceKind.Mouse, DeviceSource.Gatt, 80) { Hardware = "046D:B023" },
-            new DeviceBattery("razer:1532:00B7", "Razer DeathAdder V3 Pro", DeviceKind.Mouse, DeviceSource.Razer, 70) { Hardware = "1532:00B7" }], listed);
-        check("Device reads: only the readers the switch stops give a choice its hardware (Windows' Bluetooth levels have no switch)",
-            DeviceLists.Find(now, "bt:AABBCCDDEEFF") is { Hardware: null, Read: true } && DeviceLists.Find(now, "razer:1532:00B7")?.Hardware == "1532:00B7"
-            && DeviceLists.ReadSwitchable(DeviceSource.Logitech) && !DeviceLists.ReadSwitchable(DeviceSource.Gaming) && !DeviceLists.ReadSwitchable(DeviceSource.Gatt));
+        const string device = "3434:D060", place = "FFC1:0001:1:2";
+        string[] ways = ["one", "two", "three"];
+        var at = DateTimeOffset.Parse("2026-11-14T12:00:00+08:00");
+        static DeviceReadBook Known() => DeviceReadBook.Parse($$"""[{"Device":"{{device}}","Way":"two","Collection":"{{place}}","Bad":["one"],"Stopped":true}]""");
+        var book = Known();
+        var before = book.Take(device);
+        bool searched = book.Plan(device, place, ways, 0, false) is { Kind: DeviceReadBook.Kind.Probe, Kept: null } plan && plan.Ways.SequenceEqual(ways);
+        book.Silent(device, place, DeviceReadBook.Kind.Probe, 0);
+        book.End(device, before, read: false);
+        check("Device read now: every read is tried, what went wrong before too, and the known read stands again where none answers",
+            searched && book.Entry(device) is { Way: "two", Collection: place, Stopped: false, Bad.Count: 0 } && book.Plan(device, place, ways, 1, true) is { Kind: DeviceReadBook.Kind.Kept, Kept: "two" });
+        book = Known(); before = book.Take(device);
+        book.Answered(device, place, "three", at); book.End(device, before, read: true);
+        bool replaced = book.Entry(device)?.Way == "three";
+        book = Known(); before = book.Take(device);
+        book.Harmed(device, "two"); book.End(device, before, read: false);
+        check("Device read now: a read that gives a level replaces the known one, and one that goes wrong meanwhile does not come back",
+            replaced && book.Entry(device) is { Way: null, Stopped: false } harmed && harmed.Bad.SequenceEqual(["two"]));
+        book = Known(); before = book.Take(device);
+        bool deleted = book.Entry(device) is null; book.PutBack(before!);
+        check("Device record: deleted with its read, both as they were with the undo", deleted && book.Entry(device) is { Way: "two", Stopped: true } back && back.Bad.SequenceEqual(["one"]));
     }
 
     // WayTransport.OutputGetInput's exchange against a receiver that hands out what it holds one report per fetch and then

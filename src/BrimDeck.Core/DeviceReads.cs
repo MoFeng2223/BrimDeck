@@ -25,7 +25,8 @@ public sealed class DeviceReadEntry
 //   made again until the kept read answers again or the device arrives anew, so a device asleep for days is not asked every
 //   read it might take over and over. A read the entry names that this version no longer has counts as no entry.
 // - A read that went wrong on the device (Harmed) is never sent to it again; after HarmToStop of them the device is not read.
-// - The user can turn a device's reading off (DeviceReadSwitches) and on again, which clears what went wrong (Resume).
+// - The user can turn a device's reading off (DeviceReadSwitches) and on again, which clears what went wrong (Resume), or ask for
+//   one read now, which searches its reads afresh (Take, End).
 // Times are Environment.TickCount64 values for the waits, wall-clock values for what is kept.
 public sealed class DeviceReadBook
 {
@@ -197,6 +198,46 @@ public sealed class DeviceReadBook
         Arrived(device);
     }
 
+    // All that is kept of the device, taken away and given back: its reads are searched as a new device's. For a device whose record
+    // the user deletes (PutBack undoes it), and for one the user asks to read now (End).
+    public DeviceReadEntry? Take(string device)
+    {
+        lock (_gate)
+        {
+            Arrived(device);
+            if (!_entries.Remove(device, out var entry)) return null;
+            Dirty = true;
+            return entry;
+        }
+    }
+    // What was found out since stands: the read found, and what went wrong.
+    public void PutBack(DeviceReadEntry entry)
+    {
+        lock (_gate)
+        {
+            if (_entries.TryGetValue(entry.Device, out var now))
+            {
+                if (now.Way is { } way) (entry.Way, entry.Collection, entry.Found) = (way, now.Collection, now.Found);
+                entry.Bad = [.. entry.Bad.Union(now.Bad)]; entry.Stopped |= now.Stopped || entry.Bad.Count >= HarmToStop;
+                if (entry.Way is { } kept && entry.Bad.Contains(kept)) (entry.Way, entry.Collection, entry.Found) = (null, null, null);
+            }
+            _entries[entry.Device] = entry; Dirty = true;
+        }
+    }
+    // The search the user asked for is over. read: whether it gave a level. Where none did, or none of these reads, the read the
+    // device was known by stands again, unless it went wrong meanwhile; what had gone wrong before stays forgotten.
+    public void End(string device, DeviceReadEntry? before, bool read)
+    {
+        lock (_gate)
+        {
+            _entries.TryGetValue(device, out var now);
+            if (before?.Way is not { } way || read && now?.Way is not null || now?.Bad.Contains(way) == true || now?.Stopped == true) return;
+            now ??= EntryOf(device);
+            now.Way = way; now.Collection = before.Collection; now.Found = before.Found;
+            Dirty = true;
+        }
+    }
+
     private Run RunOf(string device, string collection)
     {
         string key = device + "|" + collection;
@@ -214,41 +255,5 @@ public sealed class DeviceReadBook
             _entries[device] = entry = new DeviceReadEntry { Device = device };
         }
         return entry;
-    }
-}
-
-// The devices the user turned reading off for ("VVVV:PPPP"), set by the app from the settings, read by the device readers.
-// Known: every device the settings remember with its hardware (its key, name and kind), so a device turned off, or one that
-// gives no reading for a while, stays listed under the key it had while it was read rather than turning into a new device
-// (whose place, name and switches the user has not set) or disappearing. Off: those turned off.
-public static class DeviceReadSwitches
-{
-    public sealed record Known(string Key, string Name, DeviceKind Kind, string Hardware, bool Read);
-    private sealed record State(IReadOnlySet<string> Off, IReadOnlyList<Known> Devices);
-    private static volatile State _state = new(new HashSet<string>(StringComparer.OrdinalIgnoreCase), []);
-    public static IReadOnlySet<string> Off => _state.Off;
-    public static IReadOnlyList<Known> Devices => _state.Devices;
-    public static bool IsOff(string hardware) => _state.Off.Contains(hardware);
-    public static void Use(IEnumerable<DeviceChoice> choices)
-    {
-        var known = choices.Where(choice => !string.IsNullOrWhiteSpace(choice.Hardware))
-            .Select(choice => new Known(choice.Key, choice.Name.Length > 0 ? choice.Name : choice.Hardware!, choice.Kind, choice.Hardware!, choice.Read)).ToList();
-        var off = known.Where(device => !device.Read).Select(device => device.Hardware).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        // The same set while nothing was switched, so a reader can tell a switch by the set alone.
-        var was = _state.Off;
-        _state = new(was.Count == off.Count && was.SetEquals(off) ? was : off, known);
-    }
-    // The key a device of this hardware is remembered under: one it was read under before one the unread listing gave it
-    // ("hid:"); null when none is.
-    public static Known? Remembered(string hardware)
-    {
-        Known? any = null;
-        foreach (var device in _state.Devices)
-        {
-            if (!string.Equals(device.Hardware, hardware, StringComparison.OrdinalIgnoreCase)) continue;
-            if (!device.Key.StartsWith("hid:", StringComparison.Ordinal)) return device;
-            any ??= device;
-        }
-        return any;
     }
 }

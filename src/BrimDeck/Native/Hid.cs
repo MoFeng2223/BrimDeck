@@ -380,9 +380,36 @@ internal sealed class HidDevice : IDisposable
     private IntPtr _handle, _readOverlapped, _readBuffer;
     private bool _reading;
 
+    // Whether the thread's reads are to send this device nothing more (its reading turned off meanwhile, or called off), set by the
+    // threads that read (HidBatteries, CorsairReader). Asked before every report sent; the read then ends with an
+    // OperationCanceledException. The answer to a request already sent is still got, and the frames that end an exchange are
+    // still sent where it was begun (Ending).
+    [ThreadStatic] private static Func<HidInfo, bool>? _halted;
+    public static Func<HidInfo, bool>? Halted { set => _halted = value; }
+    public static bool IsHalted(HidInfo info) => _halted?.Invoke(info) == true;
+    public static void ThrowIfHalted(HidInfo info) { if (IsHalted(info)) throw new OperationCanceledException("The device is not to be read any more."); }
+    // How many requests the thread has sent.
+    [ThreadStatic] internal static int Sent;
+    // Before a request to the device that goes another way than its reports (UsbSerial).
+    public static void Send(HidInfo info) { ThrowIfHalted(info); Sent++; }
+    // As Halted, for one of the devices behind a receiver.
+    public Func<bool>? Stops { get; init; }
+    private readonly HidInfo _info;
+    // Whether a request was sent since it was opened.
+    public bool Begun { get; private set; }
+    public bool Ending { get; set; }
+    private void Sending()
+    {
+        if (!Ending) { ThrowIfHalted(_info); if (Stops?.Invoke() == true) throw new OperationCanceledException("The device is not to be read any more."); }
+        Begun = true; Sent++;
+    }
+    // The answer to what was written is got whatever; one got without asking first is a request itself.
+    private bool _written;
+    private void Getting() { if (!_written) Sending(); }
+
     public HidDevice(HidInfo info, bool readWrite = true)
     {
-        Path = info.Path;
+        Path = info.Path; _info = info;
         _handle = Hid.CreateFile(info.Path, readWrite ? Hid.GENERIC_READ | Hid.GENERIC_WRITE : 0, Hid.FILE_SHARE_READ | Hid.FILE_SHARE_WRITE, IntPtr.Zero, Hid.OPEN_EXISTING,
             Hid.FILE_FLAG_OVERLAPPED, IntPtr.Zero);
         if (_handle == Hid.Invalid) throw new Win32Exception(Marshal.GetLastWin32Error());
@@ -411,6 +438,7 @@ internal sealed class HidDevice : IDisposable
     // Writes an output report, data[0] its id, padded with zeros to the report's length.
     public void Write(byte[] data, int timeoutMs = 1000)
     {
+        Sending(); _written = true;
         var buffer = new byte[Math.Max(OutputLength, data.Length)];
         Array.Copy(data, buffer, data.Length);
         IntPtr overlapped = Hid.NewOverlapped(), memory = Marshal.AllocHGlobal(buffer.Length);
@@ -442,12 +470,14 @@ internal sealed class HidDevice : IDisposable
     // and throws TimeoutException.
     public byte[]? GetFeature(byte reportId, int length, int timeoutMs = 500)
     {
+        Getting();
         var buffer = new byte[Math.Max(length, 2)];
         buffer[0] = reportId;
         return Control(IOCTL_HID_GET_FEATURE, buffer, output: true, timeoutMs, out _) ? buffer : null;
     }
     public bool SetFeature(byte[] data, int timeoutMs = 500)
     {
+        Sending(); _written = true;
         var buffer = new byte[Math.Max(FeatureLength, data.Length)];
         Array.Copy(data, buffer, data.Length);
         return Control(IOCTL_HID_SET_FEATURE, buffer, output: false, timeoutMs, out _);
@@ -456,6 +486,7 @@ internal sealed class HidDevice : IDisposable
     // the report it holds rather than by sending one (Rapoo's first generation).
     public byte[]? GetInput(byte reportId, int length, int timeoutMs = 500)
     {
+        Getting();
         var buffer = new byte[Math.Max(length, 2)];
         buffer[0] = reportId;
         return Control(IOCTL_HID_GET_INPUT_REPORT, buffer, output: true, timeoutMs, out _) ? buffer : null;
@@ -463,6 +494,7 @@ internal sealed class HidDevice : IDisposable
     private const uint IOCTL_HID_SET_FEATURE = 0xB0191, IOCTL_HID_GET_FEATURE = 0xB0192, IOCTL_HID_GET_INPUT_REPORT = 0xB01A2;
     public byte[]? GetBatteryReport(HidBatteryField field, HidInfo info, out int received)
     {
+        Getting();
         bool input = field.Type == BatteryReportType.Input;
         int length = input ? info.InputLength : info.FeatureLength;
         received = 0;

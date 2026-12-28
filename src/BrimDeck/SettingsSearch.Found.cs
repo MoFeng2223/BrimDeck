@@ -158,6 +158,6 @@ public sealed partial class SettingsWindow
     {
         foreach (var held in row.HeldNow!())
             if (!string.IsNullOrWhiteSpace(held.Name))
-                yield return new(held.Name, row.Page, FoundKind.Thing, place, () => Go(new(row.Page, Row: row.Id))) { Id = row.Id + "/" + (held.Id ?? held.Name), Words = held.Words, State = state };
+                yield return new(held.Name, row.Page, FoundKind.Thing, place, held.Go ?? (() => Go(new(row.Page, Row: row.Id)))) { Id = row.Id + "/" + (held.Id ?? held.Name), Words = held.Words, State = state };
     }
 }

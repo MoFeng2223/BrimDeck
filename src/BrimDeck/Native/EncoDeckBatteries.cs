@@ -33,12 +33,21 @@ internal sealed class EncoDeckBatteries(Dispatcher dispatcher, Action<DeviceSour
     {
         _demand = DeviceDemand.None;
         _poll?.Stop();
-        _found = false; Listed = false; _bluetooth.Clear();
+        _found = false; Listed = false; _bluetooth.Clear(); _waiting.EndAll();
         Publish(null);
     }
 
     public void Refresh() => Try();
     public void ReadNow(bool woke) => Try();
+    private readonly WaitingReads _waiting = new();
+    // The one device EncoDeck reads: EncoDeck is asked for its reading, once more after an ask under way.
+    public Task ReadOne(DeviceBattery device, IReadOnlyList<DeviceBattery> behind, CancellationToken end)
+    {
+        if (!behind.Any(entry => entry.Source == DeviceSource.EncoDeck)) return Task.CompletedTask;
+        var done = _waiting.Add(end);
+        Try();
+        return done;
+    }
 
     // The Bluetooth source's list: a device that connects (EncoDeck's headset among them) is the moment to look for EncoDeck.
     public void Consider(IReadOnlyList<DeviceBattery> bluetooth)
@@ -51,13 +60,15 @@ internal sealed class EncoDeckBatteries(Dispatcher dispatcher, Action<DeviceSour
 
     private async void Try()
     {
-        if (_disposed || _demand != DeviceDemand.Watch || _reading) return;
+        if (_disposed || _demand != DeviceDemand.Watch) { _waiting.EndAll(); return; }
+        if (_reading) return;
         _reading = true;
+        var asked = _waiting.Take();
         string? answer;
         try { answer = await Task.Run(ReadAsync); }
         catch { answer = null; }
         finally { _reading = false; }
-        if (_disposed || _demand != DeviceDemand.Watch) return;
+        if (_disposed || _demand != DeviceDemand.Watch) { WaitingReads.Done(asked); return; }
         Listed = true;
         _found = answer is not null;
         if (_found)
@@ -68,6 +79,8 @@ internal sealed class EncoDeckBatteries(Dispatcher dispatcher, Action<DeviceSour
         else _poll?.Stop();
         // An empty answer (see ReadAsync) keeps the reading there is until the next.
         if (answer is not "") Publish(answer is null ? null : EncoDeckBattery.Parse(answer));
+        WaitingReads.Done(asked);
+        if (_waiting.Any) Try();
     }
 
     private void Publish(DeviceBattery? device)

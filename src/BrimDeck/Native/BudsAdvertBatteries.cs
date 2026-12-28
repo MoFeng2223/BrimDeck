@@ -59,6 +59,21 @@ internal sealed class BudsAdvertBatteries(Dispatcher dispatcher, Action<DeviceSo
     public void Stop() { _demand = DeviceDemand.None; _targets = []; _heard.Clear(); Update(); }
     public void Refresh() { }
     public void ReadNow(bool woke) { }
+    // As AppleBatteries: only listened to, so the next advertisement counts at once, and a scan the stack ended starts again now.
+    public Task ReadOne(DeviceBattery device, IReadOnlyList<DeviceBattery> behind, CancellationToken end)
+    {
+        if (_targets.FirstOrDefault(target => target.Key == device.Key) is { } wanted)
+        {
+            bool restart = false;
+            foreach (var scan in _scans.Where(scan => scan.Shape.Brand == BudsAdvert.Brand(wanted.Name)))
+            {
+                lock (scan.Last) scan.Last.Clear();
+                if (scan.Watcher is null) { scan.Retry?.Stop(); scan.BackOff = FirstRetry; restart = true; }
+            }
+            if (restart) Update();
+        }
+        return Task.CompletedTask;
+    }
     public void Dispose() => Stop();
 
     // Every list the Bluetooth source reports (connected devices only, unmerged): which brands' earbuds are connected.

@@ -9,7 +9,7 @@ using Windows.Storage.Streams;
 namespace BrimDeck.Native;
 
 // Earbuds read over their maker's control channel (BudsLinks): each bud's and the case's charge where neither Windows nor an
-// advertisement gives it. For a connected headset or earbuds that a protocol claims by name, whose read switch is on, the
+// advertisement gives it. For a connected headset or earbuds that a protocol claims by name, whose reading is not turned off, the
 // service records Windows keeps for it are looked up (from its cache; once asked of the device if the cache lists none), the
 // first protocol whose service is listed is opened over RFCOMM, its session runs until it has the levels or its time is up, and
 // the channel is closed again. A device is read when it connects, when the computer wakes or the user comes back, and on
@@ -36,7 +36,11 @@ internal sealed class BudsLinkBatteries(Dispatcher dispatcher, Action<DeviceSour
         public DateTimeOffset? OpenedAt;
         // False while it is kept, disconnected, only for its harm mark, and while the source is stopped.
         public bool Present = true;
+        // The read of it under way, called off when its reading is turned off.
+        public CancellationTokenSource? Reads;
         public string? OpenedWith;
+        // The user's asks for it (ReadOne), ended by the next read of it that starts, or once it is not read.
+        public readonly WaitingReads Asked = new();
     }
 
     private readonly Dictionary<string, Target> _targets = new(StringComparer.Ordinal);
@@ -64,7 +68,7 @@ internal sealed class BudsLinkBatteries(Dispatcher dispatcher, Action<DeviceSour
         _timer?.Stop();
         // Not listened to while stopped: until a list shows it again a device is taken to be away (Consider), and it keeps what
         // it was asked and how it answered.
-        foreach (var target in _targets.Values) target.Present = false;
+        foreach (var target in _targets.Values) { target.Present = false; target.Asked.EndAll(); }
         Publish();
     }
 
@@ -73,6 +77,24 @@ internal sealed class BudsLinkBatteries(Dispatcher dispatcher, Action<DeviceSour
     // The computer woke: every device is read again. The user coming back after a while is no reason to open the channel sooner.
     public void ReadNow(bool woke) => Pass(atOnce: woke);
     public void Dispose() => Stop();
+    // The user asked for the device: its channel is opened now, however often it failed and whichever protocol upset it before, after a
+    // read under way.
+    public Task ReadOne(DeviceBattery device, IReadOnlyList<DeviceBattery> behind, CancellationToken end)
+    {
+        if (_demand != DeviceDemand.Watch || device.Address is not { } address || !_targets.TryGetValue("bt:" + address, out var target) || !Reads(target)) return Task.CompletedTask;
+        target.Failures = 0; target.AskedDevice = false; target.Harmful.Clear();
+        var done = target.Asked.Add(end);
+        Pass(atOnce: false);
+        return done;
+    }
+    // The devices without a reading are tried again; those read stay as they are.
+    public Task Find(CancellationToken end)
+    {
+        foreach (var target in _targets.Values.Where(target => target.Reading is null)) { target.Failures = 0; target.LastAt = DeviceAsk.Never; }
+        Pass(atOnce: false);
+        return Task.CompletedTask;
+    }
+    private static bool Reads(Target target) => target.Present && DeviceReadSwitches.Off(DeviceLink.Of(target.Device)) is null;
 
     // Every list the Bluetooth source reports (connected devices only, unmerged).
     public void Consider(IReadOnlyList<DeviceBattery> connected)
@@ -81,11 +103,14 @@ internal sealed class BudsLinkBatteries(Dispatcher dispatcher, Action<DeviceSour
         var keep = new HashSet<string>(StringComparer.Ordinal);
         foreach (var device in connected)
         {
-            if (device.Address is null || device.Kind is not (DeviceKind.Earbuds or DeviceKind.Headphones) || BudsLinks.For(device.Name).Count == 0) continue;
+            // Turned off: let go of as it is, which is no sign of the channel having upset it.
+            if (device.Off && _targets.Remove(device.Key, out var off)) { off.Asked.EndAll(); off.Reads?.Cancel(); }
+            if (device.Off || device.Address is null || device.Kind is not (DeviceKind.Earbuds or DeviceKind.Headphones) || BudsLinks.For(device.Name).Count == 0) continue;
             keep.Add(device.Key);
             if (_targets.TryGetValue(device.Key, out var known)) { known.Device = device with { Source = DeviceSource.Bluetooth }; known.Present = true; }
             else _targets[device.Key] = new Target(device with { Source = DeviceSource.Bluetooth });
         }
+        var left = _targets.Where(pair => !keep.Contains(pair.Key)).Select(pair => pair.Value).ToList();
         foreach (var gone in _targets.Keys.Where(key => !keep.Contains(key)).ToList())
         {
             // Dropped within seconds of the channel opening: that protocol is taken to have upset the device. The target is kept
@@ -105,6 +130,7 @@ internal sealed class BudsLinkBatteries(Dispatcher dispatcher, Action<DeviceSour
             }
             _targets.Remove(gone);
         }
+        foreach (var target in left) target.Asked.EndAll();
         // A device that (re)connects is read at once.
         Publish();
         if (_demand == DeviceDemand.Watch) Pass(atOnce: false, unread: true);
@@ -117,13 +143,15 @@ internal sealed class BudsLinkBatteries(Dispatcher dispatcher, Action<DeviceSour
         // Every device is due at once; one is read now, the rest one after another (Read passes again when done).
         if (atOnce) foreach (var target in _targets.Values) target.LastAt = DeviceAsk.Never;
         if (_busy) return;
-        foreach (var target in _targets.Values.ToList())
+        // The one the user asked for first.
+        foreach (var target in _targets.Values.OrderBy(target => target.Asked.Any ? 0 : 1).ToList())
         {
-            if (!target.Present || DeviceReadSwitches.IsOff(BudsLinks.SwitchKey(target.Device)) || target.Failures >= MostFailures) continue;
+            if (!Reads(target)) { target.Asked.EndAll(); continue; }
+            if (target.Failures >= MostFailures) continue;
             string physical = DeviceUse.Bluetooth(target.Device.Address!);
             var use = DeviceUses.Of(target.Device.Kind) ?? InputFrom.Any;
             bool due;
-            if (target.LastAt == DeviceAsk.Never) { due = true; DeviceUse.Asked(physical, use, "link"); }
+            if (target.LastAt == DeviceAsk.Never || target.Asked.Any) { due = true; DeviceUse.Asked(physical, use, "link"); }
             // A device whose last read failed is asked again only once it has been used since (#470).
             else if (unread) due = target.Reading is null && DevicePolling.Link.Due(target.LastAt) && DeviceUse.Due(physical, use, "link");
             else due = DevicePolling.Link.Due(target.LastAt) && DeviceUse.Due(physical, use, "link");
@@ -137,18 +165,25 @@ internal sealed class BudsLinkBatteries(Dispatcher dispatcher, Action<DeviceSour
     {
         _busy = true;
         target.LastAt = Environment.TickCount64;
+        var asked = target.Asked.Take();
         bool read = false;
-        try { read = await ReadAsync(target); }
+        // Called off with the user's ask it answers (its time is up), or with its reading turned off.
+        using var end = target.Reads = new CancellationTokenSource();
+        var calls = asked.Select(each => each.End.Register(() => { try { end.Cancel(); } catch (ObjectDisposedException) { } })).ToList();
+        try { read = await ReadAsync(target, end.Token); }
+        catch (OperationCanceledException) when (end.IsCancellationRequested) { }
         catch (Exception ex) { NoticeCenter.Log(ex); }
-        finally { _busy = false; }
-        if (_demand != DeviceDemand.Watch) return;
-        target.Failures = read ? 0 : target.Failures + 1;
+        finally { _busy = false; target.Reads = null; foreach (var call in calls) call.Dispose(); }
+        if (_demand != DeviceDemand.Watch) { WaitingReads.Done(asked); return; }
+        // Called off, it did not fail.
+        if (read || !end.IsCancellationRequested) target.Failures = read ? 0 : target.Failures + 1;
         Publish();
+        WaitingReads.Done(asked);
         // Another device may be due.
         _ = dispatcher.BeginInvoke(DispatcherPriority.Background, () => Pass(atOnce: false, unread: true));
     }
 
-    private async Task<bool> ReadAsync(Target target)
+    private async Task<bool> ReadAsync(Target target, CancellationToken end)
     {
         ulong address = Convert.ToUInt64(target.Device.Address, 16);
         using var device = await BluetoothDevice.FromBluetoothAddressAsync(address);
@@ -156,23 +191,23 @@ internal sealed class BudsLinkBatteries(Dispatcher dispatcher, Action<DeviceSour
         var protocols = BudsLinks.For(target.Device.Name).Where(protocol => !target.Harmful.Contains(protocol.Id)).ToList();
         var found = await Find(device, protocols, BluetoothCacheMode.Cached);
         // The cache lists none of the services: the device is asked for its records once (a plain SDP query, read only).
-        if (found is null && !target.AskedDevice)
+        if (found is null && !target.AskedDevice && !end.IsCancellationRequested)
         {
             target.AskedDevice = true;
             found = await Find(device, protocols, BluetoothCacheMode.Uncached);
         }
-        if (found is not { } use || _demand != DeviceDemand.Watch) return false;
+        if (found is not { } use || _demand != DeviceDemand.Watch || end.IsCancellationRequested) return false;
 
         var session = use.Protocol.Start();
         using var socket = new StreamSocket();
-        using var timeout = new CancellationTokenSource(Connect);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(end); timeout.CancelAfter(Connect);
         await socket.ConnectAsync(use.Host, use.Service,
             SocketProtectionLevel.BluetoothEncryptionAllowNullAuthentication).AsTask(timeout.Token);
         target.OpenedAt = DateTimeOffset.UtcNow;
         target.OpenedWith = use.Protocol.Id;
         using var writer = new DataWriter(socket.OutputStream);
         using var reader = new DataReader(socket.InputStream) { InputStreamOptions = InputStreamOptions.Partial };
-        using var wait = new CancellationTokenSource(use.Protocol.Wait);
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(end); wait.CancelAfter(use.Protocol.Wait);
         // A device that never takes what is sent would otherwise hold the channel, and every later read, for good.
         async Task Send(IReadOnlyList<byte[]> frames)
         {
@@ -195,7 +230,7 @@ internal sealed class BudsLinkBatteries(Dispatcher dispatcher, Action<DeviceSour
         {
             try { writer.DetachStream(); reader.DetachStream(); } catch { }
         }
-        if (session.Parts.Count == 0) return false;
+        if (session.Parts.Count == 0 || end.IsCancellationRequested) return false;
         target.Reading = (session.Parts, session.Single, DateTimeOffset.UtcNow);
         return true;
     }
@@ -229,7 +264,7 @@ internal sealed class BudsLinkBatteries(Dispatcher dispatcher, Action<DeviceSour
         if (_demand == DeviceDemand.Watch)
             foreach (var target in _targets.Values)
             {
-                if (!target.Present || target.Reading is not { } reading || now - reading.At > Stands || DeviceReadSwitches.IsOff(BudsLinks.SwitchKey(target.Device))) continue;
+                if (!target.Present || target.Reading is not { } reading || now - reading.At > Stands) continue;
                 var device = target.Device;
                 if (reading.Single)
                 {

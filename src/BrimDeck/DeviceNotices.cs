@@ -21,7 +21,7 @@ internal sealed class DeviceNotices
     public void Observe(DeviceBatteries devices)
     {
         var settings = _app.Settings;
-        var events = _arrivals.Observe(devices.All, devices.Settled && devices.Demand == DeviceDemand.Watch, DateTimeOffset.UtcNow,
+        var events = _arrivals.Observe([.. devices.All.Where(device => !device.Quiet)], devices.Settled && devices.Demand == DeviceDemand.Watch, DateTimeOffset.UtcNow,
             settings.DeviceWarningPercent, settings.DeviceLowPercent);
         if (events.Count == 0 || _app.Notices is null || !settings.NoticesEnabled) return;
         foreach (var change in events)

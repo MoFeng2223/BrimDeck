@@ -54,11 +54,21 @@ internal sealed class PhoneLinkBatteries(Dispatcher dispatcher, Action<DeviceSou
         _stamp = null;
         _reported = false;
         _scannedAt = default;
+        _waiting.EndAll();
         report(DeviceSource.PhoneLink, []);
     }
 
     public void Refresh() => Read(force: true);
     public void ReadNow(bool woke) => Read(force: true);
+    private readonly WaitingReads _waiting = new();
+    // The one phone the card describes: the card is read again, once more after a read under way. The phone itself is not reached.
+    public Task ReadOne(DeviceBattery device, IReadOnlyList<DeviceBattery> behind, CancellationToken end)
+    {
+        if (_demand != DeviceDemand.Watch || !behind.Any(entry => entry.Source == DeviceSource.PhoneLink)) return Task.CompletedTask;
+        var done = _waiting.Add(end);
+        Read(force: true);
+        return done;
+    }
 
     // Whether the card has been looked at since the source started; without one there is no phone to report.
     public bool Listed => _listed;
@@ -77,6 +87,7 @@ internal sealed class PhoneLinkBatteries(Dispatcher dispatcher, Action<DeviceSou
             return;
         }
         _reading = true;
+        var asked = _waiting.Take();
         int generation = _generation;
         string? cachedPath = _path;
         DateTime? lastStamp = _stamp;
@@ -89,7 +100,7 @@ internal sealed class PhoneLinkBatteries(Dispatcher dispatcher, Action<DeviceSou
             dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
             {
                 _reading = false;
-                if (generation != _generation || _demand != DeviceDemand.Watch) return;
+                if (generation != _generation || _demand != DeviceDemand.Watch) { WaitingReads.Done(asked); return; }
                 _listed = true;
                 _path = result.Path;
                 _scannedAt = result.ScannedAt;
@@ -106,6 +117,7 @@ internal sealed class PhoneLinkBatteries(Dispatcher dispatcher, Action<DeviceSou
                         report(DeviceSource.PhoneLink, [device]);
                         break;
                 }
+                WaitingReads.Done(asked);
                 if (_pendingForce) { _pendingForce = false; Read(force: true); }
             });
         });

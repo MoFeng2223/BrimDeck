@@ -34,23 +34,11 @@ public static class BudsLinks
         [.. HuaweiBuds.Protocols, .. VivoBuds.Protocols, .. OppoBuds.Protocols, .. SamsungBuds.Protocols, .. SonyBuds.Protocols,
          .. NothingBuds.Protocols, .. FastPairBuds.Protocols];
 
-    // The protocols that may be tried on a device of this name, in order. Asked for every device each time the list is drawn
-    // (Readable); a computer knows a handful of names, so each is worked out once.
+    // The protocols that may be tried on a device of this name, in order. Asked with every
+    // Bluetooth list; a computer knows a handful of names, so each is worked out once.
     public static IReadOnlyList<BudsProtocol> For(string? name) =>
         name is null ? [] : Claimed.GetOrAdd(name, static name => [.. All.Where(protocol => protocol.Claims(name))]);
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, IReadOnlyList<BudsProtocol>> Claimed = new(StringComparer.Ordinal);
-
-    // Whether a device's control channel may be read: a Bluetooth headset or earbuds that some protocol claims. The Fast Pair
-    // stream claims every name (whether the device speaks it is known only from its service records), so a device it alone
-    // claims counts once it has been read over it (DeviceSource.Link).
-    public static bool Readable(DeviceBattery device)
-        => device.Address is not null && device.Kind is DeviceKind.Earbuds or DeviceKind.Headphones
-            && (device.Source == DeviceSource.Link || DeviceReadSwitches.IsOff(SwitchKey(device))
-                || For(device.Name).Any(protocol => !FastPairBuds.Protocols.Contains(protocol)));
-
-    // The key of the device's read switch (DeviceChoice.Hardware, DeviceReadSwitches): its Bluetooth address, which stays the same
-    // whichever source reads it (two pairs of one model have one vendor and product but two switches).
-    public static string SwitchKey(DeviceBattery device) => "BT:" + device.Address;
 
     // A name that contains any of these, case ignored.
     public static Func<string, bool> Named(params string[] words) => name => words.Any(word => name.Contains(word, StringComparison.OrdinalIgnoreCase));

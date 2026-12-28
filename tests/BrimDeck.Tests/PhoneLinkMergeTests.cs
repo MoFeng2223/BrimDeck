@@ -71,7 +71,7 @@ static class PhoneLinkMergeTests
             && DeviceRoster.Merge([linked, Bt("112233445566", "Pixel 8", 66)]).Count == 2
             && Devices.SamePhone("Xiaomi 13 Ultra", "XIAOMI 13 ultra") && !Devices.SamePhone("Galaxy S23", "Galaxy S23 Ultra")
             && !Devices.SamePhone("", "Pixel 8") && !Devices.SamePhone(null, null)
-            && Devices.SourceName(DeviceSource.PhoneLink).Length > 0 && !DeviceLists.ReadSwitchable(DeviceSource.PhoneLink));
+            && Devices.SourceName(DeviceSource.PhoneLink).Length > 0 && !DeviceLists.KeepsReads(DeviceSource.PhoneLink));
 
         var roster = new DeviceRoster();
         roster.Set(DeviceSource.Bluetooth, [bluetooth]);
@@ -111,6 +111,8 @@ static class PhoneLinkMergeTests
                 Expanded = false, Collapsed = false, Color = "#123456", ChargeColor = "#654321" }
         };
         choices = System.Text.Json.JsonSerializer.Deserialize<List<DeviceChoice>>(System.Text.Json.JsonSerializer.Serialize(choices))!;
+        // Shown nowhere, the phone is turned off (DeviceReadSwitches), which knows it by its name.
+        DeviceReadSwitches.Use(choices);
         var restarted = new DeviceRoster();
         restarted.Set(DeviceSource.PhoneLink, [Link(70, "Xiaomi 13 Ultra 5G")]);
         choices = DeviceLists.Adopt(restarted.All, choices) ?? choices;
@@ -121,6 +123,7 @@ static class PhoneLinkMergeTests
         choices = DeviceLists.Adopt(restarted.All, choices) ?? choices;
         check("Phone Link persistence: choices follow a Wi-Fi phone across restart and Bluetooth reconnection",
             wifiAdopted && choices is [{ Key: "bt:AABBCCDDEEFF", Expanded: false, Label: "My phone" }]);
+        DeviceReadSwitches.Use([]);
 
         var twin = Bt("112233445566", bluetooth.Name, 23);
         var ambiguous = new DeviceRoster();
