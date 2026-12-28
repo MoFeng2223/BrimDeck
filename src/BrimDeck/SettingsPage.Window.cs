@@ -28,7 +28,7 @@ public sealed partial class SettingsWindow
                     [
                         Rule("rule-maximized", Loc.T("前台窗口最大化时", "When the window in front is maximized"), s => s.Maximized, (s, v) => s.Maximized = v).Demo("avoid", "maximized").Words("最大化", "挡住标题栏"),
                         Rule("rule-borderless", Loc.T("前台窗口全屏时", "When the window in front is in full screen"), s => s.Borderless, (s, v) => s.Borderless = v).Demo("avoid", "fullscreen").Words("看视频", "浏览器全屏", "无边框全屏", "F11", "borderless")
-                            .Help(Loc.T("例如浏览器按 F11、视频全屏播放，以及大多数新游戏的“无边框窗口”模式。", "Such as a browser after F11, a video in full screen, and the borderless mode of most recent games.")),
+                            .Help(Loc.T("例如浏览器按 F11 全屏、视频全屏播放或游戏全屏。", "Such as a browser after F11, or a video or game in full screen.")),
                         Rule("rule-exclusive", Loc.T("有应用处于独占全屏时", "When an app is in exclusive full screen"), s => s.Exclusive, (s, v) => s.Exclusive = v).Words("游戏", "games")
                             .Help(Loc.T("例如游戏的“全屏”模式。", "Such as the full screen mode of a game."))
                             .Note(Loc.T("游戏独占屏幕时，BrimDeck 通常无法显示在它上方，选择哪一项都看不到。", "While a game has the screen to itself, BrimDeck usually cannot show above it, whichever is chosen.")),
