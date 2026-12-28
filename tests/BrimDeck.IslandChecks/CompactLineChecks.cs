@@ -25,7 +25,9 @@ using BrimDeck.Core.Agenda;
 //   - A piece stands on one row whichever quarter of a device pixel it starts on across: its kind's sample, drawn from each of the
 //     four, has the middle of its ink in one place (within a quarter of a pixel; a row apart is a whole one). Pieces of one kind
 //     side by side on a line, as the two halves of "晚风邮局 · 纸灯乐队", then share their baseline. The pixel above counts as
-//     allowed only where it keeps the ink within the tolerance on all four.
+//     allowed only where it keeps the ink within the tolerance on all four. Where the four lie so far apart about half a pixel
+//     that no row keeps all of them within the tolerance, the row taken is the one that leaves the farthest of them nearest; how
+//     many sizes that happened at is counted.
 //   - A mark set in CompactMark has the middle of its box on the row's midline.
 //   - The power reading's bolt of the pixel theme, whose squares keep to whole device pixels, stands clear of the figure after it, with
 //     its middle on the midline (PixelBolt).
@@ -57,9 +59,9 @@ internal static class CompactLineChecks
         if (folder is not null) Directory.CreateDirectory(folder);
         var failures = new List<string>();
         int pieces = 0, parts = 0;
-        int inkPieces = 0, aboveTenth = 0, aboveFifth = 0, aboveQuarter = 0, pixelBlocks = 0, halfAbove = 0, halfBelow = 0;
-        double worst = 0, exceptedWorst = 0;
-        string worstAt = "", exceptedAt = "";
+        int inkPieces = 0, aboveTenth = 0, aboveFifth = 0, aboveQuarter = 0, pixelBlocks = 0, halfAbove = 0, halfBelow = 0, quartered = 0, apart = 0;
+        double worst = 0, exceptedWorst = 0, apartWorst = 0;
+        string worstAt = "", exceptedAt = "", apartAt = "";
         var drawn = new List<CompactText.Piece>();
         CompactText.Drawn = drawn.Add;
         try
@@ -150,8 +152,21 @@ internal static class CompactLineChecks
                             // The piece's kind on each quarter of a pixel across (not the clock's, which starts where its face does).
                             bool first = false;
                             double[]? quarters = piece.Owner is ClockFace ? null : Quarters(piece, piece.Face!, middle, dpi, out first);
-                            if (quarters is not null && first && quarters.Max() - quarters.Min() > .25)
-                                Fail($"{piece.Kind} at {piece.Size} DIPs takes another row where it starts on another quarter of a pixel across: {string.Join(" ", quarters.Select(q => q.ToString("+0.00;-0.00")))} px off its line");
+                            if (quarters is not null && first)
+                            {
+                                quartered++;
+                                string said = string.Join(" ", quarters.Select(q => q.ToString("+0.00;-0.00")));
+                                if (quarters.Max() - quarters.Min() > .25)
+                                    Fail($"{piece.Kind} at {piece.Size} DIPs takes another row where it starts on another quarter of a pixel across: {said} px off its line");
+                                // On each quarter within the tolerance, or on the row that leaves the farthest one nearest: a row
+                                // higher or lower would move every quarter's ink by a pixel.
+                                double far = quarters.Max(Math.Abs), other = Math.Min(quarters.Max(q => Math.Abs(q - 1)), quarters.Max(q => Math.Abs(q + 1)));
+                                if (Math.Round(far, 10) > Allowed)
+                                {
+                                    if (other < far - 1e-6) Fail($"{piece.Kind} at {piece.Size} DIPs lies {said} px off its line on the four quarters of a pixel across, where another row would leave it within {other:0.00}");
+                                    else { apart++; if (far > apartWorst) { apartWorst = far; apartAt = $"{at} {name} {piece.Kind} at {piece.Size} DIPs: {said} px"; } }
+                                }
+                            }
                             // Half a pixel either way, the piece takes the pixel above (CompactRaster.Shared): Chinese half a pixel
                             // low reached two rows below the digits beside it. Above, it must be within the tolerance on every quarter.
                             if (off > .495 && (quarters is null || Math.Round(1 - quarters.Min(), 10) <= Allowed)) { halfBelow++; Fail($"\"{piece.Text}\" ({piece.Kind}) stands {off:+0.00} px below its line, where the pixel above was allowed"); }
@@ -168,6 +183,7 @@ internal static class CompactLineChecks
         Console.WriteLine($"{inkPieces} text ink measurements: >0.1 px {aboveTenth}, >0.2 px {aboveFifth}, >0.25 px {aboveQuarter}; about half a pixel above {halfAbove}, below {halfBelow}; {pixelBlocks} pixel-clock measurements counted separately");
         Console.WriteLine($"{parts} parts, {pieces} pieces of text recorded; worst ink drawn as text: {worstAt}");
         Console.WriteLine($"the pixel clock (half a pixel allowed): its blocks up to {exceptedWorst:0.00} px off the line, {exceptedAt}");
+        Console.WriteLine($"{quartered} kinds and sizes drawn from each quarter of a pixel across: {apart} with no row that keeps all four within the tolerance{(apart > 0 ? $", the farthest {apartWorst:0.0000} px off ({apartAt})" : "")}");
         Console.WriteLine(failures.Count == 0
             ? "PASS: at 100 to 300 % and five heights, every piece of the collapsed row's text is drawn through CompactText, stands on the midline (or two about it), and has its ink within 0.52 of a pixel of its line"
             : $"{failures.Count} collapsed row line checks failed");
@@ -188,6 +204,9 @@ internal static class CompactLineChecks
             // Chinese at 11.5 DIPs and 125 %, as measured.
             (4.5392, 4.5824, 5d, "past the tolerance on every quarter, the lower row is nearer"),
             (6.46, 6.53, 6d, "past the tolerance on one quarter, the upper row is kept where the lower one is farther off on another"),
+            // Chinese at 11.5 DIPs and 143.75 % (138 DPI), as measured: either row leaves one quarter .5412 of a pixel off.
+            (6.4588, 6.5412, 6d, "as far past the tolerance on either row, the upper one is taken"),
+            (6.47, 6.56, 7d, "past the tolerance on either row, the one that leaves the farthest quarter nearer is taken"),
             (7.9745, 8, 8d, "quarters on either side of a whole pixel share its row"),
         })
             if (CompactRaster.Shared(low, high) != row) failures.Add($"shared baseline row: {what} ({low} to {high} should take {row}, takes {CompactRaster.Shared(low, high)})");
@@ -282,7 +301,7 @@ internal static class CompactLineChecks
         CompactText.Drawn = null;
         try
         {
-            var visual = new DrawingVisual();
+            var visual = Alone(piece, dpi);
             double advance;
             // The WPF clock measures its sample at 4 DIPs. DirectWrite measures at the piece's
             // horizontal device-pixel phase, which can change how much of a slanted stroke covers an edge row.
@@ -307,6 +326,16 @@ internal static class CompactLineChecks
             return Off(visual, advance, size, middle, dpi);
         }
         finally { CompactText.Drawn = keep; }
+    }
+
+    // A visual to draw a piece's sample into alone, at the scale and in the smoothing the piece was drawn with. Left to itself it
+    // keeps the first scale this process set, whatever the scale of the row being checked, and CompactText reads its pixel grid
+    // from it: the samples were then drawn on the grid of the first combination a run began with.
+    private static DrawingVisual Alone(CompactText.Piece piece, double dpi)
+    {
+        var visual = new DrawingVisual();
+        VisualTreeHelper.SetRootDpi(visual, new DpiScale(dpi, dpi)); TextOptions.SetTextRenderingMode(visual, TextOptions.GetTextRenderingMode(piece.Owner));
+        return visual;
     }
 
     // The middle of the ink a visual drew about a line, less the line, in device pixels.
@@ -336,7 +365,7 @@ internal static class CompactLineChecks
             offs = new double[4];
             for (int quarter = 0; quarter < 4; quarter++)
             {
-                var visual = new DrawingVisual();
+                var visual = Alone(piece, dpi);
                 double advance;
                 using (var dc = visual.RenderOpen())
                     advance = CompactText.Draw(dc, visual, sample, face, piece.Size, Brushes.White, (Math.Ceiling(4 * dpi) + quarter / 4d) / dpi, middle, dpi);
