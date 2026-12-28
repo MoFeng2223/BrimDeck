@@ -412,7 +412,7 @@ public sealed partial class SettingsWindow
     private sealed record Goal(double Top = 0, string? Section = null, string? Row = null, Action? Way = null);
     private Goal? _goal;
     private readonly List<Action> _whenShown = [];
-    private const double FirstTurn = 10, LaterTurn = 6;
+    private const double ComingTurn = 80, LaterTurn = 6;
 
     private void WhenShown(Action act) { if (Coming) _whenShown.Add(act); else act(); }
     // Goes to a row, once the page is there; on a page already on screen that still grows, once it is complete.
@@ -447,7 +447,8 @@ public sealed partial class SettingsWindow
         // What is on screen belongs to a page already left.
         foreach (var part in new UIElement[] { _host, _head, _tabs, _foot }) part.IsHitTestVisible = false;
         _host.Children.Add(_content);
-        if (sliced) BuildTurn(_build, FirstTurn);
+        // After whoever opens the page has said where it is to stand (Reach), and before the window is drawn again.
+        if (sliced) { var build = _build; Dispatcher.BeginInvoke(DispatcherPriority.Normal, () => BuildTurn(build)); }
         else { using (OwnFonts()) while (NextPart()) { } FinishBuild(); }
     }
     private bool NextPart()
@@ -460,17 +461,48 @@ public sealed partial class SettingsWindow
         finally { _building = false; }
     }
 
-    private void BuildTurn(IEnumerator<bool> build, double time)
+    private void BuildTurn(IEnumerator<bool> build)
     {
         if (build != _build || Dispatcher.HasShutdownStarted) return;
-        // Laid out since the turn before.
-        if (_host.Shown != _content && EnoughBuilt()) ShowBuilt();
-        if (build != _build) return;
-        var turn = System.Diagnostics.Stopwatch.StartNew(); bool more;
-        using (OwnFonts()) do more = NextPart(); while (more && build == _build && turn.Elapsed.TotalMilliseconds < time);
-        if (build != _build) return;
-        if (more) Dispatcher.BeginInvoke(DispatcherPriority.Background, () => BuildTurn(build, LaterTurn));
-        else Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { if (build == _build) FinishBuild(); });
+        var turn = System.Diagnostics.Stopwatch.StartNew(); bool more = true;
+        if (_host.Shown != _content)
+        {
+            // Not on screen yet: its rows are made and laid out here, with no wait for the window to lay them out between turns, until
+            // they fill the window. It is shown in a turn after this one, when its rows have been told they are loaded: what waits for
+            // that to take its place (a link's even height, words centred by their letters) has then taken it before the page is seen.
+            for (int made = 0; ;)
+            {
+                _scroll.UpdateLayout();
+                if (build != _build) return;
+                if (!more || EnoughBuilt()) break;
+                if (made > 0 && turn.Elapsed.TotalMilliseconds >= ComingTurn) { Dispatcher.BeginInvoke(DispatcherPriority.Background, () => BuildTurn(build)); return; }
+                using (OwnFonts()) for (int batch = Batch(made); batch > 0 && more; batch--, made++) { more = NextPart(); if (build != _build) return; }
+            }
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+            {
+                if (build != _build) return;
+                // Asked to stand elsewhere in the meantime, or no longer filling the window: more of it is made first.
+                _scroll.UpdateLayout();
+                if (build != _build) return;
+                if (more && !EnoughBuilt()) { BuildTurn(build); return; }
+                ShowBuilt(); Follow();
+            });
+            return;
+        }
+        else { using (OwnFonts()) do more = NextPart(); while (more && build == _build && turn.Elapsed.TotalMilliseconds < LaterTurn); }
+        if (build == _build) Follow();
+        void Follow()
+        {
+            if (more) Dispatcher.BeginInvoke(DispatcherPriority.Background, () => BuildTurn(build));
+            else Dispatcher.BeginInvoke(DispatcherPriority.Background, () => { if (build == _build) FinishBuild(); });
+        }
+    }
+    // How many parts to make before the page is laid out again: about as many as fill what the window still lacks, going by those
+    // laid out so far.
+    private int Batch(int made)
+    {
+        double height = _content.DesiredSize.Height, lacking = (_goal?.Top ?? 0) + _scroll.ViewportHeight + 60 - height;
+        return made == 0 || height <= 0 ? 4 : (int)Math.Clamp(Math.Ceiling(lacking / (height / made)), 1, 8);
     }
     // Whether the rows made so far fill the window from the place the page is to be shown at.
     private bool EnoughBuilt()
@@ -532,6 +564,8 @@ public sealed partial class SettingsWindow
         if (_host.Shown == _content) return;
         using (OwnFonts()) { int from = _live.Count; BuildHead(_pages[_at.Page]); _foot.Child = _sub?.Footer?.Invoke() is { } footer ? new LeftColumn { Limit = HeadLeft + ContentWidth + 32, Child = footer } : null; for (int i = from; i < _live.Count; i++) _live[i](); }
         StopScroll(); _host.Show(_content); foreach (var part in new UIElement[] { _host, _head, _tabs, _foot }) part.IsHitTestVisible = true;
+        // The page before is taken off once this one has been drawn.
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () => _host.DropLeft());
         _tabs.Set(_sub is not null ? [] : _pages[_at.Page].Sections.Where(section => section.Title.Length > 0).Select(section => (section.Id, section.Tab ?? section.Title)).ToList(), TabChosen);
         ShowTabs(); TidyReasons(); FitRows();
         // Apply the offset before the frame is drawn, so the page never shows its top for a frame.
@@ -540,6 +574,8 @@ public sealed partial class SettingsWindow
         if (goal.Top > 0) { _scroll.UpdateLayout(); _scroll.ScrollToVerticalOffset(goal.Top); _scroll.UpdateLayout(); }
         _pinned = null; if (goal is { Row: null, Section: { } section } && _sub is null) ToSection(section, smooth: false); else { _pinnedAt = _scroll.VerticalOffset; _pinned = _at.Section; }
         MarkTab();
+        // Its words were drawn while it was out of sight, in grayscale; here for the ground they lie on, so that the first picture shows them as they stay.
+        _scroll.UpdateLayout(); BrowserLabel.RefreshShown(_content);
         var waiting = _whenShown.ToArray(); _whenShown.Clear(); foreach (var act in waiting) act();
         if (goal.Row is not null) Arrive();
     }
@@ -550,7 +586,8 @@ public sealed partial class SettingsWindow
         ShowBuilt();
         if (shown) { TidyReasons(); FitRows(); Arrive(); }
         _entered = true; using (OwnFonts()) _pages[_at.Page].Entered?.Invoke();
-        RestoreFocus();
+        // Focus that is still in the page before is looked for in this one.
+        _host.DropLeft(); RestoreFocus();
     }
     private void ShowTabs() { if (_sub is null) foreach (var section in _pages[_at.Page].Sections) if (section.Shown is { } shown) _tabs.Show(section.Id, shown(S)); }
 
@@ -757,28 +794,39 @@ public sealed partial class SettingsWindow
 }
 
 // Holds the page on screen and, while the next one is built, that one too: laid out, but not drawn and without a say in the height.
+// The page that was on screen stays a moment longer, neither drawn nor used, until the new one has been drawn (DropLeft): taking
+// a whole page out of the window costs as much as laying a screen of rows out.
 internal sealed class PageHost : Panel
 {
     public UIElement? Shown { get; private set; }
+    private readonly List<UIElement> _left = [];
     public void Show(UIElement page)
     {
-        Shown = page; foreach (var other in Children.Cast<UIElement>().Where(child => child != page).ToList()) Children.Remove(other);
-        page.Opacity = 1; page.IsHitTestVisible = true; InvalidateMeasure();
+        foreach (var other in Children.Cast<UIElement>().Where(child => child != page && !_left.Contains(child)))
+        {
+            // Keys are not to reach a page that is no longer seen: focus leaves it here, as it did when the page was taken out at once.
+            if (other.IsKeyboardFocusWithin) Keyboard.ClearFocus();
+            other.Opacity = 0; other.IsHitTestVisible = false; _left.Add(other);
+            KeyboardNavigation.SetTabNavigation(other, KeyboardNavigationMode.None); KeyboardNavigation.SetDirectionalNavigation(other, KeyboardNavigationMode.None);
+        }
+        Shown = page; page.Opacity = 1; page.IsHitTestVisible = true; InvalidateMeasure();
     }
+    public void DropLeft() { foreach (var page in _left.ToArray()) Children.Remove(page); _left.Clear(); }
     protected override void OnVisualChildrenChanged(DependencyObject added, DependencyObject removed)
     {
         base.OnVisualChildrenChanged(added, removed);
         if (added is UIElement next && next != Shown) { next.Opacity = 0; next.IsHitTestVisible = false; }
         if (removed == Shown) Shown = null;
+        if (removed is UIElement gone) _left.Remove(gone);
     }
     protected override Size MeasureOverride(Size available)
     {
-        foreach (UIElement child in InternalChildren) child.Measure(new Size(available.Width, double.PositiveInfinity));
+        foreach (UIElement child in InternalChildren) if (!_left.Contains(child)) child.Measure(new Size(available.Width, double.PositiveInfinity));
         return Shown is { } shown ? shown.DesiredSize : default;
     }
     protected override Size ArrangeOverride(Size final)
     {
-        foreach (UIElement child in InternalChildren) child.Arrange(new Rect(0, 0, final.Width, child == Shown ? Math.Max(final.Height, child.DesiredSize.Height) : child.DesiredSize.Height));
+        foreach (UIElement child in InternalChildren) if (!_left.Contains(child)) child.Arrange(new Rect(0, 0, final.Width, child == Shown ? Math.Max(final.Height, child.DesiredSize.Height) : child.DesiredSize.Height));
         return final;
     }
 }

@@ -31,7 +31,9 @@ internal sealed class TextPlacement
         private bool _changed;
         internal Watch() => _hook.LayoutUpdated += (_, _) => Pass();
         internal void Add(TextPlacement placement) => _changed |= _placements.Add(placement);
-        internal void Remove(TextPlacement placement) => _changed |= _placements.Remove(placement);
+        // The copy for the passes is let go at once: after a page that is taken out of a window when the window has been drawn, no
+        // layout pass may follow for a long time, and the copy kept the whole page in memory until one did.
+        internal void Remove(TextPlacement placement) { if (_placements.Remove(placement)) { _changed = true; _pass = []; } }
         private void Pass()
         {
 #if MEM_BENCH

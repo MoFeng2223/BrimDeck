@@ -580,6 +580,22 @@ public sealed class BrowserLabel : TextBlock
             if (VisualTreeHelper.GetChild(root, i) is Visual child) RefreshBackground(child);
     }
 
+    // A page laid out while it was see-through and put on screen just now (the settings' PageHost): its words were drawn without
+    // the ground they lie on, in grayscale, and those the time ran out for not at all. They are drawn for that ground here, before
+    // the page's first picture, and whether or not the page has been loaded yet; words whose drawing still holds are left alone.
+    internal static void RefreshShown(Visual root)
+    {
+        var bounds = new Dictionary<Visual, Rect>();
+        Walk(root);
+        void Walk(Visual node)
+        {
+            if (node is UIElement { IsVisible: false }) return;
+            if (node is BrowserLabel label) { label.Refresh(bounds); return; }
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+                if (VisualTreeHelper.GetChild(node, i) is Visual child) Walk(child);
+        }
+    }
+
     private void Refresh(Dictionary<Visual, Rect>? siblingBounds = null, bool scrolling = false, bool fadeIn = false, bool settled = false, bool resizePreview = false)
     {
         if (RenderSize.Width <= 0 || RenderSize.Height <= 0) return;
