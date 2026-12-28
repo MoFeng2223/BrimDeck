@@ -111,7 +111,7 @@ public sealed partial class SettingsWindow
             var first = new DemoStep(Loc.T("面板已展开", "The panel is open"), panel) { View = view, Pointer = at, Seconds = 1 };
             return wheel switch
             {
-                MouseWheelAction.Pages => [first, new(Loc.T("向下滚动", "Scroll down"), panel) { View = view, Pointer = at, Act = DemoAct.WheelDown, Seconds = 1 }, new(Loc.T("切换到“音乐”", "Music comes next"), rest.Opened(DemoFace.Picture("i-music"))) { View = view, Pointer = at }],
+                MouseWheelAction.Pages => [first, new(Loc.T("向下滚动，切换到“音乐”", "Scroll down: Music comes next"), rest.Opened(DemoFace.Picture("i-music"))) { View = view, Pointer = at, Act = DemoAct.WheelDown, Seconds = 1.65 }],
                 MouseWheelAction.Volume => [first, new(Loc.T("向上滚动", "Scroll up"), panel) { View = view, Pointer = at, Act = DemoAct.WheelUp, Volume = 42 }, new(Loc.T("音量增大，面板保持不变", "The volume goes up; the panel stays as it is"), panel) { View = view, Pointer = at, Act = DemoAct.WheelUp, Volume = 64 }],
                 _ => [first, new(Loc.T("滚动滚轮，没有变化", "Turning the wheel changes nothing"), panel) { View = view, Pointer = at, Act = DemoAct.WheelDown }]
             };
@@ -137,14 +137,14 @@ public sealed partial class SettingsWindow
             if (moves)
             {
                 var moving = rest with { Moving = true }; var there = moving with { Box = Rect.Offset(rest.Box, 150, 0) }; var at = rest.On(30, 8); var to = at + new Vector(150, 0);
-                return [first, shows, At(Loc.T("双击把手", "Double-click it"), held, End(rest)) with { Act = DemoAct.DoubleClick, Seconds = .7 }, At(Loc.T("进入移动状态，显示描边和移动图标", "It can be moved now, with an outline and the move icon"), moving, End(rest)) with { Seconds = 1.3 },
+                return [first, shows, At(Loc.T("双击把手", "Double-click it"), held, End(rest)) with { Act = DemoAct.DoubleClick, Leads = true, Seconds = .7 }, At(Loc.T("进入移动状态，显示描边和移动图标", "It can be moved now, with an outline and the move icon"), moving, End(rest)) with { Seconds = 1.3 },
                     At(Loc.T("在刘海上按住左键", "Press the left button on the notch"), moving, at) with { Act = DemoAct.Press }, At(Loc.T("拖到新位置", "Drag it to its new place"), there, to) with { Drags = true }, At(Loc.T("松开，停在新位置", "Let go: it stays there"), there with { Moving = false }, to) with { Seconds = 1.2 }];
             }
             // With a width of its own the row spreads over it; fitting again, it is the usual one.
             var loose = rest with { Face = DemoFace.Picture("i-notch-loose") }; var fits = DemoIsland.Rest(CompactStyle.Notch, Usual);
             return [first with { Caption = Loc.T("收起时，正在播放音乐", "Collapsed, with music playing") }, shows, At(Loc.T("双击把手，固定为当前宽度", "Double-click it: the width is now fixed"), held, End(rest)) with { Act = DemoAct.DoubleClick, Seconds = 1.4 },
                 At(Loc.T("停止播放后，内容减少，宽度不变", "The music stops, less is shown; the width stays"), loose with { Grip = DemoGrip.End }, End(rest)) with { Seconds = 1.6 },
-                At(Loc.T("再次双击把手", "Double-click the handle again"), loose with { Grip = DemoGrip.End }, End(rest)) with { Act = DemoAct.DoubleClick, Seconds = .7 }, At(Loc.T("恢复自适应宽度，随内容变窄", "The width fits the content again"), fits, End(rest)) with { Seconds = 1.4 }];
+                At(Loc.T("再次双击把手", "Double-click the handle again"), loose with { Grip = DemoGrip.End }, End(rest)) with { Act = DemoAct.DoubleClick, Leads = true, Seconds = .7 }, At(Loc.T("恢复自适应宽度，随内容变窄", "The width fits the content again"), fits, End(rest)) with { Seconds = 1.4 }];
         }) with { Tall = .64 };
 
     private Demo HandlesDemo(RowSpec row) => OnOff(row, Loc.T("鼠标靠近两侧或底部时出现把手，按住拖动可以调整大小。", "Handles appear near the sides and the bottom; drag one to change the size."), Loc.T("不会出现把手，可以在设置中调整尺寸；设置“调整大小”快捷键后，也可以用快捷键调整。", "No handles; the size can be changed in the settings, or with the resize shortcut once one is set."),
@@ -185,14 +185,14 @@ public sealed partial class SettingsWindow
                 var (from, to) = CollapsedMove.AlongRange(style, there.Edge, there.OverTaskbar, DemoStage.W, DemoStage.H, work); card = [Line(key + "Edge", there.Edge), Line(key + "Offset", CollapsedMove.Offset(there.On().X, from, to))];
                 if (CollapsedMove.AnchorAt(there.Edge, dropped.X, dropped.Y, DemoStage.W, DemoStage.H, work) is { } anchor) card.Insert(1, Line(key + "Anchor", anchor));
             }
-            var near = BrimDeck.DemoView.Top(1.5); var handle = ResizeGripLayer.TopHandle(new(open.Box.X, open.Box.Y, open.Box.Width, open.Box.Height));
+            var handle = ResizeGripLayer.TopHandle(new(open.Box.X, open.Box.Y, open.Box.Width, open.Box.Height));
             return new(null, name,
                 capsule ? Loc.T("按住展开面板顶部的把手拖动，可以把胶囊移到屏幕上的任意位置。松开后，“布局”中的偏移随之改变。", "Press the handle at the top of the expanded panel and drag: the capsule moves anywhere on the screen. When you let go, its offsets under Layout change with it.")
                     : Loc.T($"按住展开面板顶部的把手拖动，可以把{name}移到屏幕的任意一边。松开后，“布局”中的“贴靠位置”和偏移随之改变。", $"Press the handle at the top of the expanded panel and drag: the {lower} moves to any edge of the screen. When you let go, Edge and the offset under Layout change with it."),
                 [
-                    new(Loc.T("面板已展开", "The panel is open"), open) { View = near, Pointer = new Point(700, 150), Seconds = 1 },
-                    new(Loc.T("鼠标移到顶部中间，出现把手", "At the middle of the top, a handle appears"), held) { View = near, Pointer = handle, Cursor = DemoCursor.Move, Seconds = 1.2 },
-                    new(Loc.T("按住把手", "Press the handle"), held) { View = near, Pointer = handle, Cursor = DemoCursor.Move, Act = DemoAct.Press },
+                    new(Loc.T("面板已展开", "The panel is open"), open) { Pointer = new Point(700, 150), Seconds = 1 },
+                    new(Loc.T("鼠标移到顶部中间，出现把手", "At the middle of the top, a handle appears"), held) { Pointer = handle, Cursor = DemoCursor.Move, Seconds = 1.2 },
+                    new(Loc.T("按住把手", "Press the handle"), held) { Pointer = handle, Cursor = DemoCursor.Move, Act = DemoAct.Press },
                     // The surface is lifted by its middle once the panel has closed.
                     new(Loc.T("开始拖动，面板收起", "Start dragging: the panel closes"), rest) { Pointer = lifted, Cursor = DemoCursor.Move, Act = DemoAct.Press, Seconds = 1 },
                     new(capsule ? Loc.T("拖到任意位置，胶囊跟随鼠标", "Drag it anywhere: the capsule follows the pointer") : Loc.T($"拖到屏幕底部，{name}移到底部", $"Drag it toward the bottom: the {lower} moves to that edge"),

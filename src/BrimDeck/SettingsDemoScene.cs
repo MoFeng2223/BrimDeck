@@ -38,23 +38,35 @@ internal sealed record DemoStep(string Caption, DemoIsland Island)
     public bool Drags { get; init; }
     // The files the pointer carries are drawn beside it, with what letting go will do to them.
     public string? Carries { get; init; }
+    // The words that appear beside the pointer once it rests on a button.
+    public string? Tip { get; init; }
     public DemoWindow? Window { get; init; }
     public DemoWindow? Second { get; init; }
-    // The shortcut pressed at this step.
+    // The shortcut pressed at this step. It is shown first, then pressed, and only then the desktop goes on from the last step to this
+    // one, so that the shortcut is seen to be what does it. The pointer moves away before the shortcut shows; it must not rest on the island.
     public string? Keys { get; init; }
     // The volume Windows shows, in percent.
     public double? Volume { get; init; }
     // Lines beside an enlarged island that say what is seen on it.
     public IReadOnlyList<(string Label, string Value)>? Card { get; init; }
-    // The part of the desktop shown (DemoView), all of it by default.
+    // What the click does comes with the next step: it lands just before that, so that nothing waits in between.
+    // By default a click does so; a click that does its work within its own step does not.
+    public bool? Leads { get; init; }
+    public bool Leading => Leads ?? Act == DemoAct.Click;
+    // The part of the desktop shown (DemoView), all of it by default. It is the same for all steps of a choice: a picture that grew
+    // while the island changes would hide what the island does. scripts/readme-media checks it.
     public Rect View { get; init; } = DemoView.Whole;
-    // How long the step stays before the next one, in seconds; 0 for what its kind needs.
+    // When in its step a shortcut shows, when it is pressed, and when what it does begins, in seconds.
+    public const double KeysShow = .45, KeysPressed = 1.65, KeysDone = 1.95;
+    // How long the desktop still stands as the last step left it.
+    public double Waits => Keys is null ? 0 : KeysDone;
+    // How long the step stays before the next one, in seconds; 0 for what its kind needs. A shortcut's own time comes on top.
     public double Seconds { get; init; }
 
-    public double Length => Seconds > 0 ? Seconds : Act switch
+    public double Length => Waits + (Seconds > 0 ? Seconds : Act switch
     {
         DemoAct.DoubleClick => 1, DemoAct.Click => .9, DemoAct.Press => .75, DemoAct.WheelUp or DemoAct.WheelDown => 1.3, _ => Drags ? 1.1 : Island.Open ? 1.5 : 1
-    };
+    });
     // The moment that shows the step best when it stands still: the light at its brightest, everything else arrived.
     public double Still => Island.Light is not null || Island.Liquid ? .42 + Island.EffectsAt : Island.Pulse ? .06 : Length;
 }
@@ -160,6 +172,8 @@ internal sealed record DemoWindow(DemoWindowKind Kind, string Title, Rect Box)
 {
     // Covers the island rather than lying under it.
     public bool Above { get; init; }
+    // The pin on the little video window is on: it keeps itself above others.
+    public bool Pinned { get; init; }
     // A click has landed in it at this step.
     public bool Hit { get; init; }
     public int Files { get; init; }
@@ -171,8 +185,8 @@ internal sealed record DemoWindow(DemoWindowKind Kind, string Title, Rect Box)
     public bool Full => Box.Height >= DemoStage.H;
 
     public static readonly Rect Usual = new(170, 130, 620, 390), Max = new(0, 0, DemoStage.W, DemoStage.Desktop), Screen = new(0, 0, DemoStage.W, DemoStage.H);
-    public Point TitleBar => new(Box.X + Box.Width * .4, Box.Y + Bar / 2);
     // The caption buttons are 46 wide, as Windows draws them.
     public Point MaximizeButton => new(Box.Right - 46 * 1.5, Box.Y + Bar / 2);
+    public Point PinButton => new(Box.Right - 67, Box.Y + Bar / 2);
     public DemoWindow At(double x, double y) => this with { Box = new Rect(x, y, Box.Width, Box.Height) };
 }

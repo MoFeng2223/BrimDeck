@@ -22,7 +22,7 @@ internal sealed class DemoStage : Border
 
     private readonly Canvas _scene;
     private readonly DemoIslandView _island;
-    private readonly DemoWindowView _window = new(), _second = new();
+    private readonly DemoWindowView _window = new(), _second = new(), _over = new(casts: false);
     private readonly DemoPointer _pointer;
     private readonly DemoVolume _volume = new();
     private readonly DemoTaskbar _taskbar = new();
@@ -37,8 +37,8 @@ internal sealed class DemoStage : Border
     {
         Width = width; Height = Math.Round(width * H / W * tall); IsHitTestVisible = false;
         _scene = new Canvas { Width = W, Height = H }; _island = new(); _pointer = new(width / Widest) { Width = Width, Height = Height };
-        foreach (UIElement layer in new UIElement[] { new DemoWallpaper(), _window, _second, _taskbar, _island, _volume }) _scene.Children.Add(layer);
-        Panel.SetZIndex(_taskbar, 20); Panel.SetZIndex(_island, 40); Panel.SetZIndex(_volume, 80);
+        foreach (UIElement layer in new UIElement[] { new DemoWallpaper(), _window, _second, _over, _taskbar, _island, _volume }) _scene.Children.Add(layer);
+        Panel.SetZIndex(_taskbar, 20); Panel.SetZIndex(_island, 40); Panel.SetZIndex(_volume, 80); Panel.SetZIndex(_over, 61);
         Child = new Canvas { Width = Width, Height = Height, Clip = SmoothCorners.Outline(new Rect(0, 0, Width, Height), 8), Children = { _scene, _pointer } };
         Unloaded += (_, _) => { Stop(); _gone = true; }; Loaded += (_, _) => _gone = false;
     }
@@ -99,7 +99,7 @@ internal sealed class DemoStage : Border
     {
         double t = System.Diagnostics.Stopwatch.GetElapsedTime(_began).TotalSeconds, length = _steps[Index].Length;
         // Standing still, a step needs time to be looked at.
-        if (!Soft.Enabled) length = Math.Max(length, 1.6);
+        if (!Soft.Enabled) length = Math.Max(length - _steps[Index].Waits, 1.6);
         if (t < length) { Draw(t); return; }
         Draw(length);
         if (_single || Index == _steps.Count - 1) { Stop(); Changed?.Invoke(); return; }
@@ -112,21 +112,48 @@ internal sealed class DemoStage : Border
     {
         Index = index;
         var step = _steps[index]; var from = index > 0 ? _steps[index - 1] : step;
-        double way = step.Drags ? Dragged(t) : Soft.Out.Ease(Math.Clamp(t / .28, 0, 1));
-        var view = Mix(from.View, step.View, Soft.InOut.Ease(Math.Clamp(t / .5, 0, 1))); double k = Width / view.Width;
+        // Until a shortcut has been pressed the desktop stands as the last step left it; done: how long what this step does has gone on.
+        var now = t < step.Waits ? from : step; double done = Math.Max(0, t - step.Waits), way = step.Drags ? Dragged(t) : Soft.Out.Ease(Math.Clamp(done / .28, 0, 1));
+        var view = step.View; double k = Width / view.Width;
         _scene.RenderTransform = new MatrixTransform(k, 0, 0, k, -view.X * k, -view.Y * k);
-        _taskbar.Show(step.Window, step.Second); _window.Show(from.Window, step.Window, way, t); _second.Show(from.Second, step.Second, way, t);
-        Panel.SetZIndex(_window, step.Window switch { { Above: true } => 60, { Full: true } => 30, _ => 10 });
-        Panel.SetZIndex(_second, step.Second is { Above: true } ? 61 : 15);
+        _taskbar.Show(now.Window, now.Second); _window.Show(from.Window, now.Window, way, done);
+        Panel.SetZIndex(_window, now.Window switch { { Above: true } => 60, { Full: true } => 30, _ => 10 });
+        Layers(from.Second, now.Second, way, done);
         // What moves in the content goes on over the steps that show it.
-        double age = t; for (int i = index - 1; i >= 0 && step.Island.Face is { } face && _steps[i].Island.Face?.Key == face.Key; i--) age += _steps[i].Length;
-        _island.Show(from.Island, step.Island, step.Drags ? way : null, t, age, step.Drags && from.Pointer is { } start && step.Pointer is { } end ? (start, end) : null);
-        _volume.Show(from.Volume, step.Volume, t);
-        _pointer.Show(from, step, view, step.Drags ? way : null, t);
+        double age = t; for (int i = index - 1; i >= 0 && now.Island.Face is { } face && _steps[i].Island.Face?.Key == face.Key; i--) age += _steps[i].Length;
+        // The island follows a drag that holds it, but takes its own time once a dragged window has come to it or left it.
+        double? met = step.Drags && from.Window is { } held && step.Window is { } put && held.Box != put.Box ? Met(held.Box, put.Box, from.Island.Box) : null;
+        _island.Show(from.Island, t < met ? from.Island : now.Island, step.Drags && met is null ? way : null, met is { } since ? Math.Max(0, t - since) : done, age, step.Drags && from.Pointer is { } start && step.Pointer is { } end ? (start, end) : null);
+        _volume.Show(from.Volume, now.Volume, done);
+        // The ring of a click just before this step goes on over it.
+        double pressed = t - DemoPointer.Presses(from, step), before = index > 0 ? t + from.Length - DemoPointer.Presses(index > 1 ? _steps[index - 2] : from, from) : double.MaxValue;
+        _pointer.Show(from, step, view, step.Drags ? way : null, t, pressed, before);
+    }
+
+    // Where the second window comes above the island or falls behind it, what comes to the front is lifted for a moment and covers the
+    // other gradually: a layer that only changed would not be noticed.
+    private void Layers(DemoWindow? from, DemoWindow? to, double way, double t)
+    {
+        const double lifts = .5; bool above = to is { Above: true }, turns = from is not null && to is not null && from.Above != to.Above && t < lifts;
+        double lift = turns ? Math.Sin(Math.PI * t / lifts) : 0, covers = Soft.InOut.Ease(Math.Clamp((t - .1) / .22, 0, 1));
+        _second.Show(from, to, way, t, turns && above ? lift : 0); Panel.SetZIndex(_second, above && !turns ? 61 : 15);
+        // The same window once more, over the island, which it covers as far as this one shows.
+        if (turns) { _over.Show(from, to, way, t, above ? lift : 0); _over.Opacity = above ? covers : 1 - covers; } else _over.Show(null, null, 1, 0);
+        double grows = turns && !above ? 1 + .06 * lift : 1;
+        _island.RenderTransform = grows == 1 ? Transform.Identity : new ScaleTransform(grows, grows, W / 2, 0);
     }
 
     // How far a drag has come t seconds into its step.
-    internal static double Dragged(double t) => Soft.InOut.Ease(Math.Clamp((t - .1) / .75, 0, 1));
+    private const double DragEnds = .85;
+    internal static double Dragged(double t) => Soft.InOut.Ease(Math.Clamp((t - .1) / (DragEnds - .1), 0, 1));
+    // When a dragged window first covers part of the island, or no longer covers any of it; the end of the drag where neither happens.
+    private static double Met(Rect from, Rect to, Rect island)
+    {
+        bool Covers(double t) { var both = Rect.Intersect(Mix(from, to, Dragged(t)), island); return !both.IsEmpty && both.Width > 0 && both.Height > 0; }
+        bool before = Covers(0);
+        for (double at = 0; at < DragEnds; at += 1 / 120d) if (Covers(at) != before) return at;
+        return DragEnds;
+    }
     internal static double Mix(double from, double to, double share) => from + (to - from) * share;
     internal static Rect Mix(Rect from, Rect to, double share) => new(Mix(from.X, to.X, share), Mix(from.Y, to.Y, share), Math.Max(0, Mix(from.Width, to.Width, share)), Math.Max(0, Mix(from.Height, to.Height, share)));
 }
@@ -367,9 +394,19 @@ internal sealed class DemoPointer(double unit) : FrameworkElement
     private DemoStep _from = null!, _step = null!;
     private Rect _view;
     private double? _dragged;
-    private double _t;
+    private double _t, _pressed, _before;
 
-    public void Show(DemoStep from, DemoStep step, Rect view, double? dragged, double t) { _from = from; _step = step; _view = view; _dragged = dragged; _t = t; InvalidateVisual(); }
+    // pressed, before: how long ago this step's click and the last step's came, in seconds.
+    public void Show(DemoStep from, DemoStep step, Rect view, double? dragged, double t, double pressed, double before) { _from = from; _step = step; _view = view; _dragged = dragged; _t = t; _pressed = pressed; _before = before; InvalidateVisual(); }
+
+    // When in its step a click comes: once the pointer has arrived, or at the end where the next step shows what it does
+    // (DemoStep.Leads). The second click of two comes Twice later.
+    private const double Twice = .2, Answers = .14;
+    public static double Presses(DemoStep from, DemoStep step)
+    {
+        double ready = from.Pointer is { } start && step.Pointer is { } end && start != end && !step.Drags ? Travel + .06 : .12;
+        return step.Leading ? Math.Max(ready, step.Length - Answers - (step.Act == DemoAct.DoubleClick ? Twice : 0)) : ready;
+    }
 
     // From the desktop to here, in units.
     private Point Here(Point at) => new((at.X - _view.X) / _view.Width * Width / unit, (at.Y - _view.Y) / _view.Width * Width / unit);
@@ -389,12 +426,12 @@ internal sealed class DemoPointer(double unit) : FrameworkElement
         var start = _from.Pointer ?? to; bool moves = start != to;
         double way = _dragged ?? (moves ? Soft.InOut.Ease(Math.Clamp(_t / Travel, 0, 1)) : 1);
         var at = Here(start + (to - start) * way);
-        // A click comes once the pointer has arrived.
-        double pressed = _t - (moves && _dragged is null ? Travel + .06 : .12);
-        if (_step.Act is DemoAct.Click or DemoAct.DoubleClick) { Ring(drawing, at, pressed); if (_step.Act == DemoAct.DoubleClick) Ring(drawing, at, pressed - .2); }
-        bool holding = _from != _step && (_from.Act == DemoAct.Press || _from.Drags), held = _step.Act == DemoAct.Press && (pressed > 0 || holding) || _step.Drags;
+        if (_from != _step && _from.Pointer is not null) Rings(drawing, Here(start), _from.Act, _before);
+        Rings(drawing, at, _step.Act, _pressed);
+        bool holding = _from != _step && (_from.Act == DemoAct.Press || _from.Drags), held = _step.Act == DemoAct.Press && (_pressed > 0 || holding) || _step.Drags;
         if (held) { drawing.PushOpacity(.35); drawing.DrawEllipse(DemoInk.Accent, null, at, 11, 11); drawing.Pop(); Circle(drawing, at, 11, 1.6); }
         if (_step.Carries is { } does) Carried(drawing, at, does);
+        if (_step.Tip is { } tip) Tip(drawing, at, tip, Math.Clamp((_t - Travel - .12) / .12, 0, 1));
         var cursor = way < .7 && _dragged is null ? _from.Cursor : _step.Cursor;
         var shape = cursor switch { DemoCursor.Hand => Hand, DemoCursor.SizeAcross or DemoCursor.SizeDown => Across, DemoCursor.Move => Around, _ => Arrow };
         drawing.PushTransform(new TranslateTransform(at.X - (cursor == DemoCursor.Hand ? 6 : 0), at.Y));
@@ -407,6 +444,11 @@ internal sealed class DemoPointer(double unit) : FrameworkElement
         if (_step.Act is DemoAct.WheelUp or DemoAct.WheelDown) Wheel(drawing, new Point(at.X + 24, at.Y + 4), _step.Act == DemoAct.WheelDown);
     }
 
+    private static void Rings(DrawingContext drawing, Point at, DemoAct act, double t)
+    {
+        if (act is DemoAct.Click or DemoAct.DoubleClick) Ring(drawing, at, t);
+        if (act == DemoAct.DoubleClick) Ring(drawing, at, t - Twice);
+    }
     private static void Ring(DrawingContext drawing, Point at, double t)
     {
         if (t is <= 0 or >= .45) return;
@@ -425,6 +467,13 @@ internal sealed class DemoPointer(double unit) : FrameworkElement
         drawing.PushOpacity(.85); DemoInk.File(drawing, new Rect(at.X + 10, at.Y + 14, 34, 42)); drawing.Pop();
         double wide = DemoInk.Wide(does, 12) + 18; var box = new Rect(at.X + 48, at.Y + 26, wide, 24);
         DemoInk.Card(drawing, box, 6); DemoInk.Write(drawing, does, 12, DemoInk.Text, box.X + 9, box.Y + 12);
+    }
+
+    private static void Tip(DrawingContext drawing, Point at, string words, double shown)
+    {
+        if (shown <= 0) return;
+        var box = new Rect(at.X + 14, at.Y + 20, DemoInk.Wide(words, 13) + 20, 28);
+        drawing.PushOpacity(shown); DemoInk.Card(drawing, box, 5); DemoInk.Write(drawing, words, 13, DemoInk.Text, box.X + 10, box.Y + 14); drawing.Pop();
     }
 
     // A mouse whose wheel turns, with an arrow the way it turns.
@@ -454,14 +503,17 @@ internal sealed class DemoPointer(double unit) : FrameworkElement
         var parts = keys.Split('|'); string words = parts.Length > 1 ? parts[0] : ""; var caps = parts[^1].Split('+'); double lead = words.Length > 0 ? DemoInk.Wide(words, size) + 14 : 0;
         var wides = caps.Select(cap => Math.Max(high, DemoInk.Wide(cap, size, true) + 20)).ToArray(); double wide = lead + wides.Sum() + gap * (caps.Length - 1) + 28;
         var box = new Rect((DemoStage.Widest - wide) / 2, DemoStage.Widest * DemoStage.H / DemoStage.W - 38 - 24 - high, wide, high + 20);
-        double shown = _from.Keys == keys ? 1 : Math.Clamp(_t / .14, 0, 1), down = _from.Keys == keys ? 0 : Math.Clamp(1 - Math.Abs(_t - .2) / .12, 0, 1) * 2;
+        double shown = Math.Clamp((_t - DemoStep.KeysShow) / .14, 0, 1), down = Math.Clamp((_t - DemoStep.KeysPressed) / .08, 0, 1);
+        if (shown <= 0) return;
+        // Pressed, the caps sink into their edge and light up, and stay so.
+        var edge = DemoIslandView.Solid(DemoIslandView.Blend(Color.FromRgb(0xC3, 0xC9, 0xD2), Color.FromRgb(0x00, 0x67, 0xC0), down)); var fill = DemoIslandView.Solid(DemoIslandView.Blend(Colors.White, Color.FromRgb(0xCC, 0xE4, 0xF9), down));
         drawing.PushOpacity(shown); DemoInk.Card(drawing, box, 10);
         double x = box.X + 14, middle = box.Y + box.Height / 2;
         if (lead > 0) DemoInk.Write(drawing, words, size, DemoInk.Text, x, middle); x += lead;
         for (int i = 0; i < caps.Length; i++)
         {
-            var cap = new Rect(x, middle - high / 2 + down, wides[i], high - 2);
-            drawing.DrawRoundedRectangle(UI.Brush("#C3C9D2"), null, new Rect(x, middle - high / 2 + 2, wides[i], high), 6, 6); drawing.DrawRoundedRectangle(Brushes.White, new Pen(UI.Brush("#C3C9D2"), 1), cap, 6, 6);
+            var cap = new Rect(x, middle - high / 2 + 3 * down, wides[i], high - 2);
+            drawing.DrawRoundedRectangle(edge, null, new Rect(x, middle - high / 2 + 2, wides[i], high), 6, 6); drawing.DrawRoundedRectangle(fill, new Pen(edge, 1), cap, 6, 6);
             DemoInk.Write(drawing, caps[i], size, DemoInk.Text, x + (wides[i] - DemoInk.Wide(caps[i], size, true)) / 2, cap.Y + cap.Height / 2, true); x += wides[i] + gap;
         }
         drawing.Pop();

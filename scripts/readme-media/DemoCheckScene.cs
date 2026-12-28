@@ -11,8 +11,8 @@ using BrimDeck.Core.Notices;
 namespace ReadmeMedia;
 
 // Checks of the settings' demonstrations, not for the README; run only when named. demo-check: every step of every demonstration looks
-// the same whatever is set, the panel's own theme stays as it is, a dialog that was closed leaves nothing behind, and a dialog names
-// the setting its demonstration needs while that is off.
+// the same whatever is set and has its caption in full, a choice keeps one view through all its steps, the panel's own theme stays as it
+// is, a dialog that was closed leaves nothing behind, and a dialog names the setting its demonstration needs while that is off.
 // demo-compare: the demonstrations' island and panel beside the real ones, from the panel itself.
 internal sealed partial class Renderer
 {
@@ -48,7 +48,7 @@ internal sealed partial class Renderer
                 s.GripDoubleClick = GripDoubleClick.Off; s.ExpandedSurfaceTransparency = 50; s.NotchWidth = 500; s.NotchAutoWidth = false; s.NotchHeight = 60; s.UsagePage = false; s.MusicWidth = 900; s.NoticeOpensPage = false; s.Clock24Hour = false; s.ClockColor = ClockColor.Gradient;
             })
         };
-        var first = new Dictionary<string, byte[]>(); int steps = 0, different = 0;
+        var first = new Dictionary<string, byte[]>(); int steps = 0, different = 0, moved = 0;
         var use = Type.GetType("BrimDeck.PanelTheme, BrimDeck")!; var saved = new DeckSettings(); Copy(_settings, saved);
         foreach (var (kind, set) in differing)
         {
@@ -56,10 +56,11 @@ internal sealed partial class Renderer
             var window = new SettingsWindow(app); string surface = Theme();
             foreach (var (name, argument, row) in DemoRows(window))
             {
-                var view = ViewDemo.Invoke(window, [name, argument, row, () => { }])!; var stage = (FrameworkElement)Member(view, "Stage")!; var show = view.GetType().GetMethod("Show", Program.Any)!; var options = ((System.Collections.IEnumerable)Member(Program.Field(view, "_demo")!, "Options")!).Cast<object>().ToList();
+                var view = ViewDemo.Invoke(window, [name, argument, row, () => { }, 0d])!; var stage = (FrameworkElement)Member(view, "Stage")!; var show = view.GetType().GetMethod("Show", Program.Any)!; var options = ((System.Collections.IEnumerable)Member(Program.Field(view, "_demo")!, "Options")!).Cast<object>().ToList();
                 for (int option = 0; option < options.Count; option++)
                 {
                     view.GetType().GetMethod("Choose")!.Invoke(view, [option]); int step = 0;
+                    if (((System.Collections.IEnumerable)Member(options[option], "Steps")!).Cast<object>().Select(one => (Rect)Member(one, "View")!).Distinct().Count() > 1) { moved++; Console.WriteLine($"VIEW CHANGES {name}/{argument}/{option + 1}"); }
                     foreach (var one in ((System.Collections.IEnumerable)Member(options[option], "Steps")!).Cast<object>().ToList())
                     {
                         foreach (double t in new[] { .1, (double)Member(one, "Still")! })
@@ -77,8 +78,31 @@ internal sealed partial class Renderer
             if (Theme() != surface) { different++; Console.WriteLine("DIFFERENT: the panel's own theme changed"); }
             try { window.Close(); } catch (ArgumentOutOfRangeException) { }
         }
-        Console.WriteLine($"{DemoRowsCount(first)} demonstrations, {steps} moments, {different} different");
+        Console.WriteLine($"{DemoRowsCount(first)} demonstrations, {steps} moments, {different} different, {moved} with a view that changes");
         Copy(saved, _settings); use.GetMethod("Use", Program.Any)!.Invoke(null, [_settings, false, false]);
+
+        // On the narrowest stage, on what a screen of 1920 by 1080 leaves at 150 percent, and on the widest, every step has its words in full.
+        var narrow = new SettingsWindow(app); int cut = 0, two = 0; double tallest = 0; string which = "";
+        foreach (double wide in new[] { 480, 697, DemoStage.Widest })
+            foreach (var (name, argument, row) in DemoRows(narrow))
+            {
+                var view = ViewDemo.Invoke(narrow, [name, argument, row, () => { }, wide])!; var frame = (FrameworkElement)Member(view, "Frame")!; frame.Resources = narrow.Resources; var caption = (TextBlock)Program.Field(view, "_caption")!;
+                var options = ((System.Collections.IEnumerable)Member(Program.Field(view, "_demo")!, "Options")!).Cast<object>().ToList(); if (caption.Height > 20) two++;
+                for (int option = 0; option < options.Count; option++)
+                {
+                    view.GetType().GetMethod("Choose")!.Invoke(view, [option]); int count = ((System.Collections.IEnumerable)Member(options[option], "Steps")!).Cast<object>().Count();
+                    for (int step = 0; step < count; step++)
+                    {
+                        view.GetType().GetMethod("Show", Program.Any)!.Invoke(view, [step, 0d]); frame.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); frame.Arrange(new Rect(frame.DesiredSize)); frame.UpdateLayout();
+                        var words = new TextBlock { Text = caption.Text, FontFamily = caption.FontFamily, FontSize = caption.FontSize, FontWeight = caption.FontWeight, TextWrapping = TextWrapping.Wrap }; words.Measure(new Size(caption.ActualWidth, double.PositiveInfinity));
+                        if (words.DesiredSize.Height > caption.Height + .5) { cut++; Console.WriteLine($"CUT OFF at {wide:0}: {name}/{argument}/{option + 1}/{step + 1} ({caption.Text})"); }
+                    }
+                }
+                // Apart from the stage, how high the dialog is: SettingsWindow.DemoDialog.Room keeps 280 for it.
+                double rest = frame.DesiredSize.Height - ((FrameworkElement)Member(view, "Stage")!).Height; if (rest > tallest) (tallest, which) = (rest, $"{name}/{argument} at {wide:0}");
+            }
+        Console.WriteLine($"{cut} captions cut off, {two} dialogs with room for a second line, at most {tallest:0} high beside the stage ({which})");
+        try { narrow.Close(); } catch (ArgumentOutOfRangeException) { }
 
         // Opened, played and closed again and again: neither the dialogs' stages nor their frames may stay.
         var settings = new SettingsWindow(app); var rows = DemoRows(settings); var gone = new List<WeakReference>();
@@ -88,7 +112,7 @@ internal sealed partial class Renderer
         // What a demonstration needs of the settings is named in its dialog while it is not so, and only then.
         foreach (bool on in new[] { false, true })
         {
-            _settings.PanelHandles = on; var view = ViewDemo.Invoke(settings, ["layout", null, null, () => { }])!; string said = ((TextBlock)Program.Field(view, "_reason")!).Text;
+            _settings.PanelHandles = on; var view = ViewDemo.Invoke(settings, ["layout", null, null, () => { }, 0d])!; string said = ((TextBlock)Program.Field(view, "_reason")!).Text;
             Console.WriteLine($"layout with the panel's handles {(on ? "on" : "off")}: {(said.Length > 0 == !on ? "right" : "WRONG")} (\"{said}\")");
         }
         _settings.PanelHandles = saved.PanelHandles;
@@ -98,7 +122,7 @@ internal sealed partial class Renderer
         // Paused while the lyrics are sung, it keeps the moment it has reached, and goes on from there.
         async Task Paused()
         {
-            var (name, argument, row) = rows.First(one => one.Name == "karaoke"); var view = ViewDemo.Invoke(settings, [name, argument, row, () => { }])!; var stage = (FrameworkElement)Member(view, "Stage")!; var frame = (FrameworkElement)Member(view, "Frame")!; frame.Resources = settings.Resources;
+            var (name, argument, row) = rows.First(one => one.Name == "karaoke"); var view = ViewDemo.Invoke(settings, [name, argument, row, () => { }, 0d])!; var stage = (FrameworkElement)Member(view, "Stage")!; var frame = (FrameworkElement)Member(view, "Frame")!; frame.Resources = settings.Resources;
             view.GetType().GetMethod("Choose")!.Invoke(view, [0]); view.GetType().GetMethod("Play")!.Invoke(view, null); var press = view.GetType().GetMethod("PlayOrPause", Program.Any)!;
             byte[] Now() { frame.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); frame.Arrange(new Rect(frame.DesiredSize)); frame.UpdateLayout(); return DemoPixels(stage); }
             await Task.Delay(700); var before = Now(); press.Invoke(view, null); var at = Now(); await Task.Delay(300); var later = Now(); double reached = (double)Program.Field(stage, "_reached")!;
@@ -110,7 +134,7 @@ internal sealed partial class Renderer
         {
             foreach (var (name, argument, row) in rows.Take(count))
             {
-                var view = ViewDemo.Invoke(settings, [name, argument, row, () => { }])!; gone.Add(new(Member(view, "Stage")!));
+                var view = ViewDemo.Invoke(settings, [name, argument, row, () => { }, 0d])!; gone.Add(new(Member(view, "Stage")!));
                 view.GetType().GetMethod("Play")!.Invoke(view, null); view.GetType().GetMethod("Stop")!.Invoke(view, null);
             }
         }

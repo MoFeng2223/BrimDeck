@@ -81,14 +81,14 @@ public sealed partial class SettingsWindow
     private Demo NoticeOpensDemo(RowSpec row) => OnOff(row, Loc.T("展开后是通知页，并显示这条通知。", "The panel opens on the Notices page, with this notice."), Loc.T("按“每次打开时显示”的选择打开页面，这条通知留在通知页中。", "The page chosen in Page shown on opening opens; the notice is kept on the Notices page."), on =>
     {
         var rest = DemoIsland.Rest(CompactStyle.Notch, Usual); var arrives = Arriving(rest, "notice-message", NoticeLevel.Glow);
-        return Near(1.6, [new(AtRest, rest) { Seconds = .8 }, new(Loc.T("收到一条通知", "A notice comes in"), arrives) { Seconds = 1.3 },
+        return Near(1.6, [new(AtRest, rest) { Seconds = .8 }, new(Loc.T("收到一条通知", "A notice comes in"), arrives) { Seconds = 2.4 },
             new(on ? Loc.T("展开后是通知页，显示这条通知", "The panel opens on the Notices page, with this notice") : Loc.T("展开后是所选的页面，这里以“AI 用量”为例", "The panel opens on the chosen page, here AI usage"), rest.Opened(on ? DemoFace.Picture("notices") : UsualPanel)) { Seconds = 2 }]);
     });
 
     private Demo PopupDemo(RowSpec row) => OnOff(row, Loc.T("临时变成刘海或胶囊显示内容，结束后恢复。", "It becomes the notch or the capsule for a while to show the notice, then goes back."), Loc.T("只在指示条上闪亮，不显示文字；隐藏时没有提示。", "Only the indicator lights up, without words; while hidden, nothing shows."), on =>
     {
         var line = DemoIsland.Rest(CompactStyle.Line, null); var arrives = Arriving(DemoIsland.Rest(CompactStyle.Notch, Usual), "notice-message", NoticeLevel.Glow) with { Forms = true };
-        DemoStep[] steps = [new(Loc.T("以“全屏时显示为指示条”为例", "For example, with BrimDeck set to be the indicator in full screen"), line) { Seconds = 1.2 },
+        DemoStep[] steps = [new(Loc.T("以前台窗口无边框全屏时“显示为指示条”为例", "With As indicator for a window in front in borderless full screen"), line) { Seconds = 1.2 },
             on ? new(Loc.T("收到通知，临时变成刘海或胶囊，这里以刘海为例", "A notice comes in: it becomes the notch or the capsule for now, here the notch"), arrives) { Seconds = Shown(arrives) }
                 : new(Loc.T("收到通知，指示条闪亮", "A notice comes in: the indicator lights up"), line with { Light = LightOf(NoticeLevel.Glow) }) { Seconds = 2.2 },
             new(Loc.T("通知结束后恢复", "The notice ends; the indicator is back"), line)];

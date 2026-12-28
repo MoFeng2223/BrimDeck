@@ -47,12 +47,13 @@ public sealed partial class SettingsWindow
         dialog.ShowModal();
     }
 
-    // The dialog's content, apart from its window so that the rendering of it for checking can draw it.
-    private DemoDialog? ViewDemo(string name, string? argument, RowSpec? row, Action close)
+    // The dialog's content, apart from its window so that the rendering of it for checking can draw it. wide: the stage's width, for
+    // that rendering; 0 for what the screen has room for.
+    private DemoDialog? ViewDemo(string name, string? argument, RowSpec? row, Action close, double wide = 0)
     {
         Func<Demo>? make = row is null ? SectionDemos.GetValueOrDefault(name) : Demos.TryGetValue(name, out var ofRow) ? () => ofRow(argument, row) : null;
         if (make is null) return null;
-        using (OwnFonts()) return new DemoDialog(this, make(), row, close);
+        using (OwnFonts()) return new DemoDialog(this, make(), row, close, wide);
     }
 
     // One choice at a time, chosen above the stage.
@@ -62,7 +63,7 @@ public sealed partial class SettingsWindow
         private readonly Demo _demo;
         // Null where the demonstration is a section's.
         private readonly RowSpec? _row;
-        private readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Height = 20, Margin = new Thickness(12, 13, -6, 5) };
+        private readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top, Height = 20, Margin = new Thickness(12, 13, -6, 5) };
         private readonly TextBlock _caption;
         private readonly List<TextBlock> _notes = [];
         private readonly Button _play, _use;
@@ -73,10 +74,10 @@ public sealed partial class SettingsWindow
         public DemoStage Stage { get; }
         public FrameworkElement Frame { get; }
 
-        public DemoDialog(SettingsWindow window, Demo demo, RowSpec? row, Action close)
+        public DemoDialog(SettingsWindow window, Demo demo, RowSpec? row, Action close, double wide)
         {
             (_window, _demo, _row) = (window, demo, row);
-            double wide = Room(window, demo);
+            if (wide <= 0) wide = Room(window, demo);
             var body = new StackPanel { Width = wide };
             _play = Action("", PlayOrPause, "SettingsOutlineButton"); _play.MinWidth = 104;
             var foot = new DockPanel { Margin = new Thickness(0, 16, 0, 0), LastChildFill = false };
@@ -90,7 +91,9 @@ public sealed partial class SettingsWindow
                 picker.HorizontalAlignment = HorizontalAlignment.Center; picker.Margin = new Thickness(0, 0, 0, 12); body.Children.Add(picker); _pick = show;
             }
             Stage = new DemoStage(wide, demo.Tall); body.Children.Add(Stage);
-            _caption = window.TextLine("", 14, window.TextPrimary, FontWeights.SemiBold); _caption.VerticalAlignment = VerticalAlignment.Center; _caption.TextTrimming = TextTrimming.CharacterEllipsis; _caption.Height = 20; _caption.Margin = new Thickness(0, 13, 0, 5);
+            _caption = window.TextLine("", 14, window.TextPrimary, FontWeights.SemiBold); _caption.VerticalAlignment = VerticalAlignment.Top; _caption.TextWrapping = TextWrapping.Wrap; _caption.TextTrimming = TextTrimming.CharacterEllipsis; _caption.Margin = new Thickness(0, 13, 0, 5);
+            // On a small screen the longest words take a second line, whose room is there throughout, so the dialog keeps its size.
+            _caption.Height = Math.Max(20, demo.Options.Max(option => option.Steps.Max(step => Tall(step.Caption, wide - 6 - (option.Steps.Count > 1 ? 20 * option.Steps.Count : 0)))));
             AutomationProperties.SetLiveSetting(_caption, AutomationLiveSetting.Polite);
             var line = new DockPanel(); DockPanel.SetDock(_dots, Dock.Right); line.Children.Add(_dots); line.Children.Add(_caption); body.Children.Add(line);
             // Every note takes its room, so the dialog keeps its size whichever choice is shown.
@@ -106,6 +109,10 @@ public sealed partial class SettingsWindow
             Frame = window.SyncDialogFrame(demo.Title ?? row?.Title ?? "", body, close);
             int now = demo.Options.ToList().FindIndex(IsNow); Choose(now >= 0 ? now : demo.Start);
 
+            double Tall(string words, double room)
+            {
+                var line = window.TextLine(words, 14, window.TextPrimary, FontWeights.SemiBold); line.TextWrapping = TextWrapping.Wrap; line.Measure(new Size(room, double.PositiveInfinity)); return Math.Ceiling(line.DesiredSize.Height);
+            }
             Button Action(string text, Action click, string style)
             {
                 var button = window.ActionButton(text, click); button.Style = (Style)window.FindResource(style); button.MinWidth = 84; button.Padding = new Thickness(14, 6, 14, 6);

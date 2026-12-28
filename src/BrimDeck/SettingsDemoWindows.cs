@@ -10,18 +10,19 @@ namespace BrimDeck;
 // as Windows 11 shows such a program in its light mode. It glides from its place at one step to its place at the next, and fades
 // where it opens or closes. What is in it is laid out for its size of the moment and never stretched: bars reach across, a page
 // keeps its width and its middle, what has no room is left out.
-internal sealed class DemoWindowView : FrameworkElement
+internal sealed class DemoWindowView(bool casts) : FrameworkElement
 {
     private DemoWindow? _shown;
-    private double _bar = DemoWindow.Bar, _hit, _added = 1;
+    private double _bar = DemoWindow.Bar, _hit, _added = 1, _lift, _pin;
     // How many of a folder's files were there before this step.
     private int _before;
     // What does not change with the window's size, made once and only moved afterwards: words are what costs time in a frame.
     private readonly Dictionary<string, Drawing> _kept = [];
     private readonly Dictionary<string, BitmapSource> _pictures = [];
-    public DemoWindowView() { IsHitTestVisible = false; Visibility = Visibility.Collapsed; RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality); }
+    public DemoWindowView() : this(casts: true) { IsHitTestVisible = false; Visibility = Visibility.Collapsed; RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality); }
 
-    public void Show(DemoWindow? from, DemoWindow? to, double way, double t)
+    // lift: how far the window is raised towards the viewer, which makes it a little larger and its shadow wider.
+    public void Show(DemoWindow? from, DemoWindow? to, double way, double t, double lift = 0)
     {
         bool opens = from is null || to is null;
         var window = to ?? from;
@@ -33,9 +34,10 @@ internal sealed class DemoWindowView : FrameworkElement
         // A click arrives a moment into its step; what it did stays while the following steps show it.
         double hit = !window.Hit ? 0 : !opens && from!.Hit ? 1 : Math.Clamp((t - .15) / .12, 0, 1);
         int before = opens ? window.Files : from!.Files; double added = before < window.Files ? Math.Clamp((t - .1) / .18, 0, 1) : 1;
-        Canvas.SetLeft(this, box.X); Canvas.SetTop(this, box.Y);
-        if (window == _shown && bar == _bar && hit == _hit && before == _before && added == _added && Width == box.Width && Height == box.Height) return;
-        _shown = window; _bar = bar; _hit = hit; _before = before; _added = added; Width = box.Width; Height = box.Height; InvalidateVisual();
+        double pin = DemoStage.Mix((opens ? window : from!).Pinned ? 1 : 0, window.Pinned ? 1 : 0, Math.Clamp(t / .12, 0, 1));
+        Canvas.SetLeft(this, box.X); Canvas.SetTop(this, box.Y); RenderTransform = lift == 0 ? Transform.Identity : new ScaleTransform(1 + .05 * lift, 1 + .05 * lift, box.Width / 2, box.Height / 2);
+        if (window == _shown && lift == _lift && pin == _pin && bar == _bar && hit == _hit && before == _before && added == _added && Width == box.Width && Height == box.Height) return;
+        _shown = window; _bar = bar; _hit = hit; _before = before; _added = added; _lift = lift; _pin = pin; Width = box.Width; Height = box.Height; InvalidateVisual();
     }
 
     protected override void OnRender(DrawingContext drawing)
@@ -43,7 +45,7 @@ internal sealed class DemoWindowView : FrameworkElement
         if (_shown is not { } window) return;
         double w = Width, h = Height; bool maximized = w >= DemoStage.W - .5; double radius = maximized ? 0 : 8;
         var all = new Rect(0, 0, w, h);
-        if (!maximized) Cast(drawing, all, radius);
+        if (!maximized && casts) Cast(drawing, all, radius, _lift);
         drawing.DrawRoundedRectangle(DemoInk.Paper, maximized ? null : Rim, Rect.Inflate(all, .5, .5), radius, radius);
         drawing.PushClip(new RectangleGeometry(all, radius, radius));
         switch (window.Kind)
@@ -66,12 +68,12 @@ internal sealed class DemoWindowView : FrameworkElement
 
     // The window's shadow, in enough layers that none of them shows on a white page beneath.
     private static readonly Brush Shade = UI.Brush("#03000000");
-    private static void Cast(DrawingContext drawing, Rect box, double radius)
+    private static void Cast(DrawingContext drawing, Rect box, double radius, double lift)
     {
         const int layers = 28;
         for (int i = layers; i >= 1; i--)
         {
-            double share = i / (double)layers, reach = 38 * share * share; var around = Rect.Inflate(box, reach, reach); around.Offset(0, 11);
+            double share = i / (double)layers, reach = 38 * (1 + .5 * lift) * share * share; var around = Rect.Inflate(box, reach, reach); around.Offset(0, 11 + 10 * lift);
             drawing.DrawRoundedRectangle(Shade, null, around, radius + reach, radius + reach);
         }
     }
@@ -334,7 +336,9 @@ internal sealed class DemoWindowView : FrameworkElement
     {
         Box(drawing, DemoInk.Mica, 0, 0, w, _bar);
         Put(drawing, "little", 0, _bar / 2, into => { Box(into, UI.Brush("#D9534F"), 12, -7, 14, 14, 4); Box(into, Brushes.White, 16, -3, 6, 6, 3); DemoInk.Write(into, window.Title, 12, DemoInk.Text, 34, 0); });
-        Put(drawing, "little-end", w, _bar / 2, into => { Box(into, Chosen, -82, -12, 30, 24, 4); DemoInk.Glyph(into, "\uE840", 13, DemoInk.Accent, new Point(-67, 0)); DemoInk.Glyph(into, "\uE8BB", 10, DemoInk.Text, new Point(-23, 0)); });
+        Put(drawing, "little-end", w, _bar / 2, into => DemoInk.Glyph(into, "\uE8BB", 10, DemoInk.Text, new Point(-23, 0)));
+        if (_pin < 1) { drawing.PushOpacity(1 - _pin); Put(drawing, "little-pin", w - 67, _bar / 2, into => DemoInk.Glyph(into, "\uE718", 13, DemoInk.Text, new Point())); drawing.Pop(); }
+        if (_pin > 0) { drawing.PushOpacity(_pin); Put(drawing, "little-pinned", w - 67, _bar / 2, into => { Box(into, Chosen, -15, -12, 30, 24, 4); DemoInk.Glyph(into, "\uE840", 13, DemoInk.Accent, new Point()); }); drawing.Pop(); }
     }
 
     // ---- A folder ----
