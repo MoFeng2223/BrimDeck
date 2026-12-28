@@ -1290,9 +1290,11 @@ public partial class MainWindow : Window
         }
         if (expanded) _noticeWindow?.Abort();
         bool wasExpanded = _expanded;
-        // An ordinary panel comes in front of the other windows while it is open (DeckSettings.AlwaysOnTop). Compared with the
-        // host's own state, as a new screen context closes the panel without passing here.
-        if (expanded != _host.Open) _host.Front(expanded);
+        // An ordinary panel comes in front of the other windows while it is open (DeckSettings.AlwaysOnTop), and while it shows the
+        // capsule or the notch a hotkey turned its line into, which another window may lie over (MainWindow.Peek.cs). Compared
+        // with the host's own state, as a new screen context closes the panel without passing here.
+        bool front = expanded || IslandFromLine && _peek.ByKey;
+        if (front != _host.Open) _host.Front(front);
         _expanded = expanded;
         if (expanded) FollowPixelShift(); else if (wasExpanded) _app.PixelShiftSoon();
         SyncMusicWash();

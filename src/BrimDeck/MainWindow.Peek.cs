@@ -65,7 +65,9 @@ public partial class MainWindow
         if (!_peek.Begin(pinned ? PeekHold.Pinned : PeekHold.Key)) return false;
         _hover.Stop(); _leave.Stop();
         ApplySettings(true);
-        return true;
+        // The layout reads the screen's context anew: a window rule that has just stopped giving the line takes the capsule or
+        // the notch away again (KeepPeekCurrent), and the hotkey then opens the panel by the rule that holds now.
+        return IslandFromLine;
     }
     // Back to the line, which rests until the pointer has left it. left: the pointer has been away for the close delay, which
     // leaves the capsule or the notch a hotkey holds as it is.

@@ -15,6 +15,9 @@ public sealed class IndicatorPeek
     public bool Resting { get; private set; }
     // What keeps the capsule or the notch while it shows.
     public PeekHold Hold { get; private set; }
+    // A hotkey brought the capsule or the notch that shows, whoever holds it now. The pointer brings it only where the line is in
+    // sight; a hotkey also where another window lies over the line, so the window shows it in front, as it shows its open panel.
+    public bool ByKey { get; private set; }
     // Whether the pointer leaving the capsule or the notch turns it back into the line.
     public bool LeavesWithPointer => Active && Hold == PeekHold.Pointer;
     // The pointer is on the indicator and the open delay has run out, or it was clicked; or the expand hotkey (PeekHold.Key) or the
@@ -23,13 +26,13 @@ public sealed class IndicatorPeek
     public bool Begin(PeekHold hold = PeekHold.Pointer)
     {
         if (Active || Resting && hold == PeekHold.Pointer) return false;
-        Active = true; Resting = false; Hold = hold; return true;
+        Active = true; Resting = false; Hold = hold; ByKey = hold != PeekHold.Pointer; return true;
     }
     // The panel opened from the capsule or the notch has closed: back to the line, which rests until the pointer has left it.
     public bool End()
     {
         if (!Active) return false;
-        Active = false; Resting = true; Hold = PeekHold.Pointer; return true;
+        Active = false; Resting = true; Hold = PeekHold.Pointer; ByKey = false; return true;
     }
     // The pointer has been away from the capsule or the notch for the close delay: back to the line, unless a hotkey holds it.
     public bool Leave() => LeavesWithPointer && End();
@@ -41,7 +44,7 @@ public sealed class IndicatorPeek
         if (Active && overIndicator && Hold == PeekHold.Key) Hold = PeekHold.Pointer;
     }
     // The indicator no longer opens into the capsule or the notch (a setting, a window rule, the panels hidden).
-    public void Reset() { Active = false; Resting = false; Hold = PeekHold.Pointer; }
+    public void Reset() { Active = false; Resting = false; Hold = PeekHold.Pointer; ByKey = false; }
 }
 
 // What keeps the capsule or the notch an indicator has opened into, as the panel a hotkey opens is kept (MainWindow.Hotkeys.cs).
