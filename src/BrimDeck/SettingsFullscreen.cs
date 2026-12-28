@@ -24,14 +24,14 @@ public sealed partial class SettingsWindow
             OptionText = now => now is List<FullscreenRule> { Count: > 0 } rules ? Loc.T($"{rules.Count} 个应用", rules.Count == 1 ? "1 app" : $"{rules.Count} apps") : Loc.T("未添加", "None"),
             Control = _ =>
             {
-                var add = AddAppButton(Loc.T("添加应用程序规则", "Add an app rule"), ExceptionMenu); add.FontSize = 12.5; add.MinHeight = 30; add.Padding = new Thickness(13, 0, 13, 0); ToolTipService.SetShowOnDisabled(add, true);
+                var add = AddAppButton(Loc.T("添加应用", "Add app"), ExceptionMenu); add.FontSize = 12.5; add.MinHeight = 30; add.Padding = new Thickness(13, 0, 13, 0); ToolTipService.SetShowOnDisabled(add, true);
                 return new(add, () =>
                 {
                     bool full = S.FullscreenRules.Count >= AppPresets.MaximumFullscreenExceptions;
                     add.IsEnabled = !full; add.ToolTip = full ? Loc.T($"最多添加 {AppPresets.MaximumFullscreenExceptions} 个应用", $"At most {AppPresets.MaximumFullscreenExceptions} apps") : null;
                 });
             }
-        }.Body(AppRulesList, follows: true).Words("例外", "应用程序规则", "豁免", "app rules", "exceptions").Buttons(Loc.T("添加应用程序规则", "Add an app rule")).Holds(() => S.FullscreenRules.Select(rule => new Held(rule.Name, ScreenPolicy.Key(rule))));
+        }.Body(AppRulesList, follows: true).Words("例外", "应用程序规则", "豁免", "app rules", "exceptions").Buttons(Loc.T("添加应用", "Add app")).Holds(() => S.FullscreenRules.Select(rule => new Held(rule.Name, ScreenPolicy.Key(rule))));
     }
 
     // The apps one under another. One that stays keeps its controls when another is added or removed. A list of several is filled in

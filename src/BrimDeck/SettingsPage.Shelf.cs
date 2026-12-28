@@ -238,7 +238,7 @@ public sealed partial class SettingsWindow
             Control = _ =>
             {
                 var count = TextLine("", 12.5, TextSecondary); count.VerticalAlignment = VerticalAlignment.Center; count.Margin = new Thickness(0, 0, 12, 0);
-                var add = AddAppButton(Loc.T("添加不记录的应用", "Add an app not to record"), ExcludedAppMenu); add.MinHeight = 30; add.FontSize = 12.5;
+                var add = AddAppButton(Loc.T("添加应用", "Add app"), ExcludedAppMenu); add.MinHeight = 30; add.FontSize = 12.5;
                 var line = new StackPanel { Orientation = Orientation.Horizontal, Children = { Inked(count), add } };
                 return new(line, () => count.Text = NowWords(made));
             }
