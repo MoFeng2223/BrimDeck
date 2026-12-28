@@ -166,6 +166,8 @@ public partial class SettingsWindow
     private void FillDeviceRows(StackPanel rows)
     {
         if (_devicesEditing || Dragging) return;
+        // Before the rows are filled: what they say goes by the width.
+        FitDeviceColumns(rows.ActualWidth);
         var all = DevicesRead ? _app.Devices?.All ?? [] : []; var listed = DeviceGroups().Here;
         var read = all.DistinctBy(device => device.Key).ToDictionary(device => device.Key);
         foreach (string gone in _deviceRows.Keys.Except(listed.Select(choice => choice.Key)).ToList()) Remove(gone);
