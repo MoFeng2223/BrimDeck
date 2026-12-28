@@ -93,7 +93,8 @@ internal sealed class MoveGhost : FrameworkElement
 
     // The time constants with which the surface catches up with the pointer and with a new size; how long it takes to sink into an
     // edge and to rise out of another.
-    private const double Follow = .025, Resize = .07, FillSeconds = .2;
+    private const double Follow = .025, Resize = .07;
+    internal const double FillSeconds = .2;
     private readonly MoveStart _start;
     private Point _pointer;
     private bool _dropping, _settled, _hooked;

@@ -175,13 +175,17 @@ public sealed partial class SettingsWindow
             bool capsule = style == CompactStyle.Capsule; string name = StyleName(style), lower = name.ToLowerInvariant(), key = style == CompactStyle.Line ? "l" : "n";
             var rest = DemoIsland.Rest(style, capsule ? UsualCapsule : Usual); var open = rest.Opened(UsualPanel); var held = open with { Grip = DemoGrip.Top };
             var there = capsule ? By(rest, 240, 355) : By(DemoIsland.Rest(style, Usual, ScreenEdge.Bottom), 200, 0);
-            // The words of the rows for the place it was dropped at, worked out as a drop saves it (MainWindow.FinishMove).
-            (string, string)[] card;
-            if (capsule) { var (across, top) = CollapsedMove.CapsulePlace(there.Box.X, there.Box.Y, there.Box.Width, work); card = [Line("cTop", top), Line("cOffset", across)]; }
-            else { var (from, to) = CollapsedMove.AlongRange(style, there.Edge, there.OverTaskbar, DemoStage.W, DemoStage.H, work); card = [Line(key + "Edge", there.Edge), Line(key + "Offset", CollapsedMove.Offset(there.On().X, from, to))]; }
-            var near = BrimDeck.DemoView.Top(1.5); var handle = ResizeGripLayer.TopHandle(new(open.Box.X, open.Box.Y, open.Box.Width, open.Box.Height));
             // The capsule is held by its middle. The others follow the pointer along their edge only: it stands clear of them and of the move icon.
             Point lifted = capsule ? rest.On() : rest.On(0, 34), dropped = capsule ? there.On() : there.On(0, -34);
+            // The words of the rows for the place it was dropped at, worked out as a drop saves it (MainWindow.FinishMove).
+            List<(string, string)> card;
+            if (capsule) { var (across, top) = CollapsedMove.CapsulePlace(there.Box.X, there.Box.Y, there.Box.Width, work); card = [Line("cTop", top), Line("cOffset", across)]; }
+            else
+            {
+                var (from, to) = CollapsedMove.AlongRange(style, there.Edge, there.OverTaskbar, DemoStage.W, DemoStage.H, work); card = [Line(key + "Edge", there.Edge), Line(key + "Offset", CollapsedMove.Offset(there.On().X, from, to))];
+                if (CollapsedMove.AnchorAt(there.Edge, dropped.X, dropped.Y, DemoStage.W, DemoStage.H, work) is { } anchor) card.Insert(1, Line(key + "Anchor", anchor));
+            }
+            var near = BrimDeck.DemoView.Top(1.5); var handle = ResizeGripLayer.TopHandle(new(open.Box.X, open.Box.Y, open.Box.Width, open.Box.Height));
             return new(null, name,
                 capsule ? Loc.T("按住展开面板顶部的把手拖动，可以把胶囊移到屏幕上的任意位置。松开后，“布局”中的偏移随之改变。", "Press the handle at the top of the expanded panel and drag: the capsule moves anywhere on the screen. When you let go, its offsets under Layout change with it.")
                     : Loc.T($"按住展开面板顶部的把手拖动，可以把{name}移到屏幕的任意一边。松开后，“布局”中的“贴靠位置”和偏移随之改变。", $"Press the handle at the top of the expanded panel and drag: the {lower} moves to any edge of the screen. When you let go, Edge and the offset under Layout change with it."),
@@ -192,7 +196,8 @@ public sealed partial class SettingsWindow
                     // The surface is lifted by its middle once the panel has closed.
                     new(Loc.T("开始拖动，面板收起", "Start dragging: the panel closes"), rest) { Pointer = lifted, Cursor = DemoCursor.Move, Act = DemoAct.Press, Seconds = 1 },
                     new(capsule ? Loc.T("拖到任意位置，胶囊跟随鼠标", "Drag it anywhere: the capsule follows the pointer") : Loc.T($"拖到屏幕底部，{name}移到底部", $"Drag it toward the bottom: the {lower} moves to that edge"),
-                        there with { Moving = true }) { Pointer = dropped, Cursor = DemoCursor.Move, Drags = true, Seconds = 1.6 },
+                        // While it is dragged it shows the move icon alone, not what it holds.
+                        there with { Moving = true, Face = null }) { Pointer = dropped, Cursor = DemoCursor.Move, Drags = true, Seconds = 1.6 },
                     new(Loc.T("松开，停在新位置", "Let go: it stays there"), there) { Pointer = dropped, Card = card, Seconds = 2.4 }
                 ]) { Need = need };
         }

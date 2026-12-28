@@ -1,8 +1,8 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-// The settings' demonstrations: a row or a section names the one it shows, which is looked up as its dialog opens. A name that is
-// not in the list (src/BrimDeck/SettingsDemos.cs) would leave its link doing nothing.
+// The settings' demonstrations: a row or a section names the one it shows, which is looked up as its dialog opens, a row's in one
+// list and a section's in another (src/BrimDeck/SettingsDemos.cs). A name that is not in its list would leave its button doing nothing.
 // Their pictures of the panel (Assets/Demos) are listed for each language, and a missing one would close the dialog with an error.
 internal static class SettingsDemoTests
 {
@@ -12,10 +12,16 @@ internal static class SettingsDemoTests
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "BrimDeck.sln"))) root = root.Parent;
         if (root is null) { check("Settings demos: the source tree is found", false); return; }
         string source = Path.Combine(root.FullName, "src", "BrimDeck");
-        var known = Regex.Matches(File.ReadAllText(Path.Combine(source, "SettingsDemos.cs")), @"\[""(\w+)""\] = ").Select(match => match.Groups[1].Value).ToHashSet();
-        var shown = Directory.EnumerateFiles(source, "Settings*.cs").SelectMany(file => Regex.Matches(File.ReadAllText(file), @"(?:\.Demo\(|\bDemo = )""(\w+)""").Select(match => match.Groups[1].Value)).ToHashSet();
-        shown.ExceptWith(known);
-        check($"Settings demos: every demonstration a row or a section shows is in the list ({string.Join(", ", shown)})", known.Count > 0 && shown.Count == 0);
+        // The sections' list follows the rows'.
+        string lists = File.ReadAllText(Path.Combine(source, "SettingsDemos.cs")); int sections = lists.IndexOf("SectionDemos =>", StringComparison.Ordinal);
+        if (sections < 0) { check("Settings demos: the sections' list is found", false); return; }
+        static HashSet<string> Listed(string text) => Regex.Matches(text, @"\[""(\w+)""\] = ").Select(match => match.Groups[1].Value).ToHashSet();
+        HashSet<string> Shown(string pattern) => Directory.EnumerateFiles(source, "Settings*.cs").SelectMany(file => Regex.Matches(File.ReadAllText(file), pattern).Select(match => match.Groups[1].Value)).ToHashSet();
+        foreach (var (whose, known, shown) in new[] { ("row", Listed(lists[..sections]), Shown(@"\.Demo\(""(\w+)""")), ("section", Listed(lists[sections..]), Shown(@"\bDemo = ""(\w+)""")) })
+        {
+            int count = shown.Count; shown.ExceptWith(known);
+            check($"Settings demos: every demonstration a {whose} shows is in the {whose}s' list ({string.Join(", ", shown)})", known.Count > 0 && count > 0 && shown.Count == 0);
+        }
 
         // The applications on the demonstrations' desktop are no real products, the same for every language: they are drawn there, and none
         // is an application's own icon as BrimDeck carries it for the notices.

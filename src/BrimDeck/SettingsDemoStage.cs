@@ -112,7 +112,7 @@ internal sealed class DemoStage : Border
     {
         Index = index;
         var step = _steps[index]; var from = index > 0 ? _steps[index - 1] : step;
-        double way = step.Drags ? Soft.InOut.Ease(Math.Clamp((t - .1) / .75, 0, 1)) : Soft.Out.Ease(Math.Clamp(t / .28, 0, 1));
+        double way = step.Drags ? Dragged(t) : Soft.Out.Ease(Math.Clamp(t / .28, 0, 1));
         var view = Mix(from.View, step.View, Soft.InOut.Ease(Math.Clamp(t / .5, 0, 1))); double k = Width / view.Width;
         _scene.RenderTransform = new MatrixTransform(k, 0, 0, k, -view.X * k, -view.Y * k);
         _taskbar.Show(step.Window, step.Second); _window.Show(from.Window, step.Window, way, t); _second.Show(from.Second, step.Second, way, t);
@@ -120,11 +120,13 @@ internal sealed class DemoStage : Border
         Panel.SetZIndex(_second, step.Second is { Above: true } ? 61 : 15);
         // What moves in the content goes on over the steps that show it.
         double age = t; for (int i = index - 1; i >= 0 && step.Island.Face is { } face && _steps[i].Island.Face?.Key == face.Key; i--) age += _steps[i].Length;
-        _island.Show(from.Island, step.Island, step.Drags ? way : null, t, age);
+        _island.Show(from.Island, step.Island, step.Drags ? way : null, t, age, step.Drags && from.Pointer is { } start && step.Pointer is { } end ? (start, end) : null);
         _volume.Show(from.Volume, step.Volume, t);
         _pointer.Show(from, step, view, step.Drags ? way : null, t);
     }
 
+    // How far a drag has come t seconds into its step.
+    internal static double Dragged(double t) => Soft.InOut.Ease(Math.Clamp((t - .1) / .75, 0, 1));
     internal static double Mix(double from, double to, double share) => from + (to - from) * share;
     internal static Rect Mix(Rect from, Rect to, double share) => new(Mix(from.X, to.X, share), Mix(from.Y, to.Y, share), Math.Max(0, Mix(from.Width, to.Width, share)), Math.Max(0, Mix(from.Height, to.Height, share)));
 }
@@ -142,6 +144,7 @@ internal sealed class DemoIslandView : Canvas
     private readonly DemoNoticeLight _light = new();
     private readonly DemoNoticeLiquid _liquid = new();
     private readonly ResizeGripLayer _grips = new();
+    private readonly DemoLeaving _leaving = new();
     private readonly Dictionary<string, FrameworkElement> _made = [];
 
     public DemoIslandView()
@@ -149,18 +152,19 @@ internal sealed class DemoIslandView : Canvas
         IsHitTestVisible = false; PanelLook.Set(this, Look);
         var glow = new DropShadowEffect { Direction = 270 }; Look.Dress(glow); glow.Freeze(); _shadow.Effect = glow; _shadow.Children.Add(_cast);
         Look.Dress(_cast); Look.Dress(_body);
-        foreach (UIElement layer in new UIElement[] { _shadow, _light, _body, _liquid, _faces, _grips }) Children.Add(layer);
+        foreach (UIElement layer in new UIElement[] { _leaving, _shadow, _light, _body, _liquid, _faces, _grips }) Children.Add(layer);
     }
 
     // The faces of another choice, whose keys may stand for other content.
-    public void Forget() { _faces.Children.Clear(); _made.Clear(); }
+    public void Forget() { _faces.Children.Clear(); _made.Clear(); _leaving.Show(null); }
 
     // The default opening, one asked for by a shortcut, and the shares of it that closing and turning into another form take.
     private const double Opening = .36, Morphing = Opening * 1.3;
     private static readonly double Closing = PanelMotion.Length(360, closing: true, keyboard: false) / 1000d, ByKeys = PanelMotion.Length(360, closing: false, keyboard: true) / 1000d;
 
-    // dragged: how far a drag has come, which the island then follows. age: how long the content has been showing.
-    public void Show(DemoIsland from, DemoIsland to, double? dragged, double t, double age)
+    // dragged: how far a drag has come, which the island then follows. age: how long the content has been showing. pointer: where the
+    // drag takes the pointer from and to.
+    public void Show(DemoIsland from, DemoIsland to, double? dragged, double t, double age, (Point From, Point To)? pointer = null)
     {
         bool opens = to.Open && !from.Open, closes = from.Open && !to.Open, reshapes = from.Open && to.Open, morphs = !from.Open && !to.Open && from.Style != to.Style;
         double length = opens && to.ByKeys ? ByKeys : opens || reshapes ? Opening : closes ? Closing : morphs ? Morphing : Opening;
@@ -168,15 +172,25 @@ internal sealed class DemoIslandView : Canvas
 
         double way = opens ? On(0, 1, to.ByKeys ? Soft.Out : Soft.Bounce) : closes ? On(PanelMotion.CloseSurfaceDelay, to.IsLine ? .92 : 1, Soft.Drawer) : morphs ? On(0, 1, Soft.Follow) : On(0, 1, Soft.InOut);
         var box = DemoStage.Mix(from.Box, to.Box, way);
-        // Dragged to another edge it does not cross the screen: it sinks into the edge it leaves where the pointer is along it, and
-        // rises out of the other one there, as the notch and the line do while they are moved (MoveGhost).
-        bool hops = dragged is not null && !from.Open && !to.Open && from.Edge != to.Edge; var on = hops && way < .5 ? from : to; double risen = 1;
-        if (hops)
+        // Dragged to another edge it does not cross the screen, as the notch and the line do not while they are moved (MoveGhost): it
+        // follows the pointer along its edge until the pointer is nearer the other one (CollapsedMove.NearestEdge), then sinks into
+        // its edge where it is while it rises out of the other one under the pointer, both in the time the panel takes for it.
+        var on = to; DemoIsland? left = null; double leftAt = 0, sunk = 0;
+        if (dragged is not null && pointer is (var start, var end) && !from.Open && !to.Open && from.Edge != to.Edge)
         {
-            risen = Soft.Out.Ease(Math.Clamp(Math.Abs(way - .5) / Hop, 0, 1));
-            double middle = DemoStage.Mix(from.Box.X + from.Box.Width / 2, to.Box.X + to.Box.Width / 2, way), along = on.Box.Width * (.75 + .25 * risen), depth = Math.Max(.5, on.Box.Height * risen);
-            box = new Rect(middle - along / 2, on.Edge == ScreenEdge.Bottom ? on.Box.Bottom - depth : on.Box.Y, along, depth);
+            Point At(double seconds) => start + (end - start) * DemoStage.Dragged(seconds);
+            // When the pointer came nearer the other edge, looked for along its way up to now.
+            double? hopped = null;
+            for (double at = 0; at <= t && hopped is null; at += 1 / 120d) if (CollapsedMove.NearestEdge(At(at).X, At(at).Y, DemoStage.W, DemoStage.H, from.Edge) != from.Edge) hopped = at;
+            if (hopped is not { } then) { on = from; box = Rect.Offset(from.Box, At(t).X - start.X, 0); }
+            else
+            {
+                double risen = Soft.Out.Ease(Math.Clamp((t - then) / MoveGhost.FillSeconds, 0, 1));
+                box = Risen(to, to.Box.X + to.Box.Width / 2 + At(t).X - end.X, risen);
+                left = from; leftAt = from.Box.X + from.Box.Width / 2 + At(then).X - start.X; sunk = 1 - risen;
+            }
         }
+        _leaving.Show(left, leftAt, sunk);
         bool rebounds = from.Notice == NoticeShapeMotion.Rebound && to.Notice is null && !to.Open;
         if (to.Springs || rebounds)
         {
@@ -195,7 +209,7 @@ internal sealed class DemoIslandView : Canvas
         // For a notice the indicator becomes the notch or the capsule and goes back on a way of its own.
         bool pops = to.Forms || from.Notice is not null && !from.IsLine && to.IsLine;
         if (pops) { (box, shoulder, near, far, line) = DemoNoticeMotion.Between(from, to, t); rim = 1 - line; }
-        Opacity = DemoStage.Mix(from.Opacity, to.Opacity, Math.Clamp(t / .22, 0, 1)) * Math.Clamp(risen * 1.5, 0, 1);
+        Opacity = DemoStage.Mix(from.Opacity, to.Opacity, Math.Clamp(t / .22, 0, 1));
         Visibility = Opacity > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         var color = Blend(Look.ColorOf("surface"), Look.ColorOf("indicator"), line);
@@ -220,12 +234,16 @@ internal sealed class DemoIslandView : Canvas
         Faces(from, to, box, On, t, age);
         Grips(from, to, on.Edge, here, box, t);
     }
-    // The share of a drag to another edge that sinking into the one and rising out of the other each take: MoveGhost's time for it
-    // against the time a drag takes here.
-    private const double Hop = .27;
+    // The notch or the line this far out of its edge (MoveGhost.DrawDocked): this much of its depth, and from three quarters of its
+    // length to all of it; the line keeps its distance from the edge and grows thicker. middle: where its middle is along the edge.
+    internal static Rect Risen(DemoIsland island, double middle, double fill)
+    {
+        double length = island.Box.Width * (.75 + .25 * fill), depth = Math.Max(.5, island.Box.Height * fill);
+        return new Rect(middle - length / 2, island.IsLine ? island.Box.Y + (island.Box.Height - depth) / 2 : island.Edge == ScreenEdge.Bottom ? island.Box.Bottom - depth : island.Box.Y, length, depth);
+    }
 
     // From a frame whose top edge is the screen's edge to where the island is.
-    private static MatrixTransform Frame(ScreenEdge edge, Rect box)
+    internal static MatrixTransform Frame(ScreenEdge edge, Rect box)
     {
         var frame = new MatrixTransform(edge == ScreenEdge.Bottom ? new Matrix(1, 0, 0, -1, box.X, box.Bottom) : new Matrix(1, 0, 0, 1, box.X, box.Y));
         frame.Freeze(); return frame;
@@ -299,6 +317,36 @@ internal sealed class DemoIslandView : Canvas
     internal static Color Blend(Color from, Color to, double share) => Color.FromArgb((byte)Math.Round(from.A + (to.A - from.A) * share), (byte)Math.Round(from.R + (to.R - from.R) * share),
         (byte)Math.Round(from.G + (to.G - from.G) * share), (byte)Math.Round(from.B + (to.B - from.B) * share));
     internal static SolidColorBrush Solid(Color color) { var brush = new SolidColorBrush(color); brush.Freeze(); return brush; }
+}
+
+// The notch or the line on the edge it has been dragged away from, sinking into it as it is drawn while it is moved (MoveGhost).
+internal sealed class DemoLeaving : FrameworkElement
+{
+    private DemoIsland? _island;
+    private double _middle, _fill;
+
+    public DemoLeaving() => IsHitTestVisible = false;
+
+    // fill: how much of it is still out of the edge.
+    public void Show(DemoIsland? island, double middle = 0, double fill = 0)
+    {
+        if (fill < .01) island = null;
+        if (island is null && _island is null) return;
+        (_island, _middle, _fill) = (island, middle, fill); InvalidateVisual();
+    }
+
+    protected override void OnRender(DrawingContext drawing)
+    {
+        if (_island is not { } island) return;
+        var look = PanelLook.Of(this); var box = DemoIslandView.Risen(island, _middle, _fill); double size = MoveLook.IconSize(island.IsLine ? 28 : Math.Min(island.Box.Width, island.Box.Height));
+        Geometry outline = island.IsLine ? new RectangleGeometry(new Rect(box.Size), box.Height / 2, box.Height / 2) : IslandBorder.BuildOutline(box.Width, box.Height, island.Shoulder, new CornerRadius(island.Near, island.Near, island.Far, island.Far), 0);
+        drawing.PushTransform(DemoIslandView.Frame(island.Edge, box)); drawing.PushOpacity(Math.Clamp(_fill * 1.5, 0, 1));
+        MoveLook.Surface(drawing, outline, 1, veil: false, look: look); MoveLook.Outline(drawing, outline, 1, island.Hangs, look: look);
+        // The line is too thin to hold the icon, which shows just past it.
+        if (island.IsLine) MoveLook.Icon(drawing, new Point(box.Width / 2, box.Height + 4 + size / 2), size, _fill, look: look);
+        else MoveLook.Icon(drawing, new Point(box.Width / 2, box.Height / 2), size, Math.Clamp(_fill * 2 - 1, 0, 1), look: look);
+        drawing.Pop(); drawing.Pop();
+    }
 }
 
 // The pointer, its clicks, and what else lies over everything: what it carries, the shortcut pressed and the lines beside an
