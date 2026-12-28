@@ -89,7 +89,8 @@ BrimDeck sits at the top center of the screen and comes in three styles: Notch (
 
 - Each display can use its own style, and the style can switch by the app you are using.
 - It can be covered by other windows like any window, or forced on top.
-- By default it turns into the Indicator when a window is maximized and hides in full screen; mouse pass-through lets clicks go through BrimDeck, which suits gaming.
+- By default it turns into the Indicator when a window is maximized and hides in full screen, where a shortcut still opens it; mouse pass-through lets clicks go through BrimDeck, which suits gaming.
+- Where the notch or the capsule covers something, it can turn into the Indicator when the pointer reaches it, and come back once the pointer leaves.
 
 ### AI usage
 
