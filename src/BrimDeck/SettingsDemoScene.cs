@@ -15,8 +15,6 @@ internal sealed record Demo(IReadOnlyList<DemoOption> Options)
     public string? Title { get; init; }
     // The choice shown first where the setting's value is none of the choices.
     public int Start { get; init; }
-    // Its choices are shown beside each other, played together, rather than one at a time. Their steps are of the same lengths.
-    public bool Beside { get; init; }
     // The share of each view's height that is shown, from its top: less than all of it where nothing happens further down.
     public double Tall { get; init; } = 1;
     // Whether the choice shown can be set from the dialog.

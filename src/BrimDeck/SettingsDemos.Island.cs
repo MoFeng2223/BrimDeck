@@ -13,7 +13,7 @@ public sealed partial class SettingsWindow
     // The rows of the line's edge and of the notch's share it.
     private static bool OfLine(RowSpec row) => row.Id.StartsWith('l');
 
-    // Both beside each other, at the bottom, where the taskbar usually is.
+    // At the bottom, where the taskbar usually is.
     // The row keeps no value while the edge's usual anchor holds, so the choice in use is asked of the settings.
     private Demo AnchorDemo(RowSpec row)
     {
@@ -25,13 +25,13 @@ public sealed partial class SettingsWindow
                 var rest = DemoIsland.Rest(style, Usual, ScreenEdge.Bottom, overTaskbar: anchor == EdgeAnchor.Screen);
                 return [new(Loc.T("收起时", "Collapsed"), rest) { View = DemoView.Foot, Seconds = 1.4 }, new(Loc.T("展开后", "Open"), rest.Opened(DemoFace.Picture("usage-off"))) { View = DemoView.Foot }];
             });
-        return demo with { Beside = true, Options = [.. demo.Options.Select(option => option with { Now = () => Equals(option.Value, DeckSettings.Anchor(style, S.CompactEdge(style), style == CompactStyle.Line ? S.LineAnchor : S.NotchAnchor)) })] };
+        return demo with { Options = [.. demo.Options.Select(option => option with { Now = () => Equals(option.Value, DeckSettings.Anchor(style, S.CompactEdge(style), style == CompactStyle.Line ? S.LineAnchor : S.NotchAnchor)) })] };
     }
 
     private Demo CapsuleTopDemo() => new([.. new[] { 5d, 48d }.Select(top =>
     {
         bool floats = top > CollapsedHover.BridgeMaxGap; var rest = DemoIsland.Rest(CompactStyle.Capsule, UsualCapsule, top: top); var view = BrimDeck.DemoView.Top(1.6);
-        return new DemoOption(top, $"{top:0} DIP", floats ? Loc.T("距顶部超过 10 DIP：展开后的面板悬浮在原处。", "More than 10 DIP from the top: the panel floats where the capsule is.") : Loc.T("距顶部不超过 10 DIP：展开后的面板贴在屏幕顶端。", "Within 10 DIP of the top: the panel hangs from the top of the screen."),
+        return new DemoOption(top, $"{top:0} DIP", floats ? Loc.T("距顶部超过 10 DIP：展开后的面板悬浮在胶囊所在的位置，四角都是圆角。", "More than 10 DIP from the top: the panel floats where the capsule is, with all four corners rounded.") : Loc.T("距顶部不超过 10 DIP：展开后的面板贴在屏幕顶端，顶部两角为直角。", "Within 10 DIP of the top: the panel hangs from the top of the screen, with square top corners."),
             [new DemoStep(Loc.T($"胶囊距屏幕顶部 {top:0} DIP", $"The capsule is {top:0} DIP from the top"), rest) { View = view, Seconds = 1.4 },
                 new(floats ? Loc.T("展开后，面板悬浮在原处", "Expanded, the panel floats in its place") : Loc.T("展开后，面板贴在屏幕顶端", "Expanded, the panel hangs from the top of the screen"), rest.Opened(floats ? DemoFace.Picture("usage-off") : UsualPanel)) { View = view }]);
     })]);

@@ -46,101 +46,71 @@ public sealed partial class SettingsWindow
         using (OwnFonts()) return new DemoDialog(this, make(argument, row), row, close);
     }
 
-    // One choice at a time, chosen above the stage, or both beside each other (Demo.Beside), each on a stage of its own and played
-    // together.
+    // One choice at a time, chosen above the stage.
     private sealed class DemoDialog
     {
         private readonly SettingsWindow _window;
         private readonly Demo _demo;
         private readonly RowSpec _row;
         private readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Height = 20, Margin = new Thickness(12, 13, -6, 5) };
-        private readonly List<DemoStage> _stages = [];
-        private readonly List<TextBlock> _captions = [], _notes = [];
-        private readonly List<(Button Button, int Option)> _uses = [];
-        private readonly Button _play;
-        // Why the setting cannot be changed now, in the place of the buttons that would.
+        private readonly TextBlock _caption;
+        private readonly List<TextBlock> _notes = [];
+        private readonly Button _play, _use;
+        // Why the setting cannot be changed now, in the place of the button that would.
         private readonly TextBlock _reason;
         private readonly Action<object?>? _pick;
         private int _option;
-        public DemoStage Stage => _stages[0];
-        public bool Beside => _demo.Beside;
+        public DemoStage Stage { get; }
         public FrameworkElement Frame { get; }
 
         public DemoDialog(SettingsWindow window, Demo demo, RowSpec row, Action close)
         {
             (_window, _demo, _row) = (window, demo, row);
-            const double between = 20; double wide = Room(window, demo), each = demo.Beside ? Math.Floor((wide - between) / 2) : wide;
-            var body = new StackPanel { Width = demo.Beside ? each * 2 + between : wide };
+            double wide = Room(window, demo);
+            var body = new StackPanel { Width = wide };
             _play = Action("", PlayOrPause, "SettingsOutlineButton"); _play.MinWidth = 104;
             var foot = new DockPanel { Margin = new Thickness(0, 16, 0, 0), LastChildFill = false };
-            if (demo.Beside)
+            if (demo.Options.Count > 1)
             {
-                var both = new Grid();
-                for (int i = 0; i < demo.Options.Count; i++)
-                {
-                    var one = new StackPanel { Width = each, HorizontalAlignment = i == 0 ? HorizontalAlignment.Left : HorizontalAlignment.Right };
-                    var name = window.TextLine(demo.Options[i].Name, 13.5, window.TextPrimary, FontWeights.SemiBold); name.HorizontalAlignment = HorizontalAlignment.Center; name.Margin = new Thickness(0, 0, 0, 10); one.Children.Add(name);
-                    one.Children.Add(AddStage(each)); one.Children.Add(AddCaption()); one.Children.Add(AddNote(i));
-                    var use = AddUse(i); use.HorizontalAlignment = HorizontalAlignment.Left; use.Margin = new Thickness(0, 12, 0, 0); one.Children.Add(use); both.Children.Add(one);
-                    _stages[i].Load(demo.Options[i].Steps);
-                }
-                body.Children.Add(both);
+                (int, string)[] options = [.. demo.Options.Select((option, i) => (i, option.Name))]; string title = Loc.T("演示哪一种", "Which to show");
+                var (picker, show) = window.Segments(title, options, index => { Choose(index); Play(); });
+                picker.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                // Names too long to stand side by side go into a list.
+                if (picker.DesiredSize.Width > wide) (picker, show) = window.DropDown(title, () => options, index => { Choose(index); Play(); });
+                picker.HorizontalAlignment = HorizontalAlignment.Center; picker.Margin = new Thickness(0, 0, 0, 12); body.Children.Add(picker); _pick = show;
             }
-            else
-            {
-                if (demo.Options.Count > 1)
-                {
-                    (int, string)[] options = [.. demo.Options.Select((option, i) => (i, option.Name))]; string title = Loc.T("演示哪一种", "Which to show");
-                    var (picker, show) = window.Segments(title, options, index => { Choose(index); Play(); });
-                    picker.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                    // Names too long to stand side by side go into a list.
-                    if (picker.DesiredSize.Width > wide) (picker, show) = window.DropDown(title, () => options, index => { Choose(index); Play(); });
-                    picker.HorizontalAlignment = HorizontalAlignment.Center; picker.Margin = new Thickness(0, 0, 0, 12); body.Children.Add(picker); _pick = show;
-                }
-                body.Children.Add(AddStage(wide));
-                var line = new DockPanel(); DockPanel.SetDock(_dots, Dock.Right); line.Children.Add(_dots); line.Children.Add(AddCaption()); body.Children.Add(line);
-                // Every note takes its room, so the dialog keeps its size whichever choice is shown.
-                var notes = new Grid(); for (int i = 0; i < demo.Options.Count; i++) notes.Children.Add(AddNote(i)); body.Children.Add(notes);
-                var use = AddUse(-1); DockPanel.SetDock(use, Dock.Right); foot.Children.Add(use);
-            }
+            Stage = new DemoStage(wide, demo.Tall); body.Children.Add(Stage);
+            _caption = window.TextLine("", 14, window.TextPrimary, FontWeights.SemiBold); _caption.VerticalAlignment = VerticalAlignment.Center; _caption.TextTrimming = TextTrimming.CharacterEllipsis; _caption.Height = 20; _caption.Margin = new Thickness(0, 13, 0, 5);
+            AutomationProperties.SetLiveSetting(_caption, AutomationLiveSetting.Polite);
+            var line = new DockPanel(); DockPanel.SetDock(_dots, Dock.Right); line.Children.Add(_dots); line.Children.Add(_caption); body.Children.Add(line);
+            // Every note takes its room, so the dialog keeps its size whichever choice is shown.
+            var notes = new Grid();
+            foreach (var option in demo.Options) { var note = window.TextLine(option.Note, 12.5, window.TextSecondary); note.TextWrapping = TextWrapping.Wrap; _notes.Add(note); notes.Children.Add(note); }
+            body.Children.Add(notes);
+            // Sets the choice shown.
+            _use = Action("", () => { _window.Choose(_row, _demo.Options[_option].Value); Refresh(); }, "SettingsPrimaryButton"); DockPanel.SetDock(_use, Dock.Right); foot.Children.Add(_use);
             foot.Children.Add(_play); body.Children.Add(foot);
             _reason = window.TextLine("", 12.5, window.TextSecondary); _reason.TextWrapping = TextWrapping.Wrap; _reason.TextAlignment = TextAlignment.Right; _reason.VerticalAlignment = VerticalAlignment.Center; _reason.Margin = new Thickness(20, 0, 0, 0);
             foot.LastChildFill = true; DockPanel.SetDock(_play, Dock.Left); foot.Children.Add(_reason);
             Stage.Changed += Refresh;
             Frame = window.SyncDialogFrame(demo.Title ?? row.Title, body, close);
-            int now = demo.Options.ToList().FindIndex(IsNow); if (demo.Beside) Refresh(); else Choose(now >= 0 ? now : demo.Start);
+            int now = demo.Options.ToList().FindIndex(IsNow); Choose(now >= 0 ? now : demo.Start);
 
             Button Action(string text, Action click, string style)
             {
                 var button = window.ActionButton(text, click); button.Style = (Style)window.FindResource(style); button.MinWidth = 84; button.Padding = new Thickness(14, 6, 14, 6);
                 return button;
             }
-            DemoStage AddStage(double width) { var stage = new DemoStage(width, demo.Tall); _stages.Add(stage); return stage; }
-            TextBlock AddCaption()
-            {
-                var caption = window.TextLine("", 14, window.TextPrimary, FontWeights.SemiBold); caption.VerticalAlignment = VerticalAlignment.Center; caption.TextTrimming = TextTrimming.CharacterEllipsis; caption.Height = 20; caption.Margin = new Thickness(0, 13, 0, 5);
-                // Both sides say the same: it is read once.
-                if (_captions.Count == 0) AutomationProperties.SetLiveSetting(caption, AutomationLiveSetting.Polite);
-                _captions.Add(caption); return caption;
-            }
-            TextBlock AddNote(int option) { var note = window.TextLine(demo.Options[option].Note, 12.5, window.TextSecondary); note.TextWrapping = TextWrapping.Wrap; _notes.Add(note); return note; }
-            // option: the one it sets, -1 for the one shown.
-            Button AddUse(int option)
-            {
-                var button = Action("", () => { var value = _demo.Options[option < 0 ? _option : option].Value; _window.Choose(_row, value); Refresh(); }, "SettingsPrimaryButton");
-                _uses.Add((button, option)); return button;
-            }
         }
 
         // As wide as leaves room on the screen for the rest of the dialog.
         private static double Room(SettingsWindow window, Demo demo)
         {
-            bool beside = demo.Beside;
-            double around = beside ? 330 : 280, widest = beside ? 1020 : DemoStage.Widest;
-            if (new WindowInteropHelper(window).Handle == IntPtr.Zero) return widest;
+            const double around = 280;
+            if (new WindowInteropHelper(window).Handle == IntPtr.Zero) return DemoStage.Widest;
             var middle = window.PointToScreen(new Point(window.ActualWidth / 2, window.ActualHeight / 2)); var dpi = VisualTreeHelper.GetDpi(window); var room = Native.WindowsHost.WorkAreaAt(middle);
-            double high = (room.Height / dpi.DpiScaleY - around) * DemoStage.W / DemoStage.H / demo.Tall * (beside ? 2 : 1);
-            return Math.Round(Math.Clamp(Math.Min(room.Width / dpi.DpiScaleX - 80, high), 480, widest));
+            double high = (room.Height / dpi.DpiScaleY - around) * DemoStage.W / DemoStage.H / demo.Tall;
+            return Math.Round(Math.Clamp(Math.Min(room.Width / dpi.DpiScaleX - 80, high), 480, DemoStage.Widest));
         }
 
         private bool IsNow(DemoOption option) => option.Now?.Invoke() ?? option.Value is not null && _row.Value is not null && RowValue.Same(_window.ValueOf(_row), option.Value);
@@ -158,30 +128,27 @@ public sealed partial class SettingsWindow
             }
             Refresh();
         }
-        public void Play() { foreach (var stage in _stages) stage.Play(0); }
-        public void Stop() { foreach (var stage in _stages) stage.Stop(); }
+        public void Play() => Stage.Play(0);
+        public void Stop() => Stage.Stop();
         private void PlayOrPause()
         {
-            bool playing = Stage.Playing, paused = Stage.Paused; int next = Stage.Index >= _demo.Options[_option].Steps.Count - 1 ? 0 : Stage.Index + 1;
-            foreach (var stage in _stages) if (playing) stage.Pause(); else if (paused) stage.Resume(); else stage.Play(next);
+            if (Stage.Playing) Stage.Pause(); else if (Stage.Paused) Stage.Resume(); else Stage.Play(Stage.Index >= _demo.Options[_option].Steps.Count - 1 ? 0 : Stage.Index + 1);
         }
         // For the rendering of it for checking: a moment of a step, with what the dialog says about it.
-        internal void Show(int step, double t) { foreach (var stage in _stages) stage.Show(step, t); Refresh(); }
+        internal void Show(int step, double t) { Stage.Show(step, t); Refresh(); }
 
         private void Refresh()
         {
-            foreach (var (caption, i) in _captions.Select((caption, i) => (caption, i))) caption.Text = _demo.Options[_demo.Beside ? i : _option].Steps[Stage.Index].Caption;
-            if (!_demo.Beside) for (int i = 0; i < _notes.Count; i++) _notes[i].Visibility = i == _option ? Visibility.Visible : Visibility.Hidden;
+            var shown = _demo.Options[_option]; bool now = IsNow(shown);
+            _caption.Text = shown.Steps[Stage.Index].Caption;
+            for (int i = 0; i < _notes.Count; i++) _notes[i].Visibility = i == _option ? Visibility.Visible : Visibility.Hidden;
             for (int i = 0; i < _dots.Children.Count; i++) ((Ellipse)((Button)_dots.Children[i]).Content).SetResourceReference(Shape.FillProperty, i == Stage.Index ? "SettingsAccent" : "SettingsBorder");
-            _play.Content = Stage.Playing ? Loc.T("暂停", "Pause") : !Stage.Paused && Stage.Index == _demo.Options[_option].Steps.Count - 1 ? Loc.T("重新播放", "Play again") : Loc.T("播放", "Play");
+            _play.Content = Stage.Playing ? Loc.T("暂停", "Pause") : !Stage.Paused && Stage.Index == shown.Steps.Count - 1 ? Loc.T("重新播放", "Play again") : Loc.T("播放", "Play");
             var blocked = _demo.Applies ? _window.Blocked(_row) : null; _reason.Text = blocked is null ? "" : _window.ReasonOf(blocked).Text;
-            foreach (var (button, option) in _uses)
-            {
-                var shown = _demo.Options[option < 0 ? _option : option]; bool now = IsNow(shown);
-                button.Visibility = _demo.Applies && _row.Value is not null && shown.Value is not null ? Visibility.Visible : Visibility.Collapsed;
-                button.Content = now ? Loc.T("当前使用", "In use") : Loc.T("改为此项", "Use this"); button.IsEnabled = !now && blocked is null;
-                AutomationProperties.SetName(button, option < 0 ? "" : $"{button.Content}: {shown.Name}");
-            }
+            _use.Visibility = _demo.Applies && _row.Value is not null && shown.Value is not null ? Visibility.Visible : Visibility.Collapsed;
+            _use.Content = now ? Loc.T("当前使用", "In use") : Loc.T("改为此项", "Use this"); _use.IsEnabled = !now && blocked is null;
+            // The reason keeps clear of the button beside it.
+            _reason.Margin = new Thickness(20, 0, _use.Visibility == Visibility.Visible ? 12 : 0, 0);
         }
     }
 

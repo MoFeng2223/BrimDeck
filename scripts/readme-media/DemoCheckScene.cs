@@ -51,16 +51,16 @@ internal sealed partial class Renderer
             var window = new SettingsWindow(app); string surface = Theme();
             foreach (var (name, argument, row) in DemoRows(window))
             {
-                var view = ViewDemo.Invoke(window, [name, argument, row, () => { }])!; var stage = (FrameworkElement)Member(view, "Stage")!; var show = view.GetType().GetMethod("Show", Program.Any)!; bool beside = (bool)Member(view, "Beside")!; var options = ((System.Collections.IEnumerable)Member(Program.Field(view, "_demo")!, "Options")!).Cast<object>().ToList();
-                for (int option = 0; option < (beside ? 1 : options.Count); option++)
+                var view = ViewDemo.Invoke(window, [name, argument, row, () => { }])!; var stage = (FrameworkElement)Member(view, "Stage")!; var show = view.GetType().GetMethod("Show", Program.Any)!; var options = ((System.Collections.IEnumerable)Member(Program.Field(view, "_demo")!, "Options")!).Cast<object>().ToList();
+                for (int option = 0; option < options.Count; option++)
                 {
-                    if (!beside) view.GetType().GetMethod("Choose")!.Invoke(view, [option]); int step = 0;
+                    view.GetType().GetMethod("Choose")!.Invoke(view, [option]); int step = 0;
                     foreach (var one in ((System.Collections.IEnumerable)Member(options[option], "Steps")!).Cast<object>().ToList())
                     {
                         foreach (double t in new[] { .1, (double)Member(one, "Still")! })
                         {
                             show.Invoke(view, [step, t]); var frame = (FrameworkElement)Member(view, "Frame")!; frame.Resources = window.Resources; frame.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); frame.Arrange(new Rect(frame.DesiredSize)); frame.UpdateLayout();
-                            string key = $"{name}/{argument}/{(string)Member(row, "Id")!}/{option + 1}/{step + 1}/{t:0.##}"; var pixels = ((System.Collections.IEnumerable)Program.Field(view, "_stages")!).Cast<FrameworkElement>().SelectMany(DemoPixels).ToArray(); steps++;
+                            string key = $"{name}/{argument}/{(string)Member(row, "Id")!}/{option + 1}/{step + 1}/{t:0.##}"; var pixels = DemoPixels(stage); steps++;
                             if (!first.TryGetValue(key, out var before)) { if (kind == differing[0].Name) first[key] = pixels; else { Console.WriteLine($"DIFFERENT {key}: only with \"{kind}\""); different++; } }
                             else if (!before.AsSpan().SequenceEqual(pixels)) { different++; Console.WriteLine($"DIFFERENT {key} with \"{kind}\""); }
                         }
@@ -98,7 +98,7 @@ internal sealed partial class Renderer
         {
             foreach (var (name, argument, row) in rows.Take(count))
             {
-                var view = ViewDemo.Invoke(settings, [name, argument, row, () => { }])!; foreach (var stage in (System.Collections.IEnumerable)Program.Field(view, "_stages")!) gone.Add(new(stage));
+                var view = ViewDemo.Invoke(settings, [name, argument, row, () => { }])!; gone.Add(new(Member(view, "Stage")!));
                 view.GetType().GetMethod("Play")!.Invoke(view, null); view.GetType().GetMethod("Stop")!.Invoke(view, null);
             }
         }

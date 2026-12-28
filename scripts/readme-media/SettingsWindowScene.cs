@@ -98,7 +98,7 @@ internal sealed partial class Renderer
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var view = window.GetType().GetMethod("ViewDemo", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, [name, argument ?? ((ValueTuple<string, string?>)Get(row, "DemoShown")!).Item2, row, () => { }])!;
             long made = clock.ElapsedMilliseconds;
-            var frame = (FrameworkElement)Get(view, "Frame")!; bool beside = (bool)Get(view, "Beside")!; var stage = (FrameworkElement)Get(view, "Stage")!; frame.Resources = window.Resources;
+            var frame = (FrameworkElement)Get(view, "Frame")!; var stage = (FrameworkElement)Get(view, "Stage")!; frame.Resources = window.Resources;
             TextOptions.SetTextFormattingMode(frame, TextFormattingMode.Ideal);
             var options = ((System.Collections.IEnumerable)Get(Program.Field(view, "_demo")!, "Options")!).Cast<object>().ToList();
             double worst = 0; string slowest = "";
@@ -114,29 +114,27 @@ internal sealed partial class Renderer
                 return new CroppedBitmap(bitmap, new Int32Rect((int)(at.X * scale), (int)(at.Y * scale), (int)(stage.ActualWidth * scale), (int)(stage.ActualHeight * scale)));
             }
             void Choose(int option) => view.GetType().GetMethod("Choose")!.Invoke(view, [option]);
-            // Choices played beside each other are one picture.
-            if (beside) options = [options[0]];
             List<object> Steps(int option) => [.. ((System.Collections.IEnumerable)Get(options[option], "Steps")!).Cast<object>()];
             string file = $"demo-{asked.Replace('/', '-').Replace(':', '-').Replace('@', '-')}-{(theme == SettingsTheme.Dark ? "dark" : "light")}{(Loc.IsEnglish ? "-en" : "")}";
             if (parts.Length > 1)
             {
-                int option = (int)Part(1, 1) - 1, step = (int)Part(2, 1) - 1; if (!beside) Choose(option);
+                int option = (int)Part(1, 1) - 1, step = (int)Part(2, 1) - 1; Choose(option);
                 Write(await Picture(option, step, Part(3, (double)Get(Steps(option)[step], "Still")!), whole: true), Path.Combine(output, file + ".png"));
             }
             else
             {
-                const double wide = 510, gap = 12, words = 34; double high = beside ? 287 : Math.Round(wide * stage.Height / stage.Width); int columns = Enumerable.Range(0, options.Count).Max(option => Steps(option).Count); double down = gap; var drawn = new DrawingVisual();
+                const double wide = 510, gap = 12, words = 34; double high = Math.Round(wide * stage.Height / stage.Width); int columns = Enumerable.Range(0, options.Count).Max(option => Steps(option).Count); double down = gap; var drawn = new DrawingVisual();
                 using (var drawing = drawn.RenderOpen())
                 {
                     double Say(string text, double x, double y, bool bold = false) { var said = new FormattedText(text, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(new FontFamily("Microsoft YaHei UI"), FontStyles.Normal, bold ? FontWeights.Bold : FontWeights.Normal, FontStretches.Normal), 13, Brushes.Black, 1) { MaxTextWidth = bold ? columns * wide : wide }; drawing.DrawText(said, new Point(x, y)); return said.Height; }
                     columns = Math.Min(columns, 4); drawing.DrawRectangle(Brushes.White, null, new Rect(0, 0, columns * (wide + gap) + gap, 9000));
                     for (int option = 0; option < options.Count; option++)
                     {
-                        if (!beside) Choose(option); var steps = Steps(option); down += Say($"{Get(options[option], "Name")} | {Get(options[option], "Note")}", gap, down, bold: true) + 6;
+                        Choose(option); var steps = Steps(option); down += Say($"{Get(options[option], "Name")} | {Get(options[option], "Note")}", gap, down, bold: true) + 6;
                         for (int step = 0; step < steps.Count; step++)
                         {
                             double x = gap + step % columns * (wide + gap), y = down + step / columns * (high + words);
-                            drawing.DrawImage(await Picture(option, step, (double)Get(steps[step], "Still")!, whole: beside), new Rect(x, y, wide, high)); Say($"{step + 1} {Get(steps[step], "Caption")}", x, y + high + 4);
+                            drawing.DrawImage(await Picture(option, step, (double)Get(steps[step], "Still")!, whole: false), new Rect(x, y, wide, high)); Say($"{step + 1} {Get(steps[step], "Caption")}", x, y + high + 4);
                         }
                         down += (steps.Count + columns - 1) / columns * (high + words) + 4;
                     }
