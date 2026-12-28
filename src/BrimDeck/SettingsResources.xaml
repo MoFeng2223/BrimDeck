@@ -149,6 +149,16 @@
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
+  <!-- The three dots that open a line's menu: hover fills a box behind them, as the menu they open is not seen otherwise. -->
+  <Style x:Key="SettingsMoreButton" TargetType="Button" BasedOn="{StaticResource SettingsGlyphButton}">
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+      <Border x:Name="Chrome" Background="Transparent" CornerRadius="6"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+      <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SettingsFillHover}"/><Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/></Trigger>
+        <Trigger Property="IsPressed" Value="True"><Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SettingsFillPressed}"/></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+  </Style>
   <!-- An external link shown as plain text, so it lines up with neighbouring values. -->
   <Style x:Key="SettingsLink" TargetType="Button" BasedOn="{StaticResource SettingsButton}">
     <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsTextFocus}"/><Setter Property="Padding" Value="0"/>
@@ -445,14 +455,16 @@
     <Setter Property="FocusVisualStyle" Value="{StaticResource SettingsMarkFocus}"/>
     <Setter Property="Foreground" Value="{DynamicResource SettingsTextPrimary}"/><Setter Property="Cursor" Value="Hand"/>
     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <!-- The ring is beside the first line of what is said, by a padding of one; centred beside a single line, it takes none. -->
+    <Setter Property="Padding" Value="0,1,0,0"/><Setter Property="VerticalContentAlignment" Value="Top"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
       <Grid Background="Transparent">
         <Grid.ColumnDefinitions><ColumnDefinition Width="26"/><ColumnDefinition/></Grid.ColumnDefinitions>
-        <Grid Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,1,0,0">
+        <Grid Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Margin="{TemplateBinding Padding}">
           <Ellipse x:Name="Ring" Stroke="{DynamicResource SettingsInputBorder}" StrokeThickness="1.5" Fill="{DynamicResource SettingsInput}"/>
           <Ellipse x:Name="Dot" Width="8" Height="8" Fill="{DynamicResource SettingsAccent}" Visibility="Collapsed"/>
         </Grid>
-        <ContentPresenter Grid.Column="1"/>
+        <ContentPresenter Grid.Column="1" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
       </Grid>
       <ControlTemplate.Triggers>
         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource SettingsTextPrimary}"/></Trigger>

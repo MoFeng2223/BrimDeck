@@ -35,13 +35,16 @@ public sealed partial class SettingsWindow
                 Id = "profiles", Title = Loc.T("配置", "Your profiles"), Words = ["多套设置", "方案", "工作", "游戏", "work", "games"],
                 Help = () => Loc.T("每个配置保存一套外观、展开方式、避让规则和各页面的显示方式。语言、快捷键、开机自启动、鼠标穿透、像素位移和显示器选择由所有配置共用。",
                     "A profile keeps its own looks, ways of opening, window rules and page layouts. Every profile shares the language, the shortcuts, starting with Windows, mouse pass-through, pixel shift and the choice of displays."),
+                Action = () =>
+                {
+                    var add = AddAppButton(Loc.T("新建配置", "New profile"), NewProfileMenu, Loc.T("新建配置", "New profile")); add.FontSize = 12.5;
+                    _live.Add(() => add.IsEnabled = S.Profiles.Count < Profiles.Maximum);
+                    return add;
+                },
                 Rows =
                 [
-                    CustomRow("profiles", Loc.T("我的配置", "My profiles"), () =>
-                    {
-                        var add = AddAppButton(Loc.T("新建配置", "New profile"), NewProfileMenu, Loc.T("新建配置", "New profile")); add.FontSize = 12.5; add.MinHeight = 30;
-                        return (add, () => add.IsEnabled = S.Profiles.Count < Profiles.Maximum);
-                    }).Words("新建", "重命名", "复制", "删除", "切换配置", "rename", "copy", "delete", "switch").Buttons(Loc.T("新建配置", "New profile")).Message(ProfileMessage)
+                    new RowSpec("profiles", Loc.T("我的配置", "My profiles")).Bare()
+                        .Words("新建", "重命名", "复制", "删除", "切换配置", "rename", "copy", "delete", "switch").Buttons(Loc.T("新建配置", "New profile")).Message(ProfileMessage)
                         .Holds(() => S.Profiles.Select(profile => new Held(Profiles.Name(profile), profile.Id.ToString("N"))))
                         .Body(ProfileList, () => string.Join('\n', S.Profiles.Select(profile => profile.Id + profile.Name).Append(S.CurrentProfile.ToString())))
                 ]
@@ -171,32 +174,37 @@ public sealed partial class SettingsWindow
         return new(new System.Windows.Shapes.Ellipse { Width = 7, Height = 7, Fill = UI.Brush(_palette.Positive) }, words, 6) { VerticalAlignment = VerticalAlignment.Center };
     }
 
-    // One profile: its name, which a click renames, whether it is in use or the button that makes it so, and a menu to rename, copy
+    // One profile: a mark that says whether it is in use, and its name; a click on either uses it. At the right a menu to rename, copy
     // or delete it.
     private FrameworkElement ProfileLine(DeckProfile profile)
     {
         string name = Profiles.Name(profile); var id = profile.Id; bool current = id == S.CurrentProfile;
         var line = new Grid { MinHeight = 46 }; line.ColumnDefinitions.Add(new ColumnDefinition()); line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var title = new Button { Content = name, Style = (Style)FindResource("SettingsCardName"), FontSize = 14, Foreground = UI.Brush(TextPrimary), Margin = new Thickness(-4, 0, 12, 0),
-            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, ToolTip = Loc.T("单击重命名", "Click to rename") };
-        AutomationProperties.SetName(title, Loc.T("重命名 ", "Rename ") + name);
-        var box = new TextBox { Style = (Style)FindResource("SettingsField"), Height = 30, FontSize = 13.5, Padding = new Thickness(7, 0, 7, 0), MaxWidth = 320, MinWidth = 180, Margin = new Thickness(-8, 0, 12, 0),
+        var words = TextLine(name, 14); words.TextTrimming = TextTrimming.CharacterEllipsis; words.VerticalAlignment = VerticalAlignment.Center; words.Margin = new Thickness(0, 0, 12, 0);
+        var title = new RadioButton { Style = (Style)FindResource("SettingsRadio"), Content = Inked(words), GroupName = "Profiles", IsChecked = current, MinHeight = 46, Padding = new Thickness(0), VerticalContentAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(title, name);
+        title.Click += (_, _) =>
+        {
+            if (id == S.CurrentProfile) return;
+            _app.ChooseProfile(id); Toast(Loc.T($"已切换到“{name}”", $"Switched to {name}"));
+        };
+        // Over the name, its words where the name's are.
+        var box = new TextBox { Style = (Style)FindResource("SettingsField"), Height = 30, FontSize = 13.5, Padding = new Thickness(7, 0, 7, 0), MaxWidth = 320, MinWidth = 180, Margin = new Thickness(18, 0, 12, 0),
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed, MaxLength = Profiles.MaximumName };
         AutomationProperties.SetName(box, Loc.T("配置名称", "Profile name"));
         line.Children.Add(title); line.Children.Add(box);
         bool editing = false;
-        void Edit() { editing = true; box.Text = name; title.Visibility = Visibility.Collapsed; box.Visibility = Visibility.Visible; box.Focus(); box.SelectAll(); }
+        void Edit() { editing = true; box.Text = name; words.Visibility = Visibility.Hidden; box.Visibility = Visibility.Visible; box.Focus(); box.SelectAll(); }
         void Finish(bool keep)
         {
             if (!editing) return;
             editing = false;
             string text = Profiles.Clean(box.Text);
-            box.Visibility = Visibility.Collapsed; title.Visibility = Visibility.Visible;
+            box.Visibility = Visibility.Collapsed; words.Visibility = Visibility.Visible;
             if (!keep || text.Length == 0 || text == name) return;
             // Once the click that ended the edit has been handled, not under it.
             Dispatcher.BeginInvoke(() => Change(s => { if (Profiles.Find(s, id) is { } found) found.Name = Profiles.FreeName(s, text, id); }));
         }
-        title.Click += (_, _) => Edit();
         box.KeyDown += (_, e) =>
         {
             if (e.Key is not (Key.Enter or Key.Escape)) return;
@@ -205,14 +213,6 @@ public sealed partial class SettingsWindow
         box.LostKeyboardFocus += (_, _) => Finish(true);
         if (_renamingProfile == id) { _renamingProfile = null; Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => { line.BringIntoView(); Edit(); }); }
 
-        var controls = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center }; Grid.SetColumn(controls, 1); line.Children.Add(controls);
-        if (current) controls.Children.Add(InEffect(Loc.T("使用中", "In use")));
-        else
-        {
-            var use = ActionButton(Loc.T("使用", "Use"), () => { _app.ChooseProfile(id); Toast(Loc.T($"已切换到“{name}”", $"Switched to {name}")); });
-            use.Style = (Style)FindResource("SettingsOutlineButton"); use.FontSize = 12.5; use.MinHeight = 30; use.Padding = new Thickness(13, 0, 13, 0);
-            AutomationProperties.SetName(use, Loc.T("使用 ", "Use ") + name); controls.Children.Add(use);
-        }
         // Three dots in a 14 by 4 box, centred as the box is.
         Button? more = null;
         more = GlyphButton("M 1.9,2 L 2.1,2 M 6.9,2 L 7.1,2 M 11.9,2 L 12.1,2", 14, 4, Loc.T("更多操作：", "More: ") + name, () =>
@@ -229,7 +229,9 @@ public sealed partial class SettingsWindow
             PopupMotion.Open(menu);
         });
         if (more.Content is System.Windows.Shapes.Path dots) dots.StrokeThickness = 2.2;
-        more.Width = 28; more.Height = 28; more.Margin = new Thickness(8, 0, -6, 0); controls.Children.Add(more);
+        // Three dots need no words beside the pointer.
+        more.Style = (Style)FindResource("SettingsMoreButton"); more.ToolTip = null;
+        more.Width = 30; more.Height = 30; more.Margin = new Thickness(8, 0, -8, 0); Grid.SetColumn(more, 1); line.Children.Add(more);
         return line;
     }
 
