@@ -97,13 +97,14 @@ public sealed partial class SettingsWindow
         [
             ListRow("panelScale", Loc.T("面板缩放", "Panel scale"), [.. PanelScales.Choices.Select(percent => (percent, percent + "%"))], s => PanelScales.Fit(s.PanelScale), (s, v) => s.PanelScale = v)
                 .Words("缩放", "大小", "太小", "看不清", "scale", "zoom", "size")
-                // The row of the layout that sizes the style in use alone, by the name it has there.
-                .Help(() =>
+                // The row of the layout that sizes the style in use alone, by the name it has there; both names lead to their rows.
+                .LinkedHelp(() =>
                 {
                     bool line = S.Style == CompactStyle.Line, across = Across(S.Style);
                     string size = line ? Loc.T("粗细", "Thickness") : across ? Loc.T("内容大小", "Content size") : Loc.T("高度", "Height");
-                    return Loc.T($"按比例缩放收起和展开后的整个面板。只调整收起时的大小，使用“{size}”；只调整展开后的大小，拖动面板两侧或底部的把手（需要开启“拖动展开的面板调整大小”）。",
-                        $"Scales the whole panel, collapsed and expanded. To change only the collapsed size, use {size}; to change only the expanded size, drag the handles at the panel's sides and bottom (with Resize the expanded panel by dragging turned on).");
+                    string row = line ? "lThick" : S.Style == CompactStyle.Capsule ? "cHeight" : "nHeight";
+                    return Loc.T($"按比例缩放收起和展开后的整个面板。只调整收起时的大小，使用“[{size}|{row}]”；只调整展开后的大小，拖动面板两侧或底部的把手（需要开启“[拖动展开的面板调整大小|panelHandles]”）。",
+                        $"Scales the whole panel, collapsed and expanded. To change only the collapsed size, use [{size}|{row}]; to change only the expanded size, drag the handles at the panel's sides and bottom (with [Resize the expanded panel by dragging|panelHandles] turned on).");
                 }),
             font.PlainFonts().Words("换字体", "字体预览", "font preview").After(() => { if (S.SettingsFollowsFont) RebuildTheme(); })
                 .Note(Loc.T("用于收起和展开时的面板。", "For the panel, collapsed and expanded."))
