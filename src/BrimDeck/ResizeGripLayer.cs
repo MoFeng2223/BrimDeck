@@ -55,6 +55,8 @@ internal sealed class ResizeGripLayer : RasterTextElement, IRowLayerOver
     private Geometry _moveOutline = Geometry.Empty;
     private bool _moveHangs, _moveThin;
     private Eased _moveShown = new(0, Eased.Hover);
+    // How much of the icon shows of what the highlight lets through: all of it but in a demonstration (PoseMove).
+    private double _moveIcon = 1;
     public void ShowMove(DipRect rect, Geometry outline, bool hangs, bool thin)
     {
         if (_form == Form.Move && rect == _rect && ReferenceEquals(outline, _moveOutline) && hangs == _moveHangs && thin == _moveThin) return;
@@ -82,9 +84,9 @@ internal sealed class ResizeGripLayer : RasterTextElement, IRowLayerOver
     // Where the open panel's handle on its right side is, by its middle.
     internal static Point RightHandle(DipRect panel, double header, double radius) => new(panel.Right - HandleInset, SideMiddle(panel, header, radius));
     private static double SideMiddle(DipRect panel, double header, double radius) { double below = panel.Y + header; return below + (panel.Bottom - radius - below) / 2; }
-    internal void PoseMove(DipRect rect, Geometry outline, bool hangs, double shown, bool thin = false)
+    internal void PoseMove(DipRect rect, Geometry outline, bool hangs, double shown, bool thin = false, double icon = 1)
     {
-        (_form, _rect, _moveOutline, _moveHangs, _moveThin, _moveShown) = (Form.Move, rect, outline, hangs, thin, new(shown));
+        (_form, _rect, _moveOutline, _moveHangs, _moveThin, _moveShown, _moveIcon) = (Form.Move, rect, outline, hangs, thin, new(shown), icon);
         InvalidateVisual();
     }
 
@@ -191,7 +193,7 @@ internal sealed class ResizeGripLayer : RasterTextElement, IRowLayerOver
             MoveLook.Surface(drawing, _moveOutline, shown, veil: true, look: Look);
             MoveLook.Outline(drawing, _moveOutline, shown, _moveHangs, look: Look);
             double size = MoveLook.IconSize(_moveThin ? 28 : Math.Min(r.Width, r.Height));
-            MoveLook.Icon(drawing, new Point(r.Width / 2, _moveThin ? r.Height + 4 + size / 2 : r.Height / 2), size, shown, look: Look);
+            MoveLook.Icon(drawing, new Point(r.Width / 2, _moveThin ? r.Height + 4 + size / 2 : r.Height / 2), size, shown * _moveIcon, look: Look);
             drawing.Pop();
             return;
         }
