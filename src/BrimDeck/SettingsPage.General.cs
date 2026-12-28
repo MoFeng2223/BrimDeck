@@ -2,7 +2,7 @@ using BrimDeck.Core;
 
 namespace BrimDeck;
 
-// "常规": starting BrimDeck, what it may use, language and time zone, this window, backups and where the data is kept.
+// "常规": starting BrimDeck, what it may use, this window, language and time zone, backups and where the data is kept.
 public sealed partial class SettingsWindow
 {
     private PageSpec GeneralPage()
@@ -58,17 +58,6 @@ public sealed partial class SettingsWindow
                 },
                 new()
                 {
-                    Id = "lang", Title = Loc.T("地区", "Region"), Words = ["外观与语言", "语言", "时区", "Appearance and language"],
-                    Rows =
-                    [
-                        // Each language is named in itself. Choosing one builds the window again in it, as a change of colors does.
-                        ListRow("language", Loc.T("语言", "Language"), [(Loc.Chinese, "简体中文"), (Loc.English, "English")], s => Loc.Normalize(s.Language), (s, v) => s.Language = v)
-                            .Default(_ => Loc.SystemLanguage()).DefaultText(Loc.T("与 Windows 的显示语言相同", "Same as Windows")).After(RebuildTheme).Words("中文", "英文", "Chinese", "language"),
-                        TimeZoneRow()
-                    ]
-                },
-                new()
-                {
                     Id = "window", Title = Loc.T("主题", "Theme"), Words = ["设置窗口", "外观与语言", "settings window"],
                     Rows =
                     [
@@ -76,6 +65,17 @@ public sealed partial class SettingsWindow
                             .After(RebuildTheme).Words("颜色", "深色模式", "浅色模式", "夜间", "colors", "dark mode")
                             .Message(() => new(Loc.T("刘海、胶囊和展开后面板的主题在这里设置：", "The theme of the notch, the capsule and the expanded panel is set here:"), MessageKind.Plain,
                                 (Loc.T("面板主题", "Panel theme"), () => Go(new(SettingsPage.Look, Row: "panelTheme")))))
+                    ]
+                },
+                new()
+                {
+                    Id = "lang", Title = Loc.T("地区", "Region"), Words = ["外观与语言", "语言", "时区", "Appearance and language"],
+                    Rows =
+                    [
+                        // Each language is named in itself. Choosing one builds the window again in it, as a change of colors does.
+                        ListRow("language", Loc.T("语言", "Language"), [(Loc.Chinese, "简体中文"), (Loc.English, "English")], s => Loc.Normalize(s.Language), (s, v) => s.Language = v)
+                            .Default(_ => Loc.SystemLanguage()).DefaultText(Loc.T("与 Windows 的显示语言相同", "Same as Windows")).After(RebuildTheme).Words("中文", "英文", "Chinese", "language"),
+                        TimeZoneRow()
                     ]
                 },
                 new()

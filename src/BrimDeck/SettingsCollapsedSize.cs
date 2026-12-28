@@ -69,7 +69,7 @@ public sealed partial class SettingsWindow
         RowSpec[] Shape(CompactStyle style, string key, Func<DeckSettings, double> width, Action<DeckSettings, double> setWidth, double least, Func<DeckSettings, double> height, Action<DeckSettings, double> setHeight, double low, double high)
         {
             var tall = Size(style, key + "Height", Loc.T("高度", "Height"), height, setHeight, low, high, 1, null, () => Across(style) ? Loc.T("内容大小", "Content size") : Loc.T("高度", "Height"));
-            if (style == CompactStyle.Notch) tall.Help(Loc.T("贴靠左侧或右侧时，这一项决定内容的大小；刘海的宽度随内容自动调整。", "At the left or right edge this sets the size of the content; the notch's width follows the content.")).Words("内容大小", "content size");
+            if (style == CompactStyle.Notch) tall.Words("内容大小", "content size");
             return
             [
                 AutoWidth(style, key + "Auto"),
@@ -103,8 +103,8 @@ public sealed partial class SettingsWindow
             .Need(s => Features.IsOn(s, SettingsPage.Music), InBar(CompactPart.Music), Loc.T("[音乐]和[律动条|in.Equalizer]都已关闭，不检测播放器", "The [music] and the [equalizer|in.Equalizer] are off, so players are not detected")));
         rows.Add(Of(line, ChoiceRow("lineOpens", Loc.T("指示条展开为", "Indicator opens"), [(IndicatorOpens.Panel, Loc.T("面板", "Panel")), (IndicatorOpens.Capsule, StyleName(capsule)), (IndicatorOpens.Notch, StyleName(notch))], s => s.LineOpens, (s, v) => s.LineOpens = v))
             .Demo("lineOpens").Words("展开为")
-            .Help(Loc.T("选择胶囊或刘海时，指示条先变成胶囊或刘海，点击后再打开面板。由避让规则变成的指示条也使用这项设置。",
-                "With Capsule or Notch, the indicator first turns into it, and a click on that opens the panel. An indicator that a window rule brought follows this too.")));
+            .Help(Loc.T("选择胶囊或刘海后，指示条先展开为胶囊或刘海，单击它再打开面板。避让规则选择“显示为指示条”时，这项设置同样生效。",
+                "With Capsule or Notch, the indicator first opens into it, and a click on that opens the panel. This also applies when a rule under Making room is set to As indicator.")));
         return rows;
     }
 
