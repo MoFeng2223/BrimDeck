@@ -24,8 +24,6 @@ public sealed partial class SettingsWindow
                 new()
                 {
                     Id = "rules", Title = Loc.T("避让规则", "Making room"), Words = ["全屏", "最大化", "游戏", "挡住", "full screen", "maximized"],
-                    Help = () => Loc.T("在其他窗口最大化、全屏或移到 BrimDeck 所在位置时，决定 BrimDeck 怎样让开。每台显示器分别判断，约 1 秒检测一次。",
-                        "What BrimDeck does when another window is maximized, in full screen or moved to where it is. Each display is judged on its own, about once a second."),
                     Rows =
                     [
                         Rule("rule-maximized", Loc.T("前台窗口最大化时", "When the window in front is maximized"), s => s.Maximized, (s, v) => s.Maximized = v).Demo("avoid", "maximized").Words("最大化", "挡住标题栏"),
