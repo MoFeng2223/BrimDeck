@@ -1,0 +1,33 @@
+tests/BrimDeck.Tests/SearchWordsTests.cs
+  s_6f24f607928d28::t_f5b5946267e803 44
+  s_6f24f607928d28::t_a2ece3cffb3205 39-43,45-50
+src/BrimDeck/SettingsSearch.cs
+  s_6f24f607928d28::t_e77cf44031e72c 235
+src/BrimDeck.Core/SearchWords.cs
+  s_6f24f607928d28::t_9aed4adf9ae8ba 91-92,94-116,121-122,128-129,136
+  s_6f24f607928d28::t_c19c5696606209 120,147,149-151
+  s_6f24f607928d28::t_fa0586227bc4f0 117-119,130-132,135,138-141
+  s_6f24f607928d28::t_e77cf44031e72c 93,123-127,133-134,137,142-146,148
+src/BrimDeck/SettingsSearch.Found.cs
+  s_6f24f607928d28::t_e77cf44031e72c 18,20,28,34-37,42,50-51,53-54
+  s_6f24f607928d28::t_9aed4adf9ae8ba 19,29
+  s_6f24f607928d28::t_fa0586227bc4f0 30-31,38-41,43-44,52
+  s_6f24f607928d28::t_c19c5696606209 32-33,45-49
+  s_6f24f607928d28::t_33e098834574ee 55-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.9",
+  "base_commit_sha": "7e8211e3207cae920ba729b5526e0237a98e92b7",
+  "prompts": {},
+  "sessions": {
+    "s_6f24f607928d28": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0460fe7b-7740-4383-a3c7-b511c2622d7a",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
