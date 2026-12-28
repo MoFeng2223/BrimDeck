@@ -1,0 +1,45 @@
+src/BrimDeck/SettingsWindow.cs
+  s_918999a5e47490::t_af4b2039cd4275 241,245-251
+  s_918999a5e47490::t_d611ecf1809257 230-231,233
+src/BrimDeck/SettingsMail.cs
+  s_918999a5e47490::t_db2f0ad80d9ef3 564
+src/BrimDeck/SettingsPage.Monitor.Sensors.cs
+  s_918999a5e47490::t_4975a7ecfa596c 51
+src/BrimDeck/SettingsRows.cs
+  s_918999a5e47490::t_67907a0c70bd95 730-731,734-737
+  s_918999a5e47490::t_980b4b6d1712c6 756-765,768,772-779
+  s_918999a5e47490::t_4097fe6b62f762 244,255,726-727,729
+src/BrimDeck/InlineMark.cs
+  s_918999a5e47490::t_23a9dc1be00228 10-16,29,43,45-47,51-56,66,71-72
+  s_918999a5e47490::t_cc58ee5cc18a29 1-9,17-28,30-39,44,48-50,57-65,67-70,73
+  s_918999a5e47490::t_34a26678117fbb 40-42
+src/BrimDeck/SettingsModel.cs
+  s_918999a5e47490::t_64900a77a1d61e 140-144,146-148,150
+  s_918999a5e47490::t_3d81b4154cb4c2 145
+src/BrimDeck/SettingsThemes.cs
+  s_918999a5e47490::t_82efec133ba7d9 195
+  s_918999a5e47490::t_3fe61ebfbf4149 206-207
+  s_918999a5e47490::t_12cd205074e343 217
+  s_918999a5e47490::t_67907a0c70bd95 208
+  s_918999a5e47490::t_3d81b4154cb4c2 209,223
+src/BrimDeck/SettingsProviders.cs
+  s_918999a5e47490::t_b49ea01491718e 174-175
+src/BrimDeck/SettingsUpdates.cs
+  s_918999a5e47490::t_3d81b4154cb4c2 108,110-111,113,186-187,189-190,195
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.9",
+  "base_commit_sha": "ec72dd6b890c477f45d5e5444c0c24ef67ad379c",
+  "prompts": {},
+  "sessions": {
+    "s_918999a5e47490": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "714bde8f-81ef-4545-adcc-3aafe76cc6e0",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
