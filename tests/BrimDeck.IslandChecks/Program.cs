@@ -111,6 +111,8 @@ internal static class Checks
             var deck = (MainWindow)RuntimeHelpers.GetUninitializedObject(typeof(MainWindow));
             const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
             typeof(MainWindow).GetField("_app", instance)!.SetValue(deck, app);
+            // The deck asks it which window rule holds; it has read no window, so none does.
+            typeof(MainWindow).GetField("_host", instance)!.SetValue(deck, RuntimeHelpers.GetUninitializedObject(typeof(MainWindow).GetField("_host", instance)!.FieldType));
             var window = new IslandNotice(deck, app);
             try { window.Prepare(); }
             catch (Exception ex) { return Fail($"warm-up threw {ex.GetType().Name}: {ex.Message}{Environment.NewLine}{ex.StackTrace}"); }
