@@ -38,7 +38,7 @@ public sealed partial class SettingsWindow
                                 s.Weather.UseLocation = v;
                                 if (!v && s.WeatherSelected < 0 && s.WeatherCities.Count > 0) s.WeatherSelected = 0;
                             }).Refresh(DeckRefresh.None).After(() => { Reads(); LocateAgain(); }).Message(LocatedMessage).Words("定位", "locate", "GPS"),
-                        ButtonRow("wCities", Loc.T("其他城市", "Other cities"), new RowButton(Loc.T("添加城市", "Add city"), ShowAddCity, Enabled: () => S.WeatherCities.Count < DeckSettings.MaxWeatherCities))
+                        ButtonRow("wCities", Loc.T("其他城市", "Other cities"), new RowButton(Loc.T("添加城市", "Add city"), ShowAddCity, Enabled: () => S.WeatherCities.Count < DeckSettings.MaxWeatherCities)).Holds(() => S.WeatherCities.Select(city => new Held(city.Name, city.StorageKey())))
                             .Words("添加城市", "城市列表", "删除城市", "add city")
                             .Message(() => S.WeatherCities.Count >= DeckSettings.MaxWeatherCities ? new(CitiesFull) : null).Body(CityList, follows: true)
                     ]

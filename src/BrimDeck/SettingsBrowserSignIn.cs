@@ -71,7 +71,7 @@ public sealed partial class SettingsWindow
         return new RowSpec(AppRowId(id, "login"), Loc.T("账号", "Account"))
         {
             Control = _ => { var (element, update) = SignInControl(id, Now); return new(element, update); }
-        }.ShowIf(WithApp(id, now => ProviderCatalog.HasLogin(now.QuotaSource))).NotSearched()
+        }.ShowIf(WithApp(id, now => ProviderCatalog.HasLogin(now.QuotaSource)))
             .Help(() =>
             {
                 var source = Now().QuotaSource; string name = ProviderCatalog.Name(source);

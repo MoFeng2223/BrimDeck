@@ -42,7 +42,7 @@ public sealed partial class SettingsWindow
                     Id = "list", Title = Loc.T("我的设备", "My devices"), Words = ["重命名", "忘记", "设备颜色", "调整顺序", "读取电量", "rename", "forget", "device color", "order", "read battery"],
                     Help = () => Loc.T("连接过的无线设备会自动出现在这里。拖动左侧的手柄调整顺序，单击名称可以重命名，清空后恢复原名。",
                         "Wireless devices show here once connected. Drag the handle at the left to reorder them. Click a name to change it; an empty name goes back to the device’s own."),
-                    Rows = [new RowSpec("deviceList", "").Body(DeviceTable)]
+                    Rows = [new RowSpec("deviceList", "").Body(DeviceTable).Holds(() => S.DeviceChoices.Select(device => new Held(device.Label is { Length: > 0 } label ? label : device.Name, device.Key) { Words = [device.Name] }))]
                 },
                 new()
                 {
@@ -60,7 +60,7 @@ public sealed partial class SettingsWindow
                             .Help(Loc.T($"充电中的设备电量达到 {DeviceArrivals.ChargedPercent}%，或未充电的设备降到上面两个标准时，在岛上显示几秒。",
                                 $"When a charging device reaches {DeviceArrivals.ChargedPercent}%, or a device not charging falls to one of the two levels above, it shows on the island for a few seconds.")),
                         ButtonRow("devHint", Loc.T("提醒的条件", "When notices come"), new RowButton(Loc.T("收起时显示设备电量", "Show while collapsed"), () => Change(s => bar.SetPart(s, true))))
-                            .NotSearched().ShowIf(s => !BarShowsDevices(s))
+                            .ShowIf(s => !BarShowsDevices(s))
                             .Note(Loc.T("BrimDeck 只在收起时显示设备电量，或打开设备电量页时读取设备。现在收起时没有显示，因此平时不会提醒。",
                                 "BrimDeck reads the devices only while the collapsed island shows them or the devices page is open. The collapsed island does not show them now, so notices will rarely come.")),
                         SwitchRow("devEstimate", Loc.T("估计剩余使用时间", "Estimate the time left"), s => s.DeviceBatteryEstimates, (s, on) => s.DeviceBatteryEstimates = on).Words("还能用多久", "续航", "电量时间估计", "battery time estimates")

@@ -41,6 +41,13 @@ public sealed partial class SettingsWindow
         if (id == _agentStyleShown) return;
         _agentStyleShown = id; RefreshRows();
     }
+    // What the search finds of the styles: those the user made, each of which it shows.
+    private IEnumerable<Findable> FindableStyles()
+    {
+        string place = Loc.T("提示方式", "Notice styles"); string? unused = Features.IsOn(S, SettingsPage.Notices) ? null : OffWords(SettingsPage.Notices);
+        foreach (var style in (S.AgentStyles ?? []).Where(style => !style.IsDefault))
+            yield return new(StyleName(style), SettingsPage.Agents, FoundKind.Thing, place, () => { Go(new(SettingsPage.Agents, "moments")); ShowStyle(style.Id); }) { Id = "style/" + style.Id, State = () => unused };
+    }
     private void LeaveMoments() { _momentsOpen.Clear(); if (_agentStyleShown is not null) ShowStyle(null); }
 
     private SectionSpec AgentMomentsSection() => new()
@@ -297,10 +304,15 @@ public sealed partial class SettingsWindow
                 var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(send); line.Children.Add(list);
                 return new(line, () => { show(MomentMode(Look(S))); send.IsEnabled = Look(S).Show != AgentShow.None; });
             }
-        }.Note(MomentText(moment)).Words("完成提醒", "提示音", "提示样式", "Agent", "done sound").Kind(Named);
+        }.Note(MomentText(moment)).Words("完成提醒", "提示音", "提示样式", "Agent", "done sound").Buttons(Loc.T("发送示例", "Send a sample")).Kind(Named);
 
         // What its own look is, in a few words, and the rows that set it.
-        RowSpec Sub(RowSpec row, bool wide = false) => row.Late(wide).Under().NotSearched().Within(id).Kind(() => Named() is { } style ? style + " › " + name : name);
+        RowSpec Sub(RowSpec row, bool wide = false) => row.Late(wide).Under().Within(id).Kind(() => Named() is { } style ? style + " › " + name : name);
+        // The rows of its look are away while it is closed, which a search that finds one opens, and while it has no look of its
+        // own, which the search says.
+        RowSpec Looked(RowSpec row, AgentShow? only = null) => row.RevealBy(() => { if (_momentsOpen.Add(moment)) RefreshRows(); }).ShowIf(s => Open(s) && (only is null || Look(s).Show == only), s => Look(s).Own && (only is null || Look(s).Show == only), id,
+            LinkedText.With(only switch { AgentShow.Flash => Loc.T($"需要先将“{{0}}”设为“{MomentModes[4]}”", $"Set {{0}} to {MomentModes[4]} first"), AgentShow.Stay => Loc.T($"需要先将“{{0}}”设为“{MomentModes[5]}”", $"Set {{0}} to {MomentModes[5]} first"),
+                _ => Loc.T("需要先将“{0}”设为“单独设置”", "Set {0} to Its own first") }, name));
         yield return Sub(new RowSpec(id + ".more", Loc.T("效果", "Effect")) { Control = _ => MomentToggle(id + ".more", moment, name) }).ShowIf(s => Look(s).Own);
 
         // While the moment has no look of its own there is nothing to restore in it.
@@ -319,17 +331,17 @@ public sealed partial class SettingsWindow
                 Toast(Loc.T("常驻提示至少需要一种效果，形态已改为“液态”", "A notice that stays needs an effect, so the motion is now Liquid"));
         }
         Action<Action> kept = Kept;
-        yield return Sub(ChoiceRow(id + ".motion", Loc.T("形态", "Motion"), MotionNames, Of(look => look.Look.EffectiveMotion, SetMotion, s => Fresh(s).EffectiveMotion)).Around(kept)).ShowIf(Open);
-        yield return Sub(SwitchRow(id + ".light", Loc.T("辉光", "Glow"), Of(look => look.Look.Light, SetGlow, s => Fresh(s).Light)).Around(kept)).ShowIf(Open);
-        yield return Sub(MomentColorRow(id + ".color", Of(look => look.Look.Color, (look, color) => { look.Look.Color = color; if (look.Look.IsCustom) look.Look.CustomColor = color; }, _ => made.Color), () => Look(S).Look))
-            .Need(s => Look(s).Look.Light, id + ".light").ShowIf(Open);
-        yield return Sub(ScaleRow(id + ".sec", Loc.T("停留时间", "Shown for"), Of(look => look.Look.Seconds, (look, seconds) => look.Look.Seconds = NoticeStyle.Move(look.Look.Seconds, seconds), _ => made.Seconds),
-            NoticeStyle.SecondsSteps[0], NoticeStyle.SecondsSteps[^1], .5, Loc.T("秒", "s")), wide: true).ShowIf(s => Open(s) && Look(s).Show == AgentShow.Flash);
-        yield return Sub(SoundRow(id + ".sound", () => LevelOf(Look(S)), Of(look => NoticeSounds.Of(look.Look.Sound, LevelOf(look)), (look, sound) => look.Look.Sound = sound, s => NoticeSounds.Of(Fresh(s).Sound, LevelOf(Look(s)))), () => Style(S).Id)
-            .Help(Loc.T("选择后试听一次。闪动的提示音只播放一次，常驻的提示音循环播放，直到提示消失。列表末尾可以导入自己的提示音。", "Plays once when chosen. A Flash sound plays once; a Stay sound loops until the notice goes. A file of your own can be imported at the end of the list."))).ShowIf(Open);
-        yield return Sub(ListRow<int>(id + ".stay", Loc.T("最长停留时间", "Stays at most"), () => [.. AgentMomentLook.StaySteps.Select(seconds => (seconds, StayText(seconds)))],
+        yield return Looked(Sub(ChoiceRow(id + ".motion", Loc.T("形态", "Motion"), MotionNames, Of(look => look.Look.EffectiveMotion, SetMotion, s => Fresh(s).EffectiveMotion)).Around(kept)));
+        yield return Looked(Sub(SwitchRow(id + ".light", Loc.T("辉光", "Glow"), Of(look => look.Look.Light, SetGlow, s => Fresh(s).Light)).Around(kept)));
+        yield return Looked(Sub(MomentColorRow(id + ".color", Of(look => look.Look.Color, (look, color) => { look.Look.Color = color; if (look.Look.IsCustom) look.Look.CustomColor = color; }, _ => made.Color), () => Look(S).Look))
+            .Need(s => Look(s).Look.Light, id + ".light"));
+        yield return Looked(Sub(ScaleRow(id + ".sec", Loc.T("停留时间", "Shown for"), Of(look => look.Look.Seconds, (look, seconds) => look.Look.Seconds = NoticeStyle.Move(look.Look.Seconds, seconds), _ => made.Seconds),
+            NoticeStyle.SecondsSteps[0], NoticeStyle.SecondsSteps[^1], .5, Loc.T("秒", "s")), wide: true), AgentShow.Flash);
+        yield return Looked(Sub(SoundRow(id + ".sound", () => LevelOf(Look(S)), Of(look => NoticeSounds.Of(look.Look.Sound, LevelOf(look)), (look, sound) => look.Look.Sound = sound, s => NoticeSounds.Of(Fresh(s).Sound, LevelOf(Look(s)))), () => Style(S).Id)
+            .Help(Loc.T("选择后试听一次。闪动的提示音只播放一次，常驻的提示音循环播放，直到提示消失。列表末尾可以导入自己的提示音。", "Plays once when chosen. A Flash sound plays once; a Stay sound loops until the notice goes. A file of your own can be imported at the end of the list."))));
+        yield return Looked(Sub(ListRow<int>(id + ".stay", Loc.T("最长停留时间", "Stays at most"), () => [.. AgentMomentLook.StaySteps.Select(seconds => (seconds, StayText(seconds)))],
             Of(look => look.StaySeconds, (look, seconds) => look.StaySeconds = seconds, _ => AgentMomentLook.DefaultStaySeconds)))
-            .Help(Loc.T("超过此时间仍未处理时，提示从岛上移除，并保留在通知页。", "Not handled by then, the notice leaves the island and stays on the notices page.")).ShowIf(s => Open(s) && Look(s).Show == AgentShow.Stay);
+            .Help(Loc.T("超过此时间仍未处理时，提示从岛上移除，并保留在通知页。", "Not handled by then, the notice leaves the island and stays on the notices page.")), AgentShow.Stay);
     }
 
     private static (NoticeShapeMotion, string)[] MotionNames => [(NoticeShapeMotion.None, Loc.T("无", "None")), (NoticeShapeMotion.Liquid, Loc.T("液态", "Liquid")), (NoticeShapeMotion.Rebound, Loc.T("回弹", "Rebound"))];

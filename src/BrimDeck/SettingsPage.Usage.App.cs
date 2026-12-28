@@ -52,21 +52,23 @@ public sealed partial class SettingsWindow
     private List<RowSpec> SourceRows(AppEntry app)
     {
         var id = app.InstanceId;
-        RowSpec Source(string name, string title, bool quota) => new(AppRowId(id, name), title) { Control = _ => { var (button, update) = SourceSelector(app, quota); return new(button, update); } };
+        // The selector keeps the choice, so the row says for the search what is chosen, as the selector words it.
+        RowSpec Source(string name, string title, bool quota) => new RowSpec(AppRowId(id, name), title) { Control = _ => { var (button, update) = SourceSelector(app, quota); return new(button, update); } }
+            .FoundBy(() => S.Entry(id) is { } now ? [quota ? AppPresets.Name(now.QuotaSource) : ProviderCatalog.UsageName(now.UsageSource)] : []);
         // Which applications there are, what they read and whether they show is the user's own list: it has no default to go back to.
         var shown = SwitchRow(AppRowId(id, "on"), Loc.T("在面板中显示", "Show in the panel"), OfApp(id, a => a.Enabled, (a, v) => a.Enabled = v)).Default(s => s.Entry(id)?.Enabled ?? true)
             .Need(s => s.Entry(id)?.Enabled == true || !s.ShownAppsFull, null, TooManyApps);
         return
         [
-            shown.NotSearched(),
-            Source("src", Loc.T("额度来源", "Quota source"), true).NotSearched()
+            shown,
+            Source("src", Loc.T("额度来源", "Quota source"), true).Words("配额来源")
                 .Help(Loc.T("额度、余额和重置时间从哪里读取。更换来源后，原来填写的密钥和登录会一并清除。", "Where the quota, the balance and the reset time come from. Changing it also clears the key and the sign-in of the source before.")),
-            Source("use", Loc.T("用量来源", "Usage source"), false).NotSearched()
+            Source("use", Loc.T("用量来源", "Usage source"), false).Words("统计应用", "usage app")
                 .Help(Loc.T("Token 用量、费用和模型明细统计哪个应用。更换额度来源时，这一项不会随之改变。", "The app whose token usage, cost and model details are shown. It does not change with the quota source.")),
             ButtonRow(AppRowId(id, "mismatch"), Loc.T("两个来源不同", "The two sources differ"), new RowButton(Loc.T("改为相同", "Make them the same"), () => Change(s => { if (s.Entry(id) is { } now) now.UsageSource = now.QuotaSource; })))
-                .ShowIf(WithApp(id, a => ProviderCatalog.IsUsageSource(a.QuotaSource) && a.QuotaSource != a.UsageSource)).NotSearched()
+                .ShowIf(WithApp(id, a => ProviderCatalog.IsUsageSource(a.QuotaSource) && a.QuotaSource != a.UsageSource))
                 .Note(Loc.T("额度和用量来自两个应用，请确认这是你想要的。", "The quota and the usage come from two apps. Check that this is what you want.")),
-            TextRow(AppRowId(id, "name"), Loc.T("显示名称", "Display name"), OfApp(id, a => a.DisplayName, (a, v) => a.DisplayName = v), Loc.T("与额度来源相同", "Same as the quota source"), 64).NotSearched()
+            TextRow(AppRowId(id, "name"), Loc.T("显示名称", "Display name"), OfApp(id, a => a.DisplayName, (a, v) => a.DisplayName = v), Loc.T("与额度来源相同", "Same as the quota source"), 64)
                 .DefaultText(Loc.T("与额度来源相同", "Same as the quota source"))
         ];
     }
@@ -103,7 +105,7 @@ public sealed partial class SettingsWindow
         {
             Value = value, OptionText = now => options().FirstOrDefault(option => option.Item1 == (string)now!).Item2 ?? (string)now!,
             Control = row => { var (list, show) = DropDown(title, options, now => SetRow(row, now)); return new(list, () => { show(ValueOf(row)); list.IsEnabled = any?.Invoke() != false; }); }
-        }.NotSearched();
+        }.Options(() => options().Select(option => option.Item2));
 
         // The single ring. By default it shows the account balance where the source has one, else the most used quota (QuotaRing.For).
         (string, string)[] Single()
@@ -116,7 +118,9 @@ public sealed partial class SettingsWindow
             return [.. options];
         }
         var single = Pick("single", Loc.T("配额环显示", "Ring shows"), Single, OfApp(id, app => app.SingleRingQuota.Length > 0 && Choices().FirstOrDefault(QuotaRing.IsAccountBalance)?.Id == app.SingleRingQuota ? "" : app.SingleRingQuota, (app, quota) => app.SingleRingQuota = quota))
-            .ShowIf(s => s.QuotaRingStyle == QuotaRingStyle.Single);
+            // Found by a search while the rings are of the other kind, which it then says; the middle and inner ring are away
+            // for more than that and are not.
+            .ShowIf(s => s.QuotaRingStyle == QuotaRingStyle.Single, "ringStyle", Loc.T("需要先将“[环的样式]”设为“单环”", "Set [Ring style] to Single first"));
 
         // The nested rings, outside in. None chosen is the default rings (QuotaRing.Automatic), and choosing those is choosing none.
         (string, string)[] Nested()
@@ -141,7 +145,8 @@ public sealed partial class SettingsWindow
                 app.RingQuotas = chosen.SequenceEqual(usual) ? [] : QuotaRing.Slots(chosen);
             },
             Default = s => Automatic(s.Entry(id))[slot]
-        }, () => Nested().Length > 1).ShowIf(s => s.QuotaRingStyle == QuotaRingStyle.Nested && (slot == 0 || Nested().Length > 1));
+        }, () => Nested().Length > 1).ShowIf(s => s.QuotaRingStyle == QuotaRingStyle.Nested && (slot == 0 || Nested().Length > 1), slot == 0 ? "ringStyle" : null,
+            slot == 0 ? Loc.T("需要先将“[环的样式]”设为“多环”", "Set [Ring style] to Nested first") : null);
         var outer = Ring(0, "r1", Loc.T("外环显示", "Outer ring shows")).Help(Loc.T("选择另一个环正在显示的额度时，两个环互换。", "Choosing the quota another ring shows swaps the two rings."))
             // Nothing read yet, or a source whose figures have nothing to draw.
             .Message(() => Nested().Length > 1 || S.Entry(id) is not { } app ? null : new(QuotasOf(app).Metrics.Count == 0 ? Loc.T("读取到额度后可以选择。", "Can be chosen once quotas are read.")
@@ -162,7 +167,7 @@ public sealed partial class SettingsWindow
             OptionText = now => now is List<string> { Count: > 0 } quotas ? Loc.T($"{quotas.Count} 项", $"{quotas.Count} chosen") : Loc.T("与配额环相同", "As the ring"),
             Control = row => Ticks(beside, Written, quota => ((List<string>)ValueOf(row)!).Contains(quota),
                 (quota, on) => SetRow(row, (List<string>)[.. ((List<string>)ValueOf(row)!).Where(one => one != quota), .. on ? new[] { quota } : []]), Loc.IsEnglish ? 310 : 400)
-        }.Named(() => S.ShowsQuotaRings ? beside : Loc.T("写出的额度", "Quotas written")).NotSearched()
+        }.Named(() => S.ShowsQuotaRings ? beside : Loc.T("写出的额度", "Quotas written"))
             .Help(() => S.ShowsQuotaRings ? Loc.T("都不选时，写出配额环上显示的额度。", "With none chosen, those the ring shows are written.")
                 : Loc.T("都不选时，写出账户余额；没有余额时写出已用比例最高的一项。", "With none chosen, the account balance is written, else the most used quota."))
             .ShowIf(s => s.Entry(id) is { } app && (app.CompactQuotas.Count > 0 || QuotaRing.DetailChoices(QuotasOf(app)).Count > 1))
@@ -173,7 +178,7 @@ public sealed partial class SettingsWindow
             string Usual() => S.Entry(id) is { } app ? usual(app) : AppPresets.ManualColor;
             // The default written out (the picker's own "default") is the default.
             var value = OfApp(id, get, (app, color) => set(app, string.Equals(color, usual(app), StringComparison.OrdinalIgnoreCase) ? "" : color));
-            return HexColorRow(AppRowId(id, name), title, [("", Loc.T("默认颜色", "Default color"), () => UI.Brush(PanelTheme.Readable(Usual()))), .. presets.Select(preset => (preset.Item1, preset.Item2, (Func<Brush>)(() => UI.Brush(PanelTheme.Readable(preset.Item1)))))], value, Usual()).NotSearched();
+            return HexColorRow(AppRowId(id, name), title, [("", Loc.T("默认颜色", "Default color"), () => UI.Brush(PanelTheme.Readable(Usual()))), .. presets.Select(preset => (preset.Item1, preset.Item2, (Func<Brush>)(() => UI.Brush(PanelTheme.Readable(preset.Item1)))))], value, Usual());
         }
         return
         [
@@ -198,7 +203,7 @@ public sealed partial class SettingsWindow
         {
             Value = OfApp<List<string>>(id, app => app.QuotaGroupOrder, (app, order) => app.QuotaGroupOrder = [.. order], Grouped),
             OptionText = now => now is List<string> { Count: > 0 } ? Loc.T("自定义顺序", "Your order") : Loc.T("初始顺序", "Initial order"),
-        }.NotSearched().ShowIf(_ => Groups().Count > 1).Help(Loc.T("拖动分组，调整展开后各分组的先后顺序。", "Drag the groups to set their order in the expanded panel."));
+        }.ShowIf(_ => Groups().Count > 1).Help(Loc.T("拖动分组，调整展开后各分组的先后顺序。", "Drag the groups to set their order in the expanded panel."));
         // The chips stay as they are while one is dragged and after it is dropped; they are made again only for other groups.
         return row.Body(() =>
         {
@@ -343,7 +348,7 @@ public sealed partial class SettingsWindow
                 Value = value, OptionText = now => now is decimal amount ? amount.ToString("0.##", CultureInfo.InvariantCulture) : Loc.T("未设置", "Not set"),
                 Control = row => AmountControl(() => named?.Invoke() ?? title, () => (decimal?)ValueOf(row), amount => { wrong = ""; SetRow(row, amount); },
                     () => { wrong = Loc.T("请填写 0.01 到 10 亿之间的金额，小数最多保留两位。", "Enter an amount from 0.01 to 1,000,000,000, kept to two decimals."); RefreshRows(); }, () => CurrencyName(metric()?.Currency))
-            }.Message(() => wrong.Length > 0 ? new(wrong, MessageKind.Bad) : null).NotSearched();
+            }.Message(() => wrong.Length > 0 ? new(wrong, MessageKind.Bad) : null);
         }
     }
     private static string CurrencyName(string? currency) => currency switch { "CNY" => Loc.T("元", "CNY"), "USD" => Loc.T("美元", "USD"), null => "", _ => currency };
@@ -411,7 +416,7 @@ public sealed partial class SettingsWindow
                 var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(night); line.Children.Add(clear);
                 return new(line, () => clear.IsEnabled = Any(S));
             }
-        }.Now(() => Any(S) ? Loc.T("已设置", "Set") : Loc.T("未设置", "Not set")).DefaultText(Loc.T("未设置", "Not set")).NotSearched()
+        }.Now(() => Any(S) ? Loc.T("已设置", "Set") : Loc.T("未设置", "Not set")).DefaultText(Loc.T("未设置", "Not set")).Buttons(Loc.T("填入每天 00:00–08:00", "Every day, 00:00–08:00"), Loc.T("清除低峰时间", "Clear off-peak time"))
             .Help(Loc.T("每格半小时，涂色的为低峰。按住拖动框选，松开后涂成低峰；从低峰的格子开始拖动则改回高峰，上下拖动可以同时修改几天。也可以用方向键移动、Shift 加方向键框选、空格键修改。时间按“常规 › 地区 › 时区”中选择的时区计算，只改变额度的颜色，不影响费用。",
                 "Each cell is half an hour; the painted ones are off-peak. Press and drag across cells to paint them; start on a painted cell to make them peak again. Drag up or down to change several days. The arrow keys move, Shift and the arrows mark, Space paints. Times are in the time zone chosen under General › Region › Time zone. Only the colors of the quotas change, not the cost."));
         // The grid stays as it is while it is painted; other changes are brought into it.
@@ -443,7 +448,7 @@ public sealed partial class SettingsWindow
         {
             string Usual() => S.Entry(id) is { } app ? usual(app) : AppPresets.ManualColor; string same = Loc.T("与平时相同", "As at other times");
             return HexColorRow(AppRowId(id, name), label, [("", same, () => UI.Brush(PanelTheme.Readable(Usual())))], OfApp(id, get, (app, color) => set(app, string.Equals(color, usual(app), StringComparison.OrdinalIgnoreCase) ? "" : color)), Usual())
-                .Under().Need(Any, AppRowId(id, "off"), Loc.T("需要先设置[低峰时间]", "Set an [off-peak time] first")).DefaultText(same).NotSearched();
+                .Under().Need(Any, AppRowId(id, "off"), Loc.T("需要先设置[低峰时间]", "Set an [off-peak time] first")).DefaultText(same);
         }
         return
         [

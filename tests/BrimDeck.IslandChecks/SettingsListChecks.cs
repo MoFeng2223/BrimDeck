@@ -40,10 +40,11 @@ internal static partial class SettingsSwitchChecks
 
     private static void CheckLists(App app, SettingsWindow window, NoBanners banners)
     {
-        CheckSearchPress(window); CheckSearch(app, window);
         var folder = System.IO.Directory.CreateTempSubdirectory("brim-lists-").FullName;
         using var shelf = new ShelfService(folder, Dispatcher.CurrentDispatcher);
         Set(app, "Shelf", shelf);
+        // The search asks every row whether it is shown and what it lists, the sync rows and the shelf's categories among them.
+        using (var sync = new ClipboardSyncService(app, folder)) { Set(app, "ClipboardSync", sync); CheckSearchPress(window); CheckSearch(app, window); CheckSearchCoverage(app, window); }
         Set(app, "ClipboardSync", RuntimeHelpers.GetUninitializedObject(typeof(App).GetProperty("ClipboardSync", Fields | BindingFlags.Public)!.PropertyType));
         // One panel that was never made, asked only for its settings.
         var deck = RuntimeHelpers.GetUninitializedObject(typeof(MainWindow)); typeof(MainWindow).GetField("_app", Fields)!.SetValue(deck, app); Set(app, "Deck", deck);

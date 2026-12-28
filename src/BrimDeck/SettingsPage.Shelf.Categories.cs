@@ -27,6 +27,7 @@ public sealed partial class SettingsWindow
         bool clips = side == ShelfSide.Clipboard;
         return ButtonRow(clips ? "clipCat" : "fileCat", Loc.T("分类", "Categories"), new RowButton(Loc.T("新建分类", "New category"), () => AddCategory(side)))
             .Free().Kind("").FoundAs(clips ? Loc.T("剪贴板分类", "Clipboard categories") : Loc.T("文件分类", "File categories"))
+            .Holds(() => ShelfData.OwnCategories(side).Select(category => new Held(category.Name, category.Id.ToString("N"))))
             .Words("自动规则", "新建分类", "新建剪贴板分类", "新建文件中转分类", "颜色", "删除分类", "一直保留", "rules", "color")
             .Help(clips ? Loc.T("一条内容可以放进多个分类。没有选择“一直保留”的分类，其中的内容与普通历史一样清除。拖动左侧的手柄调整顺序。",
                     "An entry can be in several categories. What is in a category that is not always kept is cleared with the rest of the history. Drag the handle at the left to reorder.")

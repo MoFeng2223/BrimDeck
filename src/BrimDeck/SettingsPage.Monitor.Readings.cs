@@ -24,7 +24,7 @@ public sealed partial class SettingsWindow
                     var (segments, show) = Segments(presets, [(CompactMonitorMode.Full, Loc.T("完整", "Full")), (CompactMonitorMode.Brief, Loc.T("简洁", "Brief"))],
                         mode => Change(s => CompactMonitor.Apply(s.CompactReadings, mode)));
                     return (segments, () => show(CompactMonitor.Preset(S.CompactReadings)));
-                }), CompactPart.Monitor)
+                }).Options(() => [Loc.T("完整", "Full"), Loc.T("简洁", "Brief")]), CompactPart.Monitor)
                 .Help(Loc.T("完整：显示全部读数和全部数值，帧率需要授权。\n简洁：只显示 CPU、内存和 GPU 的圆环，不带数值。\n两者都不改变 GPU 引擎、累计流量、盘符、顺序和颜色。",
                     "Full: every reading with every figure; the frame rate needs permission.\nBrief: only the CPU, memory and GPU rings, without figures.\nNeither changes the GPU engines, the traffic totals, the drive letters, the order or the colors."))
                 .Words("快捷预设", "预设", "presets"),

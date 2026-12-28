@@ -31,7 +31,7 @@ public sealed partial class SettingsWindow
                     add.IsEnabled = !full; add.ToolTip = full ? Loc.T($"最多添加 {AppPresets.MaximumFullscreenExceptions} 个应用", $"At most {AppPresets.MaximumFullscreenExceptions} apps") : null;
                 });
             }
-        }.Body(AppRulesList, follows: true).Words("例外", "应用程序规则", "豁免", "app rules", "exceptions");
+        }.Body(AppRulesList, follows: true).Words("例外", "应用程序规则", "豁免", "app rules", "exceptions").Buttons(Loc.T("添加应用程序规则", "Add an app rule")).Holds(() => S.FullscreenRules.Select(rule => new Held(rule.Name, ScreenPolicy.Key(rule))));
     }
 
     // The apps one under another. One that stays keeps its controls when another is added or removed. A list of several is filled in

@@ -39,14 +39,14 @@ public sealed partial class SettingsWindow
         bool Custom() => S.Entry(id)?.QuotaSource == ProviderId.Custom;
 
         var online = SwitchRow(AppRowId(id, "net"), Loc.T("联网获取额度", "Fetch the quota online"), OfApp(id, a => a.QuotaOnline, (a, on) => a.QuotaOnline = on, a => ProviderCatalog.HasOnlineSwitch(a.QuotaSource)))
-            .ShowIf(WithApp(id, a => ProviderCatalog.HasOnlineSwitch(a.QuotaSource))).NotSearched()
+            .ShowIf(WithApp(id, a => ProviderCatalog.HasOnlineSwitch(a.QuotaSource)))
             .Help(() => S.Entry(id)?.QuotaSource == ProviderId.GrokBot
                 ? Loc.T("开启：使用 Grok Bot 桌面版的登录，联网获取每周额度。\n关闭：不联网，只显示 Grok Bot 桌面版在本机缓存的最新每周额度。",
                     "On: fetches the weekly allowance online with the Grok Bot desktop app sign-in.\nOff: no network access; shows the latest weekly allowance the Grok Bot desktop app cached on this PC.")
                 : Loc.T("开启：使用 Claude Code 或桌面版的登录，联网获取额度。\n关闭：不联网，只显示 Claude 桌面版在本机记录的最新额度。",
                     "On: fetches the quota online with the Claude Code or desktop app sign-in.\nOff: no network access; shows the latest quota the Claude desktop app recorded on this PC."));
         var cli = SwitchRow(AppRowId(id, "cli"), Loc.T("应用未打开时，通过命令行读取", "Read by command line while the app is closed"), OfApp(id, a => a.AntigravityCli, (a, on) => a.AntigravityCli = on, a => a.QuotaSource == ProviderId.Antigravity))
-            .ShowIf(WithApp(id, a => a.QuotaSource == ProviderId.Antigravity)).NotSearched()
+            .ShowIf(WithApp(id, a => a.QuotaSource == ProviderId.Antigravity))
             .Help(Loc.T("开启：Antigravity 应用和 IDE 都未运行时，每次同步运行 agy -p /usage 读取额度。\n关闭：只从应用或 IDE 读取。",
                 "On: while neither the Antigravity app nor the IDE runs, runs agy -p /usage on each sync to read the quota.\nOff: reads only from the app or IDE."));
 
@@ -75,10 +75,10 @@ public sealed partial class SettingsWindow
                 saveSite = () => S.Entry(id) is { } now && (!Site(now) || !box.IsModified() && !Insecure(box.Text) || Save(box.Text));
                 return new(field, show);
             }
-        }.Keeps(keeps).ShowIf(WithApp(id, Site)).NotSearched()
+        }.Keeps(keeps).ShowIf(WithApp(id, Site))
             .Help(() => Custom() ? Loc.T("可以不填。填写后作为 ctx.site 传给脚本。", "Optional. Passed to the script as ctx.site.") : Loc.T("末尾的 /、/v1 和控制台路径会自动去掉。", "A trailing /, /v1 or console path is removed automatically."))
             .Message(() => siteFault.Length > 0 ? new(siteFault, MessageKind.Bad) : Insecure(typedSite) ? RowMessage.Linked(Loc.T($"这是 HTTP 地址，需要开启“[允许 HTTP|{AppRowId(id, "http")}]”才能连接。", $"This is an HTTP address. Turn on [Allow HTTP|{AppRowId(id, "http")}] to connect to it."), MessageKind.Caution) : null);
-        var http = SwitchRow(AppRowId(id, "http"), Loc.T("允许 HTTP", "Allow HTTP"), OfApp(id, a => a.AllowHttp, (a, on) => a.AllowHttp = on, Site)).Under().Keeps(keeps).ShowIf(WithApp(id, Site)).NotSearched()
+        var http = SwitchRow(AppRowId(id, "http"), Loc.T("允许 HTTP", "Allow HTTP"), OfApp(id, a => a.AllowHttp, (a, on) => a.AllowHttp = on, Site)).Under().Keeps(keeps).ShowIf(WithApp(id, Site))
             // An HTTP address typed while it was refused is saved now that it is allowed.
             .After(() => { Edited(); if (S.Entry(id)?.AllowHttp == true) saveSite(); })
             .Note(Loc.T("API 密钥会以明文发送，只建议在局域网中开启。", "The API key is sent in plain text, so turn this on only on a local network."));
@@ -133,7 +133,7 @@ public sealed partial class SettingsWindow
                 }
                 return new(only.Frame, only.Show);
             }
-        }.ShowIf(WithApp(id, Key)).NotSearched()
+        }.ShowIf(WithApp(id, Key))
             .Message(() => keyFault.Length > 0 ? new(keyFault, MessageKind.Bad) : HasKey() ? new(stored, MessageKind.Plain, (Loc.T("清除密钥", "Clear the key"), async () => { Edited(); only?.Reset(); keyFault = await Wipe() ? "" : cannotSave; RefreshRows(); }))
                 : new(S.Entry(id) is { } now ? KeyKind(now.QuotaSource) + stored : stored));
         Task<bool> Wipe() => S.Entry(id) is { } now ? Write("", now.QuotaSource) : Task.FromResult(true);
@@ -170,7 +170,7 @@ public sealed partial class SettingsWindow
                 savePair = () => S.Entry(id) is { } now && Pair(now) ? SavePair(true) : Task.FromResult(true);
                 return new(frame, show);
             }
-        }.ShowIf(WithApp(id, Pair)).NotSearched()
+        }.ShowIf(WithApp(id, Pair))
             .Message(() => new(Loc.T("在控制台的“API 访问密钥”页面创建，不是调用模型的 API Key。", "Create one on the console's API access key page. It is not the API Key that calls models."), MessageKind.Plain, (Loc.T("打开密钥页面", "Open the key page"),
                 () => UI.OpenUrl(S.Entry(id) is { } now && VolcengineArkUsage.For(now.QuotaSource).China ? "https://console.volcengine.com/iam/keymanage" : "https://console.byteplus.com/iam/keymanage"))));
         var accessKey = new RowSpec(AppRowId(id, "sk"), "Secret Access Key")
@@ -187,7 +187,7 @@ public sealed partial class SettingsWindow
                 secretPart.Edited += Typed; secretPart.Left += LeftPair;
                 return new(secretPart.Frame, secretPart.Show);
             }
-        }.ShowIf(WithApp(id, Pair)).NotSearched()
+        }.ShowIf(WithApp(id, Pair))
             .Message(() => pairFault.Length > 0 ? new(pairFault, MessageKind.Bad) : HasKey() ? new(stored, MessageKind.Plain, (Loc.T("清除密钥", "Clear the key"), async () => { Edited(); ClearPair(); pairFault = await Wipe() ? "" : cannotSave; RefreshRows(); })) : new(stored));
 
         // ---- The script of a custom source ----
@@ -196,7 +196,8 @@ public sealed partial class SettingsWindow
         {
             Value = OfApp(id, a => a.Script, (a, text) => a.Script = text, a => a.QuotaSource == ProviderId.Custom)
         }.Default(s => s.Entry(id)?.QuotaSource == ProviderId.Custom ? ProviderScripts.Example : "").Now(() => Loc.T("已修改", "Changed")).DefaultText(Loc.T("初始脚本", "Initial script"))
-            .Keeps(keeps).ShowIf(WithApp(id, a => a.QuotaSource == ProviderId.Custom)).NotSearched();
+            // What the script says is never searched.
+            .Keeps(keeps).ShowIf(WithApp(id, a => a.QuotaSource == ProviderId.Custom)).FoundBy(() => []);
         script.Body(() =>
         {
             // The editor is slow to make, so its place is kept and it comes once the rest of the page stands.
@@ -237,7 +238,7 @@ public sealed partial class SettingsWindow
             finally { testing = false; if (_sourceTestCancellation == cancellation) _sourceTestCancellation = null; cancellation.Dispose(); RefreshRows(); }
         }
         var test = ButtonRow(AppRowId(id, "test"), Loc.T("连接", "Connection"), new RowButton(Loc.T("测试连接", "Test connection"), Test, Enabled: () => !testing, NameNow: () => testing ? Loc.T("正在测试…", "Testing…") : Loc.T("测试连接", "Test connection")))
-            .Body(() => result).ShowIf(WithApp(id, a => !ProviderCatalog.IsBuiltIn(a.QuotaSource))).NotSearched();
+            .Body(() => result).ShowIf(WithApp(id, a => !ProviderCatalog.IsBuiltIn(a.QuotaSource)));
 
         async Task Commit() { saveScript(); saveSite(); await saveKey(); await savePair(); }
         return ([online, cli, SignInRow(app), site, http, accessId, accessKey, key, script, test, .. TargetRows(id), QoderRow(id)], SourceChanged, Commit);

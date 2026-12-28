@@ -75,7 +75,7 @@ public sealed partial class SettingsWindow
     {
         Value = Bind(s => PanelThemes.NormalizeId(s.PanelTheme), ChooseTheme), OptionText = now => ThemeName((string)now!),
         OptionWords = [.. PanelThemes.BuiltIns.Select(theme => theme.DisplayName), Loc.T("跟随系统", "System")], Control = ThemeCards
-    }.Stacked().Words("皮肤", "换肤", "浅色", "深色", "当前主题", "更多主题", "skin", "current theme", "more themes");
+    }.Stacked().Holds(() => PanelTheme.UserThemes.Where(theme => theme.Usable).Select(theme => new Held(theme.DisplayName, theme.Id))).Words("皮肤", "换肤", "浅色", "深色", "当前主题", "更多主题", "skin", "current theme", "more themes");
 
     // Shows: what its card (Card) shows; null until it is made.
     private sealed class OwnPlace(Border element) { public Border Element { get; } = element; public object? Shows; public OptionCard? Card; }

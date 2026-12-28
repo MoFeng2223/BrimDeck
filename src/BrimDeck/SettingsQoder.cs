@@ -67,7 +67,7 @@ public sealed partial class SettingsWindow
                     toggle.Content = on ? Loc.T("关闭", "Switch off") : Loc.T("开启", "Switch on"); toggle.IsEnabled = !busy; AutomationProperties.SetName(toggle, title + " · " + toggle.Content);
                 });
             }
-        }.ShowIf(WithApp(id, Counts)).NotSearched()
+        }.ShowIf(WithApp(id, Counts))
             .Help(() =>
             {
                 var edition = Edition(); string variable = QoderUsage.TokenSwitch(edition);

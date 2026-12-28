@@ -17,7 +17,7 @@ public sealed partial class SettingsWindow
     {
         string[] names = [.. AgentHarnesses.All.Select(tool => tool.Name).Concat(DesktopAgents.All.Select(tool => tool.Name)).Distinct()];
         string answers = Loc.T("工具的审批与提问", "The tools’ approvals and questions");
-        _alsoFound.Add(FindableAgents);
+        _alsoFound.Add(FindableAgents); _alsoFound.Add(FindableStyles);
         return new()
         {
             Id = SettingsPage.Agents, Title = Loc.T("Agent", "Agents"), Group = FeaturesGroup,

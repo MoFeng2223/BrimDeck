@@ -35,8 +35,8 @@ public sealed partial class SettingsWindow
                 new()
                 {
                     Id = "apps", Title = Loc.T("应用", "Apps"),
-                    Words = [.. sources, "Cursor", "添加账号", "API 密钥", "配额来源", "统计应用", "显示名称", "低峰时间", "低峰颜色", "目标金额", "目标余额", "站点地址", "登录", "添加应用",
-                        "quota source", "usage app", "display name", "off-peak", "target", "API key", "sign in", "account", "add app"],
+                    Words = [.. sources, "Cursor", "添加账号", "API 密钥", "低峰颜色", "目标金额", "目标余额", "站点地址", "登录", "添加应用",
+                        "target", "API key", "sign in", "account", "add app"],
                     Help = () => Loc.T($"每个应用是面板中的一列，最多同时显示 {AppPresets.MaximumShownApps} 个。单击一行，可以设置它的额度来源、颜色和低峰时间。\n同一来源可以重复添加，各自登录不同的账号。已显示 {AppPresets.MaximumShownApps} 个时，新添加的应用默认不显示。",
                         $"Each app is a column of the panel; up to {AppPresets.MaximumShownApps} are shown at once. Click one to set its quota source, colors and off-peak time.\nThe same source can be added more than once, each signed in to an account of its own. With {AppPresets.MaximumShownApps} shown, a new app is added switched off."),
                     // A new app opens its page, whose settings cannot be used while the feature is off.
@@ -123,7 +123,10 @@ public sealed partial class SettingsWindow
     // this again.
     internal void QuotasChanged()
     {
-        if (!IsLoaded || _at.Page != SettingsPage.Usage || _shownPopups.Count > 0) return;
+        if (!IsLoaded) return;
+        // On another page only the search has the applications' settings, the amounts a source reports among them.
+        if (_at.Page != SettingsPage.Usage) { RefreshHits(); return; }
+        if (_shownPopups.Count > 0) return;
         RefreshRows(); ReadSignedIn();
     }
 }

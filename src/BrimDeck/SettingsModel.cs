@@ -151,6 +151,13 @@ internal sealed record RowControl(FrameworkElement Element, Action Update, bool 
 // Make: makes the list, the first time it is needed.
 internal sealed record SegmentFit(string Key, FrameworkElement Segments, FrameworkElement List, Action? Make = null);
 
+// Something a row lists that the user added, for the search, which leads to the row. Id: what tells two of one name apart.
+// Words: what else it is known by (a file's name beside the application's).
+internal sealed record Held(string Name, string? Id = null)
+{
+    public IReadOnlyList<string> Words { get; init; } = [];
+}
+
 internal sealed class RowSpec(string id, string title)
 {
     public string Id { get; } = id;
@@ -163,6 +170,17 @@ internal sealed class RowSpec(string id, string title)
     public string[] WordList { get; private set; } = [];
     public string? SearchTitle { get; private set; }
     public bool Searched { get; private set; } = true;
+    // Found after what has a fitting name, whatever it is found by: its own name is that of something else (an application's color).
+    public bool IsFoundLast { get; private set; }
+    // A search finds it without its switch beside the result: it is turned on its page, which reads first what that needs.
+    public bool IsSwitchedThere { get; private set; }
+    // The names of its present value for the search, where the control keeps the value itself. Without it a value with a name is
+    // searched as the row words it (SettingsWindow.NowOf); a switch, an amount or a number is not.
+    public Func<IEnumerable<string>>? FoundNow { get; private set; }
+    // What the row lists that the user added (cities, profiles, devices), each found by its name.
+    public Func<IEnumerable<Held>>? HeldNow { get; private set; }
+    // The words on its buttons, which are searched.
+    public string[] ButtonWords { get; private set; } = [];
     // Set in under the row above, which it belongs to.
     public bool IsUnder { get; private set; }
     // Usable while the page's feature is off.
@@ -212,10 +230,14 @@ internal sealed class RowSpec(string id, string title)
     public Func<bool>? Ask { get; init; }
     public Func<object?, string>? OptionText { get; init; }
     public string[] OptionWords { get; init; } = [];
+    // The names of the choices for the search, where they are known only now or change (a list that depends on other settings).
+    public Func<IEnumerable<string>>? OptionsNow { get; private set; }
 
     public SettingsPage Page { get; set; }
     public string Section { get; set; } = "";
     public string? Sub { get; set; }
+    // On a page below: whether the section it stands in is shown (SectionSpec.Shown). While it is not, the row is not on the page.
+    public Func<DeckSettings, bool>? SectionShown { get; set; }
     // The section's title inside a page below, and what tells rows of the same name apart in search and in lists of changes.
     public string? Of { get => _ofNow?.Invoke() ?? _of; set => _of = value; }
     private string? _of;
@@ -232,6 +254,12 @@ internal sealed class RowSpec(string id, string title)
     public RowSpec Named(Func<string> title) { TitleNow = title; return this; }
     public RowSpec FoundAs(string title) { SearchTitle = title; return this; }
     public RowSpec NotSearched() { Searched = false; return this; }
+    public RowSpec FoundLast() { IsFoundLast = true; return this; }
+    public RowSpec SwitchedThere() { IsSwitchedThere = true; return this; }
+    public RowSpec FoundBy(Func<IEnumerable<string>> now) { FoundNow = now; return this; }
+    public RowSpec Options(Func<IEnumerable<string>>? names) { OptionsNow = names; return this; }
+    public RowSpec Holds(Func<IEnumerable<Held>> held) { HeldNow = held; return this; }
+    public RowSpec Buttons(params string[] words) { ButtonWords = [.. ButtonWords, .. words]; return this; }
     public RowSpec Under() { IsUnder = true; return this; }
     public RowSpec Free() { IsFree = true; return this; }
     public RowSpec Bare() { IsBare = true; return this; }
@@ -245,6 +273,9 @@ internal sealed class RowSpec(string id, string title)
     public RowSpec NeedFrom(Func<string> row, Func<DeckSettings, bool> met, LinkedText reason) { Needs.Add(new(met, null, reason) { RowNow = row }); return this; }
     public RowSpec ShowIf(Func<DeckSettings, bool> shown, string? row = null, LinkedText? reason = null)
     { Shown = shown; if (row is not null || reason is not null) ShownNeed = new(shown, row, reason); return this; }
+    // The same where the row is also away while something on the page is closed, which RevealBy opens: need says what it needs
+    // beyond that, and the reason is given only while that is not met.
+    public RowSpec ShowIf(Func<DeckSettings, bool> shown, Func<DeckSettings, bool> need, string? row, LinkedText? reason) { Shown = shown; ShownNeed = new(need, row, reason); return this; }
     public RowSpec RevealBy(Action reveal) { Reveal = reveal; return this; }
     public RowSpec Kind(string name) { Of = name; return this; }
     public RowSpec Kind(Func<string?> name) { _ofNow = name; return this; }

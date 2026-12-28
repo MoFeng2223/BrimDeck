@@ -50,7 +50,8 @@ public sealed partial class SettingsWindow
                     .Message(() => Repeats(S.AgendaSecondCalendar) ? new(Loc.T($"{SecondName(S.AgendaSecondCalendar)}与上方选择的历法重复，日期下方不再显示。", $"{SecondName(S.AgendaSecondCalendar)} is the same as the calendar above, so it is not shown under the dates.")) : null),
                 SwitchRow("agHoli", Loc.T("显示节日", "Show holidays"), s => s.AgendaHolidays, (s, v) => s.AgendaHolidays = v).Words("假期", "放假", "调休", "休", "班", "节假日", "days off")
                     .Help(Loc.T("有节日的日期，下方显示节日名称。中国的放假日期标“休”，补班日期标“班”。", "A day's holiday is named under its date. In China's calendar, days off are marked 休 and make-up workdays 班.")),
-                CustomRow("agRegions", Loc.T("国家或地区", "Countries or regions"), () => (AddRegionButton(), null), regions).FoundAs(Loc.T("显示哪些国家或地区的节日", "Countries or regions of the holidays")).DefaultText(follows).Under().Need(s => s.AgendaHolidays, "agHoli")
+                CustomRow("agRegions", Loc.T("国家或地区", "Countries or regions"), () => (AddRegionButton(), null), regions).FoundAs(Loc.T("显示哪些国家或地区的节日", "Countries or regions of the holidays")).Holds(() => S.AgendaHolidayRegions.Where(code => code.Length > 0).Select(code => new Held(RegionName(code), code)))
+                    .Options(() => _regions?.Select(region => region.Name) ?? []).Buttons(Loc.T("添加国家或地区", "Add a country or region")).DefaultText(follows).Under().Need(s => s.AgendaHolidays, "agHoli")
                     .Words("国家或地区", "节日", "节假日", "外国节日", "countries", "regions", "holidays")
                     .Help(Loc.T("可以添加多个。同一天有多个节日时，日期下方显示排在前面的国家或地区的节日，拖动可以调整顺序。",
                         "Several can be added. Where a day has more than one holiday, the one of the first country or region in this order stands under the date. Drag to reorder."))

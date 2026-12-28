@@ -1,0 +1,112 @@
+using System.Reflection;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using BrimDeck;
+using BrimDeck.Core;
+
+// What the settings' search covers: a setting is found by the name of its present value, the settings of an application's page by
+// their own names (those of one name as one result that opens into the applications), what the user added to a list by its name;
+// what a page keeps from view is never found; and no row is left out of the search without being listed here.
+internal static partial class SettingsSwitchChecks
+{
+    // Rows the search leaves out, each for a reason: a table's head, rows that only keep a value, and rows that open a page found
+    // under the same name.
+    private static readonly string[] s_notSearched = ["lvHead", "nListFold", "nListShare", "clipCats", "fileCats", "phrases"];
+
+    private static void CheckSearchCoverage(App app, SettingsWindow window)
+    {
+        object? Get(string name) => typeof(SettingsWindow).GetField(name, Fields)!.GetValue(window);
+        Border? List() => (Border?)Get("_hits");
+        List<SettingsWindow.SearchHit> Found() => (List<SettingsWindow.SearchHit>)Get("_found")!;
+        string Path(SettingsWindow.SearchHit hit) => (string)typeof(SettingsWindow).GetMethod("PathOf", Fields)!.Invoke(window, [hit])!;
+        void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        void Settled() { Until(() => !(bool)typeof(SettingsWindow).GetProperty("Building", Fields)!.GetValue(window)!); Pump(60); }
+        void Write(Action<DeckSettings> edit) { var next = app.Settings.Copy(); edit(next); typeof(SettingsWindow).GetMethod("Write", Fields, [typeof(DeckSettings), typeof(DeckRefresh)])!.Invoke(window, [next, DeckRefresh.All]); }
+        var before = app.Settings;
+        window.SettingsChange = (next, _) => { next.Normalize(); Set(app, "Settings", next); };
+        // An application's page asks whether it is signed in; there is no keeper of secrets here, so it is not.
+        var folder = System.IO.Path.Combine(AppContext.BaseDirectory, "empty-settings");
+        using var service = new UsageService(null!, DataLocations.Resolve(folder, folder, folder, null, null)); Set(app, "Usage", service);
+        window.Go(new(SettingsPage.General)); Settled();
+        var box = Tree(window).OfType<TextBox>().Single(one => AutomationProperties.GetAutomationId(one) == "settings-search");
+        void Type(string text) { box.Focus(); box.Text = ""; box.Text = text; Pump(120); Until(box.Focus); window.UpdateLayout(); }
+
+        // Applications of every kind: read without a key, with a script and a key, with a pair of keys and a sign-in.
+        var claude = new AppEntry { QuotaSource = ProviderId.Claude, UsageSource = ProviderId.Claude }; var codex = new AppEntry { QuotaSource = ProviderId.Codex, UsageSource = ProviderId.Codex };
+        var grok = new AppEntry { QuotaSource = ProviderId.GrokBot, UsageSource = ProviderId.Claude };
+        var own = new AppEntry { QuotaSource = ProviderId.Custom, UsageSource = ProviderId.Codex, Script = "return zzscriptbody", DisplayName = "Gateway" };
+        var ark = new AppEntry { QuotaSource = ProviderId.VolcengineArk, UsageSource = ProviderId.Codex };
+        Write(s => { s.UsagePage = true; s.Apps = [claude, codex, grok, own, ark]; s.WeatherCities = [new City("Zzcity · Somewhere", 30, 120)]; });
+        string usage = Loc.T("用量来源", "Usage source"), grokId = grok.InstanceId.ToString("N"), claudeId = claude.InstanceId.ToString("N"), ownId = own.InstanceId.ToString("N"), arkId = ark.InstanceId.ToString("N");
+        List<SettingsWindow.Findable> Things() => [.. ((System.Collections.IEnumerable)typeof(SettingsWindow).GetMethod("Findables", Fields)!.Invoke(window, null)!).Cast<SettingsWindow.Findable>()];
+        var things = Things(); var found = things.Where(one => one.Kind == SettingsWindow.FoundKind.Row && one.Id is not null).ToDictionary(one => one.Id!);
+
+        // No row is left out without a reason, those of the applications' pages among them. The rows of an Agent style that is
+        // not shown are not pages to open.
+        var rows = ((System.Collections.IDictionary)Get("_rows")!).Values.Cast<RowSpec>().ToList();
+        var left = rows.Where(row => !row.Searched && row.Title.Length > 0 && !(row.Sub is not null && row.Id.StartsWith("mo.", StringComparison.Ordinal))).Select(row => row.Id).Except(s_notSearched).ToList();
+        Check(left.Count == 0, "Settings rows are left out of the search without being listed in s_notSearched: " + string.Join(", ", left));
+        Check(rows.Count(row => row.Sub == grokId) > 10, "The rows of an application's page were not described.");
+        string[] missing = [.. new[] { $"app.{grokId}.on", $"app.{grokId}.src", $"app.{grokId}.use", $"app.{grokId}.name", $"app.{grokId}.color", $"app.{ownId}.key", $"app.{ownId}.script", $"app.{arkId}.ak", $"app.{arkId}.sk", $"app.{arkId}.login" }.Where(id => !found.ContainsKey(id))];
+        Check(missing.Length == 0, "Rows of an application's page are not found: " + string.Join(", ", missing));
+
+        // The example this was made for: an application whose usage comes from Claude is found by "claude", at its usage source.
+        var hits = window.Find("claude");
+        var byValue = hits.Where(hit => hit.Thing.Kind == SettingsWindow.FoundKind.Row && hit.Title == usage).ToList();
+        Check(byValue.Count == 1 && byValue[0].Thing.OfId == grokId && byValue[0].Valued == "Claude" && byValue[0].Related && Path(byValue[0]).Contains("Grok Bot") && Path(byValue[0]).Contains(Loc.T("当前为“Claude”", "set to “Claude”")),
+            "The usage source that is Claude was not found by its value, or Claude's own was: " + string.Join(" | ", byValue.Select(Path)));
+        Check(hits[0].Thing is { Kind: SettingsWindow.FoundKind.Thing, Page: SettingsPage.Usage, Title: "Claude" }, "The application no longer comes first.");
+        // An application's color in the theme has the application's name: it follows what is named so.
+        Check(hits.Single(hit => hit.Thing.Id == "theme.app.claude").Related, "An application's color in the theme stands among the results with a fitting name.");
+
+        // The same setting of several applications is one result. With an application named beside it, it is that application's.
+        hits = window.Find(usage);
+        Check(hits.Count(hit => hit.Title == usage) == 1 && hits[0] is { Members.Count: 5, Related: false } && Path(hits[0]).Contains(Loc.T("Claude 等 5 个", "Claude and 4 more")), "The usage sources are not one result: " + string.Join(" | ", hits.Select(Path)));
+        hits = window.Find("grok " + usage);
+        Check(hits[0] is { Alone: true, Members: null, Thing.OfId: var of } && of == grokId, "An application named beside a setting did not lead to its own.");
+        hits = window.Find("grok claude");
+        Check(hits.Any(hit => hit is { Alone: true, Valued: "Claude", Title: var title, Thing.OfId: var its } && title == usage && its == grokId), "An application named beside a value did not lead to its setting.");
+
+        // What does not apply to an application is not found for it, and what a page keeps from view is never found.
+        var keys = window.Find(Loc.T("API 密钥", "API key")).SelectMany(hit => hit.Members ?? [hit]).Where(hit => hit.Thing.Kind == SettingsWindow.FoundKind.Row).ToList();
+        Check(keys.Any(hit => hit.Thing.OfId == ownId) && keys.All(hit => hit.Thing.OfId != claudeId), "A key was found for an application that has none, or not for the one that has.");
+        Check(window.Find("zzscriptbody").Count == 0, "A script's text was found.");
+        foreach (string id in new[] { $"app.{ownId}.key", $"app.{ownId}.script", $"app.{arkId}.ak", $"app.{arkId}.sk", $"app.{arkId}.login" })
+            Check(found[id].Now.Count == 0, id + " is searched by what it holds.");
+        // An application's color in the theme follows even where nothing else has its name.
+        Check(window.Find(Loc.T("手动填写的来源", "Sources entered by hand")).Single(hit => hit.Thing.Id == "theme.app.manual").Related, "A color of the theme stands before the related results.");
+
+        // What the user added is found by its name; a choice by its name, said as a choice.
+        Check(window.Find("zzcity").Single().Thing is { Kind: SettingsWindow.FoundKind.Thing, Page: SettingsPage.Weather }, "A city added was not found.");
+        var sized = window.Find(Loc.T("紧凑", "Compact")).FirstOrDefault(hit => hit.Thing.Id == "size.Usage");
+        Check(sized is not null && Path(sized).Contains(Loc.T("选项“紧凑”", "option “Compact”")), "A choice was not found by its name, or not said to be one.");
+
+        // Clicked, the one result opens into the applications; one of those leads to its page.
+        Type(usage); Until(() => List() is not null);
+        Button Line(Func<string, bool> named) => Tree(List()!).OfType<Button>().First(one => named(AutomationProperties.GetName(one)));
+        string closed = Loc.T("已收起", "Collapsed"), opened = Loc.T("已展开", "Expanded"); int lines = Found().Count;
+        Click(Line(name => name.StartsWith(usage, StringComparison.Ordinal) && name.EndsWith(closed, StringComparison.Ordinal))); Pump(120);
+        Check(List() is not null && box.Text == usage && Found().Count == lines + 5 && Found().Count(hit => hit.Inside) == 5, "The result did not open into its applications.");
+        Click(Line(name => name.StartsWith(usage, StringComparison.Ordinal) && name.EndsWith(opened, StringComparison.Ordinal))); Pump(120);
+        Check(List() is not null && Found().Count == lines, "The opened result did not close again.");
+        Click(Line(name => name.StartsWith(usage, StringComparison.Ordinal) && name.EndsWith(closed, StringComparison.Ordinal))); Pump(120);
+        Click(Line(name => name.StartsWith("Grok Bot", StringComparison.Ordinal))); Settled();
+        Check(window.Place is { Page: SettingsPage.Usage, Sub: var sub } && sub == grokId && List() is null, "One of the applications of a result did not lead to its page.");
+
+        box.Text = "";
+
+        // Two accounts of one name are told apart in the applications' order, as results and as those a result holds.
+        var twin = new AppEntry { QuotaSource = ProviderId.Claude, UsageSource = ProviderId.Codex }; string twinId = twin.InstanceId.ToString("N");
+        Write(s => s.Apps.Add(twin));
+        string First() => window.Find("claude").First(hit => hit.Thing is { Kind: SettingsWindow.FoundKind.Thing, Page: SettingsPage.Usage, Title: "Claude" } && hit.Number == 1).Thing.Id!;
+        string FirstHeld() => window.Find(usage).First(hit => hit.Members is not null && hit.Title == usage).Members!.First(member => member.Thing.Of == "Claude" && member.Number == 1).Thing.OfId!;
+        // Where only the second one's setting is found, it is still the second.
+        int Alone() => window.Find("codex").SelectMany(hit => hit.Members ?? [hit]).Single(hit => hit.Title == usage && hit.Thing.OfId == twinId).Number;
+        Check(First() == claudeId && FirstHeld() == claudeId && Alone() == 2, "The first of two accounts is not the first application.");
+        Write(s => { int a = s.Apps.FindIndex(one => one.InstanceId == claude.InstanceId), b = s.Apps.FindIndex(one => one.InstanceId == twin.InstanceId); (s.Apps[a], s.Apps[b]) = (s.Apps[b], s.Apps[a]); });
+        Check(First() == twinId && FirstHeld() == twinId && Alone() == 1, "Put the other way round, the first of two accounts is not the same in a result and in those it holds.");
+        typeof(SettingsWindow).GetMethod("Write", Fields, [typeof(DeckSettings), typeof(DeckRefresh)])!.Invoke(window, [before, DeckRefresh.All]); window.SettingsChange = null; Pump(60);
+        window.Go(new(SettingsPage.General)); Settled();
+    }
+}

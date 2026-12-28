@@ -70,7 +70,7 @@ public sealed partial class SettingsWindow
                         SwitchRow("panelHandles", Loc.T("拖动展开的面板调整大小", "Resize the expanded panel by dragging"), s => s.PanelHandles, (s, v) => s.PanelHandles = v).Refresh(DeckRefresh.None)
                             .Demo("handles").Words("面板把手", "把手", "固定大小", "panel handles")
                             .Help(Loc.T("鼠标靠近展开面板的两侧或底部时会出现把手，拖动可以调整大小；拖动顶部中间的把手可以移动面板。", "Handles appear when the pointer nears the sides or bottom of the expanded panel; drag them to resize it. Drag the handle at the top center to move the panel.")),
-                        OpenRow("toGestures", Loc.T("音乐页的手势", "Gestures on the music page"), () => new(SettingsPage.Music, "gestures"), () => Loc.T("在“音乐”中设置", "Set in Music")).NotSearched()
+                        OpenRow("toGestures", Loc.T("音乐页的手势", "Gestures on the music page"), () => new(SettingsPage.Music, "gestures"), () => Loc.T("在“音乐”中设置", "Set in Music"))
                     ]
                 },
                 new()

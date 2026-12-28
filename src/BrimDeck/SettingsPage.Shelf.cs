@@ -247,6 +247,7 @@ public sealed partial class SettingsWindow
             // named for the need holds this one up whenever it cannot be used itself, and syncing does not need it.
             .Free().Need(s => DeckPages.Shown(s, DeckPage.Clipboard) || Syncing(s), null, Loc.T("需要先开启中转站的“[展开时|page.Clipboard]”", "Turn on Shelf for [Expanded|page.Clipboard] first"))
             .Need(s => s.ClipboardRecord || Syncing(s), null, Loc.T("需要先开启“[记录复制的内容|clipRecord]”", "Turn on [Record what you copy|clipRecord] first"))
+            .Holds(() => S.ClipboardExcluded.Select(entry => new Held(entry)))
             .Help(Loc.T("从这些应用复制的内容不会记录，也不会同步到其他设备。", "What you copy from these apps is not recorded and not synced to other devices."))
             .Body(() =>
             {

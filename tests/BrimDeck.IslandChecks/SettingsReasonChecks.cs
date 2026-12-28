@@ -147,7 +147,10 @@ internal static partial class SettingsSwitchChecks
             {
                 string from = $"{row.Id}: {text.Text} [{index}]"; OpenMoments(app, shown);
                 // Its own page is described again as it opens, so the row is taken from there; the features' line is not one of its own.
-                shown.Go(new(row.Page, Row: row.Id)); var now = shown.Rows[row.Id];
+                shown.Go(new(row.Page, Row: row.Id));
+                // One that is away on a page below leads to what it needs on the page above, so its own page is opened for it.
+                if (row.Sub is { } below && window.Place.Sub != below) shown.Go(new(row.Page, Sub: below));
+                var now = shown.Rows[row.Id];
                 var needs = now.Needs.ToList(); var was = (now.Shown, now.ShownNeed); bool table = row.Page == SettingsPage.Features;
                 var unmet = (at < 0 ? now.ShownNeed! : now.Needs[at]) with { Met = _ => false };
                 if (table && unmet.Row == InPanelOf(row)) { CheckFeatureLink(app, shown, row); links++; break; }
@@ -181,9 +184,11 @@ internal static partial class SettingsSwitchChecks
                     // The tab marked goes by where the page stands then, as after a search.
                     if (window.Place.Page != after.Place.Page || window.Place.Sub != after.Place.Sub || Math.Abs(shown.Top - after.Top) > 1) wrong.Add($"{from}: forward leads to {window.Place} at {shown.Top:0}, not {after.Place} at {after.Top:0}");
                     Call(window, "Travel", -1); shown.Settle();
-                    // The same from a search, where it finds the row.
-                    if (!target.Searched || target.Title.Length == 0) continue;
-                    var hits = window.Find(target.SearchTitle ?? target.TitleNow?.Invoke() ?? target.Title).Where(hit => hit.Thing.Title == (target.SearchTitle ?? target.TitleNow?.Invoke() ?? target.Title)).ToList(); bool same = false;
+                    // The same from a search, where it finds the row: one whose section is away now is not found.
+                    if (!target.Searched || target.Title.Length == 0 || target.SectionShown?.Invoke(app.Settings) == false) continue;
+                    var hits = window.Find(target.SearchTitle ?? target.TitleNow?.Invoke() ?? target.Title).Where(hit => hit.Thing.Title == (target.SearchTitle ?? target.TitleNow?.Invoke() ?? target.Title))
+                        // Those of one name on several pages are one result that opens into them.
+                        .SelectMany(hit => hit.Members ?? [hit]).ToList(); bool same = false;
                     foreach (var hit in hits)
                     {
                         shown.Unmark(); hit.Thing.Go(); shown.Settle();

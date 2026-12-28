@@ -296,14 +296,13 @@ public sealed partial class SettingsWindow
                 else { rule.SavedStyles = rule.Styles ?? rule.SavedStyles; rule.Styles = null; }
             }), new OwnLooks(false, Forget: true)))).LinkedHelp(Loc.T("通用样式：按“[通知 › 提示方式|levels]”中的闪动、常驻显示。\n自定义：只用于这个应用。第一次选择时，从当前的通用样式开始；改回通用样式后，自定义的内容仍会保留。",
                 "General: as Flash and Stay are set in [Notices › Notice styles|levels].\nCustom: for this app only. It starts as the general style the first time, and is kept when you go back to General.")));
-        foreach (var row in main) row.NotSearched();
 
         List<SectionSpec> sections = [new() { Id = "main", Rows = main }];
         foreach (var kind in LookKinds(key, name))
         {
             var rows = LookRows(new(prefix + kind.Id + ".", kind.Level, s => kind.Shown(s) && s.NoticeRule(key)?.Styles is { } styles ? kind.Look(styles) : null,
                 (s, edit) => EditLook(s, styles => edit(kind.Pick(styles))), DeckRefresh.Notices), under: false);
-            foreach (var row in rows) OnIsland(row).NotSearched();
+            foreach (var row in rows) OnIsland(row);
             sections.Add(new()
             {
                 Id = kind.Id, Title = kind.Name, Help = () => kind.About, Rows = rows, Shown = s => kind.Shown(s) && s.NoticeRule(key)?.Styles is not null,

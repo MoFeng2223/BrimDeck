@@ -56,8 +56,8 @@ public sealed partial class SettingsWindow
                 values.Add(token.Minimum > 0 ? row.Note(Loc.T($"对比度至少 {token.Minimum:0.#}:1", $"Contrast of at least {token.Minimum:0.#}:1")) : row);
             }
         int apps = TokenGroups.Length, effects = apps + 1, motion = apps + 2;
-        // Not in the search, where an application's name would bring its color before its own settings.
-        foreach (var key in PanelThemes.AppKeys) values.Add(In(apps, ThemeColorRow("theme.app." + key, AppColorName(key), key, app: true)).NotSearched());
+        // An application's name leads to its own settings first: its color here is found after them.
+        foreach (var key in PanelThemes.AppKeys) values.Add(In(apps, ThemeColorRow("theme.app." + key, AppColorName(key), key, app: true)).FoundLast());
         values.AddRange(new[]
         {
             EffectRow("rimWidth", Loc.T("边缘描线宽度", "Rim width"), .25, "DIP"), EffectRow("shadowBlur", Loc.T("阴影模糊", "Shadow blur"), 1, "DIP"), EffectRow("shadowDepth", Loc.T("阴影偏移", "Shadow depth"), 1, "DIP"),
@@ -75,7 +75,7 @@ public sealed partial class SettingsWindow
                     [
                         ButtonRow("themeBase", Loc.T("正在编辑的主题", "Theme being edited"), new RowButton(Loc.T("打开主题文件夹", "Open themes folder"), OpenThemeFolder, Plain: true),
                                 RowButton.Web(Loc.T("主题制作指南", "Theme guide"), Updates.GitHubUpdates.RepositoryUrl + Loc.T("/blob/main/docs/zh-CN/themes.md", "/blob/main/docs/en-US/themes.md")))
-                            .Named(() => Loc.T($"以“{ShownTheme().Theme.DisplayName}”为基础", $"Based on {ShownTheme().Theme.DisplayName}")).NotSearched()
+                            .Named(() => Loc.T($"以“{ShownTheme().Theme.DisplayName}”为基础", $"Based on {ShownTheme().Theme.DisplayName}"))
                             .Message(() => ShownTheme() is { CanEdit: false } now ? new(now.Missing && now.Broken is null ? Loc.T("找不到所选的主题文件，放回并重新加载后才能编辑。", "The chosen theme file was not found. Put it back and reload to edit it.")
                                 : Loc.T("所选的主题文件有错误，修正并保存后才能编辑。", "The chosen theme file has an error. Fix and save it to edit it here."), MessageKind.Bad,
                                 now.Broken?.Path is { } path ? (Loc.T("打开主题文件", "Open the theme file"), () => OpenThemeFile(path)) : (Loc.T("重新加载", "Reload"), () => _ = ReadThemes(always: true))) : null)
@@ -187,7 +187,8 @@ public sealed partial class SettingsWindow
         return new RowSpec("theme.motion." + key, title)
         {
             Control = _ => { var (list, show) = DropDown(title, () => styles, style => EditTheme((draft, file) => draft.SetMotionStyle(file, key, style))); return new(list, () => show(Now())); }
-        }.UndoBy(() => ThemeDraft?.MotionEdits.ContainsKey(key) == true, () => EditTheme((draft, file) => draft.SetMotionStyle(file, key, null)));
+        }.UndoBy(() => ThemeDraft?.MotionEdits.ContainsKey(key) == true, () => EditTheme((draft, file) => draft.SetMotionStyle(file, key, null)))
+            .Options(() => styles.Select(style => style.Item2)).FoundBy(() => [MotionStyleLabel(Now())]);
     }
 
     private static string MotionStyleLabel(string style)

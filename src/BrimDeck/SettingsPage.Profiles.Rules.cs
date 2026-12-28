@@ -27,7 +27,7 @@ public sealed partial class SettingsWindow
                     var add = AddAppButton(Loc.T("添加自动切换规则", "Add an automatic switch rule"), RuleMenu); add.FontSize = 12.5; add.MinHeight = 30;
                     return new(add, () => add.IsEnabled = S.ProfileRules.Count < Profiles.MaximumRules);
                 }
-            }.Words("进程", "应用运行时", "游戏", "鼠标穿透", "app", "process").DefaultText(Loc.T("未添加", "None")).Now(() => S.ProfileRules.Count == 0 ? Loc.T("未添加", "None") : Loc.T($"{S.ProfileRules.Count} 条", S.ProfileRules.Count == 1 ? "1 rule" : $"{S.ProfileRules.Count} rules"))
+            }.Words("进程", "应用运行时", "游戏", "鼠标穿透", "app", "process").Buttons(Loc.T("添加自动切换规则", "Add an automatic switch rule")).Holds(() => S.ProfileRules.Select(rule => new Held(rule.Name, rule.Id.ToString("N")) { Words = [Profiles.Name(S, rule.Profile)] })).DefaultText(Loc.T("未添加", "None")).Now(() => S.ProfileRules.Count == 0 ? Loc.T("未添加", "None") : Loc.T($"{S.ProfileRules.Count} 条", S.ProfileRules.Count == 1 ? "1 rule" : $"{S.ProfileRules.Count} rules"))
                 .Message(() => S.ProfileRules.Count >= Profiles.MaximumRules ? new(Loc.T($"最多 {Profiles.MaximumRules} 条规则。", $"There can be up to {Profiles.MaximumRules} rules.")) : null)
                 .Body(RuleList, follows: true)
         ]

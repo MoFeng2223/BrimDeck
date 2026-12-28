@@ -20,6 +20,28 @@ public sealed partial class SettingsWindow
     internal sealed record Findable(string Title, SettingsPage Page, FoundKind Kind, string Place, Action Go)
     {
         public IReadOnlyList<string> Words { get; init; } = [];
+        // What else it is found by, each said in the result as what it is: the names of its present value, what it was called
+        // before, its choices, the words on its buttons.
+        public IReadOnlyList<string> Now { get; init; } = [];
+        public IReadOnlyList<string> Earlier { get; init; } = [];
+        public IReadOnlyList<string> Choices { get; init; } = [];
+        public IReadOnlyList<string> Buttons { get; init; } = [];
+        // All of them, those that say the most first: among words that fit equally the first is the one the result names.
+        public IReadOnlyList<string> All => field ??= Now.Count == 0 ? Other : [.. Now, .. Other];
+        public IReadOnlyList<string> Other => field ??= Earlier.Count + Choices.Count + Buttons.Count == 0 ? Words : [.. Words, .. Earlier, .. Choices, .. Buttons];
+        // A row on a page below: that page's name and id, the section the page opens from (Above) and what the row stands under
+        // on it (Under). Rows that agree in all but the page are the same setting of several applications.
+        public string? Of { get; init; }
+        public string? OfId { get; init; }
+        public string Above { get; init; } = "";
+        public string Under { get; init; } = "";
+        public Func<FrameworkElement?>? OfIcon { get; init; }
+        // Where its page stands among the pages below, as the page lists them now. Nth: which of several pages of one name it is,
+        // counted among all of them, found or not; 0 where the name is the only one.
+        public int Order { get; init; }
+        public int Nth { get; init; }
+        // Never among the results with a fitting name (RowSpec.FoundLast).
+        public bool Lesser { get; init; }
         public Func<string>? Help { get; init; }
         public Func<string?>? State { get; init; }
         // 24 DIP; without one, the page's own icon.
@@ -39,10 +61,21 @@ public sealed partial class SettingsWindow
         public string Title => Thing.Title;
         public Action Go => Thing.Go;
         public double Rank => Match.Score + Thing.More;
+        // Found with the name of its page typed beside its own: it is not gathered with those of its name on other pages.
+        public bool Alone { get; init; }
+        // The name of its present value, where it was found by that.
+        public string? Valued => Match.By is { } by && Thing.Now.Contains(by) ? by : null;
+        // The same setting of several applications as one result: those it holds, itself being the one it leads to (Gathered).
+        // Open: they follow it in the list. Inside: one of those.
+        public IReadOnlyList<SearchHit>? Members { get; init; }
+        public bool Open { get; init; }
+        public bool Inside { get; init; }
+        // What its line is called: one of those a result holds, by its page.
+        public string Name => Inside ? Thing.Of ?? Thing.Title : Thing.Title;
         // Two lists whose results agree in this look the same but for their switches and states.
-        public object Shape => (Same, Thing.Title, Related, Number, Thing.Switch is null, Thing.Button?.Text);
+        public object Shape => (Same, Thing.Title, Related, Number, Thing.Switch is null, Thing.Button?.Text, Members?.Count ?? 0, Open, Inside);
         // What it is, however the list is ordered.
-        public object Same => (Thing.Page, Thing.Kind, Thing.Place, Thing.Id ?? Thing.Title);
+        public object Same => Members is null ? (Thing.Page, Thing.Kind, Thing.Place, Thing.Id ?? Thing.Title) : (Thing.Page, Thing.Kind, Thing.Above + " › " + Thing.Under, "* " + Thing.Title + " = " + Valued);
     }
     // What the pages list that is no row, by the page's own description of it.
     private readonly List<Func<IEnumerable<Findable>>> _alsoFound = [];
@@ -55,8 +88,8 @@ public sealed partial class SettingsWindow
         var field = SearchField(Loc.T("搜索设置", "Search settings"), out _searchBox); field.Height = 32; _searchBox.Height = 32;
         AutomationProperties.SetAutomationId(_searchBox, "settings-search");
         var box = _searchBox;
-        box.TextChanged += (_, _) => ShowHits();
-        box.GotKeyboardFocus += (_, _) => { ReadUnreadAgents(); ReadSignedIn(); if (_hits is null) ShowHits(); if (_hits is null) ListAhead(); };
+        box.TextChanged += (_, _) => { _openFound.Clear(); ShowHits(); };
+        box.GotKeyboardFocus += (_, _) => { ReadUnreadAgents(); ReadSignedIn(); ForgetFound(); if (_hits is null) ShowHits(); if (_hits is null) ListAhead(); };
         box.LostKeyboardFocus += (_, _) => LeftSearch();
         box.PreviewKeyDown += (_, e) => SearchKey(e);
         return field;
@@ -198,8 +231,8 @@ public sealed partial class SettingsWindow
         string text = _searchBox.Text.Trim();
         if (text.Length == 0) { CloseHits(); return; }
         using var fonts = OwnFonts();
-        var things = Findables().ToList(); var found = Find(text, things); _searched = text; string? near = null;
-        if (found.Count == 0 && SearchWords.Near(text, things.Select(one => one.Title)) is { } meant) { near = meant; found = Find(meant, things); }
+        var found = Laid(Find(text)); _searched = text; string? near = null;
+        if (found.Count == 0 && SearchWords.Near(text, Things().Select(one => one.Title)) is { } meant) { near = meant; found = Laid(Find(meant)); }
         bool opened = _hits is null; var hits = _hits = _hitFrame ??= MakeHitFrame(); var scroll = (ScrollViewer)hits.Child;
         foreach (var note in _hitNotes) _hitList.Children.Remove(note);
         _hitNotes.Clear();
@@ -265,8 +298,9 @@ public sealed partial class SettingsWindow
     // Brings the open list up to date after a change, of a switch in it or anywhere else. It is made again only where other results are due.
     private void RefreshHits()
     {
+        ForgetFound();
         if (_hits is not { } hits || _searchBox.Text.Trim().Length == 0) return;
-        var now = Find(_searched);
+        var now = Laid(Find(_searched));
         if (now.Select(hit => hit.Shape).SequenceEqual(_found.Select(hit => hit.Shape))) { _found = now; for (int i = 0; i < _lines.Count; i++) _lines[i].Fill(now[i]); TellHit(); return; }
         bool focused = hits.IsKeyboardFocusWithin; if (focused) _searchBox.Focus();
         // The one chosen stays chosen where it has moved to.
@@ -302,11 +336,12 @@ public sealed partial class SettingsWindow
         SearchHit? now = null; bool filling = false;
         // What stands in the line now, to tell what a new result changes of it. The switch and the button are made when first needed
         // and as wide as they were measured then: hidden, they measure nothing.
-        Border? head = null; TextBlock? heading = null; CheckBox? toggle = null; Button? button = null; double toggleWidth = 0, buttonWidth = 0;
+        Border? head = null; TextBlock? heading = null; CheckBox? toggle = null; Button? button = null; FrameworkElement? arrow = null; double toggleWidth = 0, buttonWidth = 0;
         string? named = null, pressed = null; IReadOnlyList<(int Start, int Length)> marked = []; object? pictured = null, stood = null;
         // Nothing in a closed list acts: it is hidden, not gone.
         void Lead(Action? go) { if (go is null || _hits is null) return; CloseHits(); RootVisual.Focus(); go(); }
-        open.Click += (_, _) => Lead(now?.Thing.Go);
+        // One that holds several opens into them, each of which leads to its own page.
+        open.Click += (_, _) => { if (now?.Members is null) Lead(now?.Thing.Go); else OpenFound(now); };
         row.MouseMove += (_, e) => { if (e.GetPosition(this) != _restingAt && _hit != index) { _restingAt = default; PickHit(index); } };
         void Turn(object sender, RoutedEventArgs e) { if (filling || _hits is null || now?.Thing.Switch is not { } turned) return; turned.Set(toggle!.IsChecked == true); RefreshHits(); }
         double Added(Control act)
@@ -318,7 +353,7 @@ public sealed partial class SettingsWindow
         }
         void Show(SearchHit hit, string? group, bool anew)
         {
-            var thing = hit.Thing; string name = thing.Title;
+            var thing = hit.Thing; string name = hit.Name;
             // The switch of another thing is where that one's is, at once; only a change of the same one slides. A press held on
             // the line, its switch or its button was on what stood there: let go over another thing, it does nothing.
             bool same = !anew && hit.Same.Equals(stood); stood = hit.Same;
@@ -330,7 +365,9 @@ public sealed partial class SettingsWindow
                 whole.Children.Insert(0, head);
             }
             if (head is not null) { head.Visibility = group is null ? Visibility.Collapsed : Visibility.Visible; if (group is not null) heading!.Text = group; }
-            var marks = new SearchWords(_searched).Marks(name);
+            // One of those a result holds stands in from it, and lower; it is named by its page, of which nothing was typed.
+            content.MinHeight = hit.Inside ? 38 : 46; row.MinHeight = hit.Inside ? 40 : 48; place.Margin = new Thickness(hit.Inside ? 26 : 0, 0, 11, 0);
+            IReadOnlyList<(int Start, int Length)> marks = hit.Inside ? [] : new SearchWords(_searched).Marks(name);
             if (name != named || !marks.SequenceEqual(marked))
             {
                 // Written into a line of its own: one written before keeps something of what stood in it.
@@ -345,21 +382,31 @@ public sealed partial class SettingsWindow
             }
             // A page's own picture stays while the line stands for something of that page. A picture of the thing itself is made
             // for every search, as it may be another by now (a source of notices that sent a new icon).
-            object? picture = thing.Icon is null ? thing.Page : null;
+            object? picture = thing.Icon is null && !hit.Inside ? thing.Page : null;
             if (anew || picture is null || !picture.Equals(pictured))
             {
-                var icon = thing.Icon?.Invoke() ?? PageIcon(thing.Page); icon.HorizontalAlignment = HorizontalAlignment.Center; icon.VerticalAlignment = VerticalAlignment.Center;
+                var icon = (hit.Inside ? thing.OfIcon?.Invoke() : null) ?? thing.Icon?.Invoke() ?? PageIcon(thing.Page); icon.HorizontalAlignment = HorizontalAlignment.Center; icon.VerticalAlignment = VerticalAlignment.Center;
                 place.Child = icon; pictured = picture;
             }
             Control? act = null;
-            if (thing.Switch is { } turned)
+            // One that holds several has an arrow in place of a switch: each of them has its own.
+            if (hit.Members is not null)
+            {
+                if (arrow is null)
+                {
+                    arrow = Chevron(); arrow.Opacity = .7; arrow.IsHitTestVisible = false;
+                    arrow.HorizontalAlignment = HorizontalAlignment.Right; arrow.Margin = new Thickness(0, 0, 14, 0); row.Children.Add(arrow);
+                }
+                arrow.RenderTransform = new System.Windows.Media.RotateTransform(hit.Open ? 0 : -90);
+            }
+            else if (thing.Switch is { } turned)
             {
                 if (toggle is null)
                 {
                     toggle = new CheckBox { Style = (Style)FindResource("SettingsToggle"), Padding = new Thickness(0) };
                     toggle.Checked += Turn; toggle.Unchecked += Turn; toggleWidth = Added(toggle);
                 }
-                AutomationProperties.SetName(act = toggle, turned.Name);
+                AutomationProperties.SetName(act = toggle, hit.Inside ? name + Loc.T("，", ", ") + turned.Name : turned.Name);
             }
             else if (thing.Button is { } offered)
             {
@@ -373,20 +420,24 @@ public sealed partial class SettingsWindow
             // One that is not this result's is out of sight, and is not called by the name of the result it was for.
             if (toggle is not null && act != toggle) { toggle.Visibility = Visibility.Collapsed; AutomationProperties.SetName(toggle, ""); }
             if (button is not null && act != button) { button.Visibility = Visibility.Collapsed; AutomationProperties.SetName(button, ""); } else if (button is not null) button.Visibility = Visibility.Visible;
+            if (arrow is not null) arrow.Visibility = hit.Members is null ? Visibility.Collapsed : Visibility.Visible;
             line.Act = act; whole.Visibility = Visibility.Visible;
             Fill(hit, slides: same);
         }
         void Fill(SearchHit hit, bool slides)
         {
-            now = hit; path.Text = PathOf(hit); AutomationProperties.SetName(open, hit.Thing.Title + Loc.T("，", ", ") + path.Text);
-            if (toggle is not null && hit.Thing.Switch is { } state)
+            now = hit; path.Text = PathOf(hit); path.Visibility = path.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            // Read out as the result is chosen (TellHit), so whether it is opened is part of the name.
+            string?[] said = [hit.Name, path.Text, hit.Members is null ? null : hit.Open ? Loc.T("已展开", "Expanded") : Loc.T("已收起", "Collapsed")];
+            AutomationProperties.SetName(open, string.Join(Loc.T("，", ", "), said.Where(part => !string.IsNullOrEmpty(part))));
+            if (toggle is not null && line.Act == toggle && hit.Thing.Switch is { } state)
             {
                 bool? on = state.On(); filling = true;
                 if (slides) toggle.IsChecked = on == true; else SettingsMotion.Put(toggle, on == true);
                 filling = false;
                 toggle.Visibility = on is null ? Visibility.Collapsed : Visibility.Visible; toggle.IsEnabled = toggle.IsHitTestVisible = state.Usable?.Invoke() != false;
             }
-            content.Margin = new Thickness(0, 0, line.Act is { Visibility: Visibility.Visible } act ? (act == toggle ? toggleWidth : buttonWidth) + 12 : 0, 0);
+            content.Margin = new Thickness(0, 0, hit.Members is not null ? 30 : line.Act is { Visibility: Visibility.Visible } act ? (act == toggle ? toggleWidth : buttonWidth) + 12 : 0, 0);
         }
         void Quiet()
         {
@@ -404,46 +455,68 @@ public sealed partial class SettingsWindow
     }
     private FrameworkElement PageIcon(SettingsPage page) => page == SettingsPage.Features ? FeaturesIcon() : Stroke(_pages[page].Icon, 16, 16, TextSecondary);
 
-    // The line under a result's name: where it stands, how it is, and by what it was found where that is not its name.
+    // The line under a result's name: where it stands, how it is, and by what it was found where that is not its name. Under one
+    // that holds several, which of them and how many; under one of those, named by its page, what tells it from the others.
     private string PathOf(SearchHit hit)
     {
         var thing = hit.Thing; string page = _pages[thing.Page].Title;
-        string where = thing.Kind == FoundKind.Page ? Loc.T("页面", "Page") : hit.Related ? thing.Place.Length > 0 ? page + " › " + thing.Place : page : thing.Kind == FoundKind.Section ? Loc.T("分组", "Section") : thing.Place;
-        if (hit.Number > 0) where += Loc.T($"（第 {hit.Number} 个）", $" (no. {hit.Number})");
-        string? by = hit.Match.By is { } word ? Loc.T($"相关词“{word}”", $"related to “{word}”") : hit.Match.InHelp ? Loc.T("说明中提到", "mentioned in its explanation") : null;
-        return string.Join(" · ", new[] { where, thing.State?.Invoke(), by }.Where(part => !string.IsNullOrEmpty(part)));
+        string? number = hit.Number > 0 ? Loc.T($"第 {hit.Number} 个", $"no. {hit.Number}") : null;
+        if (hit.Inside) return Joined(number, thing.Now.Count > 0 ? Loc.T($"当前为“{thing.Now[0]}”", $"set to “{thing.Now[0]}”") : null, thing.State?.Invoke());
+        string place = hit.Members is { } held ? string.Join(" › ", new[] { thing.Above, Loc.T($"{thing.Of} 等 {held.Count} 个", $"{thing.Of} and {held.Count - 1} more"), thing.Under }.Where(part => part.Length > 0)) : thing.Place;
+        string where = thing.Kind == FoundKind.Page ? Loc.T("页面", "Page") : hit.Related ? place.Length > 0 ? page + " › " + place : page : thing.Kind == FoundKind.Section && place.Length == 0 ? Loc.T("分组", "Section") : place;
+        if (number is not null) where += Loc.T($"（{number}）", $" ({number})");
+        string? by = hit.Match.By is { } word ? FoundBy(thing, word) : hit.Match.InHelp ? Loc.T("说明中提到", "mentioned in its explanation") : null;
+        return Joined(where, hit.Members is null ? thing.State?.Invoke() : null, by);
+        static string Joined(params string?[] parts) => string.Join(" · ", parts.Where(part => !string.IsNullOrEmpty(part)));
     }
 
     // ---- What there is to find ----
     // Results with a fitting name come first, by page: a name that is what was typed, then one that has it; among those the pages keep the
     // order of the list at the left. What was found only by a word with it follows in a group of its own, unless there is nothing else.
-    internal List<SearchHit> Find(string text) => Find(text, Findables());
-    private List<SearchHit> Find(string text, IEnumerable<Findable> things)
+    internal List<SearchHit> Find(string text)
     {
         var asked = new SearchWords(text); if (asked.IsEmpty) return [];
-        var hits = new List<SearchHit>();
-        foreach (var thing in things) if (asked.Find(thing.Title, thing.Words, thing.Help?.Invoke() ?? "") is { } match) hits.Add(new(thing, match));
+        var hits = new List<SearchHit>(); string[] typed = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        foreach (var thing in Things())
+        {
+            string help = thing.Help?.Invoke() ?? "";
+            // The page's own name as the value of one of its settings (Claude's usage from Claude) says no more than the page does.
+            SearchWords.Match? Meets(SearchWords words)
+            {
+                var match = words.Find(thing.Title, thing.All, help);
+                return match?.By is { } by && thing.Of is { } self && thing.Now.Contains(by) && SearchWords.Plain(by) == SearchWords.Plain(self) ? words.Find(thing.Title, thing.Other, help) : match;
+            }
+            if (Meets(asked) is { } found) hits.Add(new(thing, found));
+            else if (thing.Of is { } of && Beside(typed, of) is { } rest && Meets(rest) is { } beside) hits.Add(new(thing, beside) { Alone = true });
+        }
         // Two of the same name in the same place (one source added twice, for two accounts) are told apart by their order there.
-        foreach (var same in hits.Select((hit, at) => (Hit: hit, At: at)).GroupBy(one => (one.Hit.Thing.Title, one.Hit.Thing.Page, one.Hit.Thing.Kind, one.Hit.Thing.Place)).Where(same => same.Count() > 1).ToList())
+        // A setting of one of two pages of one name has that page's number, whether or not the other's setting is found too.
+        for (int i = 0; i < hits.Count; i++) if (hits[i].Thing.Nth > 0) hits[i] = hits[i] with { Number = hits[i].Thing.Nth };
+        foreach (var same in hits.Select((hit, at) => (Hit: hit, At: at)).Where(one => one.Hit.Thing.Nth == 0).GroupBy(one => (one.Hit.Thing.Title, one.Hit.Thing.Page, one.Hit.Thing.Kind, one.Hit.Thing.Place)).Where(same => same.Count() > 1).ToList())
         {
             int number = 0; foreach (var (hit, at) in same) hits[at] = hit with { Number = ++number };
         }
-        bool named = hits.Any(hit => hit.Match.Named);
-        hits = [.. hits.Select(hit => hit with { Related = named && !hit.Match.Named && hit.Thing.Kind != FoundKind.Thing })];
+        hits = Gathered(hits);
+        // What is found last follows even where nothing else has the name.
+        static bool Named(SearchHit hit) => hit.Match.Named && !hit.Thing.Lesser;
+        bool named = hits.Any(Named);
+        hits = [.. hits.Select(hit => hit with { Related = (named && !Named(hit) || hit.Thing.Lesser) && hit.Thing.Kind != FoundKind.Thing })];
         var pages = _pages.Keys.Select((page, at) => (page, at)).ToDictionary(one => one.page, one => one.at);
         static int Fit(double score) => score >= 100 ? 2 : score >= 60 ? 1 : 0;
         var fits = hits.Where(hit => !hit.Related).GroupBy(hit => hit.Thing.Page).ToDictionary(group => group.Key, group => group.Max(hit => Fit(hit.Match.Score)));
+        // A section found by its explanation alone stands among the settings, not before them.
+        static int Whole(SearchHit hit) => hit.Thing.Kind == FoundKind.Page || hit.Thing.Kind == FoundKind.Section && !hit.Match.InHelp ? 0 : 1;
         return
         [
             .. hits.Where(hit => !hit.Related).OrderByDescending(hit => fits[hit.Thing.Page]).ThenBy(hit => pages[hit.Thing.Page]).ThenByDescending(hit => hit.Rank),
-            .. hits.Where(hit => hit.Related).OrderBy(hit => pages[hit.Thing.Page]).ThenBy(hit => hit.Thing.Kind is FoundKind.Page or FoundKind.Section ? 0 : 1).ThenByDescending(hit => hit.Rank)
+            .. hits.Where(hit => hit.Related).OrderBy(hit => pages[hit.Thing.Page]).ThenBy(Whole).ThenByDescending(hit => hit.Rank)
         ];
     }
 
     private IEnumerable<Findable> Findables()
     {
         foreach (var more in _alsoFound) foreach (var thing in more()) yield return thing;
-        var subs = new Dictionary<(SettingsPage, string), string>(); var made = _pages.Values.Where(page => page.SubsOpen).ToDictionary(page => page.Id, page => DescribeMade(page, again: false));
+        var subs = new Dictionary<(SettingsPage, string), (string Title, int Order, int Nth)>(); var made = _pages.Values.Where(page => page.SubsOpen).ToDictionary(page => page.Id, page => DescribeMade(page, again: false));
         var sections = _rows.Values.Where(row => row.Sub is not null).DistinctBy(row => (row.Page, row.Sub)).ToDictionary(row => (row.Page, row.Sub!), row => row.Section);
         foreach (var page in _pages.Values)
         {
@@ -451,33 +524,65 @@ public sealed partial class SettingsWindow
             { Words = page.Words, More = 6, State = () => page.Feature is { } feature && !Features.IsOn(S, feature) ? feature == page.Id ? Loc.T("已关闭", "Off") : OffWords(feature) : null };
             foreach (var section in page.Sections)
                 if (section.Title.Length > 0 && section.Shown?.Invoke(S) != false)
-                    yield return new(section.Title, page.Id, FoundKind.Section, "", () => Go(new(page.Id, section.Id))) { Words = [.. section.Words, .. EarlierNames(page.Id + "/" + section.Id)], More = 3 };
+                    yield return new(section.Title, page.Id, FoundKind.Section, "", () => Go(new(page.Id, section.Id))) { Words = section.Words, Earlier = EarlierNames(page.Id + "/" + section.Id), Help = section.Help, More = 3 };
             var own = made.GetValueOrDefault(page.Id) ?? [];
+            string Above(string sub) => sections.GetValueOrDefault((page.Id, sub)) is { } under ? page.Sections.FirstOrDefault(section => section.Id == under)?.Title ?? "" : "";
             foreach (var (id, title) in page.Subs.Select(sub => (sub.Id, sub.Title)).Concat(own.Select(one => (one.Key, one.Value))))
             {
-                subs[(page.Id, id)] = title;
+                subs[(page.Id, id)] = (title, subs.Count, 0);
                 if (page.SubsListed && own.ContainsKey(id)) continue;
-                string place = sections.GetValueOrDefault((page.Id, id)) is { } under ? page.Sections.FirstOrDefault(section => section.Id == under)?.Title ?? "" : "";
-                yield return new(title, page.Id, FoundKind.Below, place, () => Go(new(page.Id, Sub: id))) { Id = id, Icon = () => page.SubIcon?.Invoke(id) };
+                yield return new(title, page.Id, FoundKind.Below, Above(id), () => Go(new(page.Id, Sub: id))) { Id = id, Icon = () => page.SubIcon?.Invoke(id) };
             }
+            // The sections of the pages below that are always there. Those of one name on several of them (every player's) are one result.
+            foreach (var sub in page.Subs)
+                foreach (var section in sub.Sections)
+                {
+                    if (section.Title.Length == 0 || section.Title == sub.Title || section.Shown?.Invoke(S) == false) continue;
+                    string above = Above(sub.Id); var first = section.Rows.FirstOrDefault(row => row.Shown?.Invoke(S) != false);
+                    yield return new(section.Title, page.Id, FoundKind.Section, above.Length > 0 ? above + " › " + sub.Title : sub.Title, () => Go(first is null ? new(page.Id, Sub: sub.Id) : new(page.Id, Row: first.Id)))
+                    { Id = sub.Id + "/" + section.Title, Words = section.Words, Help = section.Help, Of = sub.Title, OfId = sub.Id, Above = above, OfIcon = () => page.SubIcon?.Invoke(sub.Id) };
+                }
+        }
+        foreach (var twins in subs.GroupBy(sub => (sub.Key.Item1, sub.Value.Title)).Where(twins => twins.Count() > 1).ToList())
+        {
+            int nth = 0; foreach (var (key, sub) in twins.OrderBy(sub => sub.Value.Order).ToList()) subs[key] = sub with { Nth = ++nth };
         }
         foreach (var row in _rows.Values.ToList())
         {
-            string? sub = null;
-            if (!row.Searched || row.Title.Length == 0 || OutOfReach(row) || row.Sub is { } below && !subs.TryGetValue((row.Page, below), out sub)) continue;
-            // A feature's switches are found with the feature.
-            var page = _pages[row.Page]; var feature = FeatureSwitches.GetValueOrDefault(row.Id);
-            string place = feature is not null ? page.Title
-                : string.Join(" › ", new[] { page.Sections.FirstOrDefault(one => one.Id == row.Section)?.Title, sub, row.Of }.Where(part => !string.IsNullOrEmpty(part)).Distinct());
-            yield return new(row.SearchTitle ?? row.TitleNow?.Invoke() ?? row.Title, feature?.Settings ?? row.Page, FoundKind.Row, place, () => Go(new(row.Page, Row: row.Id)))
-            {
-                Id = row.Id,
-                Words = [.. row.WordList, .. EarlierNames(row.Id), .. row.OptionWords], Help = () => row.HelpText?.Invoke() + "\n" + row.NoteText, More = feature is null ? 0 : 2,
-                State = () => (Hidden() ? row.ShownNeed : Blocked(row)) is { } need ? ReasonOf(First(need)).Text : null,
-                Switch = row.IsSwitch ? new(row.Title, () => Hidden() || Blocked(row) is not null ? null : ValueOf(row) is true, on => { if (!on || row.Ask?.Invoke() != false) Choose(row, on); }) : null
-            };
-            bool Hidden() => row.Shown?.Invoke(S) == false && row.ShownNeed is not null;
+            // A row that cannot say now whether it is shown or what it lists (what it asks is not running) is left out, and the
+            // search goes on with the others.
+            List<Findable> found;
+            try { found = [.. FoundOf(row, subs)]; }
+            catch (Exception error) when (error is not OutOfMemoryException) { Debug.WriteLine($"Search left out {row.Id}: {error.Message}"); continue; }
+            foreach (var thing in found) yield return thing;
         }
+    }
+    // A row as the search finds it, after what it lists that the user added.
+    private IEnumerable<Findable> FoundOf(RowSpec row, Dictionary<(SettingsPage, string), (string Title, int Order, int Nth)> subs)
+    {
+        string? sub = null; int order = 0, nth = 0;
+        if (row.Sub is { } below) { if (!subs.TryGetValue((row.Page, below), out var its)) yield break; (sub, order, nth) = its; }
+        // Not on its page now: it does not apply (an API key for a source that needs none), or its section is away.
+        if (OutOfReach(row) || row.SectionShown?.Invoke(S) == false) yield break;
+        // A feature's switches are found with the feature.
+        var page = _pages[row.Page]; var feature = FeatureSwitches.GetValueOrDefault(row.Id);
+        string above = page.Sections.FirstOrDefault(one => one.Id == row.Section)?.Title ?? ""; string kind = row.Of is { } of && of != above && of != sub ? of : "";
+        string place = feature is not null ? page.Title : string.Join(" › ", new[] { above, sub, kind }.Where(part => !string.IsNullOrEmpty(part)));
+        string title = row.SearchTitle ?? row.TitleNow?.Invoke() ?? row.Title; bool found = row.Searched && row.Title.Length > 0;
+        Func<string?> state = () => (Hidden() ? row.ShownNeed : Blocked(row)) is { } need ? ReasonOf(First(need)).Text : null;
+        if (row.HeldNow is not null) foreach (var held in HeldOf(row, found && place.Length > 0 ? place + " › " + title : found ? title : place, state)) yield return held;
+        if (!found) yield break;
+        // A row of a page below, or of one of several things a page lists in one section (a moment), is that thing's.
+        string? owner = sub ?? (kind.Length > 0 ? kind : null);
+        yield return new(title, feature?.Settings ?? row.Page, FoundKind.Row, place, () => Go(new(row.Page, Row: row.Id)))
+        {
+            Id = row.Id, Words = row.WordList, Earlier = EarlierNames(row.Id), Choices = ChoicesOf(row), Buttons = row.ButtonWords, Now = NowOf(row), Lesser = row.IsFoundLast,
+            Help = () => row.HelpText?.Invoke() + "\n" + row.NoteText, More = feature is null ? 0 : 2,
+            Of = feature is null ? owner : null, OfId = row.Sub, Above = above, Under = sub is null ? "" : kind, OfIcon = row.Sub is null ? null : () => page.SubIcon?.Invoke(row.Sub), Order = order, Nth = nth,
+            State = state,
+            Switch = row.IsSwitch && !row.IsSwitchedThere ? new(row.Title, () => Hidden() || Blocked(row) is not null ? null : ValueOf(row) is true, on => { if (!on || row.Ask?.Invoke() != false) Choose(row, on); }) : null
+        };
+        bool Hidden() => row.Shown?.Invoke(S) == false && row.ShownNeed is { } need && !need.Met(S);
     }
     // The feature whose switch a row is, by the row's id; of two features with one row, the first.
     private static readonly Dictionary<string, Features.Feature> FeatureSwitches = SwitchesOfFeatures();

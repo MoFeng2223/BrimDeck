@@ -41,7 +41,8 @@ public sealed partial class SettingsWindow
                     {
                         var add = AddAppButton(Loc.T("新建配置", "New profile"), NewProfileMenu, Loc.T("新建配置", "New profile")); add.FontSize = 12.5; add.MinHeight = 30;
                         return (add, () => add.IsEnabled = S.Profiles.Count < Profiles.Maximum);
-                    }).Words("新建", "重命名", "复制", "删除", "切换配置", "rename", "copy", "delete", "switch").Message(ProfileMessage)
+                    }).Words("新建", "重命名", "复制", "删除", "切换配置", "rename", "copy", "delete", "switch").Buttons(Loc.T("新建配置", "New profile")).Message(ProfileMessage)
+                        .Holds(() => S.Profiles.Select(profile => new Held(Profiles.Name(profile), profile.Id.ToString("N"))))
                         .Body(ProfileList, () => string.Join('\n', S.Profiles.Select(profile => profile.Id + profile.Name).Append(S.CurrentProfile.ToString())))
                 ]
             },
@@ -108,7 +109,7 @@ public sealed partial class SettingsWindow
                     });
                     return new(list, () => show(ValueOf(row)));
                 }
-            }.Default(_ => main ? InUse : NoPanel).Under().NotSearched().Need(s => s.Display == DisplayPlacement.Chosen, "display", Loc.T("需要先将“[显示在]”设为“自选显示器”", "Set [Show on] to Choose displays first"))
+            }.Default(_ => main ? InUse : NoPanel).Options(() => Options().Select(option => option.Item2)).Under().Need(s => s.Display == DisplayPlacement.Chosen, "display", Loc.T("需要先将“[显示在]”设为“自选显示器”", "Set [Show on] to Choose displays first"))
                 .Message(() => S.DisplayMonitors.Count > 0 && S.DisplayMonitors.All(chosen => Missing(S, chosen)) && ChosenLayout(S, displays).Shows(display.Id)
                     ? new(Loc.T("所选的显示器都没有连接，面板暂时显示在这里。重新连接后恢复原来的选择。", "None of the chosen displays is connected, so the panel shows here for now. Your choice applies again once one is.")) : null));
         }
@@ -126,7 +127,7 @@ public sealed partial class SettingsWindow
                 remove.Margin = new Thickness(8, 0, -4, 0);
                 var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(Inked(profile)); line.Children.Add(remove);
                 return (line, () => profile.Text = S.DisplayMonitors.FirstOrDefault(chosen => chosen.Id == gone.Id)?.Profile is { } id && Profiles.Find(S, id) is { } own ? Profiles.Name(own) : InUseLabel);
-            }).Under().NotSearched().ShowIf(s => s.DisplayMonitors.Any(chosen => chosen.Id == gone.Id && Missing(s, chosen))));
+            }).Under().ShowIf(s => s.DisplayMonitors.Any(chosen => chosen.Id == gone.Id && Missing(s, chosen))));
         }
         return new() { Id = "screens", Title = Loc.T("显示器", "Displays"), Rows = rows, Shown = displays.Count > 1 ? null : Set };
     }

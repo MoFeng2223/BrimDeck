@@ -119,7 +119,7 @@ public sealed partial class SettingsWindow
     {
         var value = Bind(s => SyncEnabled(s, kind), (DeckSettings s, bool on) => EnableSync(s, kind, on));
         value.Default = s => SyncConnected(kind) || SyncEnabled(s, kind);
-        return SwitchRow(over + "Auto", Loc.T("自动同步", "Sync automatically"), value).Free().Under().NotSearched().Kind(of).ShowIf(_ => SyncConnected(kind), over)
+        return SwitchRow(over + "Auto", Loc.T("自动同步", "Sync automatically"), value).Free().Under().Kind(of).ShowIf(_ => SyncConnected(kind), over)
             .Keeps(Loc.T("剪贴板的自动同步已暂停，恢复默认不会重新开启。", "Clipboard syncing is paused; restoring defaults does not turn it back on."))
             .Help((kind == SyncKind.Lan ? Loc.T("两台电脑都要开启。", "Turn this on on both PCs. ") : "") + Loc.T("关闭后暂停同步，配对和登录仍然保留。", "Off, syncing pauses; the pairing and the sign-in stay."));
     }
@@ -258,7 +258,7 @@ public sealed partial class SettingsWindow
     }
     private RowSpec DoubaoDevicesRow() => StatusRow("douDevs", Loc.T("账号下的其他设备", "The account's other devices"),
             () => _doubaoReading ? Loc.T("正在读取…", "Reading…") : _doubaoDevices is { } devices ? Loc.T($"{devices.Count} 台", devices.Count == 1 ? "1 device" : $"{devices.Count} devices") : "")
-        .Free().Under().NotSearched().ShowIf(_ => SyncConnected(SyncKind.Doubao), "syncDou")
+        .Free().Under().ShowIf(_ => SyncConnected(SyncKind.Doubao), "syncDou")
         .Help(Loc.T("在那台设备上退出登录后，它会从这里消失；退出后仍留在这里的设备，可以在这里移除。", "A device leaves this list when it signs out; one that stayed after signing out can be removed here."))
         .Message(() => _doubaoReading ? null : _doubaoDevices is null ? new(Loc.T("没有读取到设备，请检查网络。", "The devices could not be read. Check the network."), MessageKind.Bad, (Loc.T("重试", "Try again"), () => _ = ReadDoubaoDevicesAsync()))
             : _doubaoDevices.Count == 0 ? new(Loc.T("账号下没有其他设备。", "The account has no other devices.")) : null)

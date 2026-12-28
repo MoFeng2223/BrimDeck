@@ -26,14 +26,14 @@ public sealed partial class SettingsWindow
     private void DescribePages()
     {
         _pages = Describe().ToDictionary(page => page.Id);
-        _rows.Clear();
+        _rows.Clear(); ForgetFound();
         foreach (var page in _pages.Values)
         {
             foreach (var section in page.Sections) foreach (var row in section.Rows) Index(page, row, section.Id, null, null);
             foreach (var sub in page.Subs) Index(page, sub);
         }
     }
-    private void Index(PageSpec page, SubSpec sub) { foreach (var section in sub.Sections) foreach (var row in section.Rows) Index(page, row, sub.Section, sub.Id, section.Title); }
+    private void Index(PageSpec page, SubSpec sub) { foreach (var section in sub.Sections) foreach (var row in section.Rows) { Index(page, row, sub.Section, sub.Id, section.Title); row.SectionShown = section.Shown; } }
     private void Index(PageSpec page, RowSpec row, string section, string? sub, string? of)
     {
         row.Page = page.Id; row.Section = section; row.Sub = sub;
@@ -487,11 +487,12 @@ public sealed partial class SettingsWindow
     private RowSpec ListRow<T>(string id, string title, (T Value, string Name)[] options, Func<DeckSettings, T> get, Action<DeckSettings, T> set, string? hint = null) => ListRow(id, title, () => options, Bind(get, set), hint);
     private RowSpec ListRow<T>(string id, string title, Func<(T Value, string Name)[]> options, RowValue value, string? hint = null, Func<T, string?>? blocked = null)
         => ListRow(id, title, () => Boxed(options()), value, hint, blocked is null ? null : now => blocked((T)now!));
-    private RowSpec ListRow(string id, string title, Func<(object? Value, string Name)[]> options, RowValue value, string? hint, Func<object?, string?>? blocked) => new(id, title)
+    private RowSpec ListRow(string id, string title, Func<(object? Value, string Name)[]> options, RowValue value, string? hint, Func<object?, string?>? blocked) => new RowSpec(id, title)
     {
         Value = value, OptionText = now => options().FirstOrDefault(option => Equals(option.Value, now)).Name ?? now?.ToString() ?? "", OptionWords = hint is null ? [.. options().Select(option => option.Name)] : [],
         Control = row => { var (list, show) = hint is null ? DropDown(title, options, now => SetRow(row, now), blocked) : SearchedList(title, hint, options, now => SetRow(row, now)); return new(list, () => show(ValueOf(row))); }
-    };
+    // The search asks for the choices as they are now; a long list with its own search field is found by what is chosen in it.
+    }.Options(hint is null ? () => options().Select(option => option.Name) : null);
     private (FrameworkElement Element, Action<object?> Show) DropDown<T>(string title, Func<(T Value, string Name)[]> options, Action<T> chosen, Func<T, string?>? blocked = null)
     {
         var combo = new ComboBox { Style = (Style)FindResource("SettingsCombo"), Height = 30, MinWidth = 150, MaxWidth = 280, FontSize = 12.5 };
@@ -647,7 +648,7 @@ public sealed partial class SettingsWindow
         public string? Url { get; init; }
         public static RowButton Web(string name, string url) => new(name, () => { }) { Url = url };
     }
-    private RowSpec ButtonRow(string id, string title, params RowButton[] buttons) => new(id, title)
+    private RowSpec ButtonRow(string id, string title, params RowButton[] buttons) => new RowSpec(id, title)
     {
         Control = _ =>
         {
@@ -666,7 +667,7 @@ public sealed partial class SettingsWindow
             }
             return new(line, () => { foreach (var update in updates) update(); });
         }
-    };
+    }.Buttons([.. buttons.Select(one => one.Name)]);
     // Words at the right: a fact, or the present choice of a row whose body holds the choices.
     private RowSpec StatusRow(string id, string title, Func<string> text, RowValue? value = null) => new(id, title)
     { Value = value, Control = _ => { var words = TextLine("", 12.5, TextSecondary); return new(Inked(words), () => words.Text = text()); } };

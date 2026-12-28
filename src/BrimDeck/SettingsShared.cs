@@ -47,6 +47,7 @@ public sealed partial class SettingsWindow
             (PanelSize, string)[] sizes = [.. Enum.GetValues<PanelSize>().Select(size => (size, PanelSizes.Name(size)))]; string title = Loc.T("推荐尺寸", "Suggested size");
             rows.Insert(0, NeedsPanel(new RowSpec("size." + page, title)
             {
+                OptionWords = [.. sizes.Select(size => size.Item2)],
                 Control = _ =>
                 {
                     var (segments, show) = Segments(title, sizes, size =>
@@ -126,7 +127,7 @@ public sealed partial class SettingsWindow
         const string own = "own";
         return new(id, title)
         {
-            Value = value, OptionText = now => choices.FirstOrDefault(choice => string.Equals(choice.Value, now as string ?? "", StringComparison.OrdinalIgnoreCase)).Name ?? now as string ?? "", OptionWords = [.. choices.Select(choice => choice.Name)],
+            Value = value, OptionText = now => choices.FirstOrDefault(choice => string.Equals(choice.Value, now as string ?? "", StringComparison.OrdinalIgnoreCase)).Name ?? now as string ?? "", OptionWords = [.. choices.Select(choice => choice.Name), Loc.T("自定义颜色", "Custom color")],
             Control = row =>
             {
                 string Now() => ValueOf(row) as string ?? ""; string Own() => Now() is { Length: > 0 } now && !Known(now) ? now : standard;

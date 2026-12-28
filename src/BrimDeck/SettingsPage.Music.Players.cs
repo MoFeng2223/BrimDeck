@@ -31,12 +31,13 @@ public sealed partial class SettingsWindow
             new RowSpec("playerList", "").Body(PlayerList, () => string.Join('\n', S.LyricPlayers.Select(player => player.AppId + "\t" + player.Name + "\t" + player.Path))),
             CustomRow("morePlayers", Loc.T("其他播放器", "Other players"), () => (MenuButton(Loc.T("添加播放器", "Add player"), LyricPlayerMenu), null),
                     new() { Get = s => s.LyricPlayers, Set = (s, value) => s.LyricPlayers = [.. (List<LyricPlayer>)value!], Refresh = DeckRefresh.LyricLead, Text = value => CountOf(((List<LyricPlayer>)value!).Count) })
-                .Words("歌词时间", "add player", "lyrics timing")
+                .Words("歌词时间", "add player", "lyrics timing").Buttons(Loc.T("添加播放器", "Add player"))
                 .Help(Loc.T("添加上方没有列出的播放器后，可以调整它的歌词时间，并在没有媒体播放时从音乐页打开它。浏览器中所有网页的播放使用同一项设置。",
                     "Add a player that is not listed above to adjust its lyrics timing, and to open it from the music page while nothing plays. A browser uses one setting for all its pages.")),
             CustomRow("ignored", Loc.T("不显示这些应用的播放", "Leave out playback of these apps"), () => (MenuButton(Loc.T("添加应用", "Add app"), IgnoredAppMenu), null),
                     new() { Get = s => s.IgnoredMediaApps, Set = (s, value) => s.IgnoredMediaApps = [.. (List<IgnoredMediaApp>)value!], Text = value => CountOf(((List<IgnoredMediaApp>)value!).Count) })
-                .Body(IgnoredApps).Words("忽略的应用", "播放来源", "浏览器", "Edge", "网页视频", "ignored apps", "browser")
+                .Body(IgnoredApps).Words("忽略的应用", "播放来源", "浏览器", "Edge", "网页视频", "ignored apps", "browser").Buttons(Loc.T("添加应用", "Add app"))
+                .Holds(() => S.IgnoredMediaApps.Select(app => new Held(app.Name.Length > 0 ? app.Name : app.AppId, app.AppId) { Words = [app.AppId] }))
                 .Help(Loc.T("这些应用播放时，面板不显示它的歌曲，来源菜单中也不列出它。选择浏览器会忽略其中所有网页的播放。",
                     "While one of these apps plays, the panel does not show its songs and the source menu leaves it out. Choosing a browser leaves out playback in all its pages."))
         ]
@@ -195,7 +196,10 @@ public sealed partial class SettingsWindow
         // What is on is told by the player's file too, which settings at their defaults know nothing of.
         var value = Bind(_ => FullControlOn(control), SetFullControl(kind)); value.Refresh = DeckRefresh.None; value.Default = _ => false;
         var row = NeedsPanel(new RowSpec("fc." + PlayerSub(kind), FullControlName) { Value = value, IsSwitch = true, Control = _ => FullControlSwitch(control) }, DeckPage.Music)
-            .Message(() => control.Text.Length > 0 ? new(control.Text, control.Mood) : null).NotSearched().After(_app.StartMedia);
+            .Message(() => control.Text.Length > 0 ? new(control.Text, control.Mood) : null).After(_app.StartMedia)
+            // Turned on its page alone: the switch there explains first and changes or restores the player's file, and whether
+            // that can be done is read as the page opens.
+            .SwitchedThere();
         row.Help(kind switch
         {
             MusicPlayerKind.Netease => Loc.T("开启后显示实际进度，还可以拖动进度、切换播放模式，以及喜欢或取消喜欢当前歌曲。", "Shows the actual position and lets you seek, switch the playback mode and like or unlike the current song."),

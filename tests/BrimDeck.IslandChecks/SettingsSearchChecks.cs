@@ -36,7 +36,8 @@ internal static partial class SettingsSwitchChecks
 
         var hits = window.Find("workbuddy");
         Check(hits[0].Thing is { Page: SettingsPage.Usage, Title: "WorkBuddy", Button: not null } && hits.Any(hit => hit.Thing is { Page: SettingsPage.Agents, Title: "WorkBuddy", Switch: not null }), "WorkBuddy was not found where it is and where it is not yet.");
-        Check(hits.Where(hit => hit.Related).Select(hit => (hit.Thing.Page, hit.Thing.Kind)).SequenceEqual([(SettingsPage.Usage, SettingsWindow.FoundKind.Page), (SettingsPage.Usage, SettingsWindow.FoundKind.Section), (SettingsPage.Agents, SettingsWindow.FoundKind.Page), (SettingsPage.Agents, SettingsWindow.FoundKind.Section)]),
+        // Its color in the theme, a row of its name, follows too, and is no page or section.
+        Check(hits.Where(hit => hit.Related && hit.Thing.Kind is SettingsWindow.FoundKind.Page or SettingsWindow.FoundKind.Section).Select(hit => (hit.Thing.Page, hit.Thing.Kind)).SequenceEqual([(SettingsPage.Usage, SettingsWindow.FoundKind.Page), (SettingsPage.Usage, SettingsWindow.FoundKind.Section), (SettingsPage.Agents, SettingsWindow.FoundKind.Page), (SettingsPage.Agents, SettingsWindow.FoundKind.Section)]),
             "The pages that have WorkBuddy do not follow it.");
 
         // Added from the list: its page opens, and it can be taken back.

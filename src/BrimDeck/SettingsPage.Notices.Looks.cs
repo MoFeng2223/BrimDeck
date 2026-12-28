@@ -148,7 +148,9 @@ public sealed partial class SettingsWindow
         }.Words("声音", "铃声", "静音", "换提示音", "ringtone")
             .Help((level() == NoticeLevel.Persistent ? Loc.T("选择后试听一次。常驻的提示音循环播放，直到提示消失。", "Plays once when chosen. A Stay sound loops until the notice goes.") : Loc.T("选择后试听一次。闪动的提示音只播放一次。", "Plays once when chosen. A Flash sound plays once."))
                 + Loc.T("列表末尾可以导入自己的提示音。", " A file of your own can be imported at the end of the list."))
-            .Message(() => HeardAt(id));
+            .Message(() => HeardAt(id))
+            // The sounds of the kind the level has now: another kind's are not offered while it is chosen.
+            .Options(() => SoundChoices(Kind(), "").Select(choice => choice.Label));
     }
 
     // None, the built-in sounds of the kind and the files imported for it (those of the other kind are not offered). A chosen file that
