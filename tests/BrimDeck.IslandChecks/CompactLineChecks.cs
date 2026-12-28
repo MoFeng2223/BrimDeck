@@ -147,19 +147,25 @@ internal static class CompactLineChecks
                             if (Math.Abs(off) > .2) aboveFifth++;
                             if (Math.Abs(off) > .25) aboveQuarter++;
                             if (Math.Abs(off) > worst) { worst = Math.Abs(off); worstAt = $"{at} {name} \"{piece.Text}\": {off:+0.000000;-0.000000} px"; }
-                            // Device coordinates round-trip through DIPs. Discard only binary floating-point noise.
-                            if (Math.Round(Math.Abs(off), 10) > Allowed) Fail($"\"{piece.Text}\" ({piece.Kind}) has its ink's middle {off:+0.00;-0.00} px off its line");
                             // The piece's kind on each quarter of a pixel across (not the clock's, which starts where its face does).
                             bool first = false;
                             double[]? quarters = piece.Owner is ClockFace ? null : Quarters(piece, piece.Face!, middle, dpi, out first);
-                            if (quarters is not null && first)
+                            // Where it was drawn: within the tolerance, whatever the other quarters allow. Device coordinates
+                            // round-trip through DIPs; only binary floating-point noise is discarded.
+                            if (Math.Round(Math.Abs(off), 10) > Allowed) Fail($"\"{piece.Text}\" ({piece.Kind}) has its ink's middle {off:+0.00;-0.00} px off its line");
+                            // A quarter that left no ink has no middle to compare.
+                            if (quarters is not null && first && quarters.Any(q => !double.IsFinite(q)))
+                                Fail($"{piece.Kind} at {piece.Size} DIPs leaves no ink to measure from quarter {string.Join(", ", Enumerable.Range(0, 4).Where(q => !double.IsFinite(quarters[q])))} of a pixel across");
+                            else if (quarters is not null && first)
                             {
                                 quartered++;
                                 string said = string.Join(" ", quarters.Select(q => q.ToString("+0.00;-0.00")));
                                 if (quarters.Max() - quarters.Min() > .25)
                                     Fail($"{piece.Kind} at {piece.Size} DIPs takes another row where it starts on another quarter of a pixel across: {said} px off its line");
                                 // On each quarter within the tolerance, or on the row that leaves the farthest one nearest: a row
-                                // higher or lower would move every quarter's ink by a pixel.
+                                // higher or lower would move every quarter's ink by a pixel. This judges the row taken, apart
+                                // from the piece's own place above: a size with no row for all four is counted here, and still
+                                // fails there once a part draws it from the quarter that lies past the tolerance.
                                 double far = quarters.Max(Math.Abs), other = Math.Min(quarters.Max(q => Math.Abs(q - 1)), quarters.Max(q => Math.Abs(q + 1)));
                                 if (Math.Round(far, 10) > Allowed)
                                 {
@@ -169,7 +175,7 @@ internal static class CompactLineChecks
                             }
                             // Half a pixel either way, the piece takes the pixel above (CompactRaster.Shared): Chinese half a pixel
                             // low reached two rows below the digits beside it. Above, it must be within the tolerance on every quarter.
-                            if (off > .495 && (quarters is null || Math.Round(1 - quarters.Min(), 10) <= Allowed)) { halfBelow++; Fail($"\"{piece.Text}\" ({piece.Kind}) stands {off:+0.00} px below its line, where the pixel above was allowed"); }
+                            if (off > .495 && (quarters is null || quarters.All(double.IsFinite) && Math.Round(1 - quarters.Min(), 10) <= Allowed)) { halfBelow++; Fail($"\"{piece.Text}\" ({piece.Kind}) stands {off:+0.00} px below its line, where the pixel above was allowed"); }
                             if (off < -.45) halfAbove++;
                         }
                     }
@@ -201,6 +207,7 @@ internal static class CompactLineChecks
             // Chinese at 11.5 DIPs and 150 %, as measured: one quarter alone would take the lower row.
             (6.4588, 6.5137, 6d, "quarters on either side of half a pixel share the upper row"),
             (6.5, 6.52, 6d, "the upper row is kept up to the tolerance"),
+            (6.5, 6.5201, 7d, "just past the tolerance, the lower row is nearer"),
             // Chinese at 11.5 DIPs and 125 %, as measured.
             (4.5392, 4.5824, 5d, "past the tolerance on every quarter, the lower row is nearer"),
             (6.46, 6.53, 6d, "past the tolerance on one quarter, the upper row is kept where the lower one is farther off on another"),

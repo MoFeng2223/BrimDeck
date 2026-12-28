@@ -69,9 +69,10 @@ internal static class FontPreviewChecks
             foreach (string theme in new[] { PanelThemes.Dark, PanelThemes.Light })
             // The preview's width in the window at its default and at its narrowest width, and one in which the song gives way.
             foreach (double width in new[] { 700d, 520, 360 })
-            // The scales Windows offers up to 200 %, and two between them (132 and 180 DPI) at which the row is an odd number of
-            // pixels tall in an island an even number tall.
-            foreach (double dpi in new[] { 1, 1.25, 1.375, 1.5, 1.75, 1.875, 2 })
+            // The scales Windows offers up to 200 %, and three between them (132, 156 and 180 DPI) at which the row is an odd number
+            // of pixels tall in an island an even number tall; at 156 the box the window keeps the row in moves it by another pixel
+            // than the island alone would.
+            foreach (double dpi in new[] { 1, 1.25, 1.375, 1.5, 1.625, 1.75, 1.875, 2 })
             {
                 Loc.Use(language); settings.UiFont = font; settings.PanelTheme = theme; settings.Theme = theme == PanelThemes.Dark ? SettingsTheme.Dark : SettingsTheme.Light;
                 PanelTheme.Main.Use(settings); BrimDeck.Fonts.Use(font);
@@ -209,10 +210,12 @@ internal static class FontPreviewChecks
 
             // The cover: its box, which the row puts with CompactLine.Top.
             var cover = (FrameworkElement)((Panel)VisualTreeHelper.GetParent(song)).Children[0];
-            // By its top: where its height is not a whole number of pixels the layout rounds the box it reports.
-            double coverOff = Box(cover).Top - midline, coverRow = CompactLine.Top(row, layout.CoverSize, dpi) * dpi - rowMiddle;
-            lines.Add($"cover: {layout.CoverSize * dpi:0.##} px tall, its top {F(coverOff)} px from the midline, its middle {F(coverOff + layout.CoverSize * dpi / 2)}; the row's top {F(coverRow)}");
+            // By its top and its height: where its height is not a whole number of pixels the layout rounds the box it reports, by
+            // up to half a pixel.
+            double coverOff = Box(cover).Top - midline, coverRow = CompactLine.Top(row, layout.CoverSize, dpi) * dpi - rowMiddle, coverTall = Box(cover).Height;
+            lines.Add($"cover: {coverTall:0.##} px tall (the row's {layout.CoverSize * dpi:0.##}), its top {F(coverOff)} px from the midline, its middle {F(coverOff + layout.CoverSize * dpi / 2)}; the row's top {F(coverRow)}");
             if (Math.Abs(coverOff - coverRow) > Placed) fail($"the cover begins {F(coverOff)} px from the midline, the collapsed row's {F(coverRow)}");
+            if (Math.Abs(coverTall - layout.CoverSize * dpi) > .5 + Placed) fail($"the cover is {coverTall:0.##} px tall, the collapsed row's {layout.CoverSize * dpi:0.##}");
 
             // The song's words: all of them where the notch has room (the widest preview has, in every font here), else as many as
             // fit before an ellipsis; and all of what it holds is drawn.
@@ -297,14 +300,15 @@ internal static class FontPreviewChecks
     }
 
     // How far below the island's top the window's layout puts a row this tall, in device pixels: the row's grid in CompactRings in
-    // Compact, each centred down the island (MainWindow.xaml), with the layout's rounding. Where the room left is an odd number of
-    // pixels the layout gives the row a whole pixel of its own choosing, which the row's midline (CompactLine.Middle) follows.
+    // Compact, each centred down the island (MainWindow.xaml), Compact as tall as the window makes it (ApplyCompactGeometry), with
+    // the layout's rounding. Where the room left is an odd number of pixels the layout gives the row a whole pixel of its own
+    // choosing, which the row's midline (CompactLine.Middle) follows.
     private static double WindowRowTop(double row, double dpi)
     {
         var grid = new Grid { Width = 40, Height = row };
         var rings = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         rings.Children.Add(grid);
-        var compact = new Grid { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var compact = new Grid { Height = Math.Max(1, CompactMusicLayout.Whole(26)), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         compact.Children.Add(rings);
         var layer = new Grid(); layer.Children.Add(compact);
         var content = new Grid(); content.Children.Add(layer);

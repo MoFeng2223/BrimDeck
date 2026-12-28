@@ -15,9 +15,15 @@ internal static class CollapsedRowPreview
         var look = PanelTheme.Main; double height = CollapsedLimits.BaseHeight, inset = capsule ? CollapsedLimits.CapsuleInset : CollapsedLimits.NotchInset, shoulder = capsule ? 0 : CollapsedLimits.NotchShoulder;
         CornerRadius Corners(double times) => capsule ? new CornerRadius(height / 2 * times) : new CornerRadius(0, 0, CollapsedLimits.NotchCorner * times, CollapsedLimits.NotchCorner * times);
         child.VerticalAlignment = VerticalAlignment.Center; child.HorizontalAlignment = HorizontalAlignment.Center;
+        // As in the window, where the row lies in a box of its own in the island (Compact: 26 DIPs for the row's 24,
+        // MainWindow.ApplyCompactGeometry), each centred by the layout. At the scales Windows offers that is the island's middle; at
+        // one between them the two roundings can give another pixel than centring the row in the island at once, and the preview
+        // stands where the panel does.
+        var box = new Grid { Height = Math.Max(1, CompactMusicLayout.Whole(26 * scale)), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+        box.Children.Add(child);
         var island = new IslandBorder
         {
-            Background = UI.Brush(look.Hex("surface")), MaterialOpacity = 1, Height = height * scale, Child = child, Padding = new Thickness(inset * scale, 0, inset * scale, 0),
+            Background = UI.Brush(look.Hex("surface")), MaterialOpacity = 1, Height = height * scale, Child = box, Padding = new Thickness(inset * scale, 0, inset * scale, 0),
             ShoulderRadius = shoulder * scale, CornerRadius = Corners(scale)
         };
         // As large as the island, which it stands behind.
