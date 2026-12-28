@@ -105,7 +105,7 @@ public sealed partial class SettingsWindow
             panel.Children.Add(line); shows.Add(now => show(get(now)));
         }
         Pick(Loc.T("窗口最大化时", "Maximized"), entry => entry.Maximized, (entry, choice) => entry with { Maximized = choice });
-        Pick(Loc.T("全屏时", "Full screen"), entry => entry.Borderless, (entry, choice) => entry with { Borderless = choice });
+        Pick(Loc.T("无边框全屏时", "Borderless full screen"), entry => entry.Borderless, (entry, choice) => entry with { Borderless = choice });
         Pick(Loc.T("独占全屏时", "Exclusive full screen"), entry => entry.Exclusive, (entry, choice) => entry with { Exclusive = choice });
         Complete();
         return (panel, now => { foreach (var show in shows) show(now); });

@@ -27,8 +27,8 @@ public sealed partial class SettingsWindow
                     Rows =
                     [
                         Rule("rule-maximized", Loc.T("前台窗口最大化时", "When the window in front is maximized"), s => s.Maximized, (s, v) => s.Maximized = v).Demo("avoid", "maximized").Words("最大化", "挡住标题栏"),
-                        Rule("rule-borderless", Loc.T("前台窗口全屏时", "When the window in front is in full screen"), s => s.Borderless, (s, v) => s.Borderless = v).Demo("avoid", "fullscreen").Words("看视频", "浏览器全屏", "无边框全屏", "F11", "borderless")
-                            .Help(Loc.T("例如浏览器按 F11 全屏、视频全屏播放或游戏全屏。", "Such as a browser after F11, or a video or game in full screen.")),
+                        Rule("rule-borderless", Loc.T("前台窗口无边框全屏时", "When the window in front is in borderless full screen"), s => s.Borderless, (s, v) => s.Borderless = v).Demo("avoid", "fullscreen").Words("看视频", "浏览器全屏", "F11")
+                            .Help(Loc.T("例如浏览器按 F11、视频全屏播放，以及大多数新游戏的“无边框窗口”模式。", "Such as a browser after F11, a video in full screen, and the borderless mode of most recent games.")),
                         Rule("rule-exclusive", Loc.T("有应用处于独占全屏时", "When an app is in exclusive full screen"), s => s.Exclusive, (s, v) => s.Exclusive = v).Words("游戏", "games")
                             .Help(Loc.T("例如游戏的“全屏”模式。", "Such as the full screen mode of a game."))
                             .Note(Loc.T("游戏独占屏幕时，BrimDeck 通常无法显示在它上方，选择哪一项都看不到。", "While a game has the screen to itself, BrimDeck usually cannot show above it, whichever is chosen.")),
@@ -36,8 +36,8 @@ public sealed partial class SettingsWindow
                             .Help(Loc.T("BrimDeck 收起时，有窗口移到它所在的位置就生效，移开后恢复。最大化和全屏窗口按上面的规则处理。",
                                 "Applies when a window is moved onto the collapsed BrimDeck, and ends when it is moved away. Maximized and full-screen windows follow the rules above.")),
                         SwitchRow("rule-behind", Loc.T("同时检测后方窗口", "Also check windows behind"), s => s.BackgroundWindows, (s, v) => s.BackgroundWindows = v).Refresh(DeckRefresh.None).Demo("behind")
-                            .Help(Loc.T("开启：后方窗口最大化、全屏或与 BrimDeck 重叠时，也按上面的规则处理。\n关闭：只检测前台窗口，后方窗口不影响 BrimDeck。",
-                                "On: a window behind that is maximized, in full screen or over BrimDeck also follows the rules above.\nOff: only the window in front is checked; those behind it do not affect BrimDeck."))
+                            .Help(Loc.T("开启：后方窗口最大化、无边框全屏或与 BrimDeck 重叠时，也按上面的规则处理。\n关闭：只检测前台窗口，后方窗口不影响 BrimDeck。",
+                                "On: a window behind that is maximized, in borderless full screen or over BrimDeck also follows the rules above.\nOff: only the window in front is checked; those behind it do not affect BrimDeck."))
                     ]
                 },
                 new()
