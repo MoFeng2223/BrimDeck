@@ -1,0 +1,21 @@
+src/BrimDeck/SettingsDemoStage.cs
+  s_0d849cedcfb976::t_8de98ab989e16d 177-179,189-190,192,214-215,238,277-278,306-307,312
+src/BrimDeck/ResizeGripLayer.cs
+  s_0d849cedcfb976::t_49339790d80f01 58-59,87,89,196
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "e43cd2cfd36516eaf14972d1e22a055325b1476f",
+  "prompts": {},
+  "sessions": {
+    "s_0d849cedcfb976": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1d882f8e-37ee-4c2a-9a5a-4e65fc93c825",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
