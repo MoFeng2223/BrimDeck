@@ -103,8 +103,8 @@ public sealed partial class SettingsWindow
                     bool line = S.Style == CompactStyle.Line, across = Across(S.Style);
                     string size = line ? Loc.T("粗细", "Thickness") : across ? Loc.T("内容大小", "Content size") : Loc.T("高度", "Height");
                     string row = line ? "lThick" : S.Style == CompactStyle.Capsule ? "cHeight" : "nHeight";
-                    return Loc.T($"按比例缩放收起和展开后的整个面板。只调整收起时的大小，使用“[{size}|{row}]”；只调整展开后的大小，拖动面板两侧或底部的把手（需要开启“[拖动展开的面板调整大小|panelHandles]”）。",
-                        $"Scales the whole panel, collapsed and expanded. To change only the collapsed size, use [{size}|{row}]; to change only the expanded size, drag the handles at the panel's sides and bottom (with [Resize the expanded panel by dragging|panelHandles] turned on).");
+                    return Loc.T($"按比例缩放整个面板，收起和展开时同时生效。\n如需精细调整大小，请优先使用以下两项设置：\n收起时：“[{size}|{row}]”\n展开后：“[拖动展开的面板调整大小|panelHandles]”",
+                        $"Scales the whole panel, both collapsed and expanded.\nFor finer sizing, use these two settings first:\nCollapsed: [{size}|{row}]\nExpanded: [Resize the expanded panel by dragging|panelHandles]");
                 }),
             font.PlainFonts().Words("换字体", "字体预览", "font preview").After(() => { if (S.SettingsFollowsFont) RebuildTheme(); })
                 .Note(Loc.T("用于收起和展开时的面板。", "For the panel, collapsed and expanded."))
