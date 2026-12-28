@@ -1,0 +1,23 @@
+src/BrimDeck/SettingsDemoStage.cs
+  s_83cba47cfe3266::t_053a097016da8f 484,486-487
+  s_83cba47cfe3266::t_22cb00e5afaa2b 14-16,33-34,75,80,113,115,117-119,124,134,138-139,382-383,399,401,426,477,480-481,483,485
+scripts/readme-media/DemoCheckScene.cs
+  s_83cba47cfe3266::t_22cb00e5afaa2b 52,73-78,96
+  s_83cba47cfe3266::t_e9189f40ad982a 14-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.9",
+  "base_commit_sha": "db9b24751b22ef923a6b08309a4a78d9127a2d62",
+  "prompts": {},
+  "sessions": {
+    "s_83cba47cfe3266": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8e4863ba-7bdd-4cb5-9aff-95045364c69f",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
