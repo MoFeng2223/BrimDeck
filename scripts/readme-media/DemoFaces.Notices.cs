@@ -21,7 +21,7 @@ internal sealed partial class Renderer
 
     private async Task DemoFacesNotices()
     {
-        await DemoNoticesPage();
+        DemoChatIcon(); await DemoNoticesPage();
         // Notices scroll and spring only with animations.
         _settings.Animations = true;
         Notice message = DemoNotice(Loc.T("妈妈", "Mom"), Loc.T("周末回家吃饭吗？", "Coming home for dinner this weekend?")), call = DemoNotice(Loc.T("妈妈", "Mom"), Loc.T("邀请你语音通话", "Incoming voice call"));
@@ -54,10 +54,30 @@ internal sealed partial class Renderer
         }
     }
 
-    // A message of WeChat, which has a built-in icon.
+    // The demonstrations' chat application, no real product and the same in every language: the one on their taskbar (DemoTaskbar.Chat),
+    // whose window opens from a notice (SettingsDemos.Notices.cs).
+    private const string DemoChatId = "BrimDeck.Demo.Chat", DemoChatRef = "aumid:" + DemoChatId;
+    private static string DemoChatName => Loc.T("聊天", "Chat");
+    private bool _demoChatIcon;
+
+    // Its icon reaches the notices as a Windows application's logo does: the tile to the picture's corners, of which the island shows a
+    // circle and the page a rounded square.
+    private void DemoChatIcon()
+    {
+        if (_demoChatIcon) return;
+        const int size = 128; double scale = size / 22d; var drawn = new DrawingVisual();
+        using (var drawing = drawn.RenderOpen()) { drawing.PushTransform(new MatrixTransform(scale, 0, 0, scale, -scale, -scale)); DemoTaskbar.Chat(drawing, 0); drawing.Pop(); }
+        var picture = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32); picture.Render(drawn);
+        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(picture)); using var stream = new MemoryStream(); encoder.Save(stream); byte[] png = stream.ToArray();
+        var icons = Program.GetProperty(_noticeCenter!, "Icons")!; var logos = icons.GetType().GetFields(Program.Any).First(field => field.FieldType == typeof(Func<string, Task<byte[]?>>));
+        var others = (Func<string, Task<byte[]?>>)logos.GetValue(icons)!;
+        logos.SetValue(icons, (Func<string, Task<byte[]?>>)(id => id == DemoChatId ? Task.FromResult<byte[]?>(png) : others(id))); _demoChatIcon = true;
+    }
+
+    // A message in it.
     private Notice DemoNotice(string title, string body) => new()
     {
-        Origin = NoticeOrigin.Windows, AppKey = NoticeKeys.Windows("Tencent.WeChat"), AppName = Loc.T("微信", "WeChat"), AppId = "Tencent.WeChat", IconRef = "brand:wechat", Title = title, Body = body,
+        Origin = NoticeOrigin.Windows, AppKey = NoticeKeys.Windows(DemoChatId), AppName = DemoChatName, AppId = DemoChatId, IconRef = DemoChatRef, Title = title, Body = body,
         Capabilities = NoticeCapabilities.OpenApp, ReceivedAt = _now, CreatedAt = _now
     };
 
@@ -67,16 +87,16 @@ internal sealed partial class Renderer
     {
         var kept = (IList)Program.Field(_noticeHub!, "_notices")!; var before = kept.Cast<object>().ToList(); var at = DateTimeOffset.UtcNow;
         foreach (var notice in _noticeHub!.Notices.Where(notice => notice.AppKey == NoticeKeys.Windows(OutlookId) || notice.AppKey == NoticeKeys.Windows(Family.Id) || notice.Body.StartsWith(Loc.T("阿杰", "Jie"))).ToList()) _noticeHub.Delete(notice.Id);
-        _noticeHub.Receive(new NoticeInput { Origin = NoticeOrigin.Windows, AppKey = NoticeKeys.Windows("Tencent.WeChat"), AppName = Loc.T("微信", "WeChat"), AppId = "Tencent.WeChat", IconRef = "brand:wechat", InstanceKey = "demo", Title = Loc.T("妈妈", "Mom"),
+        _noticeHub.Receive(new NoticeInput { Origin = NoticeOrigin.Windows, AppKey = NoticeKeys.Windows(DemoChatId), AppName = DemoChatName, AppId = DemoChatId, IconRef = DemoChatRef, InstanceKey = "demo", Title = Loc.T("妈妈", "Mom"),
             Body = Loc.T("周末回家吃饭吗？", "Coming home for dinner this weekend?"), Capabilities = NoticeCapabilities.OpenApp, CreatedAt = at }, at);
-        // The icons built into BrimDeck, not those of the applications on the computer that takes the pictures. Teams has none built in, so
-        // the English page has its messages from Telegram.
+        // The icons built into BrimDeck, not those of the applications on the computer that takes the pictures. The README's chats, which
+        // differ with the language, are all in the demonstrations' own application here.
         var icons = _noticeHub.Notices.Select(notice => (Notice: notice, notice.IconRef, notice.AppName)).ToList();
         foreach (var (notice, icon, _) in icons)
         {
             if (icon?.StartsWith("agent:") == true) notice.IconRef = "brand:agent-" + icon["agent:".Length..];
-            else if (icon == Team.Icon) (notice.IconRef, notice.AppName) = _english ? ("brand:telegram", "Telegram") : ("brand:qq", "QQ");
-            if (notice.IconRef?.StartsWith("brand:") != true && notice.IconRef?.StartsWith("glyph:") != true) Console.WriteLine($"  the icon of {notice.AppName} is not built in: {notice.IconRef}");
+            else if (icon == Team.Icon || icon == Testing.Icon) (notice.IconRef, notice.AppName) = (DemoChatRef, DemoChatName);
+            if (notice.IconRef != DemoChatRef && notice.IconRef?.StartsWith("brand:") != true && notice.IconRef?.StartsWith("glyph:") != true) Console.WriteLine($"  the icon of {notice.AppName} is not built in: {notice.IconRef}");
         }
         await DemoPage(DeckPage.Notices); FocusNewest();
         // The icons arrive a moment later and redraw their rows.

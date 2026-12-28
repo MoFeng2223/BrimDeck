@@ -17,6 +17,11 @@ internal static class SettingsDemoTests
         shown.ExceptWith(known);
         check($"Settings demos: every demonstration a row shows is in the list ({string.Join(", ", shown)})", known.Count > 0 && shown.Count == 0);
 
+        // The applications on the demonstrations' desktop are no real products, the same for every language: they are drawn there, and none
+        // is an application's own icon as BrimDeck carries it for the notices.
+        var branded = Directory.EnumerateFiles(source, "SettingsDemo*.cs").Where(file => Regex.IsMatch(File.ReadAllText(file), @"AppBrandIcons|""brand:")).Select(Path.GetFileName).ToList();
+        check($"Settings demos: no demonstration shows an application's own icon ({string.Join(", ", branded)})", branded.Count == 0);
+
         // Every picture that is listed is there with its films, the same ones in both languages, and every one named in the code is listed.
         var listed = new[] { "zh", "en" }.Select(language =>
         {

@@ -74,7 +74,7 @@ public sealed partial class SettingsWindow
         var away = new Point(rest.Box.X + 330, 210); var at = on ? new Point(rest.Box.Right - 36, 22) : rest.On(26, 9);
         List<DemoStep> steps = [new(AtRest, rest) { Pointer = away, Seconds = .8 }, new(Loc.T("收到一条通知", "A notice comes in"), arrives) { Pointer = away, Seconds = 1.3 }];
         if (on) return Near(1.6, [.. steps, new(Loc.T("鼠标移到“打开”上，面板不展开", "The pointer moves to Open; the panel stays closed"), calm) { Pointer = at, Cursor = DemoCursor.Hand, Seconds = 1.3 },
-            new(Loc.T("单击“打开”", "Click Open"), calm) { Pointer = at, Cursor = DemoCursor.Hand, Act = DemoAct.Click, Seconds = .6 }, new(Loc.T("打开微信", "WeChat opens"), rest) { Pointer = new(812, 170), Window = new(DemoWindowKind.Chat, Loc.T("微信", "WeChat"), new Rect(340, 64, 440, 300)), Seconds = 1.5 }]);
+            new(Loc.T("单击“打开”", "Click Open"), calm) { Pointer = at, Cursor = DemoCursor.Hand, Act = DemoAct.Click, Seconds = .6 }, new(Loc.T("打开聊天", "The chat opens"), rest) { Pointer = new(812, 170), Window = new(DemoWindowKind.Chat, Loc.T("聊天", "Chat"), new Rect(340, 64, 440, 300)), Seconds = 1.5 }]);
         return Near(1.6, [.. steps, new(Loc.T("鼠标移到通知上", "The pointer moves onto the notice"), calm) { Pointer = at, Cursor = DemoCursor.Hand, Seconds = 1.65 }, new(Loc.T("照常展开面板", "The panel opens as usual"), rest.Opened(DemoFace.Picture("notices"))) { Pointer = at }]);
     });
 

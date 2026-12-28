@@ -1,4 +1,3 @@
-using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -66,15 +65,6 @@ internal static class DemoInk
         for (int i = 0; i < 4; i++) drawing.DrawRoundedRectangle(UI.Brush(i == 0 ? "#2B6CC4" : "#B9C5D3"), null, new Rect(5.5, 13.5 + i * 4.4, i is 0 or 3 ? 11 : 17, 1.7), .8, .8);
         drawing.Pop();
     }
-
-    // An application's own icon as BrimDeck carries it (AppBrandIcons).
-    private static readonly Dictionary<string, BitmapSource?> Icons = [];
-    public static BitmapSource? Icon(string name)
-    {
-        if (Icons.TryGetValue(name, out var icon)) return icon;
-        if (AppBrandIcons.Read(name) is { } png) { icon = BitmapFrame.Create(new MemoryStream(png), BitmapCreateOptions.None, BitmapCacheOption.OnLoad); icon.Freeze(); }
-        return Icons[name] = icon;
-    }
 }
 
 // The desktop's picture, made for BrimDeck's own videos, with a few icons on it.
@@ -136,7 +126,7 @@ internal sealed class DemoTaskbar : FrameworkElement
         double middle = Height / 2;
         drawing.DrawRectangle(UI.Brush("#EBE9EEF5"), null, new Rect(0, 0, Width, Height)); drawing.DrawRectangle(UI.Brush("#38808A98"), null, new Rect(0, 0, Width, 1));
         // The buttons are 44 wide, their icons 24.
-        var icons = new Action<DrawingContext>[] { Start, Search, Folder, Browser, Mail, context => Brand(context, "wechat"), context => Brand(context, "feishu"), Notes };
+        var icons = new Action<DrawingContext>[] { Start, Search, Folder, Browser, Mail, Chat, Calendar, Notes };
         double left = Width / 2 - icons.Length * 44 / 2d;
         for (int i = 0; i < icons.Length; i++)
         {
@@ -186,7 +176,22 @@ internal sealed class DemoTaskbar : FrameworkElement
         drawing.DrawRoundedRectangle(DemoInk.Slope("#FDFEFF", "#DDE7F1"), new Pen(UI.Brush("#9FB2C6"), .8), new Rect(3, 2.5, 18, 20), 2, 2); drawing.DrawRoundedRectangle(UI.Brush("#2F8FD8"), null, new Rect(3, 2.5, 18, 4.6), 2, 2);
         for (int i = 0; i < 3; i++) drawing.DrawRoundedRectangle(UI.Brush("#8FA4B8"), null, new Rect(6.2, 10.4 + i * 3.6, i == 2 ? 7 : 11.6, 1.5), .7, .7);
     }
-    private static void Brand(DrawingContext drawing, string name) { if (DemoInk.Icon(name) is { } icon) drawing.DrawImage(icon, new Rect(0, 0, 24, 24)); }
+    // A chat application that is no real product: a speech bubble on a tile. corner: the tile's; 0 where what shows the icon cuts it to a shape of its own.
+    public static readonly Brush ChatInk = UI.Brush("#5B4FD6");
+    internal static void Chat(DrawingContext drawing) => Chat(drawing, 5.5);
+    internal static void Chat(DrawingContext drawing, double corner)
+    {
+        drawing.DrawRoundedRectangle(DemoInk.Slope("#9C8CFF", "#5B4FD6", 60), null, new Rect(1, 1, 22, 22), corner, corner);
+        drawing.DrawGeometry(Brushes.White, null, DemoInk.Frozen("M8.7,6.4 H15.3 A3.2,3.2 0 0 1 18.5,9.6 V12.2 A3.2,3.2 0 0 1 15.3,15.4 H11.6 L8.4,18.4 V15.386 A3.2,3.2 0 0 1 5.5,12.2 V9.6 A3.2,3.2 0 0 1 8.7,6.4Z"));
+        foreach (double x in new[] { 9.2, 12, 14.8 }) drawing.DrawEllipse(ChatInk, null, new Point(x, 10.9), .95, .95);
+    }
+    private static void Calendar(DrawingContext drawing)
+    {
+        foreach (double x in new[] { 6.6, 15.6 }) drawing.DrawRoundedRectangle(UI.Brush("#7C8DA1"), null, new Rect(x, 2, 1.8, 3.8), .9, .9);
+        drawing.DrawRoundedRectangle(DemoInk.Slope("#FDFEFF", "#DDE7F1"), new Pen(UI.Brush("#9FB2C6"), .8), new Rect(2.5, 3.6, 19, 18), 3, 3);
+        drawing.DrawGeometry(DemoInk.Slope("#F27B6C", "#DB4F3F"), null, DemoInk.Frozen("M2.5,9.2 V6.6 A3,3 0 0 1 5.5,3.6 H18.5 A3,3 0 0 1 21.5,6.6 V9.2Z"));
+        for (int i = 0; i < 6; i++) drawing.DrawRoundedRectangle(UI.Brush(i == 4 ? "#DB4F3F" : "#8FA4B8"), null, new Rect(6 + i % 3 * 4.4, 11.8 + i / 3 * 4.4, 3.2, 3.2), .8, .8);
+    }
 }
 
 // The volume as Windows shows it while it changes, over the taskbar.

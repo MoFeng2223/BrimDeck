@@ -54,7 +54,7 @@ internal sealed class DemoWindowView : FrameworkElement
             case DemoWindowKind.Video: Video(drawing, w, h); break;
             case DemoWindowKind.Folder: Folder(drawing, window, w, h); break;
             case DemoWindowKind.Settings: Settings(drawing); break;
-            case DemoWindowKind.Chat: Chat(drawing, w, h); break;
+            case DemoWindowKind.Chat: Chat(drawing, window, w, h); break;
         }
         drawing.Pop();
     }
@@ -421,58 +421,63 @@ internal sealed class DemoWindowView : FrameworkElement
     }
 
     // ---- A chat ----
-    private void Chat(DrawingContext drawing, double w, double h)
+    // An application that is no real product: the people at the left where there is room, the conversation, and the field for a new message.
+    private void Chat(DrawingContext drawing, DemoWindow window, double w, double h)
     {
-        const double rail = 48, high = 54; double list = w >= 400 ? Math.Clamp(w * .32, 140, 210) : 0, left = rail + list, entry = Math.Clamp(h * .24, 64, 104), foot = h - entry, wide = w - left;
-        Box(drawing, UI.Brush("#EDEDED"), 0, 0, rail, h); Box(drawing, UI.Brush("#F7F7F7"), rail, 0, list, h); Box(drawing, UI.Brush("#F5F5F5"), left, 0, wide, h);
-        Put(drawing, "chat-rail", 0, 0, into => { Avatar(into, Loc.T("我", "Me"), "#6C7BD0", 9, 16, 30, 6); DemoInk.Glyph(into, "\uE8BD", 18, Green, new Point(24, 72)); Column(into, "\uE77B\uE734\uE8B7", 17, 24, 108, 36); });
-        if (h >= 280) Put(drawing, "chat-menu", 24, h - 26, into => DemoInk.Glyph(into, "\uE700", 16, DemoInk.Quiet, default));
+        const double bar = DemoWindow.Bar, head = 44, high = 52, entry = 52; double list = w >= 400 ? Math.Clamp(w * .34, 150, 220) : 0, foot = h - entry, wide = w - list, top = bar + head;
+        Box(drawing, DemoInk.Mica, 0, 0, w, bar);
+        Put(drawing, "chat-title", 0, 0, into =>
+        {
+            into.PushTransform(new TranslateTransform(12, bar / 2 - 9)); into.PushTransform(new ScaleTransform(.75, .75)); DemoTaskbar.Chat(into); into.Pop(); into.Pop();
+            DemoInk.Write(into, window.Title, 12, DemoInk.Text, 38, bar / 2);
+        });
+        Caption(drawing, w, Filled);
         if (list > 0)
         {
-            Box(drawing, UI.Brush("#EAEAEA"), rail + 10, 12, list - 50, 26, 5);
-            Put(drawing, "chat-search", rail + 10, 25, into => { DemoInk.Glyph(into, "\uE721", 11, Faint, new Point(14, 0)); DemoInk.Write(into, Loc.T("搜索", "Search"), 12, Faint, 26, 0); });
-            Box(drawing, UI.Brush("#EAEAEA"), rail + list - 34, 12, 26, 26, 5); Put(drawing, "chat-add", rail + list - 21, 25, into => DemoInk.Glyph(into, "\uE710", 11, DemoInk.Quiet, default));
+            Box(drawing, Pale, 0, bar, list, h - bar); Box(drawing, Field, 10, bar + 8, list - 20, 28, 14);
+            Put(drawing, "chat-search", 10, bar + 22, into => { DemoInk.Glyph(into, "\uE721", 11, Faint, new Point(16, 0)); DemoInk.Write(into, Loc.T("搜索", "Search"), 12, Faint, 29, 0); });
             (string Name, string Letter, string Color, string Last, string Time)[] people = Loc.IsEnglish
                 ? [("Mom", "M", "#E08A6D", "Coming home for dinner this weekend?", "15:04"), ("Product", "P", "#4C8FD6", "Lin: The review is moved to Wednesday", "14:32"), ("Testing", "T", "#4BA38A", "[Picture]", "13:50"), ("Lin", "L", "#8C7BD0", "Got it, thanks", "11:26"), ("Book club", "B", "#D0A04C", "This week: chapter five", "Mon"), ("Repairs", "R", "#7A8794", "The visit is booked", "Sun")]
                 : [("妈妈", "妈", "#E08A6D", "周末回家吃饭吗？", "15:04"), ("产品群", "产", "#4C8FD6", "小林：评审改到周三上午", "14:32"), ("测试群", "测", "#4BA38A", "[图片]", "13:50"), ("小林", "林", "#8C7BD0", "收到，谢谢", "11:26"), ("读书会", "读", "#D0A04C", "本周读第五章", "星期一"), ("物业服务", "物", "#7A8794", "上门时间已确认", "星期日")];
-            drawing.PushClip(new RectangleGeometry(new Rect(rail, 48, list, Math.Max(0, h - 48))));
-            for (int i = 0; i < people.Length && 48 + i * high < h; i++)
+            drawing.PushClip(new RectangleGeometry(new Rect(0, top, list, Math.Max(0, h - top))));
+            for (int i = 0; i < people.Length && top + i * high < h; i++)
             {
-                double y = 48 + i * high; var one = people[i]; if (i == 0) Box(drawing, UI.Brush("#DEDEDE"), rail, y, list, high);
-                Put(drawing, "chat-person" + i, rail, y, into =>
+                double y = top + i * high; var one = people[i]; if (i == 0) Box(drawing, Chosen, 6, y + 2, list - 12, high - 4, 6);
+                Put(drawing, "chat-person" + i, 0, y, into =>
                 {
-                    Avatar(into, one.Letter, one.Color, 10, 10, 34, 5); double time = DemoInk.Wide(one.Time, 10);
-                    DemoInk.Write(into, one.Name, 12.5, DemoInk.Text, 53, 20, wide: list - 70 - time); DemoInk.Write(into, one.Time, 10, Faint, list - 9 - time, 19); DemoInk.Write(into, one.Last, 11, Faint, 53, 38, wide: list - 62);
+                    Avatar(into, one.Letter, one.Color, 14, 9, 34, 17); double time = DemoInk.Wide(one.Time, 10);
+                    DemoInk.Write(into, one.Name, 12.5, DemoInk.Text, 58, 18, wide: list - 76 - time); DemoInk.Write(into, one.Time, 10, Faint, list - 14 - time, 17); DemoInk.Write(into, one.Last, 11, Faint, 58, 35, wide: list - 72);
                 });
             }
-            drawing.Pop();
+            drawing.Pop(); drawing.DrawLine(Hair, new Point(list + .5, bar), new Point(list + .5, h));
         }
-        drawing.DrawLine(Hair, new Point(left + .5, 0), new Point(left + .5, h));
         // The conversation, its last message above the field.
-        Put(drawing, "chat-name", left + 18, 27, into => DemoInk.Write(into, Loc.T("妈妈", "Mom"), 15, DemoInk.Text, 0, 0));
-        drawing.DrawLine(Hair, new Point(left, 48.5), new Point(w, 48.5));
-        drawing.PushClip(new RectangleGeometry(new Rect(left, 49, wide, Math.Max(0, foot - 49))));
-        (string? Words, bool Mine)[] said = [("11:02", false), (Loc.T("快递收到了吗？", "Did the parcel arrive?"), false), (Loc.T("收到了，谢谢妈妈。", "It did, thank you, Mom."), true), ("14:20", false), (Loc.T("今天降温，多穿一件外套。", "It is cold today, put on a coat."), false), (Loc.T("已经穿上了，放心吧。", "Already did, don't worry."), true), ("15:04", false), (Loc.T("周末回家吃饭吗？", "Coming home for dinner this weekend?"), false)];
+        Put(drawing, "chat-name", list + 16, bar + head / 2, into => { Avatar(into, Loc.T("妈", "M"), "#E08A6D", 0, -14, 28, 14); DemoInk.Write(into, Loc.T("妈妈", "Mom"), 14, DemoInk.Text, 38, 0, true); });
+        if (wide >= 240) Put(drawing, "chat-calls", w, bar + head / 2, into => Row(into, "\uE717\uE714\uE712", 14, DemoInk.Quiet, -84, 0, 30));
+        drawing.DrawLine(Hair, new Point(list, top + .5), new Point(w, top + .5));
+        drawing.PushClip(new RectangleGeometry(new Rect(list, top + 1, wide, Math.Max(0, foot - top - 1))));
+        (string Words, bool Mine)[] said = [("11:02", false), (Loc.T("快递收到了吗？", "Did the parcel arrive?"), false), (Loc.T("收到了，谢谢妈妈。", "It did, thank you, Mom."), true), ("14:20", false), (Loc.T("今天降温，多穿一件外套。", "It is cold today, put on a coat."), false), (Loc.T("已经穿上了，放心吧。", "Already did, don't worry."), true), ("15:04", false), (Loc.T("周末回家吃饭吗？", "Coming home for dinner this weekend?"), false)];
         double at = foot - 12;
-        for (int i = said.Length - 1; i >= 0 && at > 40; i--)
+        for (int i = said.Length - 1; i >= 0 && at > top; i--)
         {
-            var (words, mine) = said[i]; int one = i; bool time = words is "11:02" or "14:20" or "15:04";
-            if (time) { at -= 20; Put(drawing, "chat-said" + i, left + wide / 2, at + 8, into => DemoInk.Write(into, words!, 10.5, Faint, -DemoInk.Wide(words!, 10.5) / 2, 0)); at -= 6; continue; }
+            var (words, mine) = said[i];
+            if (words is "11:02" or "14:20" or "15:04") { at -= 20; Put(drawing, "chat-said" + i, list + wide / 2, at + 8, into => DemoInk.Write(into, words, 10.5, Faint, -DemoInk.Wide(words, 10.5) / 2, 0)); at -= 6; continue; }
             // The room for words differs with the window; a chat keeps its size in a demonstration.
-            double limit = Math.Max(90, Math.Min(300, wide - 128)); var text = DemoInk.Words(words!, 12.5, DemoInk.Text, wide: limit, lines: 4); double tall = Math.Max(34, text.Height + 16), broad = text.WidthIncludingTrailingWhitespace + 22; at -= tall;
-            Put(drawing, "chat-said" + i, mine ? w - 16 : left + 16, at, into =>
+            double limit = Math.Max(90, Math.Min(320, wide - 96)); var text = DemoInk.Words(words, 12.5, mine ? Brushes.White : DemoInk.Text, wide: limit, lines: 4); double tall = Math.Max(32, text.Height + 14), broad = text.WidthIncludingTrailingWhitespace + 24; at -= tall;
+            // The other's words begin beside their picture, one's own end at the right.
+            Put(drawing, "chat-said" + i, mine ? w - 16 : list + 16, at, into =>
             {
-                double side = mine ? -1 : 1; Avatar(into, mine ? Loc.T("我", "Me") : Loc.T("妈", "M"), mine ? "#6C7BD0" : "#E08A6D", mine ? -34 : 0, 0, 34, 5);
-                var fill = mine ? UI.Brush("#95EC69") : DemoInk.Paper; double x = mine ? -44 - broad : 44; Box(into, fill, x, 0, broad, tall, 5); into.DrawGeometry(fill, null, DemoInk.Frozen(mine ? "M-45,12 L-39,17 L-45,22Z" : "M45,12 L39,17 L45,22Z")); into.DrawText(text, new Point(x + 11, (tall - text.Height) / 2));
+                if (!mine) Avatar(into, Loc.T("妈", "M"), "#E08A6D", 0, tall - 28, 28, 14);
+                double x = mine ? -broad : 36; Box(into, mine ? DemoTaskbar.ChatInk : Field, x, 0, broad, tall, Math.Min(14, tall / 2)); into.DrawText(text, new Point(x + 12, (tall - text.Height) / 2));
             });
-            at -= 12;
+            at -= 10;
         }
         drawing.Pop();
-        drawing.DrawLine(Hair, new Point(left, foot + .5), new Point(w, foot + .5));
-        Put(drawing, "chat-tools", left, foot + 19, into => Row(into, "\uE76E\uE8B7\uE8C6\uE8BD", 15, DemoInk.Quiet, 26, 0, 30));
-        Put(drawing, "chat-send", w - 74, h - 34, into => { Box(into, UI.Brush("#E9E9E9"), 0, 0, 58, 24, 4); string send = Loc.T("发送", "Send"); DemoInk.Write(into, send, 12, Green, 29 - DemoInk.Wide(send, 12) / 2, 12); });
-        Caption(drawing, w, Filled);
+        drawing.DrawLine(Hair, new Point(list, foot + .5), new Point(w, foot + .5));
+        // The field, with what is added to a message inside it and the button that sends it beside it.
+        Box(drawing, Field, list + 14, foot + 10, wide - 72, 32, 16);
+        Put(drawing, "chat-field", list + 14, foot + entry / 2, into => DemoInk.Glyph(into, "\uE76E", 15, DemoInk.Quiet, new Point(18, 0)));
+        if (wide >= 200) Put(drawing, "chat-attach", w - 58, foot + entry / 2, into => DemoInk.Glyph(into, "\uE723", 14, DemoInk.Quiet, new Point(-18, 0)));
+        Put(drawing, "chat-send", w - 30, foot + entry / 2, into => { into.DrawEllipse(DemoTaskbar.ChatInk, null, default, 16, 16); DemoInk.Glyph(into, "\uE724", 13, Brushes.White, default); });
     }
-    private static readonly Brush Green = UI.Brush("#07A858");
-    private static void Column(DrawingContext drawing, string glyphs, double size, double middle, double y, double step) { for (int i = 0; i < glyphs.Length; i++) DemoInk.Glyph(drawing, glyphs[i].ToString(), size, DemoInk.Quiet, new Point(middle, y + i * step)); }
 }

@@ -12,8 +12,9 @@ namespace ReadmeMedia;
 
 // The pictures the settings' demonstrations show on their small desktop (src/BrimDeck/Assets/Demos/zh and en, DemoPictures): the
 // collapsed island and the panel's pages, taken from the panel itself with the README's invented data and BrimDeck's own default
-// settings. Only what the island holds is taken: its surface, outline, light and motion are drawn by the demonstration, with the
-// panel's own code. Take them again after a change to these pages, once for each language:
+// settings. The applications in them are no real products and the same in both languages: the chat that sends the notices
+// (DemoFaces.Notices.cs) and the player of the music. Only what the island holds is taken: its surface, outline, light and motion
+// are drawn by the demonstration, with the panel's own code. Take them again after a change to these pages, once for each language:
 //   ReadmeMedia src/BrimDeck/Assets/Demos/zh zh-CN demo-faces
 //   ReadmeMedia src/BrimDeck/Assets/Demos/en en-US demo-faces
 // Each group of demonstrations takes its own (DemoFaces.<group>.cs) and lists them in faces-<group>.json; "demo-faces-<group>" takes
@@ -26,12 +27,18 @@ internal sealed partial class Renderer
     {
         Program.SetProperty(app, "Exiting", true); DemoOffline();
         await ReadmeData();
-        foreach (var (group, take) in new (string, Func<Task>)[] { ("common", DemoFacesCommon), ("island", DemoFacesIsland), ("content", DemoFacesContent), ("notices", DemoFacesNotices), ("window", DemoFacesWindow) })
+        // The README's song comes from a player its readers know; here the music page names none.
+        var readme = _track; _track = _track with { Source = Loc.T("音乐播放器", "Music player") };
+        try
         {
-            if (!scenes.Contains("demo-faces") && !scenes.Contains("demo-faces-" + group)) continue;
-            _faces.Clear(); await DemoFresh(); await take();
-            if (_faces.Count > 0) File.WriteAllText(Path.Combine(output, $"faces-{group}.json"), JsonSerializer.Serialize(_faces, new JsonSerializerOptions { WriteIndented = true }));
+            foreach (var (group, take) in new (string, Func<Task>)[] { ("common", DemoFacesCommon), ("island", DemoFacesIsland), ("content", DemoFacesContent), ("notices", DemoFacesNotices), ("window", DemoFacesWindow) })
+            {
+                if (!scenes.Contains("demo-faces") && !scenes.Contains("demo-faces-" + group)) continue;
+                _faces.Clear(); await DemoFresh(); await take();
+                if (_faces.Count > 0) File.WriteAllText(Path.Combine(output, $"faces-{group}.json"), JsonSerializer.Serialize(_faces, new JsonSerializerOptions { WriteIndented = true }));
+            }
         }
+        finally { _track = readme; }
     }
 
     // The weather page neither looks for this PC nor asks a source for its weather: these pictures ship with BrimDeck.
