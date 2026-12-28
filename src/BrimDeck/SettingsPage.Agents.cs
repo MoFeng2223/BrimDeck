@@ -52,8 +52,8 @@ public sealed partial class SettingsWindow
     }
 
     private static string AgentToolsHelp() => Loc.T(
-        "开启后，岛上显示工具的会话状态，并在每轮对话完成时发出通知。\n开启时，多数工具在设置文件中加入 Hooks，关闭时删除；豆包在你的账号中安装插件；Dola、Grok Bot、小米 MiMo 桌面版只读取本机记录，不修改工具。",
-        "Once a tool is on, the island shows its sessions and tells you when a turn finishes.\nMost tools get hooks in their settings file, taken out again when turned off. Doubao gets a plugin in your account. Dola, Grok Bot and the Xiaomi MiMo desktop app are only read from their records on this PC.")
+        "开启后，岛上显示工具的会话状态，并在每轮对话完成时发出通知。\n开启时，多数工具在设置文件中加入 Hooks，关闭时删除；豆包在你的账号中安装插件；Cline、Roo Code、Kilo Code、Continue、Dola、Grok Bot、小米 MiMo 桌面版只读取本机记录，不修改工具。",
+        "Once a tool is on, the island shows its sessions and tells you when a turn finishes.\nMost tools get hooks in their settings file, taken out again when turned off. Doubao gets a plugin in your account. Cline, Roo Code, Kilo Code, Continue, Dola, Grok Bot and the Xiaomi MiMo desktop app are only read from their records on this PC.")
         + "\n" + Loc.T("支持：", "Supported: ") + SupportedAgents() + Loc.T("。\n不支持：", ".\nNot supported: ") + UnsupportedAgents() + Loc.T("。", ".");
 
     // The guide, and the button that looks for the tools again; before the first lookup the button stands in the empty table.
