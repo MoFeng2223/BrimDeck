@@ -14,7 +14,7 @@ One Dark Pro, GitHub Dark, GitHub Light, Dracula Official and Night Owl are port
 
 ## Changing colors in settings
 
-A theme can be adjusted without writing a file. Under **Settings › Appearance › Theme › Custom theme**:
+A theme can be adjusted without writing a file. Under **Settings › Appearance › Theme › Edit current theme**:
 
 - **Main colors** (background, foreground and accent): changing one of them makes the colors that follow from it again. The background sets the surface and the pop-ups; the foreground sets the text, dividers and fills; the accent sets keyboard focus, chosen dates and the date range. When the background turns from dark to light (or the reverse) and the foreground would no longer read on it, the foreground changes too.
 - **One by one**: lists every color, the default app colors and the effects (rim width, shadow, scan lines). A translucent color keeps its opacity when a new color is picked.
@@ -122,7 +122,7 @@ Each value is inherited separately. Settings shows a warning for invalid values,
 | `pace` | Scales how long the mark takes | 0.6–1.6 |
 | `color` `secondary` | The mark and its second tone: a color key or `#RRGGBB` | |
 
-"Custom theme › One by one" lets you choose the day look's hover, press and keyboard focus styles. Save to apply the changes. Use the theme file to edit the strengths and the night or dusk settings.
+"Edit current theme › One by one" lets you choose the day look's hover, press and keyboard focus styles. Save to apply the changes. Use the theme file to edit the strengths and the night or dusk settings.
 
 ### Day, dusk and night looks (night, dusk, daylight)
 
@@ -155,7 +155,7 @@ A theme decides how the panel looks, never whether it can be read:
 1. Every color with a minimum is checked against the surface, each gradient stop, the lightest and darkest squares of a texture and the pop-up surface before it is used.
 2. A color below its minimum is lightened or darkened along its own hue, in whichever direction needs the smaller change, just far enough to pass. A color that passes is used as written. A translucent color that has to move comes back opaque, as it looked over the surface. When the backgrounds are both light and dark and no lightness passes them all, the lightness with the best worst case is used (never worse than the color as written), and the settings page marks it "Not fully reached".
 3. Colors chosen elsewhere, such as app colors, clock colors and the cover color, get the same treatment against the current surface, so a pale warning color or a lime clock stays clear on a light theme.
-4. When colors were adjusted, Settings › Appearance › Theme › Custom theme says how many, and "Show" lists each one. A theme file that cannot be used is listed under "Panel theme" with the reason (invalid JSON, an unknown color, a duplicate id, …) and cannot be chosen.
+4. When colors were adjusted, Settings › Appearance › Theme › Edit current theme says how many, and "Show" lists each one. A theme file that cannot be used is listed under "Panel theme" with the reason (invalid JSON, an unknown color, a duplicate id, …) and cannot be chosen.
 
 Every built-in theme passes these rules as written; `PanelThemeTests` checks each one.
 
@@ -167,7 +167,7 @@ The demo theme was made in these five steps.
 2. **Assign roles**: the surface (the largest area), three text levels, the accent, the semantic colors (warning, critical, error) and the decoration (rim, shadow, gradient, texture).
 3. **Surface and text first**: the surface sets every contrast; space the text levels at 7 : 4.5 : 3.
 4. **Then accents and app colors**: app colors must be told apart and reach 3:1 on the surface (warning and critical, which are also text, 4.5:1); warning and critical should read as yellow and red.
-5. **Check**: look at the collapsed and expanded panel, the notice and the pop-ups, and make sure "Custom theme" lists no adjusted colors, or that the adjustments are acceptable; otherwise go back to step 3.
+5. **Check**: look at the collapsed and expanded panel, the notice and the pop-ups, and make sure "Edit current theme" lists no adjusted colors, or that the adjustments are acceptable; otherwise go back to step 3.
 
 ## The newer themes
 

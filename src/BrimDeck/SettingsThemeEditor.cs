@@ -10,7 +10,7 @@ using BrimDeck.Core;
 
 namespace BrimDeck;
 
-// "外观 › 自定义主题": editing the current theme. The background, foreground and accent come first, and choosing one of them makes the
+// "外观 › 编辑当前主题": editing the current theme. The background, foreground and accent come first, and choosing one of them makes the
 // colors that follow from it (PanelThemes.Derive); below them every color, app color, effect and interaction style of the file, one
 // group at a time. A change takes effect only once saved: until then it is kept in memory (PanelTheme.Edit), and neither the panel nor
 // the theme cards show it. The bar at the bottom saves the changes, as a new theme or into the user's own theme in use, or gives them up.
@@ -66,7 +66,7 @@ public sealed partial class SettingsWindow
         values.AddRange(new[] { MotionStyleRow("hover", Loc.T("悬停", "Hover")), MotionStyleRow("press", Loc.T("按压", "Press")), MotionStyleRow("focus", Loc.T("键盘焦点", "Keyboard focus")) }.Select(row => In(motion, row)));
         return new()
         {
-            Id = "theme", Title = Loc.T("自定义主题", "Custom theme"), Section = "theme", Footer = ThemeSaveBar,
+            Id = "theme", Title = Loc.T("编辑当前主题", "Edit current theme"), Section = "theme", Footer = ThemeSaveBar,
             Sections =
             [
                 new()

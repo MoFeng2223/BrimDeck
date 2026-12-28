@@ -192,7 +192,7 @@ You can enter your own QWeather API key for more detailed weather data. See [Wea
 <img src="docs/en-US/images/themes.png" width="100%" alt="The same AI usage page in the Dark, Light, Island Holiday 2, Pixel Blocks and Cyberpunk: Edgerunners themes, and in an example custom theme">
 
 - Built-in themes include Dark, Light, One Dark Pro, GitHub Dark, GitHub Light, Dracula, Night Owl, Island Holiday, Pixel Blocks and Cyberpunk: Edgerunners; the Island Holiday themes change between a day and a night look by the local time.
-- Under Settings › Appearance › Theme › Custom theme, you can change the background, foreground, accent and other colors and save them as a custom theme, or write a theme file by following the [theme guide](docs/en-US/themes.md).
+- Under Settings › Appearance › Theme › Edit current theme, you can change the background, foreground, accent and other colors and save them as a custom theme, or write a theme file by following the [theme guide](docs/en-US/themes.md).
 - The interface font can be any font installed on the PC, and the panel's background transparency can be adjusted (Settings › Appearance).
 
 ### More settings

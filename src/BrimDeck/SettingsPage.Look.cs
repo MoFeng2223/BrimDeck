@@ -32,9 +32,9 @@ public sealed partial class SettingsWindow
                 Rows =
                 [
                     ThemeRow(), .. DaylightRows(),
-                    OpenRow("themeEdit", Loc.T("自定义主题", "Custom theme"), () => new(SettingsPage.Look, Sub: "theme"),
+                    OpenRow("themeEdit", Loc.T("编辑当前主题", "Edit current theme"), () => new(SettingsPage.Look, Sub: "theme"),
                             () => PanelTheme.DraftOf(ShownTheme().Theme.Id) is { Count: var count } ? Unsaved(count) : Loc.T("编辑", "Edit"))
-                        .Words([Loc.T("制作主题", "make a theme"), "编辑颜色", "高级设置", "撤销全部修改", "可读性调整", "edit colors", "advanced", "readability", .. TokenGroupNames()])
+                        .Words([Loc.T("制作主题", "make a theme"), "自定义主题", "custom theme", "编辑颜色", "高级设置", "撤销全部修改", "可读性调整", "edit colors", "advanced", "readability", .. TokenGroupNames()])
                 ]
             },
             new() { Id = "scale", Title = Loc.T("显示", "Display"), Rows = DisplayRows() },
@@ -97,7 +97,15 @@ public sealed partial class SettingsWindow
         return
         [
             ListRow("panelScale", Loc.T("面板缩放", "Panel scale"), [.. PanelScales.Choices.Select(percent => (percent, percent + "%"))], s => PanelScales.Fit(s.PanelScale), (s, v) => s.PanelScale = v)
-                .Words("缩放", "大小", "太小", "看不清", "scale", "zoom", "size"),
+                .Words("缩放", "大小", "太小", "看不清", "scale", "zoom", "size")
+                // The row of the layout that sizes the style in use alone, by the name it has there.
+                .Help(() =>
+                {
+                    bool line = S.Style == CompactStyle.Line, across = Across(S.Style);
+                    string size = line ? Loc.T("粗细", "Thickness") : across ? Loc.T("内容大小", "Content size") : Loc.T("高度", "Height");
+                    return Loc.T($"按比例缩放收起和展开后的整个面板。只调整收起时的大小，使用“{size}”；只调整展开后的大小，拖动面板两侧或底部的把手（需要开启“拖动展开的面板调整大小”）。",
+                        $"Scales the whole panel, collapsed and expanded. To change only the collapsed size, use {size}; to change only the expanded size, drag the handles at the panel's sides and bottom (with Resize the expanded panel by dragging turned on).");
+                }),
             font.PlainFonts().Words("换字体", "字体预览", "font preview").After(() => { if (S.SettingsFollowsFont) RebuildTheme(); })
                 .Note(Loc.T("用于收起和展开时的面板。", "For the panel, collapsed and expanded."))
                 .Help(Loc.T("立即生效。图标、等宽的脚本编辑器和时间样式的自带字体不受影响；电脑中没有所选字体时使用默认字体。",
@@ -106,8 +114,8 @@ public sealed partial class SettingsWindow
             SwitchRow("fontInSettings", Loc.T("设置窗口也使用此字体", "Use it in this window too"), s => s.SettingsFollowsFont, (s, v) => s.SettingsFollowsFont = v).Under().PlainFonts()
                 .Words("字体应用到设置窗口", "字体", "apply font to settings window").After(RebuildTheme),
             SwitchRow("pixelShift", Loc.T("像素位移", "Pixel shift"), s => s.PixelShift, (s, v) => s.PixelShift = v).Refresh(DeckRefresh.None).Words("OLED", "烧屏", "防烧屏", "残影", "屏幕保护", "OLED 防烧屏", "burn-in")
-                .Help(Loc.T("收起的面板每 2 分钟移动 1 个像素，降低 OLED 屏幕烧屏的风险。设置的位置不变，所有配置共用这个开关。",
-                    "Moves the collapsed panel by 1 pixel every 2 minutes to lower the risk of OLED burn-in. The place you set does not change, and every profile shares this switch."))
+                .Help(Loc.T("收起的面板每 2 分钟移动 1 个像素，降低 OLED 屏幕烧屏的风险。所有配置共用这个开关。",
+                    "Moves the collapsed panel by 1 pixel every 2 minutes to lower the risk of OLED burn-in. Every profile shares this switch."))
         ];
     }
 

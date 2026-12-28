@@ -47,7 +47,7 @@ public sealed partial class SettingsWindow
     // The others need none: their names say it.
     private static string? HotkeyHelp(HotkeyKind kind) => kind switch
     {
-        HotkeyKind.PinExpand => Loc.T("展开后，鼠标移开或点击其他位置都不会收起，再按一次才收起。", "Once expanded, the panel stays open when the pointer leaves or you click elsewhere; press again to collapse it."),
+        HotkeyKind.PinExpand => Loc.T("展开后一直保持打开，鼠标进入面板后再移开也不会收起，只能通过快捷键收起。", "Once expanded, the panel stays open even after the pointer has entered it and left; only a hotkey collapses it."),
         HotkeyKind.LineStyle => Loc.T("刘海或胶囊切换为指示条，再按一次切换回原来的样式。", "Turns the notch or capsule into the indicator; press again to turn it back."),
         HotkeyKind.Move => Loc.T("刘海和指示条沿屏幕边缘移动，胶囊可以上下左右移动。", "The notch and the indicator move along their screen edge, the capsule in any direction."),
         HotkeyKind.Resize => Loc.T("展开时调整当前页面的宽度和高度，收起时调整刘海、胶囊或指示条的长度。",
