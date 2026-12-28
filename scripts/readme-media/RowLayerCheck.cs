@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Media.Imaging;
 using BrimDeck;
 using BrimDeck.Core;
 
@@ -14,6 +15,10 @@ internal sealed partial class Renderer
     {
         _settings.Style = CompactStyle.Capsule;
         _settings.MusicText = CompactMusicText.None;
+        _settings.EqualizerAlways = true;
+        _settings.MusicCompactCover = true;
+        _settings.CapsuleSummary = false;
+        _settings.CapsuleOrder = [CompactPart.Equalizer, CompactPart.Clock];
         _deck.ApplySettings();
         _deck.SetExpanded(false, true);
         await Settle();
@@ -55,6 +60,45 @@ internal sealed partial class Renderer
         void Cover(bool covered) => Program.Call(_deck, "SetIslandCovered", [typeof(bool), typeof(bool), typeof(bool)], covered, false, true);
 
         await Until("the layer takes the bars", Drawn);
+        void Playback(MediaState state)
+        {
+            var track = _track with { State = state };
+            Program.Call(_deck, "ApplyMediaUpdate", [typeof(MediaTrack), typeof(IReadOnlyList<MediaTrack>), typeof(BitmapSource), typeof(bool)],
+                track, new[] { track, _other }, _cover, false);
+            _deck.UpdateLayout();
+        }
+        FrameworkElement Bars() => (FrameworkElement)Program.Field(_deck, "_compactEqualizer")!;
+        var original = Bars();
+        Playback(MediaState.Paused);
+        if (Bars() != original) throw new InvalidOperationException("Pausing replaced the always-visible bars.");
+        Playback(MediaState.Playing);
+        if (Bars() != original) throw new InvalidOperationException("Resuming replaced the always-visible bars.");
+
+        // Rebuilding is necessary if pausing hides the cover. When it returns, check before a later
+        // tick can correct the coordinates that the first OnRender offered to the layer.
+        _settings.MusicPausedHide = PausedMusicHide.Cover;
+        Drawn();
+        var heights = ((double[])Program.Field(original, "_levels")!).ToArray();
+        Playback(MediaState.Paused);
+        if (Bars() == original) throw new InvalidOperationException("The row did not respond to the cover being hidden.");
+        if (!heights.Any(h => h > 0) || !heights.SequenceEqual((double[])Program.Field(Bars(), "_levels")!))
+            throw new InvalidOperationException("Hiding the cover reset the displayed heights.");
+        await Until("paused bars", Drawn);
+        double pausedX = Bars().TranslatePoint(new Point(), _deck).X;
+        Playback(MediaState.Playing);
+        var resumed = Bars();
+        double x = resumed.TranslatePoint(new Point(), _deck).X;
+        if (x <= pausedX) throw new InvalidOperationException("The cover did not move the bars to the right.");
+        void CheckPosition()
+        {
+            if (Program.Field(resumed, "_piece") is { } piece && (bool)Program.GetProperty(piece, "On")!
+                && Number(piece, "X") != (int)Math.Floor(x + 1e-6))
+                throw new InvalidOperationException($"The layer placed the bars at {Number(piece, "X")} instead of {x}.");
+        }
+        CheckPosition();
+        await Until("resumed bars", Drawn);
+        CheckPosition();
+        Console.WriteLine("PASS: playback keeps unchanged bars and a returning cover places them correctly");
         if (Pixels() == 0) throw new InvalidOperationException("The layer shows no bars before the notice.");
         Cover(true);
         await Until("the layer is empty", () =>

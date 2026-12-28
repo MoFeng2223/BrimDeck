@@ -33,10 +33,9 @@ public partial class MainWindow
         var shape = Collapsed; _compactRendered = shape;
         double scale = CompactMusicLayout.SafeScale(shape.Scale), dpi = VisualTreeHelper.GetDpi(this).DpiScaleX;
         double column = SnapDown(ColumnWidth(shape), dpi), room = SnapDown(CompactContentWidth(shape), dpi);
-        bool media = Settings.ShowsMusic(EffectiveStyle) && _mediaTrack is { State: not MediaState.Stopped };
-        bool cover = media && !PausedHides(PausedMusicHide.Cover), hideText = PausedHides(PausedMusicHide.Text);
-        bool equalizer = CompactEqualizerShown;
-        string text = media && !hideText ? CompactMusicLine(_mediaTrack!) : "";
+        var (_, media, cover, showText, equalizer) = CompactPlaybackParts;
+        var previousEqualizer = _compactEqualizer; _compactEqualizer = null;
+        string text = showText ? CompactMusicLine(_mediaTrack!) : "";
         var apps = Settings.ShowsSummary(EffectiveStyle) ? Settings.EnabledApps : [];
         var clock = Settings.ShowsClock(EffectiveStyle) ? new ClockFace(Settings.ClockStyle, Settings.Clock24Hour, Settings.ClockSeconds, ClockFace.Palette(Settings, CoverColor, Look), DeckTime.Clock, scale, Look, ClockDate.Of(Settings)) { Dpi = dpi } : null;
         var transfer = TransferBadge(scale);
@@ -159,7 +158,7 @@ public partial class MainWindow
                     }
                     break;
                 case CompactPart.Equalizer when equalizer:
-                    _compactEqualizer = new MusicEqualizer { Bars = Settings.EqualizerBars, Width = layout.EqualizerSize, Height = layout.EqualizerHeight, BarWidth = layout.EqualizerBar, Color = EqualizerColor, OnRowLine = true };
+                    _compactEqualizer = CompactBars(layout, previousEqualizer);
                     Add(_compactEqualizer, layout.EqualizerHeight, CompactPart.Equalizer); break;
                 case CompactPart.Weather when weather is not null:
                 {

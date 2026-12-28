@@ -254,6 +254,9 @@ internal sealed unsafe class RowLayer
         Visual? visual = host, top = host, over = null;
         while (visual is not null)
         {
+            // A child's OnRender runs inside its parents' arrange. Their offsets may still be zero
+            // or from the previous layout. Leave this frame to WPF until the whole path is positioned.
+            if (visual is UIElement { IsArrangeValid: false }) return No(host, "arranging", visual);
             if (VisualTreeHelper.GetOpacity(visual) < .9995) return No(host, "opacity of", visual);
             if (VisualTreeHelper.GetEffect(visual) is not null || VisualTreeHelper.GetCacheMode(visual) is not null) return No(host, "effect or cache of", visual);
             if (VisualTreeHelper.GetOpacityMask(visual) is not null && !(visual is IRowLayerMask masked && masked.Clear(box))) return No(host, "mask of", visual);

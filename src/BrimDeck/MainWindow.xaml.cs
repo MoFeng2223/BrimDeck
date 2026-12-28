@@ -1103,7 +1103,7 @@ public partial class MainWindow : Window
             if (_columnReadings.Count > 0) _stripElapsed = _columnReadings[0].Elapsed;
             foreach (var reading in _columnReadings) reading.SetRunning(false, false);
             foreach (var pair in _columnQuotaCarousels) { _columnQuotaElapsed[pair.Key] = pair.Value.Elapsed; pair.Value.SetRunning(false, false); }
-            _compactEqualizer = null; _compactMarquee = null; _quotaCarousel = null; _stripCarousel = null; _compactClock = null; _compactStrip = null;
+            _compactMarquee = null; _quotaCarousel = null; _stripCarousel = null; _compactClock = null; _compactStrip = null;
             _columnCarousel = null; _columnReadings.Clear(); _columnQuotaCarousels.Clear(); _columnStrips.Clear();
             // A notch on a side edge stands its content in a column (MainWindow.CompactColumn.cs).
             if (CompactColumnMode) RenderCompactColumn(); else RenderCompactMusic();

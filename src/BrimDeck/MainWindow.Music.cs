@@ -250,11 +250,13 @@ public partial class MainWindow
         bool changedSong = _mediaTrack?.Id != track?.Id || _mediaTrack is not null && track is not null && !SameMediaSong(_mediaTrack, track);
         bool lyricsChanged = changedSong || _mediaTrack?.SongKey != track?.SongKey || _mediaTrack?.SongId != track?.SongId || _mediaTrack?.EmbeddedLyrics != track?.EmbeddedLyrics;
         var old = _mediaTrack;
+        bool stateChanged = old?.State != track?.State;
+        var previousParts = stateChanged ? CompactPlaybackParts : default;
         _mediaTrack = track; _mediaTracks = tracks;
         RefreshLyricLead();
         var now = DateTimeOffset.UtcNow;
         _kugouClock.Observe(track, changedSong, now);
-        if (changedSong || old?.State != track?.State) _nextKugouRead = default;
+        if (changedSong || stateChanged) _nextKugouRead = default;
         _seekPreview.Observe(track, now);
         _timelineHold.Observe(track, now); ScheduleTimelineHoldEnd(now);
         bool coverChanged = _mediaCover != cover;
@@ -277,7 +279,8 @@ public partial class MainWindow
         // whose title has not come yet keeps the gate armed until it does.
         if (_mediaTrack is { Title.Length: > 0 } && _trackNotice.Observe(_mediaTrack, now)) _app.Notices.TryTrack(this);
         if (lyricsChanged) UpdateLyrics();
-        if (changedSong || lyricsChanged || coverChanged || old?.State != _mediaTrack?.State || old?.HasTimeline != _mediaTrack?.HasTimeline) RenderCompact();
+        // A pause usually changes only the clocks. Keep the live bars and marquee when their slots stay.
+        if (lyricsChanged || coverChanged || (stateChanged && previousParts != CompactPlaybackParts) || old?.HasTimeline != _mediaTrack?.HasTimeline) RenderCompact();
         if (IsMusicPage) RenderMusic();
         else if (changedSong || coverChanged) SyncMusicWash();
         // Native lyric events must update compact text even while playback is paused.
@@ -323,8 +326,17 @@ public partial class MainWindow
     // The expanded page and the compact text choose lyrics independently; either one is enough to look them up.
     private bool CompactLyrics => Settings.ShowsCompactLyrics;
     private bool NeedsLyrics => Settings.ShowsLyrics;
-    // While the song is paused the collapsed title or lyric, the cover, or both give way (DeckSettings.MusicPausedHide); the state
-    // change builds the row again.
+    // A stopped track also loses its cover accent, including on the clock.
+    private (bool Active, bool Media, bool Cover, bool Text, bool Bars) CompactPlaybackParts
+    {
+        get
+        {
+            bool active = _mediaTrack is { State: not MediaState.Stopped };
+            bool music = active && Settings.ShowsMusic(EffectiveStyle);
+            return (active, music, music && (Settings.MusicCompactCover || CompactColumnMode) && !PausedHides(PausedMusicHide.Cover),
+                music && CompactTextMode != CompactMusicText.None && !PausedHides(PausedMusicHide.Text), CompactEqualizerShown);
+        }
+    }
     private bool PausedHides(PausedMusicHide part) => _mediaTrack?.State == MediaState.Paused && (Settings.MusicPausedHide == part || Settings.MusicPausedHide == PausedMusicHide.Both);
     private string LyricsKey(MediaTrack? track) => NeedsLyrics && track is not null
         ? string.Join("\n", track.Id, track.SongKey, track.SongId, track.EmbeddedLyrics) : "";
@@ -2321,11 +2333,8 @@ public partial class MainWindow
             ? noticesWidth : Math.Min(noticesWidth, AttentionLeast(scale, dpi));
         if (retained is not null && sameShape && !_contentResize && notices is not null && ReplaceAttention(notices, noticesLeast, scale, dpi))
             return;
-        bool media = Settings.ShowsMusic(EffectiveStyle) && _mediaTrack is { State: not MediaState.Stopped };
-        bool showCover = Settings.MusicCompactCover && !PausedHides(PausedMusicHide.Cover), hideText = PausedHides(PausedMusicHide.Text);
-        bool equalizer = CompactEqualizerShown;
-        string text = media && !hideText ? CompactMusicLine(_mediaTrack!) : "";
-        bool steadyText = media && !hideText && CompactTextMode != CompactMusicText.None;
+        var (_, media, showCover, steadyText, equalizer) = CompactPlaybackParts;
+        string text = steadyText ? CompactMusicLine(_mediaTrack!) : "";
         var apps = Settings.ShowsSummary(EffectiveStyle) ? Settings.EnabledApps : [];
         var previousClock = _compactClock;
         var previousTransfer = _compactTransfer;
@@ -2334,12 +2343,12 @@ public partial class MainWindow
         var previousQuotaCarousel = _quotaCarousel;
         var previousStripCarousel = _stripCarousel;
         var previousMarquee = _compactMarquee;
-        var previousEqualizer = _compactEqualizer;
+        var previousEqualizer = _compactEqualizer; _compactEqualizer = null;
         if (retained is not null)
         {
             if (_quotaCarousel is not null) _quotaElapsed = _quotaCarousel.Elapsed;
             if (_stripCarousel is not null) _stripElapsed = _stripCarousel.Elapsed;
-            _compactClock = null; _compactStrip = null; _compactMarquee = null; _compactEqualizer = null;
+            _compactClock = null; _compactStrip = null; _compactMarquee = null;
             _quotaCarousel = null; _stripCarousel = null;
         }
         // The clock keeps its own width; shown alone, it is centred.
@@ -2554,7 +2563,7 @@ public partial class MainWindow
                     var cover = MusicVisuals.Cover(_mediaCover, layout.CoverSize, layout.CoverRadius, look: Look, compact: true); AutomationProperties.SetName(cover, TrackCaption(_mediaTrack!));
                     element = CompactRegion(cover, room, layout.CoverSize, layout.CoverSize, row, RegionAnchor.Left, dpi); break;
                 case CompactPart.Equalizer:
-                    _compactEqualizer = new MusicEqualizer { Bars = Settings.EqualizerBars, Width = layout.EqualizerSize, Height = layout.EqualizerHeight, BarWidth = layout.EqualizerBar, Color = EqualizerColor, OnRowLine = true };
+                    _compactEqualizer = CompactBars(layout, previousEqualizer);
                     element = CompactRegion(_compactEqualizer, room, layout.EqualizerSize, layout.EqualizerHeight, row, RegionAnchor.Left, dpi); break;
                 case CompactPart.Clock:
                     element = CompactRegion(clock!, room, clock!.ReservedWidth, clock.Height, row, RegionAnchor.Left, dpi); _compactClock = clock; break;
@@ -2761,6 +2770,13 @@ public partial class MainWindow
     }
     // The collapsed bars: while a song is playing, or at all times when chosen (EqualizerAlways — then system sound while idle).
     private bool CompactEqualizerShown => Settings.ShowsEqualizer(EffectiveStyle) && (Settings.EqualizerAlways || MusicAudioActive);
+    // Even when a cover or title disappears, the bars that remain start at the last displayed heights.
+    private MusicEqualizer CompactBars(CompactMusicLayout layout, MusicEqualizer? previous)
+    {
+        var bars = new MusicEqualizer { Bars = Settings.EqualizerBars, Width = layout.EqualizerSize, Height = layout.EqualizerHeight, BarWidth = layout.EqualizerBar, Color = EqualizerColor, OnRowLine = true };
+        if (previous is not null && previous.Bars == bars.Bars && Animates && !_expanded) bars.ContinueFrom(previous);
+        return bars;
+    }
     // While bars move, the music ticks on the row clock (RowFrames), in the frames the scrolling text and the agents' spinners
     // take: the bars' own 33 ms timer added compositions of the layered window between theirs. They move as often as the memory
     // mode sets, collapsed (MemoryPlan.RowBarsFrames: 15, 15, 30) and on the open page (PageBarsFrames: 15, 30, 60).
