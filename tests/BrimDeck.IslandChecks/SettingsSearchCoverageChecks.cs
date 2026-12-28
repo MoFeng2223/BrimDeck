@@ -12,7 +12,7 @@ internal static partial class SettingsSwitchChecks
 {
     // Rows the search leaves out, each for a reason: a table's head, rows that only keep a value, and rows that open a page found
     // under the same name.
-    private static readonly string[] s_notSearched = ["lvHead", "nListFold", "nListShare", "clipCats", "fileCats", "phrases"];
+    private static readonly string[] s_notSearched = ["lvHead", "nListFold", "nListShare"];
 
     private static void CheckSearchCoverage(App app, SettingsWindow window)
     {

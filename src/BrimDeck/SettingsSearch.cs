@@ -518,6 +518,16 @@ public sealed partial class SettingsWindow
         foreach (var more in _alsoFound) foreach (var thing in more()) yield return thing;
         var subs = new Dictionary<(SettingsPage, string), (string Title, int Order, int Nth)>(); var made = _pages.Values.Where(page => page.SubsOpen).ToDictionary(page => page.Id, page => DescribeMade(page, again: false));
         var sections = _rows.Values.Where(row => row.Sub is not null).DistinctBy(row => (row.Page, row.Sub)).ToDictionary(row => (row.Page, row.Sub!), row => row.Section);
+        // A page below is one result with the row that does nothing but open it and with a row on it that has its name: the page,
+        // found by their words and explanations too, and said to be as the row that opens it is. joined: the rows found so.
+        var openers = new Dictionary<(SettingsPage, string), RowSpec>(); var joined = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var row in _rows.Values.Where(row => row.Opens is not null && row.Title.Length > 0).ToList())
+        {
+            SettingsPlace leads;
+            try { leads = row.Opens!(); } catch (Exception error) when (error is not OutOfMemoryException) { continue; }
+            if (leads.Sub is { } opened) openers.TryAdd((leads.Page, opened), row);
+        }
+        var inside = _rows.Values.Where(row => row.Sub is not null && row.Searched && row.Title.Length > 0).ToLookup(row => (row.Page, row.Sub!));
         foreach (var page in _pages.Values)
         {
             yield return new(page.Title, page.Id, FoundKind.Page, "", () => Go(new(page.Id)))
@@ -531,7 +541,18 @@ public sealed partial class SettingsWindow
             {
                 subs[(page.Id, id)] = (title, subs.Count, 0);
                 if (page.SubsListed && own.ContainsKey(id)) continue;
-                yield return new(title, page.Id, FoundKind.Below, Above(id), () => Go(new(page.Id, Sub: id))) { Id = id, Icon = () => page.SubIcon?.Invoke(id) };
+                var opener = openers.GetValueOrDefault((page.Id, id)); List<RowSpec> with = [.. inside[(page.Id, id)].Where(row => NameOf(row) == title)];
+                if (opener is not null) with.Insert(0, opener);
+                foreach (var row in with) joined.Add(row.Id);
+                // It stands where the row that opens it does.
+                string from = opener is not null && opener.Page == page.Id ? page.Sections.FirstOrDefault(section => section.Id == opener.Section)?.Title ?? Above(id) : Above(id);
+                yield return new(title, page.Id, FoundKind.Below, from, () => Go(new(page.Id, Sub: id)))
+                {
+                    Id = id, Icon = () => page.SubIcon?.Invoke(id), State = opener is null ? null : StateOf(opener),
+                    Words = [.. with.SelectMany(row => NameOf(row) == title ? row.WordList : row.WordList.Prepend(NameOf(row)))], Earlier = [.. with.SelectMany(row => EarlierNames(row.Id))],
+                    Choices = [.. with.SelectMany(ChoicesOf)], Buttons = [.. with.SelectMany(row => row.ButtonWords)],
+                    Help = with.Count == 0 ? null : () => string.Join('\n', with.Select(row => row.HelpText?.Invoke() + "\n" + row.NoteText))
+                };
             }
             // The sections of the pages below that are always there. Those of one name on several of them (every player's) are one result.
             foreach (var sub in page.Subs)
@@ -552,13 +573,18 @@ public sealed partial class SettingsWindow
             // A row that cannot say now whether it is shown or what it lists (what it asks is not running) is left out, and the
             // search goes on with the others.
             List<Findable> found;
-            try { found = [.. FoundOf(row, subs)]; }
+            try { found = [.. FoundOf(row, subs, joined.Contains(row.Id))]; }
             catch (Exception error) when (error is not OutOfMemoryException) { Debug.WriteLine($"Search left out {row.Id}: {error.Message}"); continue; }
             foreach (var thing in found) yield return thing;
         }
     }
-    // A row as the search finds it, after what it lists that the user added.
-    private IEnumerable<Findable> FoundOf(RowSpec row, Dictionary<(SettingsPage, string), (string Title, int Order, int Nth)> subs)
+    private static string NameOf(RowSpec row) => row.SearchTitle ?? row.TitleNow?.Invoke() ?? row.Title;
+    // What keeps a row from being used or seen, as the result says it.
+    private Func<string?> StateOf(RowSpec row) => () => (HiddenNow(row) ? row.ShownNeed : Blocked(row)) is { } need ? ReasonOf(First(need)).Text : null;
+    private bool HiddenNow(RowSpec row) => row.Shown?.Invoke(S) == false && row.ShownNeed is { } need && !need.Met(S);
+    // A row as the search finds it, after what it lists that the user added. asPage: it is found as the page below it opens or
+    // is named as, and only what it lists is found here.
+    private IEnumerable<Findable> FoundOf(RowSpec row, Dictionary<(SettingsPage, string), (string Title, int Order, int Nth)> subs, bool asPage)
     {
         string? sub = null; int order = 0, nth = 0;
         if (row.Sub is { } below) { if (!subs.TryGetValue((row.Page, below), out var its)) yield break; (sub, order, nth) = its; }
@@ -568,10 +594,9 @@ public sealed partial class SettingsWindow
         var page = _pages[row.Page]; var feature = FeatureSwitches.GetValueOrDefault(row.Id);
         string above = page.Sections.FirstOrDefault(one => one.Id == row.Section)?.Title ?? ""; string kind = row.Of is { } of && of != above && of != sub ? of : "";
         string place = feature is not null ? page.Title : string.Join(" › ", new[] { above, sub, kind }.Where(part => !string.IsNullOrEmpty(part)));
-        string title = row.SearchTitle ?? row.TitleNow?.Invoke() ?? row.Title; bool found = row.Searched && row.Title.Length > 0;
-        Func<string?> state = () => (Hidden() ? row.ShownNeed : Blocked(row)) is { } need ? ReasonOf(First(need)).Text : null;
-        if (row.HeldNow is not null) foreach (var held in HeldOf(row, found && place.Length > 0 ? place + " › " + title : found ? title : place, state)) yield return held;
-        if (!found) yield break;
+        string title = NameOf(row); bool found = row.Searched && row.Title.Length > 0; var state = StateOf(row);
+        if (row.HeldNow is not null) foreach (var held in HeldOf(row, !found || title == sub ? place : place.Length > 0 ? place + " › " + title : title, state)) yield return held;
+        if (!found || asPage) yield break;
         // A row of a page below, or of one of several things a page lists in one section (a moment), is that thing's.
         string? owner = sub ?? (kind.Length > 0 ? kind : null);
         yield return new(title, feature?.Settings ?? row.Page, FoundKind.Row, place, () => Go(new(row.Page, Row: row.Id)))
@@ -580,9 +605,8 @@ public sealed partial class SettingsWindow
             Help = () => row.HelpText?.Invoke() + "\n" + row.NoteText, More = feature is null ? 0 : 2,
             Of = feature is null ? owner : null, OfId = row.Sub, Above = above, Under = sub is null ? "" : kind, OfIcon = row.Sub is null ? null : () => page.SubIcon?.Invoke(row.Sub), Order = order, Nth = nth,
             State = state,
-            Switch = row.IsSwitch && !row.IsSwitchedThere ? new(row.Title, () => Hidden() || Blocked(row) is not null ? null : ValueOf(row) is true, on => { if (!on || row.Ask?.Invoke() != false) Choose(row, on); }) : null
+            Switch = row.IsSwitch && !row.IsSwitchedThere ? new(row.Title, () => HiddenNow(row) || Blocked(row) is not null ? null : ValueOf(row) is true, on => { if (!on || row.Ask?.Invoke() != false) Choose(row, on); }) : null
         };
-        bool Hidden() => row.Shown?.Invoke(S) == false && row.ShownNeed is { } need && !need.Met(S);
     }
     // The feature whose switch a row is, by the row's id; of two features with one row, the first.
     private static readonly Dictionary<string, Features.Feature> FeatureSwitches = SwitchesOfFeatures();

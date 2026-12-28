@@ -100,9 +100,9 @@ public sealed partial class SettingsWindow
                             .Help(Loc.T("在岛上短暂显示内容摘要，不进入通知记录。", "Briefly shows a summary on the island; not kept in the notice history.")),
                         Clips(SwitchRow("clipOnly", Loc.T("单击只复制，不粘贴", "Click copies only"), s => s.ClipboardClickCopyOnly, (s, v) => s.ClipboardClickCopyOnly = v)).Refresh(DeckRefresh.None).Words("自动粘贴", "paste")
                             .Help(Loc.T("关闭时，单击一条记录会直接粘贴到当前窗口。开启后，右键菜单仍可粘贴。", "Off, clicking an entry pastes it into the current window. On, its right-click menu can still paste.")),
-                        OpenRow("clipCats", Loc.T("分类", "Categories"), () => new(SettingsPage.Shelf, Sub: ClipCategoriesPage), () => Categories(ShelfSide.Clipboard)).Free().Kind(Loc.T("剪贴板", "Clipboard")).NotSearched(),
+                        OpenRow("clipCats", Loc.T("分类", "Categories"), () => new(SettingsPage.Shelf, Sub: ClipCategoriesPage), () => Categories(ShelfSide.Clipboard)).Free().Kind(Loc.T("剪贴板", "Clipboard")),
                         OpenRow("phrases", Loc.T("常用内容", "Favorites"), () => new(SettingsPage.Shelf, Sub: PhrasesPage),
-                            () => FavoriteClips().Count() is var n and > 0 ? Loc.T($"{n} 条", n == 1 ? "1 entry" : $"{n} entries") : Loc.T("还没有内容", "None yet")).Free().NotSearched()
+                            () => FavoriteClips().Count() is var n and > 0 ? Loc.T($"{n} 条", n == 1 ? "1 entry" : $"{n} entries") : Loc.T("还没有内容", "None yet")).Free()
                     ]
                 },
                 new()
@@ -120,7 +120,7 @@ public sealed partial class SettingsWindow
                             .Refresh(DeckRefresh.None).Words("移动到不支持移动的目标后，从中转站移除", "copy-only target")
                             .Help(Loc.T("聊天软件和浏览器不支持移动，拖到这些地方时一律按复制处理，原文件留在原处。", "Chat apps and browsers cannot take a move: files dragged there are always copied, and the originals stay.")),
                         Files(SwitchRow("fileExt", Loc.T("显示文件扩展名", "Show file extensions"), s => s.ShelfFileExtensions, (s, v) => s.ShelfFileExtensions = v)),
-                        OpenRow("fileCats", Loc.T("分类", "Categories"), () => new(SettingsPage.Shelf, Sub: FileCategoriesPage), () => Categories(ShelfSide.Files)).Free().NotSearched()
+                        OpenRow("fileCats", Loc.T("分类", "Categories"), () => new(SettingsPage.Shelf, Sub: FileCategoriesPage), () => Categories(ShelfSide.Files)).Free()
                     ]
                 },
                 SyncSection(),

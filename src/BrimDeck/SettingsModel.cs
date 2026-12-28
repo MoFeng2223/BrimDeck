@@ -238,6 +238,9 @@ internal sealed class RowSpec(string id, string title)
     public string? Sub { get; set; }
     // On a page below: whether the section it stands in is shown (SectionSpec.Shown). While it is not, the row is not on the page.
     public Func<DeckSettings, bool>? SectionShown { get; set; }
+    // Where a row leads that does nothing but open another place (OpenRow). Where that is a page below, the search finds the two
+    // as one: the page, by the row's words as well.
+    public Func<SettingsPlace>? Opens { get; init; }
     // The section's title inside a page below, and what tells rows of the same name apart in search and in lists of changes.
     public string? Of { get => _ofNow?.Invoke() ?? _of; set => _of = value; }
     private string? _of;

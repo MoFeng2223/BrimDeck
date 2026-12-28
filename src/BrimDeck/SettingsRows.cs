@@ -674,6 +674,7 @@ public sealed partial class SettingsWindow
     // Leads to a page below or to another row. The whole row takes the click.
     private RowSpec OpenRow(string id, string title, Func<SettingsPlace> place, Func<string>? text = null) => new(id, title)
     {
+        Opens = place,
         Control = _ =>
         {
             var words = TextLine("", 12.5, TextSecondary); words.VerticalAlignment = VerticalAlignment.Center; words.TextTrimming = TextTrimming.CharacterEllipsis; words.MaxWidth = 320;
