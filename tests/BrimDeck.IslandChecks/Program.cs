@@ -224,7 +224,7 @@ internal static class Checks
         Set(app, "Settings", settings);
         var deck = (MainWindow)RuntimeHelpers.GetUninitializedObject(typeof(MainWindow));
         void SetField(string name, object? value) => typeof(MainWindow).GetField(name, instance)!.SetValue(deck, value);
-        SetField("_app", app); SetField("_scale", 1d); SetField("_peek", new IndicatorPeek());
+        SetField("_app", app); SetField("_scale", 1d); SetField("_peek", new IndicatorPeek()); SetField("_dodge", new PointerDodge());
         SetField("_host", RuntimeHelpers.GetUninitializedObject(typeof(WindowsHost)));
         var layOut = typeof(MainWindow).GetMethod("UpdateCollapsedGeometry", instance, [typeof(System.Windows.Rect), typeof(System.Windows.Rect), typeof(double)])!;
         var area = typeof(MainWindow).GetMethod("OccupiedArea", instance)!;

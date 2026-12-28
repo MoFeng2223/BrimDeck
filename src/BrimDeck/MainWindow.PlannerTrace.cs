@@ -91,7 +91,7 @@ public partial class MainWindow
         var s = Settings;
         string text = $"always on top {s.AlwaysOnTop}, force on top {s.ForceTopmost}, window capture {s.WindowCapture}, click-through {s.ClickThrough} " +
             $"(by a rule {s.ClickThroughByRule}, open panel takes clicks {s.ClickThroughPanel}, keyboard by shortcut {s.ClickThroughKeyboard}), click to open {s.ClickToExpand}, " +
-            $"rules: maximized {s.Maximized}, borderless {s.Borderless}, occupied {s.Occupied}; displays {GetSystemMetrics(80)}";
+            $"rules: maximized {s.Maximized}, borderless {s.Borderless}, occupied {s.Occupied}, pointer {s.PointerOver}; displays {GetSystemMetrics(80)}";
         if (text == _tracedSettings) return;
         _tracedSettings = text;
         PlannerTrace.Note($"settings of panel 0x{new WindowInteropHelper(this).Handle.ToInt64():x}: {text}");

@@ -100,6 +100,8 @@ public partial class MainWindow
     // the island is hidden already (MainWindow.Move.cs).
     private (ScreenEdge Edge, bool OverTaskbar)? _framedDock;
     private bool _edgeClearing, _edgeCleared, _edgeArriving;
+    // What waits for the surface to be on its new edge, run once (KeepOwnStyle).
+    private Action? _edgeArrived;
     private bool ClearBeforeMoving(bool animatePage)
     {
         if (_edgeClearing) return true;
@@ -114,7 +116,8 @@ public partial class MainWindow
         {
             _edgeClearing = false; _edgeCleared = true;
             ApplySettings(animatePage);
-        }, () => _edgeClearing = false);
+            if (_edgeArrived is { } arrived) { _edgeArrived = null; Dispatcher.BeginInvoke(DispatcherPriority.Background, arrived); }
+        }, () => { _edgeClearing = false; _edgeArrived = null; });
         return true;
     }
 

@@ -21,7 +21,8 @@ public partial class MainWindow
 
     // The resting style stays independent of a temporary notice and the pointer's preview.
     private CompactStyle RestStyle => _preview ? _previewStyle ?? Settings.Style
-        : Settings.Behavior(_context, _host.App.Name, _host.App.Path, _host.BackgroundKind) == WindowBehavior.Line ? CompactStyle.Line : Settings.Style;
+        : Settings.Behavior(_context, _host.App.Name, _host.App.Path, _host.BackgroundKind) == WindowBehavior.Line
+            || _dodge.Active ? CompactStyle.Line : Settings.Style;
     // The style the line shown opens into; null when it opens the panel.
     private CompactStyle? LineIsland => _preview || RestStyle != CompactStyle.Line ? null
         : Settings.LineOpens switch { IndicatorOpens.Capsule => CompactStyle.Capsule, IndicatorOpens.Notch => CompactStyle.Notch, _ => null };
@@ -68,6 +69,9 @@ public partial class MainWindow
     private bool BeginPeekFromHotkey(bool pinned)
     {
         if (!LineOpensIsland || _expanded || IsSuppressed || !IsVisible || _poweringOff) return false;
+        // The indicator stands for the notch or the capsule only while the pointer is there: the hotkey opens the panel from it as
+        // it does from them (MainWindow.PointerDodge.cs).
+        if (Dodging) return false;
         if (NoticePeeking || NoticeCovering || BootHoldsPointer || _moveArmed || Lifting || Resizing) return false;
         if (!_peek.Begin(pinned ? PeekHold.Pinned : PeekHold.Key)) return false;
         _hover.Stop(); _leave.Stop();
@@ -81,6 +85,7 @@ public partial class MainWindow
     private void EndPeek(bool left = false)
     {
         if (!(left ? _peek.Leave() : _peek.End())) return;
+        DodgeAfterPeek();
         _hover.Stop(); _leave.Stop();
         ApplySettings(true);
     }

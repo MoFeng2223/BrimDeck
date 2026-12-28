@@ -639,7 +639,7 @@ internal sealed partial class IslandNotice : Window
 
     private void PointerEntered()
     {
-        if (_item is null || _leaving || _held) return;
+        if (_item is null || _leaving || _held || _deck.NoticeIgnoresPointer) return;
         Hold();
         RestHover(entered: true);
     }
@@ -650,7 +650,7 @@ internal sealed partial class IslandNotice : Window
         // With the panel set to open on a click (ClickToExpand), resting on the notice does not open it either; nor, with
         // NoticeHoverStays, resting on a notice that shows its buttons. An agent's approval or question shows its buttons
         // however the panel opens; resting on it opens the panel only after a delay long enough to reach them.
-        if (_item is null || _leaving) return;
+        if (_item is null || _leaving || _deck.NoticeIgnoresPointer) return;
         var panel = _deck.PanelSettings;
         if (panel.ClickToExpand) return;
         if (_item.Kind == AttentionKind.Notice && NoticeActions.HoverStays(Settings.NoticeHoverStays, Form, _part is not null)) return;

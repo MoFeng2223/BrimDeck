@@ -92,7 +92,7 @@ public partial class MainWindow
     private bool PanelResizable => _expanded && !_preview && IsVisible && !IsSuppressed && !_poweringOff;
     // The open panel's grips, its sides and bottom and the handle above the clock, unless the settings turn them off ("面板把手").
     private bool PanelGrips => PanelResizable && Settings.PanelHandles;
-    private bool CompactResizable => !_expanded && !_preview && IsVisible && !IsSuppressed && !_poweringOff && !IslandFromLine;
+    private bool CompactResizable => !_expanded && !_preview && IsVisible && !IsSuppressed && !_poweringOff && !IslandFromLine && !Dodging;
 
     // The island's box in the window's coordinates, where the grip layer draws.
     private DipRect IslandBox()
@@ -481,6 +481,7 @@ public partial class MainWindow
     internal void ResizeFromKeyboard(KeyboardResize.Direction direction)
     {
         bool compact = !_expanded;
+        if (compact && (IslandFromLine || !KeepOwnStyle(() => { if (!_expanded) ResizeFromKeyboard(direction); }))) return;
         // A collapsed surface on a side edge runs down the screen: Up and Down change its length there (MainWindow.Edge.cs).
         bool horizontal = KeyboardResize.Horizontal(direction) != (compact && _frame.Across);
         if (Dragging || (compact ? !CompactResizable || !horizontal : !PanelResizable)) return;

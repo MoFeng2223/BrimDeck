@@ -544,6 +544,11 @@ public sealed partial class SettingsWindow
             var (card, add, settle) = StartCard(); card.Visibility = Visibility.Collapsed; panel.Children.Add(card);
             foreach (var row in section.Rows)
             {
+                if (row.StartsCard)
+                {
+                    _live.Add(settle);
+                    (card, add, settle) = StartCard(); card.Visibility = Visibility.Collapsed; card.Margin = new Thickness(0, 12, 0, 0); panel.Children.Add(card);
+                }
                 from = _live.Count; add(row); Update(_live, from); settle();
                 yield return true;
             }

@@ -275,6 +275,9 @@ internal sealed class RowSpec(string id, string title)
     public RowSpec Options(Func<IEnumerable<string>>? names) { OptionsNow = names; return this; }
     public RowSpec Holds(Func<IEnumerable<Held>> held) { HeldNow = held; return this; }
     public RowSpec Buttons(params string[] words) { ButtonWords = [.. ButtonWords, .. words]; return this; }
+    // On a card of its own below the rows before it, in the same section: what those say of one another does not include it.
+    public bool StartsCard { get; private set; }
+    public RowSpec OnNewCard() { StartsCard = true; return this; }
     public RowSpec Under() { IsUnder = true; return this; }
     public RowSpec Free() { IsFree = true; return this; }
     public RowSpec Bare() { IsBare = true; return this; }

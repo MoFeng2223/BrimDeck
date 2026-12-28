@@ -927,6 +927,9 @@ public sealed class DeckSettings
     // Whether a window behind the foreground one counts too: maximized or borderless across the panel's monitor, it calls for
     // the same rule as if it were in front. Off, only the foreground window is read, as before the background was looked at.
     public bool BackgroundWindows { get; set; } = true;
+    // The pointer comes onto the collapsed notch or capsule: Normal leaves it as it is, Line turns it into the indicator until the
+    // pointer has left its place (PointerDodge). It has no other choices, and the rules above come first.
+    public WindowBehavior PointerOver { get; set; } = WindowBehavior.Normal;
     // Applications with rules of their own, which come before the ones above. Empty by default: every app follows those.
     public List<FullscreenRule> FullscreenRules { get; set; } = [];
     // Read only to carry the exceptions of a file saved before app rules existed; Normalize moves them across and the
@@ -1370,7 +1373,7 @@ public sealed class DeckSettings
     [JsonIgnore] public bool ShowsCompactLyrics => MusicText == CompactMusicText.Lyrics && (ShowsMusic(Style) || IslandFromIndicator is { } island && ShowsMusic(island));
     // Whether the indicator may show: the chosen style, or a window rule, global or an app's, that turns the panel into it.
     [JsonIgnore] public bool IndicatorMayShow => Style == CompactStyle.Line || Maximized == WindowBehavior.Line || Borderless == WindowBehavior.Line
-        || Occupied == WindowBehavior.Line
+        || Occupied == WindowBehavior.Line || PointerOver == WindowBehavior.Line
         || FullscreenRules.Any(rule => rule.Maximized == WindowBehavior.Line || rule.Borderless == WindowBehavior.Line || rule.Occupied == WindowBehavior.Line);
     // Whether any window over the collapsed panel makes it give way: by the global rule, or by an app's own. Without one, the windows are not looked at.
     [JsonIgnore] public bool OverlapMatters => Occupied != WindowBehavior.Normal || FullscreenRules.Any(rule => rule.Occupied is { } own && own != WindowBehavior.Normal);
@@ -1663,6 +1666,7 @@ public sealed class DeckSettings
         if (!Enum.IsDefined(Maximized)) Maximized = WindowBehavior.Line;
         if (!Enum.IsDefined(Borderless)) Borderless = WindowBehavior.Hide;
         if (!Enum.IsDefined(Occupied)) Occupied = WindowBehavior.Line;
+        if (PointerOver != WindowBehavior.Line) PointerOver = WindowBehavior.Normal;
         if (!Enum.IsDefined(Display)) Display = DisplayPlacement.Primary;
         // A file saved before MouseWheel had the page switch turned off as MouseWheelPages = false.
         if (MouseWheelPages is false) MouseWheel = MouseWheelAction.None;

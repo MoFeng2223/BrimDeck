@@ -58,11 +58,13 @@ public partial class MainWindow
     private bool IslandShown => NoticeDisplayAvailable && IsVisible && !IsSuppressed;
     internal bool CanShowNotices => IslandShown || NoticeDisplayAvailable && HiddenByRules && PopupForState is not null;
     internal bool CanPresentNotice(NoticeLevel level) => CanShowNotices
-        && (IslandFromLine || PopupForState is null || NoticeBreakthrough.Allows(Settings, level));
+        && (IslandFromLine || PopupForState is null || Dodging || NoticeBreakthrough.Allows(Settings, level));
 
-    // Choose by the underlying state, even when a previous notice is still visible.
+    // Choose by the underlying state, even when a previous notice is still visible. The settings for notices at the indicator say
+    // which shape one takes there; those that keep notices from showing are for an indicator that stays, not for the one the pointer
+    // brings for a moment (MainWindow.PointerDodge.cs).
     private CompactStyle? PopupForState => !_preview && (HiddenByRules || RestStyle == CompactStyle.Line)
-        ? NoticeBreakthrough.Style(Settings, HiddenByRules) : null;
+        ? NoticeBreakthrough.Style(Settings, HiddenByRules) ?? (Dodging ? Settings.Style : null) : null;
     private CompactStyle? _noticePopup;
     private bool NoticePeeking => _noticePopup.HasValue;
     internal bool TemporaryNotice => NoticePeeking && !IslandFromLine;
@@ -73,6 +75,7 @@ public partial class MainWindow
     {
         if (NoticePeeking || IslandFromLine || PopupForState is not { } style) return;
         _noticePopup = style;
+        _noticeUnderDodge = Dodging;
         ApplySettings(true);
     }
     // The last notice that kept it there has ended: back to hidden, or to the indicator.

@@ -145,6 +145,7 @@ public partial class MainWindow
 
     private void EnterMoveMode()
     {
+        KeepOwnStyle();
         RestoreFullWindowSize();
         _moveArmed = true; RowLayer.Check(this); _movePressed = false; _moveAway = 0; _moveStyle = EffectiveStyle;
         // A notice that shows on the island leaves it and waits for the move to end (HoldsNotices), as one that arrives meanwhile does.
@@ -339,7 +340,7 @@ public partial class MainWindow
     // dragged or resized are left alone.
     internal void MoveFromKeyboard(int arrow)
     {
-        if (_expanded || _preview || !IsVisible || IsSuppressed || _poweringOff || Resizing || _moveOverlay is not null || IslandFromLine) return;
+        if (_expanded || _preview || !IsVisible || IsSuppressed || _poweringOff || Resizing || _moveOverlay is not null || IslandFromLine || !KeepOwnStyle(() => MoveFromKeyboard(arrow))) return;
         var style = EffectiveStyle;
         var (along, down) = KeyboardMove.Delta(arrow, style, _frame.Edge);
         double height = style switch { CompactStyle.Capsule => Settings.CapsuleHeight, CompactStyle.Line => Settings.LineThickness, _ => Settings.NotchHeight };

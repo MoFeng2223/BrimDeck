@@ -30,9 +30,10 @@ public partial class MainWindow
         return ((first - (dot - line) / 2) / dpi, dot / dpi);
     }
 
-    // How far the dot reaches past the indicator's end while it shows; 0 while it does not.
+    // How far the dot reaches past the indicator's end while it shows; 0 while it does not. By the indicator at rest, as the dot is
+    // placed: while the closing panel still shrinks to it, the pointer resting on the dot is on it all the same.
     private double LineDotReach => _lineDot is { Visibility: Visibility.Visible } dot && Collapsed.Style == CompactStyle.Line
-        ? System.Windows.Controls.Canvas.GetLeft(dot) - Island.ActualWidth + dot.Width : 0;
+        ? System.Windows.Controls.Canvas.GetLeft(dot) - Collapsed.Surface.Width + dot.Width : 0;
 
     // Whether a notice is unread for the dot: the indicator at rest, the dot switched on and the profile showing notices (either
     // switch, DeckSettings.NoticesOn).

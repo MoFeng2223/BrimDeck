@@ -57,6 +57,8 @@ public partial class MainWindow
     // click near the edge falls to the window beneath; the strip is placed again here as LayoutExpansion places it.
     internal void ClickThroughChanged()
     {
+        // Pass-through takes the place of the pointer's rule (MainWindow.PointerDodge.cs): the surface has its own style back.
+        if (_dodge.Active && !DodgeApplies) ApplySettings(true);
         ApplyClickThrough();
         FadeForPassThrough();
         PlaceHoverStrip(_expanded, !_expanded && CollapsedNow().Style == CompactStyle.Line);

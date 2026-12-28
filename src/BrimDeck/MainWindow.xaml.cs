@@ -350,6 +350,9 @@ public partial class MainWindow : Window
     // the mirror leaves the taskbar around it to the taskbar.
     private Rect? IslandReach(Rect strip)
     {
+        // The pointer has turned the surface into the indicator to reach what lies beneath: a lens over a shape that still shrinks
+        // would keep the clicks from it, so it covers the indicator's own place from the start.
+        if (_dodge.Active && _passingAround) { strip.Intersect(CompactHoverScreenRect()); return strip.IsEmpty ? null : strip; }
         double room = 24 * (_pixelsPerDip > 0 ? _pixelsPerDip : 1);
         // Only on a grip, while resizing or in move mode: a lens lets the mouse through its clear parts only to this app's own
         // windows, so a wider lens would keep clicks around the island from the window it covers (TaskbarMirror).
@@ -539,6 +542,7 @@ public partial class MainWindow : Window
         // panel hides or returns in this pass.
         _context = _host.DetectNow();
         _hidden.Update(Hiding);
+        if (!DodgeApplies || DodgePlaceGone) ResetDodge();
         // A profile or window rule can change during a notice.
         if (NoticePeeking) _noticePopup = PopupForState;
         KeepPeekCurrent();
@@ -1290,6 +1294,8 @@ public partial class MainWindow : Window
     public void SetExpanded(bool expanded, bool instant = false, bool keyboard = false)
     {
         if (expanded && IsSuppressed || _poweringOff) return;
+        // Laid out again for it first, as a new screen context is (_host.ContextChanged); instant closings hide or retire the panel.
+        if (!expanded && _expanded && !instant) DodgeBeforeClosing(WindowsHost.Cursor());
         if (expanded || _preview || _morphingShape || Resizing || _moveArmed) RestoreFullWindowSize();
         else EnsureCompactWindowFits();
         if (expanded && !_expanded) EndBoot();
@@ -1695,11 +1701,11 @@ public partial class MainWindow : Window
     internal static bool NearRow(bool wasNear, double distanceSquared)
         => distanceSquared <= (wasNear ? 272 * 272 : 240 * 240);
 
-    internal void TrackPointer()
+    internal void TrackPointer() => TrackPointer(WindowsHost.Cursor());
+    private void TrackPointer(Point cursor)
     {
         CheckMoveOvertaken();
         if (_preview && _previewExpanded || IsSuppressed || !IsVisible || PresentationSource.FromVisual(Stage) is null || Resizing || Lifting || BootHoldsPointer) { HideHoverFrame(); TrackDropHelper(default, tracking: false); return; }
-        var cursor = WindowsHost.Cursor();
         // While BrimDeck runs as administrator, files dragged in arrive through the drop helper (MainWindow.DropHelper.cs).
         TrackDropHelper(cursor);
         // Move mode: the panel does not open (MainWindow.Move.cs).
@@ -1712,7 +1718,7 @@ public partial class MainWindow : Window
         var grip = TrackGrips(cursor);
         // Collapsed, clicks outside the area and the armed grip go to the window beneath (MainWindow.ClickThrough.cs); a press
         // that took the mouse keeps the window as it is until released.
-        if (Mouse.Captured is null) PassAroundSurface(!_expanded && grip == ResizeEdges.None && !area.Contains(cursor));
+        if (Mouse.Captured is null) PassAroundSurface(!_expanded && (DodgeCrossing || grip == ResizeEdges.None && !area.Contains(cursor)));
         // An ordinary panel under another window is out of the pointer's reach (DeckSettings.AlwaysOnTop); asked only where
         // the pointer would otherwise count as inside.
         bool Covered() => !KeepsAbove && WindowsHost.CoveredAt(this, cursor);
@@ -1734,9 +1740,12 @@ public partial class MainWindow : Window
         // The capsule of the line is left as quickly as the open panel is. One a hotkey holds is not left: it is checked as any
         // collapsed surface is, by the pointer's distance, however long it stays.
         if (IslandFromLine && _peek.LeavesWithPointer) wait = TrackNear;
+        // The pointer on the place of a surface it has turned into the indicator, or just gone from it (MainWindow.PointerDodge.cs).
+        if (_dodge.Active) wait = TrackNear;
         // Near the collapsed surface the frame around the part under the pointer follows it closely (MainWindow.Hover.cs). Only
-        // the surface's shadow counts as near, so this costs nothing elsewhere.
-        if (TrackHoverFrame(cursor, !_preview && !_expanded && Collapsed.Style != CompactStyle.Line && !IslandFromLine && grip == ResizeEdges.None && !_app.WindowDrags.Active, Covered)) wait = HoverFrameTrack;
+        // the surface's shadow counts as near, so this costs nothing elsewhere. A surface that turns into the indicator under the
+        // pointer opens nothing by its parts.
+        if (TrackHoverFrame(cursor, !_preview && !_expanded && Collapsed.Style != CompactStyle.Line && !IslandFromLine && !DodgeApplies && grip == ResizeEdges.None && !_app.WindowDrags.Active, Covered)) wait = HoverFrameTrack;
         _pointerTrack.Interval = TimeSpan.FromMilliseconds(wait);
         if (_preview)
         {
@@ -1770,9 +1779,11 @@ public partial class MainWindow : Window
         {
             _cursorInCompact = inCompact;
             if (_pointerInside) PointerChanged(false);
+            TrackNoticeUnderDodge(cursor);
             _noticeWindow?.TrackHoverGap(_app.WindowDrags.Active ? null : cursor);
             return;
         }
+        if (TrackDodge(cursor, area, Covered)) return;
         // A window dragged to the top of the screen for Snap Layouts passes the surface. Neither the drag nor the release
         // there counts as an entry: the panel opens only once the pointer has left the area and come back.
         _dragHold = _app.WindowDrags.Active || _dragHold && inCompact;

@@ -35,7 +35,13 @@ public sealed partial class SettingsWindow
                                 "Applies when a window is moved onto the collapsed BrimDeck, and ends when it is moved away. Maximized and full-screen windows follow the rules above.")),
                         SwitchRow("rule-behind", Loc.T("同时检测后方窗口", "Also check windows behind"), s => s.BackgroundWindows, (s, v) => s.BackgroundWindows = v).Refresh(DeckRefresh.None).Demo("behind")
                             .Help(Loc.T("开启：后方窗口最大化、无边框全屏或与 BrimDeck 重叠时，也按上面的规则处理。\n关闭：只检测前台窗口，后方窗口不影响 BrimDeck。",
-                                "On: a window behind that is maximized, in borderless full screen or over BrimDeck also follows the rules above.\nOff: only the window in front is checked; those behind it do not affect BrimDeck."))
+                                "On: a window behind that is maximized, in borderless full screen or over BrimDeck also follows the rules above.\nOff: only the window in front is checked; those behind it do not affect BrimDeck.")),
+                        // Goes by the pointer alone, so it stands apart from the rules for windows and from the switch for the windows behind.
+                        ChoiceRow("rule-pointer", Loc.T("鼠标移到收起的 BrimDeck 上时", "Pointer on collapsed BrimDeck"),
+                            [(WindowBehavior.Normal, BehaviorName(WindowBehavior.Normal)), (WindowBehavior.Line, BehaviorName(WindowBehavior.Line))], s => s.PointerOver, (s, v) => s.PointerOver = v).OnNewCard()
+                            .Refresh(DeckRefresh.None).Need(s => s.Style != CompactStyle.Line, "style", Loc.T("“[收起样式]”已经是指示条", "[Collapsed style] is the indicator already")).Demo("pointer").Words("挡住标签页", "点不到", "避开鼠标", "browser tabs", "悬停")
+                            .Help(Loc.T("选择“显示为指示条”后，鼠标移到收起的 BrimDeck 上时，它会变成指示条，便于点击下方的内容；鼠标移开后恢复。",
+                                "As indicator, the collapsed BrimDeck turns into the indicator when the pointer reaches it, so you can click what is beneath; it comes back once the pointer leaves."))
                     ]
                 },
                 new()
