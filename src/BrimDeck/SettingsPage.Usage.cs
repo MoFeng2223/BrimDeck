@@ -24,7 +24,7 @@ public sealed partial class SettingsWindow
         return new()
         {
             Id = SettingsPage.Usage, Title = usage, Group = FeaturesGroup, Icon = "M8 2A6 6 0 1 1 2 8M8 2V8H14", Feature = SettingsPage.Usage,
-            Words = ["配额", "额度", "用量", "Token", "费用", "Cursor", .. sources, "配额与统计", "quota", "quotas and usage", "cost"],
+            Words = ["配额", "额度", "用量", "Token", "费用", .. sources, "配额与统计", "quota", "quotas and usage", "cost"],
             Keeps = Loc.T("恢复默认不会移除你添加的应用，也不会退出登录。", "The apps you added stay, and so do their sign-ins."),
             Entered = EnterUsage, Left = LeaveUsage,
             Subs = [PricesPage()],
@@ -35,7 +35,7 @@ public sealed partial class SettingsWindow
                 new()
                 {
                     Id = "apps", Title = Loc.T("应用", "Apps"),
-                    Words = [.. sources, "Cursor", "添加账号", "API 密钥", "低峰颜色", "目标金额", "目标余额", "站点地址", "登录", "添加应用",
+                    Words = [.. sources, "添加账号", "API 密钥", "低峰颜色", "目标金额", "目标余额", "站点地址", "登录", "添加应用",
                         "target", "API key", "sign in", "account", "add app"],
                     Help = () => Loc.T($"每个应用是面板中的一列，最多同时显示 {AppPresets.MaximumShownApps} 个。单击一行，可以设置它的额度来源、颜色和低峰时间。\n同一来源可以重复添加，各自登录不同的账号。已显示 {AppPresets.MaximumShownApps} 个时，新添加的应用默认不显示。",
                         $"Each app is a column of the panel; up to {AppPresets.MaximumShownApps} are shown at once. Click one to set its quota source, colors and off-peak time.\nThe same source can be added more than once, each signed in to an account of its own. With {AppPresets.MaximumShownApps} shown, a new app is added switched off."),

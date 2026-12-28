@@ -145,7 +145,7 @@ public sealed partial class SettingsWindow
             var id = app.InstanceId; var source = app.QuotaSource; bool full = !app.Enabled && S.ShownAppsFull;
             yield return new(app.Name, SettingsPage.Usage, FoundKind.Thing, place, () => Go(new(SettingsPage.Usage, "apps", id.ToString("N"))))
             {
-                Id = id.ToString("N"), Words = [AppPresets.Name(source), .. SourceSearch.Aliases(source)], Icon = () => SourceIcon(source, 24), More = 2,
+                Id = id.ToString("N"), Words = [AppPresets.Name(source), .. SourceSearch.Aliases(source).Except(Former(source))], Earlier = Former(source), Icon = () => SourceIcon(source, 24), More = 2,
                 State = () => unused ?? (full ? TooManyApps.Text : Lacking(app)),
                 Switch = new(Loc.T("显示 ", "Show ") + app.Name, () => app.Enabled, on => Change(s => { if (s.Entry(id) is { } now) now.Enabled = on; }), () => !off && !full)
             };
@@ -158,16 +158,19 @@ public sealed partial class SettingsWindow
             {
                 string row = AppRowId(app.InstanceId, "use");
                 yield return new(AppPresets.Name(source), SettingsPage.Usage, FoundKind.Thing, string.Join(" › ", place, app.Name, usage), () => Go(new(SettingsPage.Usage, Row: row)))
-                { Id = row, Words = SourceSearch.Aliases(source), Icon = () => SourceIcon(source, 24), More = 1, State = () => unused };
+                { Id = row, Words = [.. SourceSearch.Aliases(source).Except(Former(source))], Earlier = Former(source), Icon = () => SourceIcon(source, 24), More = 1, State = () => unused };
             }
             if (counted.Count > 0) continue;
             yield return new(AppPresets.Name(source), SettingsPage.Usage, FoundKind.Thing, place, () => OfferApp(source))
             {
-                Words = SourceSearch.Aliases(source), Icon = () => SourceIcon(source, 24), More = 1,
+                Words = [.. SourceSearch.Aliases(source).Except(Former(source))], Earlier = Former(source), Icon = () => SourceIcon(source, 24), More = 1,
                 State = () => Loc.T("未添加", "Not added") + (unused is null ? "" : Loc.T("，", ", ") + unused), Button = (off ? Loc.T("开启并添加", "Turn on and add") : Loc.T("添加", "Add"), () => AddUsageApp(source))
             };
         }
     }
+
+    // What a source was called before: found by it, and said to be its earlier name.
+    private static string[] Former(ProviderId source) => source == ProviderId.Cursor ? ["Cursor"] : [];
 
     private FrameworkElement SourceIcon(ProviderId source, double size)
     {
