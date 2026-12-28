@@ -317,7 +317,8 @@ public sealed class WindowsHost : IDisposable
         if (open)
         {
             if (_open) return;
-            _open = true; _desktopSettle.Stop();
+            // The second lowering after show desktop has ended (WatchDesktop) would put it beneath the other windows again.
+            _open = true; _desktopSettle.Stop(); _lowerAgain.Stop();
             SetWindowPos(window, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
             return;
         }
