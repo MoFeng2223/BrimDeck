@@ -393,7 +393,7 @@ internal sealed class DemoPointer(double unit) : FrameworkElement
         double pressed = _t - (moves && _dragged is null ? Travel + .06 : .12);
         if (_step.Act is DemoAct.Click or DemoAct.DoubleClick) { Ring(drawing, at, pressed); if (_step.Act == DemoAct.DoubleClick) Ring(drawing, at, pressed - .2); }
         bool holding = _from != _step && (_from.Act == DemoAct.Press || _from.Drags), held = _step.Act == DemoAct.Press && (pressed > 0 || holding) || _step.Drags;
-        if (held) { drawing.PushOpacity(.35); drawing.DrawEllipse(DemoInk.Accent, null, at, 11, 11); drawing.Pop(); }
+        if (held) { drawing.PushOpacity(.35); drawing.DrawEllipse(DemoInk.Accent, null, at, 11, 11); drawing.Pop(); Circle(drawing, at, 11, 1.6); }
         if (_step.Carries is { } does) Carried(drawing, at, does);
         var cursor = way < .7 && _dragged is null ? _from.Cursor : _step.Cursor;
         var shape = cursor switch { DemoCursor.Hand => Hand, DemoCursor.SizeAcross or DemoCursor.SizeDown => Across, DemoCursor.Move => Around, _ => Arrow };
@@ -411,7 +411,12 @@ internal sealed class DemoPointer(double unit) : FrameworkElement
     {
         if (t is <= 0 or >= .45) return;
         double share = Soft.Out.Ease(t / .45);
-        drawing.PushOpacity(1 - share); drawing.DrawEllipse(null, new Pen(DemoInk.Accent, 2.6), at, 4 + 17 * share, 4 + 17 * share); drawing.Pop();
+        drawing.PushOpacity(1 - share); Circle(drawing, at, 4 + 17 * share, 2.6); drawing.Pop();
+    }
+    // The accent between two white lines, so that it shows on the dark island as it does on the light desktop.
+    private static void Circle(DrawingContext drawing, Point at, double radius, double thick)
+    {
+        drawing.DrawEllipse(null, new Pen(Brushes.White, thick + 2.4), at, radius, radius); drawing.DrawEllipse(null, new Pen(DemoInk.Accent, thick), at, radius, radius);
     }
 
     // The file as Windows carries it, faint, and BrimDeck's word beside the pointer.
