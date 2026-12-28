@@ -22,8 +22,10 @@ internal sealed class ClockFace : FrameworkElement
     private static readonly FontFamily Orbitron = Bundled("Orbitron"), InstrumentSerif = Bundled("Instrument Serif"), Unbounded = Bundled("Unbounded"), BebasNeue = Bundled("Bebas Neue"), Fredoka = Bundled("Fredoka");
     private static FontFamily Bundled(string name) => Fonts.Bundled(name);
     // The plain styles are set in the panel's font (the user's own when one is chosen); the styles with their own face keep it.
-    private static Typeface Plain => Fonts.Face(UiFontRole.Panel);
-    private static Typeface Bold => Fonts.Face(UiFontRole.Panel, FontWeights.SemiBold);
+    // In the settings window too, which builds its own text in the app's fonts (Fonts.Plain): a face there shows the panel's clock,
+    // and is measured and drawn at different moments, inside that or not (Fonts.Chosen).
+    private static Typeface Plain => Fonts.Chosen(UiFontRole.Panel);
+    private static Typeface Bold => Fonts.Chosen(UiFontRole.Panel, FontWeights.SemiBold);
     private static Typeface Face(FontFamily family, FontWeight? weight = null, bool italic = false)
         => new(family, italic ? FontStyles.Italic : FontStyles.Normal, weight ?? FontWeights.Normal, FontStretches.Normal);
 

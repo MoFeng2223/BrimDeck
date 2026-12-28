@@ -69,14 +69,20 @@ internal static class Fonts
 
     // The role's family in a weight, kept until the font changes; for text drawn or measured with a Typeface.
     public static Typeface Face(UiFontRole role, FontWeight? weight = null)
+        => _plain ? new Typeface(Of(role), FontStyles.Normal, weight ?? FontWeights.Normal, FontStretches.Normal) : Chosen(role, weight);
+
+    // The same in the font the user chose, also inside Plain(): for a part of the panel a window that keeps the app's own fonts
+    // shows as the panel draws it (the row's clock in the settings' previews). Such a part is measured while that window is
+    // built or laid out, inside Plain() or after it, and drawn later: with Face its width came from one font and its digits from
+    // another, and a width kept for all clocks of its look (ClockFace.Reserved) reached the panel's own clock.
+    public static Typeface Chosen(UiFontRole role, FontWeight? weight = null)
     {
         var w = weight ?? FontWeights.Normal;
-        if (_plain) return new Typeface(Of(role), FontStyles.Normal, w, FontStretches.Normal);
         var key = (role, w.ToOpenTypeWeight());
         lock (Sync)
         {
             if (!Faces.TryGetValue(key, out var face))
-                Faces[key] = face = new Typeface(Of(role), FontStyles.Normal, w, FontStretches.Normal);
+                Faces[key] = face = new Typeface(Families[(int)role] ??= new FontFamily(UiFonts.Chain(role, _custom)), FontStyles.Normal, w, FontStretches.Normal);
             return face;
         }
     }
