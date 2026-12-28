@@ -524,7 +524,7 @@ public sealed partial class SettingsWindow
             { Words = page.Words, More = 6, State = () => page.Feature is { } feature && !Features.IsOn(S, feature) ? feature == page.Id ? Loc.T("已关闭", "Off") : OffWords(feature) : null };
             foreach (var section in page.Sections)
                 if (section.Title.Length > 0 && section.Shown?.Invoke(S) != false)
-                    yield return new(section.Title, page.Id, FoundKind.Section, "", () => Go(new(page.Id, section.Id))) { Words = section.Words, Earlier = EarlierNames(page.Id + "/" + section.Id), Help = section.Help, More = 3 };
+                    yield return new(section.Title, page.Id, FoundKind.Section, "", () => Go(new(page.Id, section.Id))) { Words = section.Words, Earlier = EarlierNames(page.Id + "/" + section.Id), Buttons = section.Demo is null ? [] : [DemoWord], Help = section.Help, More = 3 };
             var own = made.GetValueOrDefault(page.Id) ?? [];
             string Above(string sub) => sections.GetValueOrDefault((page.Id, sub)) is { } under ? page.Sections.FirstOrDefault(section => section.Id == under)?.Title ?? "" : "";
             foreach (var (id, title) in page.Subs.Select(sub => (sub.Id, sub.Title)).Concat(own.Select(one => (one.Key, one.Value))))
@@ -576,7 +576,7 @@ public sealed partial class SettingsWindow
         string? owner = sub ?? (kind.Length > 0 ? kind : null);
         yield return new(title, feature?.Settings ?? row.Page, FoundKind.Row, place, () => Go(new(row.Page, Row: row.Id)))
         {
-            Id = row.Id, Words = row.WordList, Earlier = EarlierNames(row.Id), Choices = ChoicesOf(row), Buttons = row.ButtonWords, Now = NowOf(row), Lesser = row.IsFoundLast,
+            Id = row.Id, Words = row.WordList, Earlier = EarlierNames(row.Id), Choices = ChoicesOf(row), Buttons = row.DemoShown is null ? row.ButtonWords : [.. row.ButtonWords, DemoWord], Now = NowOf(row), Lesser = row.IsFoundLast,
             Help = () => row.HelpText?.Invoke() + "\n" + row.NoteText, More = feature is null ? 0 : 2,
             Of = feature is null ? owner : null, OfId = row.Sub, Above = above, Under = sub is null ? "" : kind, OfIcon = row.Sub is null ? null : () => page.SubIcon?.Invoke(row.Sub), Order = order, Nth = nth,
             State = state,
@@ -592,6 +592,8 @@ public sealed partial class SettingsWindow
         foreach (var one in Features.All) { rows.TryAdd(InBar(one.Part), one); if (one.Page is { } inPanel) rows.TryAdd(InPanel(inPanel), one); }
         return rows;
     }
+    // What the button says that opens the demonstration of a row or a section (DemoButton): they are found by it.
+    private static string DemoWord => Loc.T("演示", "Demo");
     private string OffWords(SettingsPage feature) => Loc.T($"“{_pages[feature].Title}”已关闭", $"{_pages[feature].Title} is off");
 
     // What rows (and, as page/section, sections) were called before, where the name shares no words with what they say now.

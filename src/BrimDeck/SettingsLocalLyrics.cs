@@ -62,7 +62,7 @@ public partial class SettingsWindow
             {
                 Rows =
                 [
-                    ButtonRow("lyricFolders", Loc.T("歌词文件夹", "Lyric folders"), new RowButton(Loc.T("添加文件夹…", "Add folders…"), ChooseLyricFolders)).Body(LocalLyricsBody).Words("歌曲", "lrc", "krc", "qrc", "ttml", "songs")
+                    ButtonRow("lyricFolders", Loc.T("歌词文件夹", "Lyric folders"), new RowButton(Loc.T("添加文件夹…", "Add folders…"), ChooseLyricFolders)).Body(LocalLyricsBody).Buttons(Loc.T("重新读取", "Read again")).Words("歌曲", "lrc", "krc", "qrc", "ttml", "songs")
                         .Help(Loc.T("歌曲在这些文件夹中有歌词时，优先使用本地歌词。\n支持 .lrc、.krc、.qrc、.ttml 文件，以及 MP3、FLAC、M4A 内嵌的歌词。", "Songs with lyrics in these folders use them first.\nReads .lrc, .krc, .qrc and .ttml files, and lyrics embedded in MP3, FLAC and M4A files."))
                 ]
             }
