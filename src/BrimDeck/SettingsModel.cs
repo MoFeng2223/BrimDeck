@@ -172,6 +172,8 @@ internal sealed class RowSpec(string id, string title)
     public string Id { get; } = id;
     public string Title { get; } = title;
     public Func<string>? TitleNow { get; private set; }
+    // What a row without a title of its own is called where it could not be shown (KnownAs). It is drawn nowhere else.
+    public string? FailedName { get; private set; }
     public Func<string>? HelpText { get; private set; }
     // The description with the names of settings in it that lead to them (LinkedHelp); HelpText is the same words without the marks.
     public Func<LinkedText>? HelpLinks { get; private set; }
@@ -264,6 +266,7 @@ internal sealed class RowSpec(string id, string title)
     public RowSpec Note(string text) { NoteText = text; return this; }
     public RowSpec Words(params string[] words) { WordList = [.. WordList, .. words]; return this; }
     public RowSpec Named(Func<string> title) { TitleNow = title; return this; }
+    public RowSpec KnownAs(string name) { FailedName = name; return this; }
     public RowSpec FoundAs(string title) { SearchTitle = title; return this; }
     public RowSpec NotSearched() { Searched = false; return this; }
     public RowSpec FoundLast() { IsFoundLast = true; return this; }

@@ -177,7 +177,7 @@ public sealed partial class SettingsWindow
     }
     private DrawnRow FailedRow(RowSpec row)
     {
-        string title = row.TitleNow is null ? row.Title : "";
+        string title = row.FailedName ?? (row.TitleNow is null ? row.Title : "");
         var words = TextLine(title.Length > 0 ? Loc.T($"“{title}”无法显示", $"{title} could not be shown") : Loc.T("这一项无法显示", "This setting could not be shown"), 13, TextSecondary); words.TextWrapping = TextWrapping.Wrap; words.VerticalAlignment = VerticalAlignment.Center;
         var again = TextLink(Loc.T("重试", "Try again"), Rebuild); again.Margin = new Thickness(12, 0, 0, 0); DockPanel.SetDock(again, Dock.Right);
         var line = new DockPanel { MinHeight = 32 }; line.Children.Add(again); line.Children.Add(Inked(words));

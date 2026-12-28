@@ -37,7 +37,7 @@ public sealed partial class SettingsWindow
                         new RowSpec("agentTools", "")
                         {
                             Value = Bind<HeldAnswers>(s => new([.. s.AgentApprovalsHeld], [.. s.AgentQuestionsHeld]), (s, held) => { s.AgentApprovalsHeld = [.. held.Approvals]; s.AgentQuestionsHeld = [.. held.Questions]; })
-                        }.Named(() => answers).Body(AgentTable, AgentTableKey, follows: true)
+                        }.Named(() => answers).KnownAs(Loc.T("本机的工具", "Tools on this PC")).Body(AgentTable, AgentTableKey, follows: true)
                             .Now(() => S.AgentApprovalsHeld.Union(S.AgentQuestionsHeld).Count() is var count ? Loc.T($"{count} 个工具仅在岛上处理", Loc.Count(count, "tool", "tools") + " answered on the island only") : "")
                             .DefaultText(Loc.T("仅提醒", "Notice only")),
                         ButtonRow("agentConnect", Loc.T("连接没有列出的工具", "Connect a tool that is not listed"), new RowButton(Loc.T("查看连接方法", "How to connect"), () => ConnectToolDialog().ShowModal()))
