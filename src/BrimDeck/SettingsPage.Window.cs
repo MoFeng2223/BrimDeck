@@ -55,9 +55,9 @@ public sealed partial class SettingsWindow
                             .Help(Loc.T("关闭后，面板像普通窗口一样会被其他窗口遮挡，展开时显示在最前面。避让规则仍然生效。",
                                 "When off, other windows can cover the panel like any window, and it comes to the front when it expands. The rules above still apply.")),
                         SwitchRow("force-top", Loc.T("强制置顶", "Force on top"), s => s.ForceTopmost, (s, v) => s.ForceTopmost = v).Refresh(DeckRefresh.None).Under().Need(s => s.AlwaysOnTop, "on-top").Demo("force")
-                            .Help(Loc.T("其他置顶软件遮住 BrimDeck 时，仍把 BrimDeck 显示在最上方。普通窗口不需要开启这一项。", "Keeps BrimDeck above other always-on-top programs that cover it. Ordinary windows do not need this.")),
+                            .Help(Loc.T("BrimDeck 被其他置顶软件（例如 MyDockFinder）遮住时，仍显示在最上方。\n普通窗口不会遮住 BrimDeck，不需要开启这一项。", "Keeps BrimDeck on top when another always-on-top program, such as MyDockFinder, covers it.\nOrdinary windows do not cover BrimDeck and do not need this.")),
                         ButtonRow("raise", Loc.T("立即置顶一次", "Raise once"), new RowButton(Loc.T("置顶", "Raise"), () => { foreach (var deck in _app.Decks.ToList()) Native.WindowsHost.RaiseOnce(deck, S.AlwaysOnTop); Toast(Loc.T("已置顶一次", "Raised once")); })).Under().Demo("raise").Words("单次置顶")
-                            .Help(Loc.T("再次被其他窗口遮挡时，需要重新点击。", "If another window covers it again, click again."))
+                            .Help(Loc.T("每次点击只置顶一次。\n如果 BrimDeck 再次被其他窗口遮挡，需要重新点击“置顶”。", "Each click raises BrimDeck once.\nIf another window covers it again, click Raise again."))
                     ]
                 },
                 new()
