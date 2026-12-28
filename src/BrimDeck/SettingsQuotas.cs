@@ -135,7 +135,8 @@ public sealed partial class SettingsWindow
         });
     }
 
-    // What the search finds of the applications: those added, then every source not added yet.
+    // What the search finds of the applications: those added, then every source not added yet. A source that is no application
+    // here but counts the usage of one is in use: it is found where it is that, at the application's usage source.
     private IEnumerable<Findable> FindableApps()
     {
         string place = Loc.T("应用", "Apps"); bool off = !Features.IsOn(S, SettingsPage.Usage); string? unused = off ? OffWords(SettingsPage.Usage) : null;
@@ -149,12 +150,23 @@ public sealed partial class SettingsWindow
                 Switch = new(Loc.T("显示 ", "Show ") + app.Name, () => app.Enabled, on => Change(s => { if (s.Entry(id) is { } now) now.Enabled = on; }), () => !off && !full)
             };
         }
+        string usage = Loc.T("用量来源", "Usage source");
         foreach (var source in ProviderCatalog.Sources.Except(S.Apps.Select(app => app.QuotaSource)))
+        {
+            var counted = S.Apps.Where(app => app.UsageSource == source).ToList();
+            foreach (var app in counted)
+            {
+                string row = AppRowId(app.InstanceId, "use");
+                yield return new(AppPresets.Name(source), SettingsPage.Usage, FoundKind.Thing, string.Join(" › ", place, app.Name, usage), () => Go(new(SettingsPage.Usage, Row: row)))
+                { Id = row, Words = SourceSearch.Aliases(source), Icon = () => SourceIcon(source, 24), More = 1, State = () => unused };
+            }
+            if (counted.Count > 0) continue;
             yield return new(AppPresets.Name(source), SettingsPage.Usage, FoundKind.Thing, place, () => OfferApp(source))
             {
                 Words = SourceSearch.Aliases(source), Icon = () => SourceIcon(source, 24), More = 1,
                 State = () => Loc.T("未添加", "Not added") + (unused is null ? "" : Loc.T("，", ", ") + unused), Button = (off ? Loc.T("开启并添加", "Turn on and add") : Loc.T("添加", "Add"), () => AddUsageApp(source))
             };
+        }
     }
 
     private FrameworkElement SourceIcon(ProviderId source, double size)

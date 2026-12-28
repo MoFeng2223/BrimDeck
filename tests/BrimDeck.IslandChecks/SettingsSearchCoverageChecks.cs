@@ -124,6 +124,14 @@ internal static partial class SettingsSwitchChecks
 
         box.Text = "";
 
+        // A source that is no application but counts the usage of one is found at that application's usage source, once, and is
+        // not said to be missing.
+        Write(s => s.Apps.RemoveAll(one => one.InstanceId == claude.InstanceId));
+        var counted = window.Find("claude").Where(hit => hit.Thing.Page == SettingsPage.Usage && (hit.Title == "Claude" || hit.Title == usage)).ToList();
+        Check(counted is [{ Thing: { Kind: SettingsWindow.FoundKind.Thing, Id: var led, Button: null }, Related: false } only] && led == $"app.{grokId}.use" && Path(only).Contains("Grok Bot") && Path(only).Contains(usage) && !Path(only).Contains(Loc.T("未添加", "Not added")),
+            "A source that only counts usage is not found at the usage source it is: " + string.Join(" | ", counted.Select(hit => hit.Thing.Kind + " " + hit.Title + " " + Path(hit))));
+        Write(s => s.Apps.Insert(0, claude));
+
         // Two accounts of one name are told apart in the applications' order, as results and as those a result holds.
         var twin = new AppEntry { QuotaSource = ProviderId.Claude, UsageSource = ProviderId.Codex }; string twinId = twin.InstanceId.ToString("N");
         Write(s => s.Apps.Add(twin));

@@ -489,6 +489,9 @@ public sealed partial class SettingsWindow
             if (Meets(asked) is { } found) hits.Add(new(thing, found));
             else if (thing.Of is { } of && Beside(typed, of) is { } rest && Meets(rest) is { } beside) hits.Add(new(thing, beside) { Alone = true });
         }
+        // What leads to a row and is known by the row's id (a source at the usage source it is) stands for that row found by its value.
+        var led = hits.Where(hit => hit.Thing is { Kind: FoundKind.Thing, Id: not null }).Select(hit => hit.Thing.Id!).ToHashSet(StringComparer.Ordinal);
+        if (led.Count > 0) hits.RemoveAll(hit => hit.Thing is { Kind: FoundKind.Row, Id: { } id } && hit.Valued is not null && led.Contains(id));
         // Two of the same name in the same place (one source added twice, for two accounts) are told apart by their order there.
         // A setting of one of two pages of one name has that page's number, whether or not the other's setting is found too.
         for (int i = 0; i < hits.Count; i++) if (hits[i].Thing.Nth > 0) hits[i] = hits[i] with { Number = hits[i].Thing.Nth };
