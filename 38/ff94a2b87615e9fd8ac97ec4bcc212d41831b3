@@ -1,0 +1,122 @@
+src/BrimDeck/SettingsProviders.cs
+  s_6f24f607928d28::t_515f5a93608fc7 42,49,78,81,136,173,190,241
+  s_6f24f607928d28::t_f97e77b5bdedac 199-200
+src/BrimDeck/SettingsPage.Usage.cs
+  s_6f24f607928d28::t_f97e77b5bdedac 38-39
+src/BrimDeck/SettingsPage.Shelf.cs
+  s_6f24f607928d28::t_f1ac739681f611 250
+src/BrimDeck/SettingsPage.Usage.App.cs
+  s_6f24f607928d28::t_515f5a93608fc7 63,69,71,108,167,178,203,348,448
+  s_6f24f607928d28::t_f97e77b5bdedac 55-57,64,66
+  s_6f24f607928d28::t_678ae319a8e3dc 416
+src/BrimDeck/SettingsPage.Profiles.Rules.cs
+  s_6f24f607928d28::t_678ae319a8e3dc 30
+tests/BrimDeck.IslandChecks/SettingsReasonChecks.cs
+  s_6f24f607928d28::t_640320163aed6f 186-188
+src/BrimDeck/SettingsSearch.Found.cs
+  s_6f24f607928d28::t_0ee5e9a450d7cb 1-7,9-11,13-14,16,28-34,37,44,46-68,72-73,76-110,112-114,116-117
+  s_6f24f607928d28::t_850b2397e7594a 8,69,74,111
+  s_6f24f607928d28::t_39202fc9e967a3 12,15,17-27,42
+  s_6f24f607928d28::t_d36c0a250da130 35-36,38-41,43,45
+  s_6f24f607928d28::t_820e47584a8ad1 70-71,75
+  s_6f24f607928d28::t_215061e146da3a 115
+src/BrimDeck/SettingsPage.Shelf.Categories.cs
+  s_6f24f607928d28::t_f1ac739681f611 30
+src/BrimDeck/SettingsPage.Music.Players.cs
+  s_6f24f607928d28::t_678ae319a8e3dc 34,39
+  s_6f24f607928d28::t_f1ac739681f611 40
+  s_6f24f607928d28::t_515f5a93608fc7 199
+src/BrimDeck/SettingsPage.Profiles.cs
+  s_6f24f607928d28::t_515f5a93608fc7 130
+  s_6f24f607928d28::t_f1ac739681f611 45
+  s_6f24f607928d28::t_678ae319a8e3dc 44,112
+src/BrimDeck/SettingsPage.Devices.cs
+  s_6f24f607928d28::t_f1ac739681f611 45
+  s_6f24f607928d28::t_515f5a93608fc7 63
+src/BrimDeck/SettingsPage.Agents.Moments.cs
+  s_6f24f607928d28::t_f1ac739681f611 44-50
+  s_6f24f607928d28::t_820e47584a8ad1 311-312,314-315,334-342,344
+  s_6f24f607928d28::t_6057b400cfd378 313
+  s_6f24f607928d28::t_515f5a93608fc7 310
+  s_6f24f607928d28::t_678ae319a8e3dc 307
+src/BrimDeck/SettingsBrowserSignIn.cs
+  s_6f24f607928d28::t_515f5a93608fc7 74
+src/BrimDeck/SettingsPage.Controls.cs
+  s_6f24f607928d28::t_515f5a93608fc7 73
+src/BrimDeck/SettingsThemeEditor.cs
+  s_6f24f607928d28::t_515f5a93608fc7 59-60,78
+  s_6f24f607928d28::t_39202fc9e967a3 190-191
+src/BrimDeck/SettingsModel.cs
+  s_6f24f607928d28::t_b8d760d5c8088e 176
+  s_6f24f607928d28::t_820e47584a8ad1 263-265
+  s_6f24f607928d28::t_215061e146da3a 152-153
+  s_6f24f607928d28::t_39202fc9e967a3 227-228,245-247
+  s_6f24f607928d28::t_0fe825b86a60ee 154-158,169-175,177,248-249
+src/BrimDeck/SettingsThemes.cs
+  s_6f24f607928d28::t_f1ac739681f611 78
+tests/BrimDeck.IslandChecks/SettingsSearchCoverageChecks.cs
+  s_6f24f607928d28::t_f8d4aeef63eca8 1-84
+src/BrimDeck/SettingsQoder.cs
+  s_6f24f607928d28::t_515f5a93608fc7 70
+src/BrimDeck/SettingsPage.Shelf.Sync.cs
+  s_6f24f607928d28::t_515f5a93608fc7 122,261
+src/BrimDeck/SettingsPage.Monitor.Readings.cs
+  s_6f24f607928d28::t_39202fc9e967a3 27
+src/BrimDeck/SettingsShared.cs
+  s_6f24f607928d28::t_39202fc9e967a3 50,130
+src/BrimDeck/SettingsPage.Agents.cs
+  s_6f24f607928d28::t_f1ac739681f611 20
+tests/BrimDeck.IslandChecks/SettingsListChecks.cs
+  s_6f24f607928d28::t_ae96dbcbec3d5e 46-47
+src/BrimDeck/SettingsSearch.cs
+  s_6f24f607928d28::t_52eb472ecbe966 30-31,38,60,62-63,72
+  s_6f24f607928d28::t_8b8fd11fdc35b3 245
+  s_6f24f607928d28::t_850b2397e7594a 339,341,346,348-356
+  s_6f24f607928d28::t_3781dcd3955d6c 360-365,368-370,384
+  s_6f24f607928d28::t_c5b13fd914f9f7 371-383,385-391
+  s_6f24f607928d28::t_6237a08b0621ef 84-85
+  s_6f24f607928d28::t_2b17fe3bd81c36 143-144
+  s_6f24f607928d28::t_e9849b8fdf07d2 298-306,312-315,319-320,324
+  s_6f24f607928d28::t_54db9ac67183da 23-29,32-37,39-40
+  s_6f24f607928d28::t_c470b2a5a7c032 216-218,225,227,231,234-235,237-238,240-244,261,270,277-278,282-289
+  s_6f24f607928d28::t_f4bae3d524118e 188,190
+  s_6f24f607928d28::t_e04ad0ed67261e 262-264
+  s_6f24f607928d28::t_bdc5401ce7320e 61,64-68,70
+  s_6f24f607928d28::t_4736d89ef8a35b 392
+src/BrimDeck/SettingsFullscreen.cs
+  s_6f24f607928d28::t_678ae319a8e3dc 34
+src/BrimDeck/SettingsPage.Weather.cs
+  s_6f24f607928d28::t_f1ac739681f611 41
+src/BrimDeck/SettingsRows.cs
+  s_6f24f607928d28::t_39202fc9e967a3 483,487-488
+  s_6f24f607928d28::t_5b699083fae75a 644
+  s_6f24f607928d28::t_e04ad0ed67261e 29
+  s_6f24f607928d28::t_7fb92350b56816 663
+src/BrimDeck/SettingsPage.Planner.Month.cs
+  s_6f24f607928d28::t_39202fc9e967a3 53
+  s_6f24f607928d28::t_678ae319a8e3dc 54
+src/BrimDeck/SettingsLyricTiming.cs
+  s_6f24f607928d28::t_515f5a93608fc7 39
+tests/BrimDeck.IslandChecks/SettingsSearchChecks.cs
+  s_6f24f607928d28::t_3781dcd3955d6c 39-40
+src/BrimDeck/SettingsPage.Notices.Apps.cs
+  s_6f24f607928d28::t_515f5a93608fc7 305
+src/BrimDeck/SettingsPage.Window.cs
+  s_6f24f607928d28::t_515f5a93608fc7 85-86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.9",
+  "base_commit_sha": "38ff94a2b87615e9fd8ac97ec4bcc212d41831b3",
+  "prompts": {},
+  "sessions": {
+    "s_6f24f607928d28": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0460fe7b-7740-4383-a3c7-b511c2622d7a",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
