@@ -69,14 +69,23 @@ internal static class FullscreenRuleTests
             settings.FullscreenRules.Count == 2 && settings.FullscreenRules[0] is { Name: "Sahhpire", Maximized: null } && settings.FullscreenRules[1] is { Name: "Other" }
             && copy.FullscreenRules.Count == 3 && many.FullscreenRules.Count == AppPresets.MaximumFullscreenExceptions);
 
-        check("WhatChanged ranks context above app above none, including panel-observed unseen context changes",
-            ScreenPolicy.WhatChanged(ScreenContext.Maximized, "a", "p", ScreenContext.Desktop, "b", "q") == ScreenPolicy.ForegroundChange.Context
-            && ScreenPolicy.WhatChanged(ScreenContext.Maximized, "app2", "p", ScreenContext.Maximized, "app1", "p") == ScreenPolicy.ForegroundChange.App
-            && ScreenPolicy.WhatChanged(ScreenContext.Maximized, "app", "q", ScreenContext.Maximized, "app", "p") == ScreenPolicy.ForegroundChange.App
-            && ScreenPolicy.WhatChanged(ScreenContext.Desktop, "app", "p", ScreenContext.Desktop, "app", "p") == ScreenPolicy.ForegroundChange.None
-            && ScreenPolicy.WhatChanged(ScreenContext.Desktop, "", "", ScreenContext.Desktop, "", "", ScreenContext.Borderless) == ScreenPolicy.ForegroundChange.Context
-            && ScreenPolicy.WhatChanged(ScreenContext.Desktop, "app", "p", ScreenContext.Desktop, "app", "p", ScreenContext.Desktop) == ScreenPolicy.ForegroundChange.None
-            && ScreenPolicy.WhatChanged(ScreenContext.Desktop, "app2", "p", ScreenContext.Desktop, "app", "p", ScreenContext.Desktop) == ScreenPolicy.ForegroundChange.App);
+        ScreenReading desktop = new(ScreenContext.Desktop, "app", "p"), maximized = new(ScreenContext.Maximized, "app", "p");
+        check("WhatChanged ranks context above app above none",
+            ScreenPolicy.WhatChanged(maximized, desktop with { App = "other", Path = "q" }) == ScreenPolicy.ForegroundChange.Context
+            && ScreenPolicy.WhatChanged(maximized, maximized with { App = "other" }) == ScreenPolicy.ForegroundChange.App
+            && ScreenPolicy.WhatChanged(maximized, maximized with { Path = "q" }) == ScreenPolicy.ForegroundChange.App
+            && ScreenPolicy.WhatChanged(desktop, desktop) == ScreenPolicy.ForegroundChange.None);
+        check("WhatChanged compares with what the panel read for itself between two polls as well",
+            ScreenPolicy.WhatChanged(desktop, desktop, desktop with { Context = ScreenContext.Borderless }) == ScreenPolicy.ForegroundChange.Context
+            && ScreenPolicy.WhatChanged(maximized, maximized, maximized with { App = "other" }) == ScreenPolicy.ForegroundChange.App
+            && ScreenPolicy.WhatChanged(maximized, desktop, maximized) == ScreenPolicy.ForegroundChange.Context
+            && ScreenPolicy.WhatChanged(desktop, desktop, desktop) == ScreenPolicy.ForegroundChange.None);
+        check("A panel giving the keyboard back keeps its context until another window is in front, or the wait ends",
+            ScreenPolicy.HandingOver(0, 7, 499, 500) && ScreenPolicy.HandingOver(7, 7, 499, 500)
+            && !ScreenPolicy.HandingOver(8, 7, 499, 500) && !ScreenPolicy.HandingOver(0, 7, 500, 500));
+        var behind = new ScreenReading(ScreenContext.BackgroundFullscreen, "app", "p", ScreenContext.Maximized);
+        check("WhatChanged sees the same app behind go from maximized to full screen",
+            ScreenPolicy.WhatChanged(behind with { Background = ScreenContext.Borderless }, behind) == ScreenPolicy.ForegroundChange.App);
 
         var browser = new DeckSettings
         {

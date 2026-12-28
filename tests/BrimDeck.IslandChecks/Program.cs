@@ -198,7 +198,7 @@ internal static class Checks
         host.OrderChecked += () => orders++;
         foreach (var context in new[] { ScreenContext.Occupied, ScreenContext.Borderless })
         {
-            Set(host, "Current", context);
+            Set(host, "Raised", new ScreenReading(context, "", ""));
             host.Poll();
             if (host.DetectNow() != context || reads != 0)
                 throw new InvalidOperationException("a timer or dock change rechecked window rules during a move");

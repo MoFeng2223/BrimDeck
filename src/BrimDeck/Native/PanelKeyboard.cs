@@ -48,7 +48,7 @@ internal sealed class PanelKeyboard
         WindowsHost.SetCapturable(_window, _capturable());
         if (giveBack && ShouldReturn(own, previous, PasteInput.Foreground)) PasteInput.Activate(previous);
         // Only once the foreground has moved on: until then the panel being in front must not read as a change of context.
-        if (WindowsHost.KeyboardPanel == own) WindowsHost.KeyboardPanel = IntPtr.Zero;
+        if (WindowsHost.KeyboardPanel == own) WindowsHost.KeyboardGivenUp();
     }
 
     // The window that had the keyboard before gets it back if it still exists, belongs to another process, and the panel still has

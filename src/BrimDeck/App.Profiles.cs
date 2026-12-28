@@ -30,7 +30,7 @@ public partial class App
     }
     // The rule that holds now, if any; it is found again in the settings after every change, so an edit to it applies at once.
     internal ProfileRule? HoldingRule { get; private set; }
-    // A holding rule hides every display; the main panel stays on its display but shows nothing (MainWindow.HiddenByUser).
+    // A holding rule hides every display; the main panel stays on its display but shows nothing (PanelHiding.NoPanel).
     internal bool RuleHidesAll { get; private set; }
     private DispatcherTimer? _ruleTimer;
     private bool _ruleCheckQueued;

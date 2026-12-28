@@ -101,9 +101,9 @@ public partial class MainWindow
         if (!NoticePeeking && !_noticeOpenedHidden) return false;
         _noticePopup = null;
         _noticeOpenedHidden = false;
-        // The open the notice's own button made ends with it (OpenPanel: _hotkeyOpened). It counts as shown (HiddenByUser), so
+        // The open the notice's own button made ends with it (OpenPanel). It shows the panel over the hiding (HiddenPanel), so
         // leaving it would keep the panel open, and the next press would turn the hiding off instead of hiding.
-        _hotkeyOpened = false;
+        _hidden.Close(Hiding);
         _hotkeyPinned = false;
         _expandPinned = false;
         ApplySettings(true);

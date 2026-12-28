@@ -38,12 +38,22 @@ public sealed class WindowsHost : IDisposable
     // application has not changed: every panel keeps the context and app it had, so nothing closes or hides because of it.
     public static IntPtr KeyboardPanel { get => s_keyboardPanel; set => s_keyboardPanel = value; }
     private static volatile nint s_keyboardPanel;
+    // That panel gave the keyboard up. The window that gets the foreground takes it a moment later, and Windows can name none in
+    // front until then: read as the desktop, the rule that hides the panel seemed to have ended, and the collapsed surface showed
+    // until the next poll. Until another window is in front, for KeyboardHandOver at most, every panel keeps what it had.
+    internal static void KeyboardGivenUp()
+    {
+        s_givenUpBy = s_keyboardPanel; s_keyboardPanel = 0; s_handOverEnds = Environment.TickCount64 + KeyboardHandOver;
+    }
+    private const int KeyboardHandOver = 500;
+    private static nint s_givenUpBy;
+    private static long s_handOverEnds;
     // The app the answer was resolved for changed while the context stayed, carrying that app and the way its window
     // fills the screen, as they were for the last answer. The app rules may now answer differently for the same context,
     // but nothing about the panel's own state needs to change — the panel does not fold away for an app switch, only for
     // a context switch.
     public event Action<(string Name, string Path, ScreenContext Kind)>? AppChanged;
-    public ScreenContext Current { get; private set; }
+    public ScreenContext Current => Raised.Context;
     // monitor gives the monitor whose foreground window decides the context. The context is reported with the app it was
     // detected for, and a change of either is a change: two apps can read as the same context with different app rules.
     // backgroundWindows says whether a full-screen window behind the foreground one counts; off, only the foreground is read.
@@ -133,8 +143,8 @@ public sealed class WindowsHost : IDisposable
     private (IntPtr Window, uint Pid) _previousForeground;
     // The strip the island actually draws in, in screen physical pixels, as of the last layout; null before the first.
     private readonly Func<Rect?> _island;
-    private string _raisedName = "", _raisedPath = "";
-    private ScreenContext _raisedKind = ScreenContext.Desktop;
+    // What the last poll that found a change read.
+    private ScreenReading Raised { get; set; } = new(ScreenContext.Desktop, "", "");
     // With the display off or the session locked nothing can be seen or covered, so the poll rests; when the screen is seen
     // again one check runs at once.
     private void DisplayChanged()
@@ -147,18 +157,25 @@ public sealed class WindowsHost : IDisposable
     // A move lays the panel out at temporary positions. Keep the last context and its app for both
     // the timer and direct reads from ApplySettings, while still watching the window order.
     internal Func<bool>? HoldContext { get; init; }
+    // So does a panel that holds the keyboard, and is therefore in front: nothing has changed (KeyboardPanel). What a panel read for
+    // itself since the last poll stays with it until then; answered with the poll's older context, the panel closed.
+    private bool Held => HoldContext?.Invoke() == true || KeyboardWithPanel(GetForegroundWindow());
+    private static bool KeyboardWithPanel(IntPtr front) => front != IntPtr.Zero && front == KeyboardPanel
+        ? IsWindowVisible(front) && !IsIconic(front)
+        : ScreenPolicy.HandingOver(front, s_givenUpBy, Environment.TickCount64, s_handOverEnds);
     internal void Poll()
     {
-        if (HoldContext?.Invoke() == true) { WatchOrder(_window()); return; }
+        if (Held) { WatchOrder(_window()); return; }
         var taken = _taken;
-        var context = DetectNow();
+        var now = Read();
         _taken = null;
-        var change = ScreenPolicy.WhatChanged(context, _resolvedName, _resolvedPath, Current, _raisedName, _raisedPath, taken);
+        var change = ScreenPolicy.WhatChanged(now, Raised, taken);
         if (change == ScreenPolicy.ForegroundChange.None) { WatchOrder(_window()); return; }
-        var previous = (_raisedName, _raisedPath, _raisedKind);
-        Current = context; _raisedName = _resolvedName; _raisedPath = _resolvedPath; _raisedKind = _backgroundKind;
-        if (change == ScreenPolicy.ForegroundChange.Context) ContextChanged?.Invoke(context);
-        else AppChanged?.Invoke(previous);
+        // The rule the panel is laid out by is the one of its own last reading.
+        var previous = taken ?? Raised;
+        Raised = now;
+        if (change == ScreenPolicy.ForegroundChange.Context) ContextChanged?.Invoke(now.Context);
+        else AppChanged?.Invoke((previous.App, previous.Path, previous.Background));
         WatchOrder(_window());
     }
 
@@ -466,18 +483,22 @@ public sealed class WindowsHost : IDisposable
     // The context right now, without raising ContextChanged; a caller applies it itself, for instance at startup.
     public ScreenContext DetectNow()
     {
-        if (HoldContext?.Invoke() == true) return _taken ?? Current;
+        if (Held) return (_taken ?? Raised).Context;
+        _taken = Read();
+        return _taken.Value.Context;
+    }
+    private ScreenReading Read()
+    {
         var context = Detect(_monitor());
         // A background full screen is answered for by the window behind the foreground one; every other context by the
         // foreground app the detection has just read.
         (_resolvedName, _resolvedPath) = context == ScreenContext.BackgroundFullscreen
             ? (_backgroundName, _backgroundPath) : (_appName, _appPath);
-        _taken = context;
-        return context;
+        return new(context, _resolvedName, _resolvedPath, _backgroundKind);
     }
-    // The context last handed out by DetectNow outside a poll, which the panel then goes by; the next poll compares with it
+    // The reading last handed out by DetectNow, which the panel then goes by; the next poll compares with it
     // (ScreenPolicy.WhatChanged) and clears it.
-    private ScreenContext? _taken;
+    private ScreenReading? _taken;
     public static IntPtr PrimaryMonitor() => MonitorFromPoint(new POINT(), 1);
     public static (Rect Bounds, Rect Work, double Scale) PrimaryScreen() => Screen(PrimaryMonitor());
     // Null when the handle no longer names a connected monitor.
@@ -595,10 +616,7 @@ public sealed class WindowsHost : IDisposable
     // Only a foreground window on the given monitor counts; each panel follows the windows on its own monitor.
     private ScreenContext Detect(IntPtr monitor)
     {
-        var foreground = GetForegroundWindow();
-        // The panel holding the keyboard is in front: nothing has changed, and the background app read last time is kept.
-        if (foreground != IntPtr.Zero && foreground == KeyboardPanel && IsWindowVisible(foreground) && !IsIconic(foreground)) return Current;
-        foreground = ForegroundForRules(foreground);
+        var foreground = ForegroundForRules(GetForegroundWindow());
         _backgroundName = ""; _backgroundPath = ""; _backgroundKind = ScreenContext.Desktop;
         // Nothing but the desktop: a full-screen window elsewhere on this monitor still owns the screen, so the answer is
         // BackgroundFullscreen rather than Desktop, and a window behind that overlaps the panel's place makes it Occupied.

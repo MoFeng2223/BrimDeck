@@ -1,21 +1,32 @@
 namespace BrimDeck.Core;
 
+// One reading of a monitor: its context, the app that is answered for, and how that app's window fills the screen while it is
+// behind the foreground one (Desktop otherwise). Together they decide the window rule (DeckSettings.Behavior).
+public readonly record struct ScreenReading(ScreenContext Context, string App, string Path, ScreenContext Background = ScreenContext.Desktop);
+
 public static class ScreenPolicy
 {
-    // What changed between two polls of the foreground window: the context itself, only the app behind it, or nothing.
+    // What changed between two polls of the foreground window: the context itself, only the app behind it (or how that app fills
+    // the screen from behind), or nothing.
     // The panel folds away only for a context change; an app change under the same context re-resolves the app rules
     // without touching its shape.
     public enum ForegroundChange { None, Context, App }
 
-    // taken: the context the panel last read for itself between two polls (as it starts, or as it applies its settings), when it
-    // did. A poll that finds another context reports a change even if the last poll found the same: the panel is laid out for
-    // a context that no poll saw (the lock screen still up as BrimDeck starts and gone before the first poll), and with nothing
-    // reported it kept that context's rule for good.
-    public static ForegroundChange WhatChanged(ScreenContext context, string appName, string appPath,
-        ScreenContext previousContext, string previousName, string previousPath, ScreenContext? taken = null)
-        => context != previousContext || taken is { } own && own != context ? ForegroundChange.Context
-         : appName != previousName || appPath != previousPath ? ForegroundChange.App
-         : ForegroundChange.None;
+    // taken: what the panel last read for itself between two polls (as it starts, or as it applies its settings), when it
+    // did. A poll that finds something else reports a change even if the last poll found the same: the panel is laid out for
+    // a context or an app that no poll saw (the lock screen still up as BrimDeck starts and gone before the first poll), and with
+    // nothing reported it kept that one's rule for good.
+    public static ForegroundChange WhatChanged(ScreenReading now, ScreenReading previous, ScreenReading? taken = null)
+    {
+        var own = taken ?? previous;
+        return now.Context != previous.Context || now.Context != own.Context ? ForegroundChange.Context
+            : now != previous || now != own ? ForegroundChange.App
+            : ForegroundChange.None;
+    }
+
+    // A panel has given the keyboard up and no other window is in front yet (front is the panel or none): what is read of the
+    // foreground then says nothing about the user's app. ends: when that stops being waited for.
+    public static bool HandingOver(nint front, nint panel, long now, long ends) => now < ends && (front == 0 || front == panel);
 
     public static ScreenContext Classify(bool exclusive, bool coversMonitor, bool hasCaption, bool maximized)
     {

@@ -9,7 +9,7 @@ namespace BrimDeck;
 // How a panel follows the global hotkeys (see App.Hotkeys.cs).
 // Opened by the expand hotkey, the panel stays open until the pointer has been inside it once; after that the usual leave
 // rules close it (under mouse pass-through, a panel that ignores the pointer stays open until a hotkey closes it). While
-// the panels are hidden, the expand hotkey still opens this panel; once it closes, it hides again.
+// the panel is hidden, by the user or by a window rule, the hotkeys still open it; once it closes, it hides again (HiddenPanel).
 // Opened by a hotkey, the panel also takes the keyboard (Tab, arrows, Enter and Space work its pages, the recent notices among
 // them) and gives it back to the window that had it when it closes (PanelKeyboard); under mouse pass-through only with
 // ClickThroughKeyboard on. Opened by the pointer, it leaves the keyboard where it is.
@@ -20,8 +20,7 @@ namespace BrimDeck;
 // from it on the next press (StepFromHotkey); the capsule or the notch stays as the panel each of them opens stays (PeekHold).
 public partial class MainWindow
 {
-    // Shown for the expand hotkey while the panels are hidden.
-    private bool _hotkeyOpened;
+    private readonly HiddenPanel _hidden = new();
     // Opened by the expand hotkey and not entered by the pointer yet.
     private bool _hotkeyPinned;
     // Opened by the pin hotkey: held open until a hotkey closes it.
@@ -29,9 +28,11 @@ public partial class MainWindow
     private PanelKeyboard? _panelKeyboard;
     private PanelKeyboard PanelKeys => _panelKeyboard ??= new PanelKeyboard(this, () => Settings.WindowCapture);
 
-    // Hidden by the hide hotkey; part of IsSuppressed, so it combines with the full-screen rule the same way.
+    // What calls for this panel to be hidden now, whether or not it is open over it (HiddenPanel).
     // A profile rule that hides every panel (App.RuleHidesAll) hides the main one, which then has no other panel to hand over to.
-    internal bool HiddenByUser => (_app.UserHidden || _app.RuleHidesAll && _lead is null) && !_hotkeyOpened;
+    private PanelHiding Hiding => (_app.UserHidden ? PanelHiding.User : 0)
+        | (RuleAnswer == WindowBehavior.Hide ? PanelHiding.Window : 0)
+        | (_app.RuleHidesAll && _lead is null ? PanelHiding.NoPanel : 0);
     internal IntPtr HotkeyMonitor => MonitorHandle;
     internal bool IsOpenForHotkey => _expanded && !_preview;
     internal bool IsHotkeyPinned => _hotkeyPinned;
@@ -65,22 +66,23 @@ public partial class MainWindow
     {
         // A collapsed preview of the settings ends as hovering would end it; a preview of the open panel is left alone.
         if (_preview) { if (_previewExpanded) return; _app.EndPreviewFromDeck(); }
-        // The full-screen rule hides the panel; the hotkey does not override it. The notice's own "open" does: the user clicked
-        // the button on it, so the panel opens once, and closing the page returns it to hidden. The peek may already have ended
-        // with the notice it showed (a reminder that withdraws itself as it opens), so the open does not ask for it.
-        if (Settings.Behavior(_context, _host.App.Name, _host.App.Path, _host.BackgroundKind) == WindowBehavior.Hide && !fromNotice) return;
+        // A key can come before the next poll has seen the window now in front: the panel then opened by the rule of the window
+        // before, and that poll closed it again. The other displays' panels as well: they keep what they know while this one holds
+        // the keyboard (WindowsHost.Held).
+        if (byKey) foreach (var deck in _app.Decks.ToList()) deck._host.Poll();
         // The notice's own open on a panel a rule or the user hides: kept until the panel closes, so the hide hotkey closes it even
-        // after the peek it came with has ended (EndNoticePeekForHide, _noticeOpenedHidden).
+        // after the peek it came with has ended (EndNoticePeekForHide, _noticeOpenedHidden). The peek may already have ended with
+        // the notice it showed (a reminder that withdraws itself as it opens), so fromNotice counts without it.
         if (HiddenByRules && (fromNotice || NoticePeeking)) _noticeOpenedHidden = true;
-        // The popup already keeps the panel visible. Switching to the ordinary hotkey path
+        // The popup already keeps the panel visible. Showing the panel over what hides it
         // would replace the hidden popup style before the panel has opened.
-        if (_app.UserHidden && !_hotkeyOpened && !NoticePeeking) { _hotkeyOpened = true; ApplySettings(); }
+        if (!NoticePeeking && _hidden.Open(Hiding)) ApplySettings();
         _hover.Stop(); _leave.Stop();
         _hotkeyPinned = true;
         // A notice needs the same hand-off until the pointer enters the panel. Only a key
         // requests the shorter animation, taskbar mirror handling and keyboard focus.
         SetExpanded(true, keyboard: byKey);
-        if (!_expanded) { _hotkeyPinned = false; if (_hotkeyOpened) { _hotkeyOpened = false; ApplySettings(); } }
+        if (!_expanded) { _hotkeyPinned = false; if (_hidden.Close(Hiding)) ApplySettings(); }
         else if (byKey && PanelTakesKeyboard) TakeKeyboard();
     }
 
@@ -121,19 +123,16 @@ public partial class MainWindow
     {
         ReleaseKeyboard(giveBack: true);
         _hotkeyPinned = false; _expandPinned = false; _noticeOpenedHidden = false;
-        if (!_hotkeyOpened) return;
-        _hotkeyOpened = false;
-        if (!_app.UserHidden) return;
-        // The panels are hidden: closing goes straight back to hidden, as hiding always does (ApplySettings), instead of
+        // The panel is hidden: closing goes straight back to hidden, as hiding always does (ApplySettings), instead of
         // playing the close into the collapsed island and showing that for a moment first. Not from inside SetExpanded,
         // which ApplySettings calls, but before the next frame is drawn.
-        Dispatcher.BeginInvoke(DispatcherPriority.Send, Rehide);
+        if (_hidden.Close(Hiding)) Dispatcher.BeginInvoke(DispatcherPriority.Send, Rehide);
     }
 
     // Called by App for every panel when the hidden state changes.
     internal void UserHiddenChanged()
     {
-        _hotkeyOpened = false; _hotkeyPinned = false; _expandPinned = false; _noticeOpenedHidden = false;
+        _hotkeyPinned = false; _expandPinned = false; _noticeOpenedHidden = false;
         ReleaseKeyboard(giveBack: true);
         if (_app.UserHidden || _app.RuleHidesAll && _lead is null)
         {
@@ -148,6 +147,6 @@ public partial class MainWindow
     // A panel retired meanwhile (its monitor was removed) is closed and left alone.
     private void Rehide()
     {
-        if (IsLoaded && HiddenByUser && !_expanded) ApplySettings();
+        if (IsLoaded && HiddenByRules && !_expanded) ApplySettings();
     }
 }

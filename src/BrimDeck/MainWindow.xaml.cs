@@ -122,9 +122,9 @@ public partial class MainWindow : Window
     private bool TextScrolls => Soft.Scrolls(Settings);
     public bool IsExpanded => _expanded;
     internal System.Windows.Media.Visual ExpandedHost => ExpandedContent;
-    // Hidden by a full-screen rule or by the user. A notice that breaks through it (MainWindow.Notices: NoticePeeking) shows the panel
-    // all the same while it lasts.
-    private bool HiddenByRules => Settings.Behavior(_context, _host.App.Name, _host.App.Path, _host.BackgroundKind) == WindowBehavior.Hide || HiddenByUser;
+    // Hidden by a window rule or by the user, and not opened over it (HiddenPanel). A notice that breaks through it
+    // (MainWindow.Notices: NoticePeeking) shows the panel all the same while it lasts.
+    private bool HiddenByRules => _hidden.Hides(Hiding);
     public bool IsSuppressed => !_preview && !NoticePeeking && HiddenByRules;
     // The panel is a topmost overlay: kept above other windows, or an ordinary panel a window rule turns into the indicator,
     // which shows above the window that fills the screen.
@@ -521,6 +521,7 @@ public partial class MainWindow : Window
         // An exception added or removed in settings changes the context before the next poll; read it again so that the
         // panel hides or returns in this pass.
         _context = _host.DetectNow();
+        _hidden.Update(Hiding);
         // A profile or window rule can change during a notice.
         if (NoticePeeking) _noticePopup = PopupForState;
         KeepPeekCurrent();
@@ -1229,7 +1230,7 @@ public partial class MainWindow : Window
 
     // The panel has just turned from open to closed (_expanded is already false), by SetExpanded or by a new foreground context:
     // the collector and the clean-up take their rules for a closed panel (App.Memory.cs), the clipboard page ends its search and
-    // details, a panel the expand hotkey showed while the panels are hidden hides again, and the collapsed title scrolls its laps anew.
+    // details, a panel opened while it is hidden hides again, and the collapsed title scrolls its laps anew.
     private void PanelClosed()
     {
         _fx?.Release();
