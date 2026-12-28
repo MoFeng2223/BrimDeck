@@ -575,7 +575,7 @@ public sealed partial class SettingsWindow
         _pinned = null; if (goal is { Row: null, Section: { } section } && _sub is null) ToSection(section, smooth: false); else { _pinnedAt = _scroll.VerticalOffset; _pinned = _at.Section; }
         MarkTab();
         // Its words were drawn while it was out of sight, in grayscale; here for the ground they lie on, so that the first picture shows them as they stay.
-        _scroll.UpdateLayout(); BrowserLabel.RefreshShown(_content);
+        _scroll.UpdateLayout(); foreach (var part in new Visual[] { _content, _head, _tabs, _foot }) BrowserLabel.RefreshShown(part);
         var waiting = _whenShown.ToArray(); _whenShown.Clear(); foreach (var act in waiting) act();
         if (goal.Row is not null) Arrive();
     }

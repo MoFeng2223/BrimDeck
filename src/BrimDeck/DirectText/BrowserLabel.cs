@@ -590,7 +590,13 @@ public sealed class BrowserLabel : TextBlock
         void Walk(Visual node)
         {
             if (node is UIElement { IsVisible: false }) return;
-            if (node is BrowserLabel label) { label.Refresh(bounds); return; }
+            if (node is BrowserLabel label)
+            {
+                label.Refresh(bounds);
+                // One that began to fade in out of sight is whole when the page appears: nothing was seen of it before.
+                if (label._lastDrawing is { HasAnimatedProperties: true } drawing) drawing.BeginAnimation(DrawingGroup.OpacityProperty, null);
+                return;
+            }
             for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
                 if (VisualTreeHelper.GetChild(node, i) is Visual child) Walk(child);
         }
