@@ -634,7 +634,12 @@ public sealed partial class SettingsWindow
     }
 
     // Buttons at the right. enabled and name are asked on each refresh.
-    private sealed record RowButton(string Name, Action Do, bool Plain = false, Func<bool>? Enabled = null, Func<string>? NameNow = null);
+    private sealed record RowButton(string Name, Action Do, bool Plain = false, Func<bool>? Enabled = null, Func<string>? NameNow = null)
+    {
+        // The page on the web it leads to: it is then drawn as a link (WebLink), as every way out of the window is.
+        public string? Url { get; init; }
+        public static RowButton Web(string name, string url) => new(name, () => { }) { Url = url };
+    }
     private RowSpec ButtonRow(string id, string title, params RowButton[] buttons) => new(id, title)
     {
         Control = _ =>
@@ -642,6 +647,11 @@ public sealed partial class SettingsWindow
             var line = new StackPanel { Orientation = Orientation.Horizontal }; var updates = new List<Action>();
             foreach (var one in buttons)
             {
+                if (one.Url is { } url)
+                {
+                    var link = WebLink(one.Name, url, title + " · " + one.Name); link.Margin = new Thickness(line.Children.Count == 0 ? 0 : 8, 0, 0, 0); line.Children.Add(link);
+                    continue;
+                }
                 var button = ActionButton(one.NameNow?.Invoke() ?? one.Name, one.Do); button.Style = (Style)FindResource(one.Plain ? "SettingsButton" : "SettingsOutlineButton"); button.FontSize = 12.5; button.MinHeight = 30; button.Padding = new Thickness(one.Plain ? 10 : 13, 0, one.Plain ? 10 : 13, 0);
                 button.Margin = new Thickness(line.Children.Count == 0 ? 0 : 8, 0, one.Plain && one == buttons[^1] ? -11 : 0, 0); line.Children.Add(button);
                 AutomationProperties.SetName(button, title + " · " + one.Name);
@@ -711,7 +721,7 @@ public sealed partial class SettingsWindow
     {
         var words = TextLine(text, 13, _palette.Link); words.VerticalAlignment = VerticalAlignment.Center;
         var mark = Stroke("M 5,2.5 H 2 V 11.5 H 11 V 8.5 M 7.5,2 H 11.5 V 6 M 11.5,2 L 6,7.5", 13, 13, _palette.Link);
-        var link = TextLink("", () => UI.OpenUrl(url)); Lined(link, new StackPanel { Orientation = Orientation.Horizontal, Children = { Inked(words), mark } }); mark.Margin = new Thickness(5, 0, 0, 0); link.ToolTip = Uri.UnescapeDataString(url);
+        var link = TextLink("", () => OpenOutside(() => UI.OpenUrl(url))); Lined(link, new StackPanel { Orientation = Orientation.Horizontal, Children = { Inked(words), mark } }); mark.Margin = new Thickness(5, 0, 0, 0); link.ToolTip = Uri.UnescapeDataString(url);
         AutomationProperties.SetName(link, about ?? text); StandEven(link); return link;
     }
     // One device pixel taller where the room above and below it in its line would be an odd number of pixels: a link has no frame to be seen,

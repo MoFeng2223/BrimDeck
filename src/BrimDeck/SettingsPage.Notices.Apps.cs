@@ -548,7 +548,7 @@ public sealed partial class SettingsWindow
             [
                 // brim.exe, the command line; a copy without it (an older folder) has the notice helper in its place.
                 ButtonRow("cliPath", Loc.T("命令行工具 brim", "The brim command line tool"),
-                    new RowButton(Loc.T("使用说明", "Documentation"), () => UI.OpenUrl(Updates.GitHubUpdates.RepositoryUrl + Loc.T("/blob/main/docs/zh-CN/notices.md#brim-命令", "/blob/main/docs/en-US/notices.md#the-brim-command")), Plain: true),
+                    RowButton.Web(Loc.T("使用说明", "Documentation"), Updates.GitHubUpdates.RepositoryUrl + Loc.T("/blob/main/docs/zh-CN/notices.md#brim-命令", "/blob/main/docs/en-US/notices.md#the-brim-command")),
                     new RowButton(Loc.T("复制路径", "Copy path"), () => Copied(s_noticeFacts?.Brim == false ? WslNoticeBridge.HelperPath : BrimCommand.File, Loc.T("已复制命令行工具的路径", "The tool's path is copied")))).Words("PATH", "环境变量", "找不到 brim", "复制命令行路径", "environment variables").Message(BrimMessage),
                 ButtonRow("cliApps", Loc.T("单独设置某个来源", "Set a source apart"), new RowButton(Loc.T("管理来源", "Manage sources"), PickPrograms)).Words("脚本来源", "程序来源", "管理来源")
                     .Body(ProgramsTable, () => string.Join('|', ListedPrograms().Select(source => source.Key + source.Name))),
