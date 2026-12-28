@@ -37,8 +37,8 @@ public sealed partial class SettingsWindow
         [
             OnMonitorPage(SwitchRow("temps", Loc.T("展开时显示温度", "Show temperatures when expanded"), s => s.MonitorTemperatures, (s, on) => s.MonitorTemperatures = on))
                 .Note(Loc.T("少数电脑读取硬盘温度时会卡住，因此默认关闭；出现异常时会自动停止读取。", "A few PCs freeze while a drive's temperature is read, so this is off at first; the reading stops by itself when that happens."))
-                .Help(Loc.T("CPU、GPU 和硬盘的温度，读不到的不显示。CPU 温度由主板固件提供，许多电脑没有这项数据；有的电脑读到的是主板的温度，不是 CPU 本身的温度。\n收起时的温度在“收起时”中选择。",
-                    "The CPU's, the GPU's and the drives' temperatures; those that cannot be read are not shown. The CPU temperature comes from the motherboard firmware: many PCs do not provide it, and on some it is the board's rather than the CPU's.\nThe temperatures while collapsed are chosen under Collapsed."))
+                .LinkedHelp(Loc.T("CPU、GPU 和硬盘的温度，读不到的不显示。CPU 温度由主板固件提供，许多电脑没有这项数据；有的电脑读到的是主板的温度，不是 CPU 本身的温度。\n收起时的温度在“[收起时|mxOrder]”中选择。",
+                    "The CPU's, the GPU's and the drives' temperatures; those that cannot be read are not shown. The CPU temperature comes from the motherboard firmware: many PCs do not provide it, and on some it is the board's rather than the CPU's.\nThe temperatures while collapsed are chosen under [Collapsed|mxOrder]."))
                 .Words("CPU 温度", "显卡温度", "硬盘温度", "CPU temperature", "GPU temperature"),
             new RowSpec("tempStops", "").Body(SensorStopLines, follows: true).ShowIf(_ => _sensorStops.Count > 0).Free().NotSearched(),
             CustomRow("pawnio", pawnIo, () => StateControl(pawnIo,

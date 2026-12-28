@@ -97,8 +97,8 @@ public sealed partial class SettingsWindow
                         DataRow("dataHome", Loc.T("数据位置", "Data folder"), null, moved).Words("C 盘", "移动数据", "数据文件夹", "move the data"),
                         OpenRow("dataParts", Loc.T("单独存放部分数据", "Keep some data elsewhere"), () => new(SettingsPage.General, "data", "places"), () => DataHome.Places.Parts.Count is > 0 and var apart
                                 ? Loc.T($"{apart} 项单独存放", $"{apart} kept elsewhere") : Loc.T("全部跟随数据位置", "All in the data folder")).Words("各项位置", "单独设置各项的位置", "分别设置各类数据")
-                            .Help(Loc.T("以下数据可以存放到其他文件夹：日程、待办和便签，剪贴板与文件中转，通知历史，已下载的更新包，自定义主题，配置备份。\n其余数据始终保存在“数据位置”中。",
-                                "These can be kept in other folders: events, to-dos and notes; the clipboard and file transfer; the notice history; downloaded updates; custom themes; settings backups.\nEverything else always stays in the data folder."))
+                            .LinkedHelp(Loc.T("以下数据可以存放到其他文件夹：日程、待办和便签，剪贴板与文件中转，通知历史，已下载的更新包，自定义主题，配置备份。\n其余数据始终保存在“[数据位置|dataHome]”中。",
+                                "These can be kept in other folders: events, to-dos and notes; the clipboard and file transfer; the notice history; downloaded updates; custom themes; settings backups.\nEverything else always stays in the [data folder|dataHome]."))
                             .Message(DataPartsMessage)
                     ]
                 }

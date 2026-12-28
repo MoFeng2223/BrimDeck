@@ -18,7 +18,7 @@ public sealed partial class SettingsWindow
             if (s.DeviceWarningPercent <= percent) s.DeviceWarningPercent = Devices.WarningChoices.First(choice => choice > percent);
         })).Words("告警阈值", "critical threshold", "没电").Help(Loc.T("电量不高于此值时使用告警颜色。", "At or under this level a battery shows in its critical color."));
         RowSpec warn = ListRow<int>("devWarn", Loc.T("电量偏低的标准", "Counts as low"), () => [.. Devices.WarningChoices.Where(percent => percent > S.DeviceLowPercent).Select(percent => (percent, percent + "%"))], Bind(s => s.DeviceWarningPercent, (s, percent) => s.DeviceWarningPercent = percent))
-            .Words("预警阈值", "warning threshold").Help(Loc.T("电量不高于此值时使用预警颜色。只能选择高于“低电量的标准”的数值。", "At or under this level a battery shows in its warning color. It has to be above “Counts as critical”."));
+            .Words("预警阈值", "warning threshold").LinkedHelp(Loc.T("电量不高于此值时使用预警颜色。只能选择高于“[低电量的标准|devLow]”的数值。", "At or under this level a battery shows in its warning color. It has to be above “[Counts as critical|devLow]”."));
         warn.Value!.Text = low.Value!.Text = Percent;
         // The default does not stand above a raised critical level, which then goes back to its own default too.
         warn.ResetBy(() =>
