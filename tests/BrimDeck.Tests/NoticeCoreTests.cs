@@ -17,6 +17,7 @@ internal static class NoticeCoreTests
         History(root, check);
         Switches(check);
         Breakthrough(check);
+        Returns(check);
         SwitchesRestart(root, check);
         AgentSources(check);
         Intake(check);
@@ -263,6 +264,33 @@ internal static class NoticeCoreTests
         s.IndicatorNoticeStyle = NoticePopupStyle.Off;
         s.HiddenNoticeStyle = NoticePopupStyle.Capsule;
         check("Popup: independent choices", NoticeBreakthrough.Style(s, false) is null && NoticeBreakthrough.Style(s, true) == CompactStyle.Capsule);
+    }
+
+    // Where a notice on a hidden panel goes back to: the strip on the edge, of the indicator's length, with no depth.
+    private static void Returns(Action<string, bool> check)
+    {
+        const double w = 1920, h = 1080;
+        DipRect full = new(0, 0, w, h), bottomBar = new(0, 0, w, 1032), topBar = new(0, 48, w, 1032);
+        var expected = new Dictionary<ScreenEdge, DipRect>
+        {
+            [ScreenEdge.Top] = new(472, 0, 56, 0), [ScreenEdge.Bottom] = new(472, 1032, 56, 0), [ScreenEdge.Left] = new(0, 472, 0, 56), [ScreenEdge.Right] = new(w, 472, 0, 56)
+        };
+        foreach (var (edge, strip) in expected)
+        {
+            var frame = EdgeFrame.For(edge, w, h, bottomBar);
+            check($"Return: the strip lies on the {edge} edge, centred on the notice", NoticeReturn.Strip(frame, frame.ToScreen(new(400, 5, 200, 32)), 56) == strip);
+        }
+        check("Return: a strip is no longer than the notice", NoticeReturn.Strip(EdgeFrame.For(ScreenEdge.Top, w, h, full), new(100, 5, 60, 32), 600) == new DipRect(100, 0, 60, 0));
+
+        (ScreenEdge, double) Nearest(double y, DipRect work) { var edge = NoticeReturn.Nearest(new(400, y, 200, 32), w, h, work); return (edge.Edge, edge.Line); }
+        check("Return: a capsule goes to the nearer of the top and the bottom, the top from the middle", Nearest(5, full) == (ScreenEdge.Top, 0)
+            && Nearest(524, full) == (ScreenEdge.Top, 0) && Nearest(525, full) == (ScreenEdge.Bottom, h));
+        check("Return: a taskbar is the edge, unless the capsule lies over it", Nearest(990, bottomBar) == (ScreenEdge.Bottom, 1032) && Nearest(1040, bottomBar) == (ScreenEdge.Bottom, h)
+            && Nearest(53, topBar) == (ScreenEdge.Top, 48) && Nearest(8, topBar) == (ScreenEdge.Top, 0));
+
+        check("Return: a capsule sets off earlier the further the edge is", NoticeReturn.ReleaseAt(5, 32) == NoticeReturn.Release && NoticeReturn.ReleaseAt(32, 32) == NoticeReturn.Release
+            && NoticeReturn.ReleaseAt(64, 32) is > 0 and < NoticeReturn.Release && NoticeReturn.ReleaseAt(500, 32) == 0);
+        check("Return: a motion broken off turns round where it is", new[] { 0, .1, .5, .9, 1 }.All(t => Math.Abs(NoticeReturn.Time(NoticeReturn.Progress(t)) - t) < 1e-6));
     }
 
     private static void SwitchesRestart(string root, Action<string, bool> check)

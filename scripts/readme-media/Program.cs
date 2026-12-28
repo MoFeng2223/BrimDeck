@@ -110,6 +110,8 @@ internal sealed partial class Renderer(App app, string output, string language, 
         Loc.Use(language); _english = Loc.IsEnglish;
         var folder = Path.Combine(Path.GetTempPath(), "BrimDeck.ReadmeMedia." + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
+        // The notice center gives banners back by the ledger in the default data folder as it is made: never this user's own.
+        DataHome.UseDefault(folder);
         var offline = new HttpClient(new Offline());
         _settings = BuildSettings();
         Program.SetProperty(app, "Settings", _settings);
@@ -236,6 +238,8 @@ internal sealed partial class Renderer(App app, string output, string language, 
             if (scenes.Contains("notice-buttons")) await NoticeButtonsScene();
             // A notice on the island on every edge and wherever the capsule is, with where its window lies; for checking.
             if (scenes.Contains("notice-edges")) await NoticeEdgesScene();
+            // A temporary notice going back to the indicator or, on a hidden panel, to the edge, and coming in; for checking.
+            if (scenes.Contains("notice-return")) await NoticeReturnScene();
             // The music backdrop behind the collapsed notch and the open Music page on every edge; for checking.
             if (scenes.Contains("music-wash-edges")) await MusicWashEdgesScene();
             // The empty music page's player tiles and the players' settings; for checking, not for the README.

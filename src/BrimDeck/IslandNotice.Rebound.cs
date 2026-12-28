@@ -122,7 +122,6 @@ internal sealed partial class IslandNotice
             _springT += dt > 500 ? _springEnd : dt;
             bool done = _springT >= _springEnd;
             SetReboundWidth(done ? _spring.To : _spring.At(_springT).Width, deferPaint: true);
-            if (_popupEntering) OpenPopupFrame(done ? 1 : _springT / NoticeRebound.GlowDelay);
             if (done && gen == _widthGen)
             {
                 _springMoving = false;
@@ -144,6 +143,13 @@ internal sealed partial class IslandNotice
             {
                 _pulsing = false;
             }
+        }
+
+        // A temporary notice opens on a clock of its own: taking over from one as wide as itself, the spring has nowhere to go.
+        if (_popupEntering && _reboundUsed)
+        {
+            _popupT += dt;
+            OpenPopupFrame(_popupT / NoticeRebound.GlowDelay);
         }
 
         // 3) Backlight glow curve or exit fade-out
@@ -211,7 +217,7 @@ internal sealed partial class IslandNotice
         if (_reboundBackdrop.Visibility == Visibility.Visible)
             RedrawReboundBackdrop();
 
-        bool keepRunning = _springMoving || _pulsing || _glowPlaying || _glowFadingOut || _faders.Count > 0;
+        bool keepRunning = _popupEntering && _reboundUsed || _springMoving || _pulsing || _glowPlaying || _glowFadingOut || _faders.Count > 0;
         if (!keepRunning) _reboundLoopLast = double.NaN;
         return keepRunning;
     }
@@ -589,6 +595,8 @@ internal sealed partial class IslandNotice
         var spring = NoticeRebound.Enter(fromW, _targetWidth, speed, _shape.Scale, InwardRoom(), PixelBlock(_dpi));
         double clear = _targetWidth - InwardRoom();
         double wordsAt = Math.Max(NoticeRebound.ContentFadeInStart, fromW < clear ? spring.Reaches(clear) : 0);
+        // A capsule on its way from a distant edge has to be there first (OpenPopupFrame).
+        if (_popupEntering && PopupTravels) wordsAt = Math.Max(wordsAt, NoticeRebound.GlowDelay * (1 - _returnBegan));
 
         _content.Opacity = 0;
         _buttons.Opacity = 0;
@@ -597,6 +605,7 @@ internal sealed partial class IslandNotice
         if (_effect == NoticeEffect.ReboundGlow) StartReboundGlow(NoticeRebound.GlowDelay);
         else HideReboundGlow();
 
+        _popupT = 0;
         RunSpring(spring, SettleReboundWidth);
         FadeOnFrames(_content, 0, 1, NoticeRebound.ContentFadeInDuration, wordsAt, CubicOutEase);
         FadeOnFrames(_buttons, 0, 1, NoticeRebound.ContentFadeInDuration, wordsAt, CubicOutEase, () => _buttons.IsHitTestVisible = true);
@@ -815,12 +824,14 @@ internal sealed partial class IslandNotice
         FadeOnFrames(_buttons, buttons0, 0, Math.Min(0.09, NoticeRebound.ExitFadeSeconds), 0, CubicInOutEase);
         // The next effect needs the resting outline. Reach it as the words fade, without
         // waiting on an empty island for the overshoot and second leg of a normal return.
+        // A temporary rebound rests at the indicator's width, but the next notice takes the whole island.
+        double rests = _deck.TemporaryNotice ? _deck.Collapsed.Surface.Width : _restIsland.Width;
         // If the old spring is still shrinking, do not keep travelling away from the new target.
-        if (speed * (_restIsland.Width - liveW) < 0) speed = 0;
-        RunSpring(new NoticeSpring(liveW, _restIsland.Width, speed, NoticeRebound.ExitFadeSeconds, 0), () =>
+        if (speed * (rests - liveW) < 0) speed = 0;
+        RunSpring(new NoticeSpring(liveW, rests, speed, NoticeRebound.ExitFadeSeconds, 0), () =>
         {
             if (generation != _generation || _item is null) return;
-            _currentWidth = _restIsland.Width;
+            _currentWidth = rests;
             Begin(true, generation, handoffOpacity);
         });
     }

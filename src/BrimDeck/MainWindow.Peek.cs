@@ -1,5 +1,6 @@
 using System.Windows;
 using BrimDeck.Core;
+using BrimDeck.Core.Notices;
 
 namespace BrimDeck;
 
@@ -32,14 +33,20 @@ public partial class MainWindow
     private bool CapsuleFromLine => PositionedAtLine && EffectiveStyle == CompactStyle.Capsule;
     private bool NotchFromLine => PositionedAtLine && EffectiveStyle == CompactStyle.Notch;
 
-    // A temporary rebound starts and ends at the indicator, not at the width
-    // requested by other widgets in the (invisible) compact row.
-    internal double NoticeRestWidth => PositionedAtLine
-        ? _frame.FromScreen(LineOnScreen().Surface).Width : Collapsed.Surface.Height;
-
-    // The line can be offset from the popup, or vertical beside a horizontal capsule.
-    internal DipRect? NoticeReturnLine => TemporaryNotice && !HiddenByRules && PositionedAtLine
-        ? _frame.FromScreen(LineOnScreen().Surface) : null;
+    // Where a temporary notice (TemporaryNotice) comes from and goes back to, in the panel's frame: the indicator, or, where the
+    // panel is hidden and leaves none, the edge it hangs from (NoticeReturn), over the same length. The line can be offset from
+    // the notice, or vertical beside a horizontal capsule.
+    internal (DipRect Place, bool Line) NoticeReturnPlace()
+    {
+        var (line, lineEdge, _) = LineOnScreen();
+        if (!HiddenByRules) return (_frame.FromScreen(line), true);
+        double length = lineEdge is ScreenEdge.Left or ScreenEdge.Right ? line.Height : line.Width;
+        var shown = _frame.ToScreen(Collapsed.Surface);
+        var strip = PositionedAtLine
+            ? NoticeReturn.Strip(EdgeFrame.For(lineEdge, _screenMonitor.Width, _screenMonitor.Height, _screenWork, Settings.Dock(CompactStyle.Line).OverTaskbar), line, length)
+            : NoticeReturn.Strip(Collapsed.Style == CompactStyle.Capsule ? NoticeReturn.Nearest(shown, _screenMonitor.Width, _screenMonitor.Height, _screenWork) : _frame, shown, length);
+        return (_frame.FromScreen(strip), false);
+    }
 
     // The capsule or the notch shows in the line's place, for the hotkeys (App.Hotkeys.cs): their next press opens the panel from it.
     internal bool ShowsIslandFromLine => IslandFromLine && !_expanded;

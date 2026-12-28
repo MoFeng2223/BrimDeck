@@ -190,12 +190,23 @@ internal sealed partial class IslandNotice : Window
 
     public void Present(AttentionItem item)
     {
+        _popupFrom = PopupNow();
         ClearPopupReturn();
         Presented++;
         if (!_held) _restedSince = _deck.HoverCountingSince;
         bool part = PartOf(item) is not null;
         var effect = NoticeLevels.Effect(item.Level, item.Subdued, _deck.Collapsed.Style switch { CompactStyle.Notch => IslandForm.Notch, CompactStyle.Capsule => IslandForm.Capsule, _ => IslandForm.Line },
             item.Style?.Light ?? true, item.Style?.EffectiveMotion);
+        // It comes while a temporary one is on its way in or back: whatever that one played, this one goes on from the outline that shows.
+        if (_popupFrom is > 0 and < 1)
+        {
+            StopMotion(resetRebound: false);
+            ClearReboundFades();
+            _item = item; _leaving = false;
+            _deck.SetIslandCovered(true);
+            Begin(false, ++_generation);
+            return;
+        }
         bool quickFade = MotionAllowed && effect is NoticeEffect.Rebound or NoticeEffect.ReboundGlow && !part && !_deck.Frame.Across;
         // The island sprang to this notice's width and the next one does not spring: it springs back first (SpringBackForNext).
         if (IsVisible && _reboundUsed && !part && !quickFade && (_leaving && _reboundPhase == ReboundPhase.Exit || !_leaving && _item is not null && _part is null))
@@ -289,7 +300,11 @@ internal sealed partial class IslandNotice : Window
         if (relayout)
         {
             bool handoff = continuing && _reboundUsed && !nextRebound;
-            Layout(preserveWidth: continuing && _reboundUsed);
+            // A notice that takes over a popup in sight goes on from the outline that shows, the rebound from its width.
+            if (continuing) _popupFrom = 1;
+            bool carried = _popupFrom < 1;
+            if (carried) _currentWidth = _reboundUsed ? LiveReboundWidth() : _island.Width;
+            Layout(preserveWidth: continuing && _reboundUsed || carried && nextRebound);
             Dress();
             if (_enterPicture is { } picture) { if (_reboundUsed) ShowIslandPicture(picture); else ClearReturnSnapshot(); }
             _enterPicture = null;
@@ -301,7 +316,8 @@ internal sealed partial class IslandNotice : Window
             }
             if (!continuing)
             {
-                if (_deck.TemporaryNotice && MotionAllowed) PreparePopupEntrance();
+                if (_deck.TemporaryNotice && MotionAllowed && _popupFrom > 0) PreparePopupEntrance();
+                _popupFrom = 1;
                 _stage.Opacity = 1;
             }
             bool showing = !IsVisible;
@@ -441,7 +457,15 @@ internal sealed partial class IslandNotice : Window
     public void Refresh()
     {
         if (!IsVisible) return;
-        if (_item is null) { if (_leaving) Finish(reveal: true); return; }
+        if (_item is null)
+        {
+            if (!_leaving) return;
+            if (_popupReturn?.Visibility != Visibility.Visible) Finish(reveal: true);
+            // A temporary notice plays on to the place it goes to while that holds. Else its outline, part way there, goes at once.
+            else if (!_deck.TemporaryNotice || _deck.Collapsed != _shape || _deck.Frame != _frame || _deck.NoticeReturnPlace() != _returnPlace)
+                Finish(reveal: _deck.TemporaryNotice);
+            return;
+        }
         ClearPopupReturn();
         StopMotion(resetRebound: true);
         Layout();
@@ -676,9 +700,16 @@ internal sealed partial class IslandNotice : Window
         var monitor = _deck.MonitorBoundsDip;
         var slotPart = PartOf(_item);
         bool rebound = UsesRebound(Played, slotPart is not null);
+        // Always taken, so that a way back never starts without a place to go to; only a temporary notice needs the room for it.
+        var (place, toLine) = _returnPlace = _deck.NoticeReturnPlace();
+        var returnTo = new Rect(place.X, place.Y, place.Width, place.Height);
+        // The indicator is at least a pixel thick; the edge's strip has no depth, so that nothing is left there.
+        if (toLine) returnTo = Outward(returnTo, scale, nearest: true);
+        // A temporary rebound starts at that width, not at the one other widgets ask for in the (invisible) compact row.
+        var whole = island;
         if (rebound && _deck.TemporaryNotice)
         {
-            double width = Math.Min(island.Width, Math.Max(island.Height, _deck.NoticeRestWidth));
+            double width = Math.Min(island.Width, Math.Max(island.Height, returnTo.Width));
             island = Outward(new Rect(island.X + (island.Width - width) / 2, island.Y, width, island.Height), scale, nearest: true);
         }
         _restMonitor = island;
@@ -703,15 +734,16 @@ internal sealed partial class IslandNotice : Window
             double botPad = withGlow ? below * _k : Math.Max(4, _look.ShadowBlur + _look.ShadowDepth + 4) * Math.Max(1, _k);
             stage.Union(new Rect(cxMon - peakW / 2 - reboundSide, island.Y - topPad, peakW + 2 * reboundSide, island.Height + topPad + botPad));
         }
-        _returnLine = _deck.NoticeReturnLine is { } line
-            ? Outward(new Rect(line.X, line.Y, line.Width, line.Height), scale, nearest: true) : null;
-        if (_returnLine is { } destination) stage.Union(destination);
+        // And for the whole island, which a notice that does not spring takes over from a narrower rebound (SpringBackForNext).
+        if (_deck.TemporaryNotice) { stage.Union(returnTo); stage.Union(whole); }
         stage = Outward(stage, scale);
-        stage.Intersect(new Rect(0, 0, Math.Max(1, monitor.Width), Math.Max(1, monitor.Height)));
+        // The frame can start at the taskbar while the indicator lies over it, or the notice goes to the screen's edge behind it.
+        double behind = _deck.TemporaryNotice ? Math.Max(0, -returnTo.Y) : 0;
+        stage.Intersect(new Rect(0, -behind, Math.Max(1, monitor.Width), Math.Max(1, monitor.Height) + behind));
         if (stage.IsEmpty) stage = island;
         // A notice that follows another over the shown window keeps the window where it is, grown only when it needs more room:
         // moved and resized while shown, the window drew one frame of its new content where it stood before, to one side.
-        if (preserveWidth && IsVisible && !_stageRect.IsEmpty && _stageRect.Width > 0) stage.Union(_stageRect);
+        if ((preserveWidth || _popupFrom < 1) && IsVisible && !_stageRect.IsEmpty && _stageRect.Width > 0) stage.Union(_stageRect);
         // A shorter rebound can reuse the previous transparent backing surface even after Hide.
         // Keep the same device-pixel origin and recompute every content/hit offset from it.
         // Never borrow space off the current monitor or from a different pixel grid.
@@ -720,7 +752,8 @@ internal sealed partial class IslandNotice : Window
             stage = _stageRect;
         _stageScale = scale;
         _stageRect = stage;
-        if (_returnLine is { } lineRect) _returnLine = new Rect(lineRect.X - stage.X, lineRect.Y - stage.Y, lineRect.Width, lineRect.Height);
+        returnTo.Offset(-stage.X, -stage.Y);
+        (_returnTo, _returnsToLine) = (returnTo, toLine);
         _restIsland = new Rect(island.X - stage.X, island.Y - stage.Y, island.Width, island.Height);
         _cx = _restIsland.X + _restIsland.Width / 2;
         _currentWidth = rebound && preserveWidth && _currentWidth > 0 ? _currentWidth : _restIsland.Width;
