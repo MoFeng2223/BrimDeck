@@ -108,8 +108,8 @@ public sealed partial class SettingsWindow
                 }),
             font.PlainFonts().Words("换字体", "字体预览", "font preview").After(() => { if (S.SettingsFollowsFont) RebuildTheme(); })
                 .Note(Loc.T("用于收起和展开时的面板。", "For the panel, collapsed and expanded."))
-                .Help(Loc.T("立即生效。图标、等宽的脚本编辑器和时间样式的自带字体不受影响；电脑中没有所选字体时使用默认字体。",
-                    "Applies at once. Icons, the monospaced script editor and the clock styles that come with a font of their own are not affected; a font missing from this PC falls back to the default."))
+                .Help(Loc.T("图标、脚本编辑器和自带字体的时间样式不受影响。",
+                    "Icons, the script editor and clock styles with their own font are not affected."))
                 .Body(FontPreview, () => PanelTheme.Generation),
             SwitchRow("fontInSettings", Loc.T("设置窗口也使用此字体", "Use it in this window too"), s => s.SettingsFollowsFont, (s, v) => s.SettingsFollowsFont = v).Under().PlainFonts()
                 .Words("字体应用到设置窗口", "字体", "apply font to settings window").After(RebuildTheme),
