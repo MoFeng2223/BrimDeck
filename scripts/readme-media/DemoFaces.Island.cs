@@ -13,10 +13,10 @@ internal sealed partial class Renderer
 {
     private async Task DemoFacesIsland()
     {
-        // Music joins the row; then the music has gone and the row keeps that width as its own.
+        // Music joins the row with its title, which widens it far more than the cover and the bars alone; then the music has gone and the row keeps that width as its own.
         foreach (var style in new[] { CompactStyle.Notch, CompactStyle.Capsule })
         {
-            string name = "i-" + style.ToString().ToLowerInvariant(); _settings.Style = style; DemoSong(); Refresh(); await Settle(); double width = DemoWidth; await DemoFilm(name + "-music", 4, 32, 20, DemoBars);
+            string name = "i-" + style.ToString().ToLowerInvariant(); _settings.Style = style; _settings.MusicText = CompactMusicText.Title; DemoSong(); Refresh(); await Settle(); double width = DemoWidth; await DemoFilm(name + "-music", 4, 32, 20, DemoBars);
             DemoMusic(null); _settings.SetCompactAutoWidth(style, false); _settings.SetCompactWidth(style, width); Refresh(); await DemoFace(name + "-loose", 4);
             await DemoFresh();
         }
