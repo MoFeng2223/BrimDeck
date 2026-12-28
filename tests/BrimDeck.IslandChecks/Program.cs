@@ -50,6 +50,8 @@ internal static class Checks
         // "outline": off-screen pixel comparison of IslandBorder with AlwaysOutlineClip = true vs false.
         if (args is ["outline"]) return IslandOutlineChecks.Run();
         if (args is ["settings-lines", ..]) return SettingsLineChecks.Run(args.Length > 1 ? args[1] : null);
+        // "font-preview [folder]": the font's preview in the settings beside the collapsed row it stands for (FontPreviewChecks).
+        if (args is ["font-preview", ..]) return FontPreviewChecks.Run(args.Length > 1 ? args[1] : null);
         if (args is ["data-access"]) return DataFolderAccessChecks.Run();
         // "settings-switches": the settings window with tools and settings held in memory; "settings-lists": only its long lists.
         if (args is ["settings-switches" or "settings-lists"]) return SettingsSwitchChecks.Run(args[0] == "settings-lists");

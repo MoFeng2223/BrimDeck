@@ -126,13 +126,16 @@ public sealed partial class SettingsWindow
     {
         FontFamily family = Fonts.Sample(S.UiFont), figures = Fonts.Sample(S.UiFont, UiFontRole.Display); var look = PanelTheme.Main;
         var compact = CompactMusicLayout.Calculate(CompactMusicLayout.TextSlot, true, 0, true); double gap = CompactMusicLayout.Gap(1);
-        CompactWords Part(string text, double size, string key, FontWeight weight) => new(text, size, look.Hex(key), weight, family) { Height = compact.RowHeight, Margin = new Thickness(gap, 0, 0, 0) };
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        // The row's parts where the row puts them (CollapsedRowParts): the cover, the song as the title draws it, and the row's own
+        // clock in its plain style, which is set in the panel's font. That is the chosen one by now: it is made the app's before the
+        // theme's generation changes (App.UseFont), which this preview is made again for.
+        var row = new CollapsedRowParts(compact.RowHeight, gap);
         row.Children.Add(MusicVisuals.Cover(DemoPictures.Read("previews.cover"), compact.CoverSize, compact.CoverRadius, look: look, compact: true));
-        string song = Loc.T("晚风邮局 · 纸灯乐队", "Evening Post · Paper Lanterns"); CompactWords title = Part(song, compact.TextFont, "textPrimary", FontWeights.Normal), time = Part("15:04", 12.5, "clock", FontWeights.SemiBold);
+        string song = Loc.T("晚风邮局 · 纸灯乐队", "Evening Post · Paper Lanterns"); var title = new CompactWords(song, compact.TextFont, look.Hex("textPrimary"), FontWeights.Normal, family) { Height = compact.RowHeight };
+        var time = new ClockFace(ClockStyle.Minimal, true, false, [look.ColorOf("clock")], new DateTime(2000, 1, 1, 15, 4, 0), look: look);
         row.Children.Add(title); row.Children.Add(time);
         // In a wide font the row can be longer than a narrow window has room for: the title gives way, as on the island.
-        void Fit(double width) { title.Text = song; title.TrimRun(0, width - 8 - 2 * CollapsedLimits.NotchInset - compact.CoverSize - 2 * gap - time.WordsWidth); }
+        void Fit(double width) { title.Text = song; title.TrimRun(0, width - 8 - 2 * CollapsedLimits.NotchInset - compact.CoverSize - 2 * gap - time.ReservedWidth); }
 
         var layout = MainWindow.Layout.For(MainWindow.Tier.Default);
         var page = new Grid { Width = 192, Margin = new Thickness(20, 8, 20, layout.Bottom) };
