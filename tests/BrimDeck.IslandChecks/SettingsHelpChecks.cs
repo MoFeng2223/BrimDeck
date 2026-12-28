@@ -83,6 +83,11 @@ internal static partial class SettingsSwitchChecks
         // A description is plain words unless it is written as one with names; either way HelpText gives the words alone.
         var plainRow = new RowSpec("a", "A").Help("用“[图片]”标出图片位置。");
         Check(plainRow.HelpText!() == "用“[图片]”标出图片位置。" && plainRow.HelpLinks is null, "A plain description lost its brackets or got names.");
+        // Words that change with what is set are asked each time, with and without the marks.
+        string now = "甲"; var changing = new RowSpec("c", "C").LinkedHelp(() => $"{now}见[名称|row]。");
+        Check(changing.HelpText!() == "甲见名称。" && Names(changing.HelpLinks!()) == "2+2>row", $"A changing description reads \"{changing.HelpText!()}\".");
+        now = "乙丙";
+        Check(changing.HelpText!() == "乙丙见名称。" && Names(changing.HelpLinks!()) == "3+2>row" && changing.HelpLinks!().Text == "乙丙见名称。", $"A changed description reads \"{changing.HelpText!()}\".");
         var linkedRow = new RowSpec("b", "B").LinkedHelp("见[名称|row]。");
         Check(linkedRow.HelpText!() == "见名称。" && Names(linkedRow.HelpLinks!()) == "1+2>row" && linkedRow.HelpLinks!().Text == "见名称。", $"A description with a name reads \"{linkedRow.HelpText!()}\".");
     }
@@ -101,6 +106,71 @@ internal static partial class SettingsSwitchChecks
         Is(true, above, 110, 95, "between the pop-up above and the mark"); Is(true, above, 250, 95, "inside the way to the pop-up above"); Is(false, above, 300, 95, "outside the way to the pop-up above");
         // Edge to edge there is no way between them, and beside the mark none either.
         Is(true, new Rect(98, 124, 300, 40), 110, 124, "on the shared edge"); Is(false, new Rect(200, 100, 100, 24), 150, 110, "between a mark and a pop-up beside it");
+
+        // Off them, the pointer is on its way to the pop-up within what the point it left them at and the pop-up span. That point
+        // counts as a square of one pixel to each side, so the lines to the pop-up's corners start at the square's.
+        void Heads(bool expected, Rect bubble, (double X, double Y) from, (double X, double Y) to, string what) =>
+            Check(HelpBubble.Toward(new Point(from.X, from.Y), bubble, new Point(to.X, to.Y)) == expected, $"A pointer {what}, from ({from.X}, {from.Y}) at ({to.X}, {to.Y}), {(expected ? "is not" : "is")} on its way to the pop-up.");
+        Heads(true, below, (112, 112), (112, 120), "straight down"); Heads(true, below, (112, 112), (130, 120), "down and across"); Heads(true, below, (112, 112), (111, 120), "down to the pop-up's left part");
+        Heads(false, below, (112, 112), (130, 112), "along the mark's row"); Heads(false, below, (112, 112), (112, 105), "up"); Heads(false, below, (112, 112), (90, 112), "to the left");
+        // The line to the far corner goes from (113, 111) to (398, 130): 99 across, it is 6.6 down, at 117.6.
+        Heads(true, below, (112, 112), (212, 118), "under the line to the pop-up's far corner"); Heads(false, below, (112, 112), (212, 117), "over the line to the pop-up's far corner");
+        // The line to the near corner goes from (111, 111) to (98, 130): 7 down, it is 4.8 to the left, at 106.2.
+        Heads(false, below, (112, 112), (104, 118), "left of the line to the pop-up's near corner"); Heads(true, below, (112, 112), (108, 118), "right of the line to the pop-up's near corner");
+        // Within the square, any way; beyond the pop-up, none.
+        Heads(true, below, (112, 112), (113, 111), "at the square's corner"); Heads(false, below, (112, 112), (114, 111), "past the square's corner");
+        Heads(false, below, (112, 112), (112, 171), "past the pop-up"); Heads(true, below, (112, 112), (112, 112), "where it was"); Heads(true, below, (112, 112), (300, 150), "on the pop-up");
+        Heads(true, below, (200, 150), (250, 160), "inside the pop-up"); Heads(false, below, (200, 150), (200, 171), "out of the pop-up");
+        // From beside the pop-up, level with it or with one of its edges.
+        Heads(true, below, (50, 150), (80, 150), "level with the pop-up toward it"); Heads(false, below, (50, 150), (40, 150), "level with the pop-up away from it");
+        Heads(true, below, (98, 100), (98, 120), "down along the line of the pop-up's left edge"); Heads(false, below, (98, 100), (96, 120), "left of the line of the pop-up's left edge");
+        Heads(true, above, (112, 112), (130, 95), "up and across to the pop-up above"); Heads(false, above, (112, 112), (130, 120), "down from under the pop-up above");
+
+        // The pointer's whole way through some points, pixel by pixel, as the pop-up follows it. Returns where the description went,
+        // or null while it stays.
+        static Point? Goes(Rect mark, Rect bubble, params (double X, double Y)[] way)
+        {
+            var left = new Point(way[0].X, way[0].Y);
+            for (int part = 1; part < way.Length; part++)
+            {
+                var (from, to) = (way[part - 1], way[part]); int steps = (int)Math.Max(Math.Abs(to.X - from.X), Math.Abs(to.Y - from.Y));
+                for (int step = 1; step <= steps; step++)
+                {
+                    // Whole pixels, as the pointer's place on the screen is.
+                    var at = new Point(Math.Round(from.X + (to.X - from.X) * step / steps), Math.Round(from.Y + (to.Y - from.Y) * step / steps));
+                    if (HelpBubble.Within(mark, bubble, at)) left = at;
+                    else if (!HelpBubble.Toward(left, bubble, at)) return at;
+                }
+            }
+            return null;
+        }
+        // The mark of "指示条展开为" at 150 % and its description, as they were measured: the name's middle lies at (77, 59).
+        var icon = new Rect(0, 0, 23, 24); var words = new Rect(-2, 30, 339, 43);
+        static double Off(Rect box, Point at) => Math.Max(Math.Max(box.Left - at.X, at.X - box.Right), Math.Max(box.Top - at.Y, at.Y - box.Bottom));
+        void Stays(string what, params (double X, double Y)[] way) { var gone = Goes(icon, words, way); Check(gone is null, $"The description went at {gone} on the way {what}."); }
+        // within: how far from the mark and the pop-up it goes at the latest, in pixels.
+        void Leaves(string what, double within, params (double X, double Y)[] way)
+        {
+            var gone = Goes(icon, words, way);
+            Check(gone is { } at && Math.Min(Off(icon, at), Off(words, at)) <= within, $"On the way {what} the description {(gone is null ? "stayed" : $"went only at {gone}")}.");
+        }
+        Stays("from the mark's middle to the name", (11, 12), (77, 59)); Stays("from the mark's corner to the pop-up's far end", (22, 1), (330, 70)); Stays("straight down", (11, 12), (11, 50)); Stays("down the left side", (1, 23), (0, 60));
+        Stays("to the pop-up's far upper corner", (22, 12), (336, 31)); Stays("to the pop-up's near lower corner", (1, 12), (-1, 72)); Stays("back from the name to the mark", (77, 59), (11, 27), (11, 12));
+        // Along the row, to what lies beside the mark, it goes a few pixels off the mark; up and to the left at once.
+        Leaves("along the row", 20, (11, 12), (120, 12)); Leaves("to something beside the mark in its row", 40, (11, 12), (140, 16)); Leaves("up", 2, (11, 12), (11, -30)); Leaves("to the left", 2, (11, 12), (-40, 12));
+        Check(Goes(icon, words, (11, 12), (120, 12)) == new Point(41, 12), $"Along the row the description went at {Goes(icon, words, (11, 12), (120, 12))}, not 18 pixels off the mark.");
+        // Toward the pop-up and then down onto it, or away from it: at (60, 23) the line to the far corner lies at 17.6.
+        Stays("beside the mark and then down", (20, 16), (60, 23), (60, 40));
+        Check(Goes(icon, words, (20, 16), (60, 23), (60, 5)) == new Point(60, 17), $"A pointer that turned away beside the mark lost the description at {Goes(icon, words, (20, 16), (60, 23), (60, 5))}.");
+        // Out of the pop-up anywhere but toward the mark. Above it, the way between the two is as high as the gap, 6 pixels.
+        Leaves("out of the pop-up's lower edge", 2, (100, 50), (100, 90)); Leaves("out of the pop-up's side", 2, (300, 50), (360, 50)); Leaves("out of the pop-up's upper edge, away from the mark", 6, (200, 50), (200, 0));
+
+        // Some of the mark shows in the scrolled part: more than a shared edge.
+        var view = new Rect(0, 0, 400, 300);
+        void Seen(bool expected, Rect box, string what) => Check(HelpBubble.Shows(box, view) == expected, $"A mark {what} {(expected ? "counts as out of" : "counts as in")} view.");
+        Seen(true, new Rect(10, 10, 15, 15), "inside the view"); Seen(true, new Rect(10, 299, 15, 15), "one pixel inside the lower edge"); Seen(true, new Rect(-14, 10, 15, 15), "one pixel inside the left edge");
+        Seen(false, new Rect(10, 300, 15, 15), "touching the lower edge from outside"); Seen(false, new Rect(10, -15, 15, 15), "touching the upper edge from outside"); Seen(false, new Rect(400, 10, 15, 15), "touching the right edge from outside");
+        Seen(false, new Rect(10, 400, 15, 15), "below the view"); Seen(false, new Rect(10, 10, 0, 15), "of no width");
     }
 
     private static HelpBubble Bubble(SettingsWindow window, bool popup)
@@ -338,6 +408,52 @@ internal static partial class SettingsSwitchChecks
             Check(bubble.ShownFor(bare) && bubble.Links.Count == 0 && bubble.Words.Text == "没有名称" && !Press(bare, Key.Tab), "A description without a name keeps Tab, or does not show.");
             mark.Focus();
             Check(bubble.ShownFor(mark) && bubble.Links.Count == 2, "The focus on the next mark does not change the description to its own.");
+
+            // One pop-up for all marks: the words of a mark under the pointer take the place of those of the mark with the focus, which
+            // come back as the pointer leaves, and Tab still reaches their names. No pointer is on this window, so a mark it has
+            // "entered" is one it is off at once.
+            void Hover(UIElement on, bool enter) => on.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = enter ? Mouse.MouseEnterEvent : Mouse.MouseLeaveEvent });
+            void Rest() => Pump(HelpBubble.GraceTime + 200);
+            Hover(bare, true);
+            Check(bubble.ShownFor(bare) && mark.IsKeyboardFocused, "The pointer on another mark does not show that mark's description, or took the focus.");
+            Hover(bare, false);
+            Check(bubble.ShownFor(mark) && bubble.Links.Count == 2, "The description of the mark with the focus does not come back as the pointer leaves another mark.");
+            Hover(bare, true);
+            Check(Press(mark, Key.Tab) && bubble.ShownFor(mark) && bubble.Links[0].IsKeyboardFocused, "Tab on the mark with the focus skips its names while another mark's description shows.");
+            Hover(bare, true);
+            Check(bubble.ShownFor(bare) && mark.IsKeyboardFocused, "The pointer on another mark does not give the focus on a name back to its mark.");
+            Hover(bare, false);
+            Check(bubble.ShownFor(mark), "The description does not come back to a mark whose name had the focus.");
+            // Esc sends the words away until the focus comes anew: the pointer brings them only while it is there.
+            Press(mark, Key.Escape); Hover(bare, true); Hover(bare, false);
+            Check(bubble.Mark is null && !Press(mark, Key.Tab) && bubble.Mark is null, "A description that Esc closed came back as the pointer left another mark, or for Tab.");
+            Hover(mark, true);
+            Check(bubble.ShownFor(mark), "The pointer does not show a description that Esc closed.");
+            Hover(mark, false); Rest();
+            Check(bubble.Mark is null, "A description that Esc closed stayed after the pointer left its mark.");
+            // With a name, the focus keeps the words when the pointer leaves; without it they stay for a while and then go.
+            after.Focus(); mark.Focus(); Hover(mark, true); Hover(mark, false); Rest();
+            Check(bubble.ShownFor(mark), "The description of the mark with the focus went as the pointer left it.");
+            after.Focus(); Hover(mark, true);
+            Check(bubble.ShownFor(mark), "The pointer on a mark does not show its description.");
+            Hover(mark, false);
+            Check(bubble.ShownFor(mark), "A description with a name went at once as the pointer left its mark.");
+            Pump(HelpBubble.GraceTime / 2);
+            Check(bubble.ShownFor(mark), "A description with a name went before the time the pointer has to reach it ended.");
+            Rest();
+            Check(bubble.Mark is null, "A description with a name stayed after the time the pointer has to reach it.");
+            // In that time the pointer comes back to the mark, or goes on to another one, whose words show at once.
+            Hover(mark, true); Hover(mark, false); Hover(mark, true);
+            Check(bubble.ShownFor(mark), "The description went as the pointer came back to its mark.");
+            Hover(mark, false); Hover(bare, true);
+            Check(bubble.ShownFor(bare) && bubble.Links.Count == 0, "The pointer on the next mark does not show that mark's description at once.");
+            Hover(bare, false);
+            Check(bubble.Mark is null, "A description without a name stayed after the pointer left its mark.");
+            // Without a name, as a tooltip did: the words go as the pointer leaves, also from the mark with the focus.
+            bare.Focus(); Hover(bare, true); Hover(bare, false);
+            Check(bubble.Mark is null && bare.IsKeyboardFocused, "A description without a name stayed after the pointer left its mark.");
+            Hover(bare, true); Check(bubble.ShownFor(bare), "The pointer does not show the description of the mark with the focus again."); Hover(bare, false);
+            Check(bubble.Mark is null, "A description without a name came back to its own mark as the pointer left it.");
         }
         finally { window.Close(); }
     }

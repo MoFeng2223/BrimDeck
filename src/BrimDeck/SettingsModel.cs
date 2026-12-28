@@ -225,6 +225,8 @@ internal sealed class RowSpec(string id, string title)
     public RowSpec Help(Func<string> text) { HelpText = text; return this; }
     // A description that names other settings: written as a reason is, "[name|row]" for each name that leads to its row.
     public RowSpec LinkedHelp(LinkedText text) { HelpText = () => text.Text; HelpLinks = () => text; return this; }
+    // The same for words that change with what is set: asked each time they show.
+    public RowSpec LinkedHelp(Func<LinkedText> text) { HelpText = () => text().Text; HelpLinks = text; return this; }
     public RowSpec Note(string text) { NoteText = text; return this; }
     public RowSpec Words(params string[] words) { WordList = [.. WordList, .. words]; return this; }
     public RowSpec Named(Func<string> title) { TitleNow = title; return this; }
