@@ -1,0 +1,35 @@
+scripts/readme-media/DemoFaces.Notices.cs
+  s_01efe5e68c7064::t_e8b4c38a194d98 24,58-77,80,90,92-93,98-99
+  s_01efe5e68c7064::t_ae309107763172 57
+scripts/readme-media/DemoFacesScene.cs
+  s_01efe5e68c7064::t_ae309107763172 15
+  s_01efe5e68c7064::t_e8b4c38a194d98 16-17,30-32,34-39,41
+src/BrimDeck/SettingsDemos.Notices.cs
+  s_01efe5e68c7064::t_66753a8faac7f9 77
+src/BrimDeck/SettingsDemoDesktop.cs
+  s_01efe5e68c7064::t_d79002f1618bdd 180-194
+  s_01efe5e68c7064::t_ca1c91835cb292 129
+  s_01efe5e68c7064::t_ae309107763172 179
+src/BrimDeck/SettingsDemoWindows.cs
+  s_01efe5e68c7064::t_ae309107763172 424
+  s_01efe5e68c7064::t_1666a614a9ebfe 57,425,427-434,437-438,442-443,445-446,448-449,452,455-459,461,463-464,466-468,470-471,473,476-481
+tests/BrimDeck.Tests/SettingsDemoTests.cs
+  s_01efe5e68c7064::t_ae309107763172 20
+  s_01efe5e68c7064::t_755e7c67673945 21-24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "1f7bf89e9ef2ab3d0cd1c06e8cc87a00c0cbd53c",
+  "prompts": {},
+  "sessions": {
+    "s_01efe5e68c7064": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87798edf-173b-4c79-b7b9-c41db8448d8f",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
