@@ -60,7 +60,16 @@ internal static class SettingsMotion
 
     // Shown the first time (or again), the knob is where the switch is, without moving; only later changes slide.
     private static void Placed(object sender, RoutedEventArgs e) => Slide((ToggleButton)sender, animate: false);
-    private static void Toggled(object sender, RoutedEventArgs e) => Slide((ToggleButton)sender, animate: ((ToggleButton)sender).IsLoaded);
+    private static void Toggled(object sender, RoutedEventArgs e) { if (!s_putting) Slide((ToggleButton)sender, animate: ((ToggleButton)sender).IsLoaded); }
+    // Sets a switch that stands for something else from now on (a line of the search's results): its knob is there at once, as when
+    // it is first shown.
+    internal static void Put(ToggleButton toggle, bool on)
+    {
+        s_putting = true;
+        try { toggle.IsChecked = on; } finally { s_putting = false; }
+        Slide(toggle, animate: false);
+    }
+    private static bool s_putting;
 
     private static void Slide(ToggleButton toggle, bool animate)
     {

@@ -20,7 +20,16 @@ public sealed class SearchWords
     }
     public bool IsEmpty => _words.Length == 0;
 
-    public static string Plain(string text) => new([.. text.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant)]);
+    // The letters and digits of a text, in lower case. The case is changed for all of them at once: asked for one at a time, every
+    // character that is not ASCII was a call of its own to the system, and a search goes over thousands of names, words and
+    // explanations at every letter typed.
+    public static string Plain(string text)
+    {
+        int kept = 0;
+        foreach (char c in text) if (char.IsLetterOrDigit(c)) kept++;
+        string letters = kept == text.Length ? text : string.Create(kept, text, static (to, from) => { int at = 0; foreach (char c in from) if (char.IsLetterOrDigit(c)) to[at++] = c; });
+        return letters.ToLowerInvariant();
+    }
 
     private static int Rank(string name, string word) => name == word ? 100 : name.StartsWith(word, StringComparison.Ordinal) ? 80 : name.Contains(word, StringComparison.Ordinal) ? 60 : 0;
 
@@ -33,8 +42,15 @@ public sealed class SearchWords
         foreach (var word in _words)
         {
             if (Rank(name, word) is > 0 and var rank) { score += rank; continue; }
-            if ((words.FirstOrDefault(one => Plain(one) == word) ?? words.FirstOrDefault(one => Plain(one).Contains(word, StringComparison.Ordinal))) is { } found)
-            { score += Plain(found) == word ? 40 : 20; by ??= found; continue; }
+            // The first of the words that is the one typed, else the first that has it.
+            string? found = null; bool same = false;
+            for (int i = 0; i < words.Count && !same; i++)
+            {
+                string plain = Plain(words[i]);
+                if (plain == word) { found = words[i]; same = true; }
+                else if (found is null && plain.Contains(word, StringComparison.Ordinal)) found = words[i];
+            }
+            if (found is not null) { score += same ? 40 : 20; by ??= found; continue; }
             if (!(explained ??= Plain(help)).Contains(word, StringComparison.Ordinal)) return null;
             score += 10; inHelp = true;
         }

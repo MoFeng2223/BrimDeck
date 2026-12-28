@@ -53,6 +53,31 @@ internal static partial class SettingsSwitchChecks
         Check(app.Settings.Apps[^1].Enabled == !was && (List() == list && Tree(list).Contains(toggle) || !box.IsKeyboardFocused), "The switch did nothing, or the list did not stay.");
         app.Settings.Apps[^1].Enabled = was; typeof(SettingsWindow).GetMethod("RefreshRows", Fields)!.Invoke(window, null);
         Check(toggle.IsChecked == was || List() != list, "The list did not take up a change made elsewhere.");
+        // The list stays while the words change, and a line kept from other results stands for what is found now: each switch is that
+        // one's, where that one's is, and switches it.
+        void Switches(string when)
+        {
+            var found = (List<SettingsWindow.SearchHit>)Get("_found")!; int lines = ((System.Collections.ICollection)Get("_lines")!).Count;
+            var due = found.Take(lines).Select(hit => hit.Thing.Switch).Where(one => one?.On() is not null).Select(one => (one!.Name, one.On() == true));
+            Check(due.SequenceEqual(Tree(List()!).OfType<CheckBox>().Where(one => one.IsVisible).Select(one => (AutomationProperties.GetName(one), one.IsChecked == true))), "The list's switches are not those of what was found " + when + ".");
+        }
+        Type(Loc.T("天气", "weather")); Switches("for words typed into an empty field"); list = List()!;
+        // A press held on a line is on what stands there: once the line stands for something else, it has let go of the pointer.
+        var held = Tree(list).OfType<Button>().First(one => one.IsVisible); bool pressed = held.CaptureMouse();
+        box.Text = "workbuddy"; Pump(60); Held(); Switches("after other words"); Check(List() == list, "The list was made anew as the words changed.");
+        if (!pressed) Console.WriteLine("A press held on a line not checked: the pointer could not be taken.");
+        Check(!held.IsMouseCaptured && Tree(list).Contains(held), "A line that stands for something else still holds the press on what it stood for.");
+        toggle = Shown(); toggle.IsChecked = !was; Pump(60); Check(app.Settings.Apps[^1].Enabled == !was, "A line kept from other results switched nothing, or something else.");
+        box.Text = Loc.T("天气", "weather"); Pump(60); Held(); Switches("as the words changed back");
+        Check(!Tree(List()!).OfType<CheckBox>().Any(one => AutomationProperties.GetName(one) == show), "A switch out of sight is still called by what it was for.");
+        app.Settings.Apps[^1].Enabled = was; typeof(SettingsWindow).GetMethod("RefreshRows", Fields)!.Invoke(window, null);
+        // A closed list is kept, hidden in the window: nothing in it is called by a result any more, and its switches switch nothing.
+        Type("workbuddy"); toggle = Shown(); box.Text = ""; Pump(60);
+        Check(List() is null && !Tree(window).OfType<CheckBox>().Any(one => !one.IsVisible && AutomationProperties.GetName(one) == show), "A switch of a closed list is still called by what it was for.");
+        toggle.IsChecked = !was; Pump(60); Check(app.Settings.Apps[^1].Enabled == was, "A switch of a closed list still switches.");
+        // Opened again while something else is open in its layer (a menu), the list is over it, as the later of the two.
+        var layer = (Canvas)Get("_sourceLayer")!; var other = new Border(); layer.Children.Add(other);
+        box.Text = "workbuddy"; Pump(60); Held(); Check(List() is { } again && layer.Children[^1] == again, "The list opened under what was open before it."); layer.Children.Remove(other);
         // Tab goes to the switch of the result chosen, Shift+Tab back.
         if (Free())
         {
