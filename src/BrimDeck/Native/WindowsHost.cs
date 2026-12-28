@@ -419,8 +419,12 @@ public sealed class WindowsHost : IDisposable
         }
         return false;
     }
-    // The desktop and the taskbars.
-    internal static bool IsShell(IntPtr window) => ClassName(window, stackalloc char[32]) is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd";
+    // The desktop, the taskbars and the XAML host Windows 11 uses for shell surfaces such as Alt+Tab, Task View, snap layouts
+    // and the taskbar's grouped-window previews. That host is a captionless explorer window that can span the whole monitor,
+    // so geometry alone reads it as a borderless full-screen app. Explorer's folder windows use other classes and stay apps.
+    internal static bool IsShell(IntPtr window) => IsShellClass(ClassName(window, stackalloc char[32]));
+    internal static bool IsShellClass(ReadOnlySpan<char> name)
+        => name is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" or "XamlExplorerHostIslandWindow";
     // The window's class name, read into the caller's buffer: the windows are polled several times a second.
     internal static ReadOnlySpan<char> ClassName(IntPtr window, Span<char> buffer) =>
         buffer[..Math.Max(0, GetClassName(window, ref Unsafe.As<char, ushort>(ref MemoryMarshal.GetReference(buffer)), buffer.Length))];
