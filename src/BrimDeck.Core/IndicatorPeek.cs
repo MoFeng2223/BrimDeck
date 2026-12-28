@@ -2,36 +2,53 @@ namespace BrimDeck.Core;
 
 // The indicator that opens into the capsule or the notch (DeckSettings.LineOpens): hovering the line, or clicking it with
 // ClickToExpand, turns it into that style in its place (IndicatorCapsule), read-only; a click on it opens the panel, and leaving it
-// turns it back into the line. It holds no timers; the window starts its open and close delays and tells this what happened.
+// turns it back into the line. The expand and the pin hotkeys take the same steps: the first press turns the line into the capsule
+// or the notch, the next opens the panel from it, and the one after closes the panel, back to the line.
+// It holds no timers; the window starts its open and close delays and tells this what happened.
 //   Line      the indicator at rest
-//   Active    the capsule or the notch shows in the indicator's place, and the panel a click on it opens
+//   Active    the capsule or the notch shows in the indicator's place, and the panel opened from it
 // After it ends, the pointer may still be on the line: the line rests until the pointer has left it, so that it does not
 // open again at once.
 public sealed class IndicatorPeek
 {
     public bool Active { get; private set; }
     public bool Resting { get; private set; }
-    // The pointer is on the indicator and the open delay has run out, or it was clicked: whether the capsule or the notch is to be shown.
-    public bool Begin()
+    // What keeps the capsule or the notch while it shows.
+    public PeekHold Hold { get; private set; }
+    // Whether the pointer leaving the capsule or the notch turns it back into the line.
+    public bool LeavesWithPointer => Active && Hold == PeekHold.Pointer;
+    // The pointer is on the indicator and the open delay has run out, or it was clicked; or the expand hotkey (PeekHold.Key) or the
+    // pin hotkey (PeekHold.Pinned) was pressed: whether the capsule or the notch is to be shown. False while it already shows, when
+    // the hotkey opens the panel from it instead. A hotkey is no pointer coming back to the line, so it wakes a resting line.
+    public bool Begin(PeekHold hold = PeekHold.Pointer)
     {
-        if (Active || Resting) return false;
-        Active = true; return true;
+        if (Active || Resting && hold == PeekHold.Pointer) return false;
+        Active = true; Resting = false; Hold = hold; return true;
     }
-    // The pointer has been away from the capsule or the notch for the close delay, or the panel opened from it has closed: back to the line,
-    // which rests until the pointer has left it.
+    // The panel opened from the capsule or the notch has closed: back to the line, which rests until the pointer has left it.
     public bool End()
     {
         if (!Active) return false;
-        Active = false; Resting = true; return true;
+        Active = false; Resting = true; Hold = PeekHold.Pointer; return true;
     }
-    // Each pointer check at rest: a resting line wakes once the pointer is off it.
+    // The pointer has been away from the capsule or the notch for the close delay: back to the line, unless a hotkey holds it.
+    public bool Leave() => LeavesWithPointer && End();
+    // Each pointer check at rest: a resting line wakes once the pointer is off it, and the capsule or the notch the expand hotkey
+    // brought follows the pointer from its first visit on.
     public void Observe(bool overIndicator)
     {
         if (Resting && !overIndicator) Resting = false;
+        if (Active && overIndicator && Hold == PeekHold.Key) Hold = PeekHold.Pointer;
     }
     // The indicator no longer opens into the capsule or the notch (a setting, a window rule, the panels hidden).
-    public void Reset() { Active = false; Resting = false; }
+    public void Reset() { Active = false; Resting = false; Hold = PeekHold.Pointer; }
 }
+
+// What keeps the capsule or the notch an indicator has opened into, as the panel a hotkey opens is kept (MainWindow.Hotkeys.cs).
+//   Pointer   the pointer brought it, or has been on it: it turns back once the pointer has been away for the close delay
+//   Key       the expand hotkey brought it: it stays until the pointer has been on it once, and then follows the pointer
+//   Pinned    the pin hotkey brought it: it stays whatever the pointer does, until a hotkey takes the next step
+public enum PeekHold { Pointer, Key, Pinned }
 
 // Where the capsule or the notch an indicator opens into sits. Every rectangle is in DIPs relative to the monitor's top-left corner (the
 // screen's frame, not the edge frame of EdgeFrame).

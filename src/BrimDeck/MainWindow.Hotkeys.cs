@@ -16,6 +16,8 @@ namespace BrimDeck;
 // Opened by the pin hotkey, the panel stays open whatever the pointer does: leaving it, a press outside, another window taking the
 // foreground or Esc do not close it, and it does not hold Esc for itself. The pin hotkey, the expand hotkey or an action in the
 // panel that closes it (opening a notice's app, for example) close it.
+// On a line that opens into the capsule or the notch, the expand and the pin hotkeys turn it into that first and open the panel
+// from it on the next press (StepFromHotkey); the capsule or the notch stays as the panel each of them opens stays (PeekHold).
 public partial class MainWindow
 {
     // Shown for the expand hotkey while the panels are hidden.
@@ -47,6 +49,17 @@ public partial class MainWindow
     }
 
     private DeckPage? _hotkeyPage;
+
+    // The expand hotkey, or the pin hotkey (pinned), with every panel closed. The line that opens into the capsule or the notch
+    // (DeckSettings.LineOpens) turns into it first, as it does for the pointer, and the next press opens the panel from it
+    // (MainWindow.Peek.cs); any other surface opens the panel at once. The page and the notices hotkeys always open the panel.
+    internal void StepFromHotkey(bool pinned)
+    {
+        if (_expanded) return;
+        // A collapsed preview of the settings ends as hovering would end it (OpenPanel), and the line under it takes the step.
+        if (_preview && !_previewExpanded) _app.EndPreviewFromDeck();
+        if (!BeginPeekFromHotkey(pinned)) OpenFromHotkey(pinned: pinned);
+    }
 
     private void OpenPanel(bool byKey, bool fromNotice = false)
     {

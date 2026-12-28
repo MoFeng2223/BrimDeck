@@ -135,18 +135,23 @@ public partial class App
     }
 
     // Opens the panel on the monitor under the pointer, or closes the one that is open.
-    public void ToggleExpandFromHotkey()
-    {
-        if (Decks.FirstOrDefault(deck => deck.IsOpenForHotkey) is { } open) { open.CollapseFromHotkey(); return; }
-        DeckUnderPointer().OpenFromHotkey();
-    }
+    public void ToggleExpandFromHotkey() => StepExpandFromHotkey(pinned: false);
 
     // The pin hotkey: opens the panel under the pointer and keeps it open, or closes the open panel. A pinned panel stays open
     // when the pointer leaves it or a press lands outside it; only this hotkey (or the expand hotkey) closes it.
-    public void TogglePinnedExpand()
+    public void TogglePinnedExpand() => StepExpandFromHotkey(pinned: true);
+
+    // One press of the expand or the pin hotkey. A line that opens into the capsule or the notch (DeckSettings.LineOpens) takes
+    // three: into the capsule or the notch, the panel from it, and closed again (MainWindow.StepFromHotkey). The two hotkeys share
+    // the steps; which one is pressed decides whether what that press brings is pinned.
+    private void StepExpandFromHotkey(bool pinned)
     {
         if (Decks.FirstOrDefault(deck => deck.IsOpenForHotkey) is { } open) { open.CollapseFromHotkey(); return; }
-        DeckUnderPointer().OpenFromHotkey(pinned: true);
+        // The next step belongs to the panel whose line has taken the first: the one under the pointer, or the one a hotkey keeps
+        // as the capsule or the notch on another monitor, as an open panel is closed wherever the pointer is.
+        var under = DeckUnderPointer();
+        var target = under.ShowsIslandFromLine ? under : Decks.FirstOrDefault(deck => deck.KeyHoldsIslandFromLine) ?? under;
+        target.StepFromHotkey(pinned);
     }
 
     // The next and previous page hotkeys: the open panel turns to the neighbouring shown page in the order of the page switch,

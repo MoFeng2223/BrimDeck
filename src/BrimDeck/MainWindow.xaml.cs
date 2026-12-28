@@ -1706,8 +1706,9 @@ public partial class MainWindow : Window
         }
         // Whole 20 ms steps, so small movements far away do not reschedule the timer on every check.
         double wait = _expanded ? TrackNear : Math.Clamp(Math.Floor(Math.Sqrt(dx * dx + dy * dy) / ApproachSpeed / 20) * 20, TrackNear, TrackFar);
-        // The capsule of the line is left as quickly as the open panel is.
-        if (IslandFromLine) wait = TrackNear;
+        // The capsule of the line is left as quickly as the open panel is. One a hotkey holds is not left: it is checked as any
+        // collapsed surface is, by the pointer's distance, however long it stays.
+        if (IslandFromLine && _peek.LeavesWithPointer) wait = TrackNear;
         // Near the collapsed surface the frame around the part under the pointer follows it closely (MainWindow.Hover.cs). Only
         // the surface's shadow counts as near, so this costs nothing elsewhere.
         if (TrackHoverFrame(cursor, !_preview && !_expanded && Collapsed.Style != CompactStyle.Line && !IslandFromLine && grip == ResizeEdges.None && !_app.WindowDrags.Active, Covered)) wait = HoverFrameTrack;
@@ -1827,7 +1828,7 @@ public partial class MainWindow : Window
         if (IsHotkeyPinned || IsExpandPinned || Resizing) { _leave.Stop(); return; }
         if (_pointerInside || _preview || _pageSwitchHold.IsEnabled || _detailPopup is not null || MediaSourceButton.ContextMenu?.IsOpen == true || ToolbarMenuOpen || ShelfHolds) { _leave.Stop(); return; }
         // The pointer has been away from the capsule of the line: it turns back into the line.
-        if (IslandFromLine && !_expanded) { _leave.Stop(); EndPeek(); return; }
+        if (IslandFromLine && !_expanded) { _leave.Stop(); EndPeek(left: true); return; }
         // Closing a calendar with either button must leave a path back to the results.
         // Keep checking until the cursor leaves that area; entering the island restores normal hover behavior.
         if (_popupReturnArea is { } area && area.Contains(screenPoint) && !_pressedOutside) return;

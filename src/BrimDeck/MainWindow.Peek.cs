@@ -6,7 +6,8 @@ namespace BrimDeck;
 // The indicator that opens into the capsule or the notch (DeckSettings.LineOpens, IndicatorPeek). Hovering the line, or clicking it
 // with ClickToExpand, turns the panel's own surface into that style in the line's place: its content and size, read-only. The capsule
 // sits against the line's edge (IndicatorCapsule); the notch hangs from where the line does, centred on it. A click on it opens the
-// panel from it; leaving it, or closing the panel opened from it, turns it back into the line. It is the panel itself that changes its
+// panel from it; leaving it, or closing the panel opened from it, turns it back into the line. The expand and the pin hotkeys take the
+// same steps, one a press (BeginPeekFromHotkey, MainWindow.Hotkeys.cs). It is the panel itself that changes its
 // style (EffectiveStyle), so the shape morphs as a window rule's does, and the window's order, the forced topmost mirror
 // (TaskbarMirror) and the pointer checks all hold for it as they do for the line.
 public partial class MainWindow
@@ -40,6 +41,11 @@ public partial class MainWindow
     internal DipRect? NoticeReturnLine => TemporaryNotice && !HiddenByRules && PositionedAtLine
         ? _frame.FromScreen(LineOnScreen().Surface) : null;
 
+    // The capsule or the notch shows in the line's place, for the hotkeys (App.Hotkeys.cs): their next press opens the panel from it.
+    internal bool ShowsIslandFromLine => IslandFromLine && !_expanded;
+    // And a hotkey keeps it there (PeekHold), wherever the pointer has gone since.
+    internal bool KeyHoldsIslandFromLine => ShowsIslandFromLine && !_peek.LeavesWithPointer;
+
     // The open delay ran out on the line, or the line was clicked: it turns into the capsule or the notch.
     private void BeginPeek()
     {
@@ -47,14 +53,30 @@ public partial class MainWindow
         _hover.Stop(); _leave.Stop();
         ApplySettings(true);
     }
-    // Back to the line, which rests until the pointer has left it.
-    private void EndPeek()
+    // The expand hotkey, or the pin hotkey (pinned), with the panel closed: the line turns into the capsule or the notch as it does
+    // for the pointer, and stays as the panel the hotkey opens stays (PeekHold). It takes no keyboard: it is read-only. False when
+    // the hotkey opens the panel instead, as it did before the line could turn into anything: the capsule or the notch already
+    // shows (the next step), the line is hidden, or it does not rest in its place — a notice stands there, or it is still arriving
+    // (the boot), being moved or resized.
+    private bool BeginPeekFromHotkey(bool pinned)
     {
-        if (!_peek.End()) return;
+        if (!LineOpensIsland || _expanded || IsSuppressed || !IsVisible || _poweringOff) return false;
+        if (NoticePeeking || NoticeCovering || BootHoldsPointer || _moveArmed || Lifting || Resizing) return false;
+        if (!_peek.Begin(pinned ? PeekHold.Pinned : PeekHold.Key)) return false;
+        _hover.Stop(); _leave.Stop();
+        ApplySettings(true);
+        return true;
+    }
+    // Back to the line, which rests until the pointer has left it. left: the pointer has been away for the close delay, which
+    // leaves the capsule or the notch a hotkey holds as it is.
+    private void EndPeek(bool left = false)
+    {
+        if (!(left ? _peek.Leave() : _peek.End())) return;
         _hover.Stop(); _leave.Stop();
         ApplySettings(true);
     }
-    private void StartPeekLeave() { _leave.Stop(); _leave.Interval = TimeSpan.FromMilliseconds(Math.Max(1, Settings.CloseDelay)); _leave.Start(); }
+    // The pointer has left the capsule or the notch: the close delay starts, unless a hotkey holds it (PeekHold).
+    private void StartPeekLeave() { _leave.Stop(); if (!_peek.LeavesWithPointer) return; _leave.Interval = TimeSpan.FromMilliseconds(Math.Max(1, Settings.CloseDelay)); _leave.Start(); }
     // A new setting, window rule or hiding the panels may take the capsule or the notch away; ApplySettings then lays out the line.
     private void KeepPeekCurrent()
     {

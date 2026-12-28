@@ -19,7 +19,8 @@ public enum EdgeAnchor { Screen, Taskbar }
 // PassThrough keeps the style, as Normal does, with mouse pass-through on (MainWindow.ClickThrough). It comes last so that the
 // numbers saved for the others stay as they were.
 public enum WindowBehavior { Normal, Line, Hide, PassThrough }
-// What hovering or clicking the indicator opens (DeckSettings.LineOpens): the panel, or first the capsule or the notch in its place.
+// What hovering or clicking the indicator, or the expand or the pin hotkey, opens (DeckSettings.LineOpens): the panel, or first the
+// capsule or the notch in its place.
 public enum IndicatorOpens { Panel, Capsule, Notch }
 // BackgroundFullscreen: a full-screen window on the panel's monitor that is not the foreground window.
 // Occupied: a window that neither is maximized nor fills the screen overlaps the place of the collapsed panel.

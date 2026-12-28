@@ -38,6 +38,48 @@ internal static class IndicatorCapsuleTests
         check("IndicatorPeek begins once, ends into resting, and wakes only after the pointer leaves",
             started && ended && stayedResting && !peek.Resting && peek.Begin());
 
+        // The expand hotkey: its first press brings the capsule or the notch, its second finds it there (the window then opens
+        // the panel), and the panel's closing ends it. Until the pointer has been on it, nothing but a hotkey takes it away.
+        var key = new IndicatorPeek();
+        bool first = key.Begin(PeekHold.Key) && key.Active && key.Hold == PeekHold.Key && !key.LeavesWithPointer;
+        key.Observe(false);
+        bool unvisited = !key.Leave() && key.Active && key.Hold == PeekHold.Key;
+        bool second = !key.Begin(PeekHold.Key) && key.Active && key.Hold == PeekHold.Key;
+        bool third = key.End() && !key.Active && key.Resting && key.Hold == PeekHold.Pointer;
+        check("The expand hotkey turns the line into the island, finds it there on the next press, and stays until the pointer has visited",
+            first && unvisited && second && third);
+
+        // A resting line (the pointer still on it) does not open for the pointer, and does for a hotkey; the pointer on the
+        // island the expand hotkey brought then holds it, and leaving turns it back.
+        bool wakes = !key.Begin() && key.Begin(PeekHold.Key) && !key.Resting;
+        key.Observe(true);
+        bool followsPointer = key.Hold == PeekHold.Pointer && key.LeavesWithPointer;
+        check("A hotkey wakes a resting line, and the island it brings follows the pointer once visited",
+            wakes && followsPointer && key.Leave() && !key.Active && key.Resting);
+
+        // The pin hotkey: the pointer coming and going changes nothing, the other hotkey's press finds the island there without
+        // taking the pin over, and the end leaves no pin behind for the pointer's next visit.
+        var pin = new IndicatorPeek();
+        bool pinned = pin.Begin(PeekHold.Pinned) && pin.Hold == PeekHold.Pinned;
+        pin.Observe(true); pin.Observe(false);
+        bool kept = !pin.Leave() && pin.Active && pin.Hold == PeekHold.Pinned && !pin.LeavesWithPointer;
+        bool mixed = !pin.Begin(PeekHold.Key) && pin.Hold == PeekHold.Pinned;
+        bool closed = pin.End() && pin.Hold == PeekHold.Pointer;
+        pin.Observe(false);
+        check("The pin hotkey's island ignores the pointer, is not taken over by the other hotkey, and leaves no pin behind",
+            pinned && kept && mixed && closed && pin.Begin() && pin.LeavesWithPointer && pin.Leave());
+
+        // The island the pointer brought is the first step already: either hotkey finds it there, and it still follows the pointer.
+        var hovered = new IndicatorPeek();
+        bool hover = hovered.Begin() && !hovered.Begin(PeekHold.Key) && !hovered.Begin(PeekHold.Pinned) && hovered.Hold == PeekHold.Pointer && hovered.LeavesWithPointer;
+        check("Either hotkey finds the island the pointer brought and leaves it to the pointer", hover);
+
+        // The setting turned to Panel, a window rule or hiding the panels takes a pinned island away at once, with nothing left over.
+        var gone = new IndicatorPeek();
+        gone.Begin(PeekHold.Pinned); gone.Reset();
+        check("Reset takes a pinned island away without resting or a pin left over",
+            !gone.Active && !gone.Resting && gone.Hold == PeekHold.Pointer && !gone.Leave() && !gone.End() && gone.Begin() && gone.LeavesWithPointer);
+
         var work = new DipRect(0, 0, 1920, 1032);
         static bool Near(double a, double b) => Math.Abs(a - b) < 1e-6;
         static bool Inside(DipRect r, DipRect area) => r.X >= area.X - 1e-6 && r.Y >= area.Y - 1e-6 && r.Right <= area.Right + 1e-6 && r.Bottom <= area.Bottom + 1e-6;
