@@ -155,7 +155,7 @@ public sealed partial class SettingsWindow
             var words = TextLine(title, 12, TextSecondary); words.HorizontalAlignment = HorizontalAlignment.Center; words.VerticalAlignment = VerticalAlignment.Center;
             return help is null ? Inked(words) : new HelpHeading(words, HelpIcon(title, () => help, 13)) { HorizontalAlignment = HorizontalAlignment.Center };
         }
-        Put(head, 1, Heading(Loc.T("岛上提示", "Island"))); Put(head, 2, Heading(Loc.T("接收", "Receive")));
+        Put(head, 1, Heading(Loc.T("岛上提示", "On the island"))); Put(head, 2, Heading(Loc.T("接收", "Receive")));
         if (banners) Put(head, 3, Heading(Loc.T("系统横幅", "System banner"), BannerHelp));
         table.Children.Add(new Border { Child = head, BorderBrush = UI.Brush(Divider), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 0, 0, 4) });
 
@@ -420,7 +420,7 @@ public sealed partial class SettingsWindow
 
     // The applications that have sent notices, latest first, each with when and the title of its last notice, so that the sender
     // itself is listed and can be told apart; then the running programs by the id their notices are most likely sent under.
-    private void PickNoticeApps() => PickSources(Loc.T("添加应用", "Add apps"), AppPicker);
+    private void PickNoticeApps() => PickSources(Loc.T("添加应用", "Add app"), AppPicker);
     private TextBox AppPicker(StackPanel body, Window? owner)
     {
         var sent = KnownSources.Where(app => NoticeKeys.OnAppList(app.Key) && !IsCommonApp(app.Key)).OrderByDescending(app => app.LastSeen).ToList(); var keys = sent.Select(app => app.Key).ToHashSet(StringComparer.Ordinal);

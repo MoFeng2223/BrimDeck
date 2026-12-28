@@ -32,7 +32,7 @@ public sealed partial class SettingsWindow
         {
             new()
             {
-                Id = "profiles", Title = Loc.T("配置", "Profiles"), Words = ["多套设置", "方案", "工作", "游戏", "work", "games"],
+                Id = "profiles", Title = Loc.T("配置", "Your profiles"), Words = ["多套设置", "方案", "工作", "游戏", "work", "games"],
                 Help = () => Loc.T("每个配置保存一套外观、展开方式、避让规则和各页面的显示方式。语言、快捷键、开机自启动、鼠标穿透、像素位移和显示器选择由所有配置共用。",
                     "A profile keeps its own looks, ways of opening, window rules and page layouts. Every profile shares the language, the shortcuts, starting with Windows, mouse pass-through, pixel shift and the choice of displays."),
                 Rows =

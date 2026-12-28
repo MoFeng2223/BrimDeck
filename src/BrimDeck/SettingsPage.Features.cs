@@ -25,7 +25,7 @@ public sealed partial class SettingsWindow
             [
                 new()
                 {
-                    Id = "list", Title = Loc.T("功能", "Features"), Words = ["关闭功能", "开启功能"], Rows = switches, Table = FeatureTable,
+                    Id = "list", Title = Loc.T("功能", "All features"), Words = ["关闭功能", "开启功能"], Rows = switches, Table = FeatureTable,
                     Help = () => Loc.T("收起时：面板收起为刘海或胶囊的状态，开启后在其中显示该功能的简要信息。\n展开时：面板展开后的状态，开启后在其中显示该功能的页面。\n两个开关都关闭后，该功能将停用。",
                         "Collapsed: the panel is reduced to the notch or capsule. Turn this on to show brief information from the feature there.\nExpanded: the panel is open. Turn this on to show the feature's page there.\nWith both switches off, the feature is disabled.")
                 },
