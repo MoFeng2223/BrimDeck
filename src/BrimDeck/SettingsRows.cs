@@ -292,7 +292,7 @@ public sealed partial class SettingsWindow
 
     private FrameworkElement RowLabel(RowSpec row, TextBlock name)
     {
-        FrameworkElement label = row.HelpText is { } help ? new HelpHeading(name, HelpIcon(row.Title, help, 15)) : Inked(name);
+        FrameworkElement label = row.HelpText is { } help ? new HelpHeading(name, HelpIcon(row.Title, help, 15, row.HelpLinks)) : Inked(name);
         // As high as the line: centred in it by itself, a lower one was rounded to a whole pixel, and the words in it once more.
         label.HorizontalAlignment = HorizontalAlignment.Left;
         if (row.DemoShown is not { } demo) return label;

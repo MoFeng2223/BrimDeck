@@ -21,8 +21,9 @@ public sealed partial class SettingsWindow
         return new HelpHeading(label, HelpIcon(title, help, 14)) { HorizontalAlignment = HorizontalAlignment.Left };
     }
 
-    // The info icon that shows a setting's or a section's description on hover or focus.
-    private FrameworkElement HelpIcon(string title, Func<string> help, double size)
+    // The info icon that shows a setting's or a section's description on hover or focus. linked: the description with names of
+    // settings in it that lead to them; help stays the same words without the marks.
+    private FrameworkElement HelpIcon(string title, Func<string> help, double size, Func<LinkedText>? linked = null)
     {
         // The geometry is drawn for a 14 DIP box; smaller icons scale it so the circle stays centered and unclipped.
         var icon = Stroke("M 7,1 A 6,6 0 1 1 6.99,1 M 7,6.5 V 10 M 7,4 V 4.1", 14, 14, TextTertiary);
@@ -33,7 +34,7 @@ public sealed partial class SettingsWindow
             VerticalAlignment = VerticalAlignment.Center, Focusable = true, Cursor = Cursors.Help,
             Child = icon, FocusVisualStyle = (Style)FindResource("SettingsSoftFocus")
         };
-        AttachSettingHelp(info, title, help);
+        AttachSettingHelp(info, title, help, linked);
         return info;
     }
 
@@ -42,36 +43,29 @@ public sealed partial class SettingsWindow
     // and invoking it opens or closes the description, as hovering or focusing it does.
     private sealed class HelpMark : Border
     {
-        protected override AutomationPeer OnCreateAutomationPeer() => new DrawnPeer(this, AutomationControlType.Button, () => AutomationProperties.GetName(this),
-            () => { if (ToolTip is ToolTip tip) tip.IsOpen = !tip.IsOpen; });
+        public Action? Toggle { get; set; }
+        protected override AutomationPeer OnCreateAutomationPeer() => new DrawnPeer(this, AutomationControlType.Button, () => AutomationProperties.GetName(this), () => Toggle?.Invoke());
     }
 
-    private static void AttachSettingHelp(FrameworkElement info, string title, Func<string> help)
+    // The one pop-up the descriptions of all the window's info marks show in (HelpBubble).
+    private HelpBubble? _helpBubble;
+    private HelpBubble HelpShown => _helpBubble ??= new HelpBubble(() => _palette, (line, words) => Write(line, words));
+
+    private void AttachSettingHelp(HelpMark info, string title, Func<string> help, Func<LinkedText>? linked)
     {
-        var description = new BrowserLabel { TextWrapping = TextWrapping.Wrap, MaxWidth = 320 };
-        var tooltip = new ToolTip { Content = description, PlacementTarget = info, Placement = PlacementMode.Bottom, HorizontalOffset = -4, VerticalOffset = 4 };
         // Made while the app's own fonts are asked for (the font row, or the whole window with the switch off), the description keeps them too.
-        if (Fonts.IsPlain) tooltip.FontFamily = Fonts.Panel;
-        info.ToolTip = tooltip;
-        // An explicit help target should respond immediately, including when switching between nearby icons.
-        ToolTipService.SetInitialShowDelay(info, 0);
-        ToolTipService.SetBetweenShowDelay(info, 0);
-        void UpdateHelp()
+        var font = Fonts.IsPlain ? Fonts.Panel : null;
+        // To a screen reader the description is the words alone, without the marks of the names in them.
+        LinkedText Words()
         {
-            description.Text = help();
-            AutomationProperties.SetHelpText(info, description.Text);
+            var words = linked?.Invoke() ?? new LinkedText(help());
+            AutomationProperties.SetHelpText(info, words.Text);
+            return words;
         }
-        UpdateHelp();
+        Words();
         AutomationProperties.SetName(info, Loc.T(title + "说明", "About " + title));
-        info.ToolTipOpening += (_, _) => UpdateHelp();
-        // WPF normally keeps a tooltip open over the popup and the gap below its owner.
-        // Help icons own the hover boundary; reopening here also handles immediate re-entry.
-        info.MouseEnter += (_, _) => { UpdateHelp(); tooltip.IsOpen = true; };
-        info.MouseLeave += (_, _) => tooltip.IsOpen = false;
-        info.GotKeyboardFocus += (_, _) => { UpdateHelp(); tooltip.IsOpen = true; };
-        info.LostKeyboardFocus += (_, _) => tooltip.IsOpen = false;
-        info.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { tooltip.IsOpen = false; e.Handled = true; } };
-        info.Unloaded += (_, _) => tooltip.IsOpen = false;
+        HelpShown.Attach(info, Words, font);
+        info.Toggle = () => { if (HelpShown.ShownFor(info)) HelpShown.Close(); else HelpShown.Show(info, Words(), font, pointer: false); };
     }
 
     // The search box: a magnifier, the words, and a cross that empties it.

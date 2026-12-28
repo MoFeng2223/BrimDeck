@@ -103,8 +103,8 @@ public sealed partial class SettingsWindow
             .Need(s => Features.IsOn(s, SettingsPage.Music), InBar(CompactPart.Music), Loc.T("[音乐]和[律动条|in.Equalizer]都已关闭，不检测播放器", "The [music] and the [equalizer|in.Equalizer] are off, so players are not detected")));
         rows.Add(Of(line, ChoiceRow("lineOpens", Loc.T("指示条展开为", "Indicator opens"), [(IndicatorOpens.Panel, Loc.T("面板", "Panel")), (IndicatorOpens.Capsule, StyleName(capsule)), (IndicatorOpens.Notch, StyleName(notch))], s => s.LineOpens, (s, v) => s.LineOpens = v))
             .Demo("lineOpens").Words("展开为")
-            .Help(Loc.T("选择胶囊或刘海后，指示条先展开为胶囊或刘海，单击它再打开面板。避让规则选择“显示为指示条”时，这项设置同样生效。",
-                "With Capsule or Notch, the indicator first opens into it, and a click on that opens the panel. This also applies when a rule under Making room is set to As indicator.")));
+            .LinkedHelp(Loc.T("选择胶囊或刘海后，指示条先展开为胶囊或刘海，单击它再打开面板。[避让规则|rule-maximized]选择“显示为指示条”时，这项设置同样生效。",
+                "With Capsule or Notch, the indicator first opens into it, and a click on that opens the panel. This also applies when a rule under [Making room|rule-maximized] is set to As indicator.")));
         return rows;
     }
 

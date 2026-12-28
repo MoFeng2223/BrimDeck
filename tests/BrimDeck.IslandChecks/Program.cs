@@ -55,6 +55,8 @@ internal static class Checks
         if (args is ["settings-switches" or "settings-lists"]) return SettingsSwitchChecks.Run(args[0] == "settings-lists");
         // "settings-reasons [language] [folder]": why a row cannot be used, and where the names in it lead (SettingsReasonChecks).
         if (args is ["settings-reasons", .. var reasons]) return SettingsSwitchChecks.RunReasons(reasons);
+        // "settings-help [folder]": the descriptions of the settings' info marks, and the names in them that lead to other settings (SettingsHelpChecks).
+        if (args is ["settings-help", .. var help]) return SettingsSwitchChecks.RunHelp(help);
         // "settings-sorting": dragging and moving items in the settings, and the order it saves (SettingsSortingChecks).
         if (args is ["settings-sorting"]) return SettingsSortingChecks.Run();
         // "agent-icons": the copies of the icons coding agents' reports name (AgentIconChecks), and the time their rings are at (AgentTurnChecks).

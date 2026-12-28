@@ -157,6 +157,8 @@ internal sealed class RowSpec(string id, string title)
     public string Title { get; } = title;
     public Func<string>? TitleNow { get; private set; }
     public Func<string>? HelpText { get; private set; }
+    // The description with the names of settings in it that lead to them (LinkedHelp); HelpText is the same words without the marks.
+    public Func<LinkedText>? HelpLinks { get; private set; }
     public string? NoteText { get; private set; }
     public string[] WordList { get; private set; } = [];
     public string? SearchTitle { get; private set; }
@@ -221,6 +223,8 @@ internal sealed class RowSpec(string id, string title)
 
     public RowSpec Help(string text) { HelpText = () => text; return this; }
     public RowSpec Help(Func<string> text) { HelpText = text; return this; }
+    // A description that names other settings: written as a reason is, "[name|row]" for each name that leads to its row.
+    public RowSpec LinkedHelp(LinkedText text) { HelpText = () => text.Text; HelpLinks = () => text; return this; }
     public RowSpec Note(string text) { NoteText = text; return this; }
     public RowSpec Words(params string[] words) { WordList = [.. WordList, .. words]; return this; }
     public RowSpec Named(Func<string> title) { TitleNow = title; return this; }
