@@ -241,7 +241,7 @@ public sealed partial class SettingsWindow
             reason.Visibility = why.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             if (row.MessageNow is { } say)
             {
-                var now = usable ? say() : null; string key = now is null ? "" : now.Kind + now.Text + string.Join('|', now.Actions.Select(action => action.Label));
+                var now = usable ? say() : null; string key = now is null ? "" : now.Kind + now.Text + string.Join('|', now.Actions.Select(action => action.Label + '>' + action.Url));
                 if (key != messageShown)
                 {
                     // One that was there when the row was made is read with the row.
@@ -252,7 +252,7 @@ public sealed partial class SettingsWindow
                         // In the text itself, so that the links stand on its baseline.
                         // Words that end in a colon lead into the first one.
                         string gap = now.Text.EndsWith('：') ? "" : now.Text.EndsWith(':') ? " " : "  ";
-                        foreach (var (text, act) in now.Actions) { message.Inlines.Add(new System.Windows.Documents.Run(gap)); message.Inlines.Add(InlineLink(text, act)); gap = "  "; }
+                        foreach (var action in now.Actions) { message.Inlines.Add(new System.Windows.Documents.Run(gap)); message.Inlines.Add(action.Url is { } url ? InlineLink(action.Label, url) : InlineLink(action.Label, action.Do)); gap = "  "; }
                         if (told) Announce(message);
                     }
                     // A screen reader that has read the row before keeps the links it found then.
@@ -725,14 +725,18 @@ public sealed partial class SettingsWindow
         var link = ActionButton(text, act); link.Style = (Style)FindResource("SettingsInlineLink"); link.FontSize = size; link.VerticalAlignment = VerticalAlignment.Center; AutomationProperties.SetName(link, text); return link;
     }
     // Leads to a page on the web: the words and the mark of leaving the window. about: what it is to a screen reader, where the words
-    // alone do not say.
-    private Button WebLink(string text, string url, string? about = null)
+    // alone do not say. size: that of the words, 12 among the small words under a row.
+    private Button WebLink(string text, string url, string? about = null, double size = 13)
     {
-        var words = TextLine(text, 13, _palette.Link); words.VerticalAlignment = VerticalAlignment.Center;
-        var mark = Stroke("M 5,2.5 H 2 V 11.5 H 11 V 8.5 M 7.5,2 H 11.5 V 6 M 11.5,2 L 6,7.5", 13, 13, _palette.Link);
-        var link = TextLink("", () => OpenOutside(() => UI.OpenUrl(url))); Lined(link, new StackPanel { Orientation = Orientation.Horizontal, Children = { Inked(words), mark } }); mark.Margin = new Thickness(5, 0, 0, 0); link.ToolTip = Uri.UnescapeDataString(url);
+        var words = TextLine(text, size, _palette.Link); words.VerticalAlignment = VerticalAlignment.Center;
+        var mark = Stroke(WebMark, size, size, _palette.Link, size / 13);
+        var link = TextLink("", () => OpenWeb(url), size); Lined(link, new StackPanel { Orientation = Orientation.Horizontal, Children = { Inked(words), mark } }); mark.Margin = new Thickness(WebMarkGap, 0, 0, 0); link.ToolTip = Uri.UnescapeDataString(url);
         AutomationProperties.SetName(link, about ?? text); StandEven(link); return link;
     }
+    // The mark of leaving the window, a square with an arrow out of its corner, drawn 13 high; and how far it stands after the words.
+    private const string WebMark = "M 5,2.5 H 2 V 11.5 H 11 V 8.5 M 7.5,2 H 11.5 V 6 M 11.5,2 L 6,7.5";
+    private const double WebMarkGap = 5;
+    private void OpenWeb(string url) => OpenOutside(() => UI.OpenUrl(url));
     // One device pixel taller where the room above and below it in its line would be an odd number of pixels: a link has no frame to be seen,
     // so its words are to be in the middle of the line, and the half pixel lost in placing the link came on top of the one lost in its words.
     private static void StandEven(Button link)
@@ -751,17 +755,32 @@ public sealed partial class SettingsWindow
     // The "how it works" of a section, a file of the documentation.
     private Button GuideLink(string file, string about) => WebLink(Loc.T("使用说明", "How it works"), Updates.GitHubUpdates.RepositoryUrl + Loc.T("/blob/main/docs/zh-CN/", "/blob/main/docs/en-US/") + file, about);
     // A link inside a line of text: the accent color, underlined under the pointer or with keyboard focus.
-    private System.Windows.Documents.Hyperlink InlineLink(string text, Action act)
+    private System.Windows.Documents.Hyperlink InlineLink(string text, Action act) => InlineLink(text, act, null);
+    // One that leads to a page on the web: the mark of leaving the window follows its words in the line, as in WebLink.
+    private System.Windows.Documents.Hyperlink InlineLink(string text, string url)
+    {
+        string shown = Uri.UnescapeDataString(url); var mark = new InlineMark(WebMark, UI.Brush(_palette.Link), CompactText.Kind(text)) { ToolTip = shown };
+        var link = InlineLink(text, () => OpenWeb(url), mark); link.ToolTip = shown; return link;
+    }
+    // mark: what follows the words as a part of the link. A space that does not break keeps the two on one line, and the line under
+    // the link runs on under both.
+    private System.Windows.Documents.Hyperlink InlineLink(string text, Action act, InlineMark? mark)
     {
         var link = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(text)) { Foreground = UI.Brush(_palette.Link), TextDecorations = null, Cursor = Cursors.Hand, FocusVisualStyle = (Style)FindResource("SettingsSoftFocus") };
-        void Underline() => link.TextDecorations = link.IsMouseOver || link.IsKeyboardFocused ? TextDecorations.Underline : null;
+        void Underline() => link.TextDecorations = link.IsMouseOver || link.IsKeyboardFocused || mark is { IsMouseOver: true } ? TextDecorations.Underline : null;
         link.MouseEnter += (_, _) => Underline(); link.MouseLeave += (_, _) => Underline();
         link.GotKeyboardFocus += (_, _) => Underline(); link.LostKeyboardFocus += (_, _) => Underline();
         link.Click += (_, _) => act();
-        AutomationProperties.SetName(link, text.TrimEnd(' ', '↗'));
+        AutomationProperties.SetName(link, text);
+        if (mark is null) return link;
+        link.Inlines.Add(new System.Windows.Documents.Run(InlineMark.Glue)); link.Inlines.Add(new System.Windows.Documents.InlineUIContainer(mark) { BaselineAlignment = BaselineAlignment.Baseline });
+        // An element of its own in the text: the pointer over it is not over the link, so it answers the pointer as the link's words do.
+        bool pressed = false; mark.Cursor = Cursors.Hand;
+        mark.MouseEnter += (_, _) => Underline(); mark.MouseLeave += (_, _) => { pressed = false; Underline(); };
+        mark.MouseLeftButtonDown += (_, e) => { pressed = true; link.Focus(); e.Handled = true; };
+        mark.MouseLeftButtonUp += (_, e) => { if (pressed) { pressed = false; act(); } e.Handled = true; };
         return link;
     }
-    private System.Windows.Documents.Hyperlink InlineLink(string text, string url) { var link = InlineLink(text, () => UI.OpenUrl(url)); link.ToolTip = url; return link; }
 }
 
 // Whether the words in a number box were typed since they were last shown, so a refresh does not take them away.

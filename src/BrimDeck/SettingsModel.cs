@@ -137,8 +137,17 @@ internal sealed partial record LinkedText(string Text, params LinkedText.Name[] 
 }
 
 internal enum MessageKind { Plain, Good, Caution, Bad }
+// What can be done about a state, as a link after the words that tell of it. A pair of words and what they do is one.
+internal sealed record RowAction(string Label, Action Do)
+{
+    // The page on the web it opens: the link then carries the mark of leaving the window (SettingsWindow.InlineLink, WebLink).
+    public string? Url { get; init; }
+    public string? Tip { get; init; }
+    public static RowAction Web(string label, string url) => new(label, () => { }) { Url = url };
+    public static implicit operator RowAction((string Label, Action Do) action) => new(action.Label, action.Do);
+}
 // A line under a row about its present state, with links to what can be done about it.
-internal sealed record RowMessage(string Text, MessageKind Kind = MessageKind.Plain, params (string Label, Action Do)[] Actions)
+internal sealed record RowMessage(string Text, MessageKind Kind = MessageKind.Plain, params RowAction[] Actions)
 {
     // The names of settings in the text that lead to them.
     public LinkedText.Name[] Names { get; init; } = [];

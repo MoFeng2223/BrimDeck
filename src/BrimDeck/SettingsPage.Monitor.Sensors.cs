@@ -48,7 +48,7 @@ public sealed partial class SettingsWindow
                         : (Step.Done, Loc.T("已安装", "Installed") + (PawnIo.Length > 0 ? Loc.T(" · 版本 ", " · version ") + PawnIo : ""), new(Loc.T("卸载", "Uninstall"), UninstallPawnIo))))
                 .Free()
                 .Message(() => installing() || removing() ? null
-                    : _installFailure is { } failed ? new(Loc.T("安装没有完成：", "Not installed: ") + failed, MessageKind.Bad, (Loc.T("打开官方下载页", "Open the official download"), () => UI.OpenUrl(Native.SensorSetup.PawnIoDownload)))
+                    : _installFailure is { } failed ? new(Loc.T("安装没有完成：", "Not installed: ") + failed, MessageKind.Bad, RowAction.Web(Loc.T("打开官方下载页", "Open the official download"), Native.SensorSetup.PawnIoDownload))
                     : _uninstallFailure is { } kept ? new(Loc.T("卸载没有完成：", "Not uninstalled: ") + kept, MessageKind.Bad) : null)
                 .Body(SensorGuide)
                 .Words("PawnIO", "CPU 温度", "读不到温度", "增强传感器", "功耗", "enhanced sensors", "no temperature"),

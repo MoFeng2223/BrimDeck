@@ -227,9 +227,10 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
     }
 
     // Small vector icons drawn with strokes, independent of icon font availability.
-    private static Path Stroke(string data, double width, double height, string color) => new()
+    // scale: a mark drawn for another size than this one, its lines as much thinner or thicker.
+    private static Path Stroke(string data, double width, double height, string color, double scale = 1) => new()
     {
-        Data = Middled(Geometry.Parse(data), height), Width = width, Height = height, Stroke = UI.Brush(color), StrokeThickness = 1.4,
+        Data = Middled(Scaled(Geometry.Parse(data), scale), height), Width = width, Height = height, Stroke = UI.Brush(color), StrokeThickness = 1.4 * scale,
         StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round,
         Stretch = Stretch.None, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
         // On the middle of its place exactly: moved to a whole pixel it stood up to half a pixel beside it, on another side at each scale.
@@ -237,11 +238,17 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
     };
 
     // The mark in the middle of its place from top to bottom, however it was drawn there.
-    private static Geometry Middled(Geometry mark, double height)
+    internal static Geometry Middled(Geometry mark, double height)
     {
         var bounds = mark.Bounds; double off = height / 2 - (bounds.Top + bounds.Bottom) / 2;
         if (bounds.IsEmpty || Math.Abs(off) < .005) return mark;
-        mark = mark.Clone(); mark.Transform = new TranslateTransform(0, off); mark.Freeze(); return mark;
+        var placed = mark.Transform?.Value ?? Matrix.Identity; placed.Translate(0, off);
+        mark = mark.Clone(); mark.Transform = new MatrixTransform(placed); mark.Freeze(); return mark;
+    }
+    internal static Geometry Scaled(Geometry mark, double scale)
+    {
+        if (scale == 1) return mark;
+        mark = mark.Clone(); mark.Transform = new ScaleTransform(scale, scale); mark.Freeze(); return mark;
     }
 
     // Words in a line with marks, an icon or an arrow, centred in the line's height by their letters as drawn. The line fills its button

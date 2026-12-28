@@ -105,11 +105,12 @@ public sealed partial class SettingsWindow
         var primary = Action("", () =>
         {
             if (updates.Stage == AppUpdateStage.Ready) _app.InstallUpdate();
-            else if (updates.CanInstall) _ = updates.DownloadAsync(_app.Lifetime.Token);
-            else UI.OpenUrl(Updates.GitHubUpdates.RepositoryUrl + "/releases/latest");
+            else _ = updates.DownloadAsync(_app.Lifetime.Token);
         }, true);
+        // A copy that cannot update itself is sent to the web page, by a link like every other that leaves for the web.
+        var page = WebLink(Loc.T("前往下载页面", "Open download page"), Updates.GitHubUpdates.RepositoryUrl + "/releases/latest"); page.Margin = new Thickness(12, 0, 0, 0); page.VerticalAlignment = VerticalAlignment.Center;
         var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        foreach (var button in new[] { check, skip, cancel, primary }) actions.Children.Add(button);
+        foreach (var button in new[] { check, skip, cancel, primary, page }) actions.Children.Add(button);
         var header = new Grid { MinHeight = 40 }; header.ColumnDefinitions.Add(new ColumnDefinition()); header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.Children.Add(labels); Grid.SetColumn(actions, 1); header.Children.Add(actions);
 
@@ -182,14 +183,16 @@ public sealed partial class SettingsWindow
             between.Visibility = found ? Visibility.Visible : Visibility.Collapsed;
 
             // While checking, the buttons of the state before stay where they were and wait.
-            primary.Content = stage == AppUpdateStage.Ready ? Loc.T("安装并重启", "Install and restart") : updates.CanInstall ? Loc.T("下载更新", "Download update") : Loc.T("前往下载页面", "Open download page");
+            bool offered = found && stage is not (AppUpdateStage.Downloading or AppUpdateStage.Installing), here = stage == AppUpdateStage.Ready || updates.CanInstall;
+            primary.Content = stage == AppUpdateStage.Ready ? Loc.T("安装并重启", "Install and restart") : Loc.T("下载更新", "Download update");
             AutomationProperties.SetName(primary, (string)primary.Content);
-            primary.Visibility = found && stage is not (AppUpdateStage.Downloading or AppUpdateStage.Installing) ? Visibility.Visible : Visibility.Collapsed;
+            primary.Visibility = offered && here ? Visibility.Visible : Visibility.Collapsed;
+            page.Visibility = offered && !here ? Visibility.Visible : Visibility.Collapsed;
             // Checking is the main action until a release that is found hands that role to the download (CheckAgain).
             check.Visibility = found ? Visibility.Collapsed : Visibility.Visible;
             cancel.Visibility = stage == AppUpdateStage.Downloading ? Visibility.Visible : Visibility.Collapsed;
             skip.Visibility = found && !waiting && !skipped ? Visibility.Visible : Visibility.Collapsed;
-            primary.IsEnabled = check.IsEnabled = skip.IsEnabled = !updates.IsBusy;
+            primary.IsEnabled = page.IsEnabled = check.IsEnabled = skip.IsEnabled = !updates.IsBusy;
             if (route is { } shown) { shown.Element.Visibility = RouteShown(updates) ? Visibility.Visible : Visibility.Collapsed; shown.Refresh(); }
         }
         Refresh(); return new UpdateView(root, Refresh);

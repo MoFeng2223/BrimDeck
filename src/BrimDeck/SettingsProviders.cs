@@ -171,8 +171,8 @@ public sealed partial class SettingsWindow
                 return new(frame, show);
             }
         }.ShowIf(WithApp(id, Pair))
-            .Message(() => new(Loc.T("在控制台的“API 访问密钥”页面创建，不是调用模型的 API Key。", "Create one on the console's API access key page. It is not the API Key that calls models."), MessageKind.Plain, (Loc.T("打开密钥页面", "Open the key page"),
-                () => UI.OpenUrl(S.Entry(id) is { } now && VolcengineArkUsage.For(now.QuotaSource).China ? "https://console.volcengine.com/iam/keymanage" : "https://console.byteplus.com/iam/keymanage"))));
+            .Message(() => new(Loc.T("在控制台的“API 访问密钥”页面创建，不是调用模型的 API Key。", "Create one on the console's API access key page. It is not the API Key that calls models."), MessageKind.Plain, RowAction.Web(Loc.T("打开密钥页面", "Open the key page"),
+                S.Entry(id) is { } now && VolcengineArkUsage.For(now.QuotaSource).China ? "https://console.volcengine.com/iam/keymanage" : "https://console.byteplus.com/iam/keymanage")));
         var accessKey = new RowSpec(AppRowId(id, "sk"), "Secret Access Key")
         {
             Control = row =>

@@ -561,9 +561,7 @@ public sealed partial class SettingsWindow
         if (provider.CodePage.Length > 0)
         {
             string host = new Uri(provider.CodePage).Host;
-            var open = ActionButton(Loc.T($"打开 {host} ↗", $"Open {host} ↗"), () => UI.OpenUrl(provider.CodePage));
-            open.Style = (Style)FindResource("SettingsOutlineButton"); open.HorizontalAlignment = HorizontalAlignment.Left; open.Margin = new Thickness(0, 10, 0, 0);
-            open.ToolTip = provider.CodePage; AutomationProperties.SetName(open, Loc.T($"打开 {host}", $"Open {host}"));
+            var open = WebLink(Loc.T($"打开 {host}", $"Open {host}"), provider.CodePage); open.HorizontalAlignment = HorizontalAlignment.Left; open.Margin = new Thickness(0, 10, 0, 0);
             panel.Children.Add(open);
         }
         var block = new Border { Child = panel, CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 12, 14, 12) };

@@ -193,7 +193,7 @@ public sealed partial class SettingsWindow
     private IEnumerable<FrameworkElement> ThemeFacts(ThemeNow now, IReadOnlyList<PanelThemeInfo> users)
     {
         var (_, theme, kept, missing, broken) = now; var file = theme.File;
-        (string, Action)[] Fix() => broken?.Path is { } path ? [(Loc.T("打开主题文件", "Open the theme file"), () => OpenThemeFile(path))] : [(Loc.T("重新加载", "Reload"), () => _ = ReadThemes(always: true))];
+        RowAction[] Fix() => broken?.Path is { } path ? [(Loc.T("打开主题文件", "Open the theme file"), () => OpenThemeFile(path))] : [(Loc.T("重新加载", "Reload"), () => _ = ReadThemes(always: true))];
         if (kept) yield return ThemeLine(MessageKind.Bad, Loc.T("主题文件有错误，面板暂时保留它上次正确的版本；修正并保存后即可恢复。", "The theme file has an error, and the panel keeps its last good version until the file is fixed and saved."), Fix());
         else if (missing && broken is not null) yield return ThemeLine(MessageKind.Bad, Loc.T("主题文件有错误，暂时显示为深色；修正并保存后即可恢复。", "The theme file has an error, and the dark theme is shown until the file is fixed and saved."), Fix());
         else if (missing) yield return ThemeLine(MessageKind.Bad, Loc.T($"找不到主题“{now.Chosen}”，暂时显示为深色。放回主题文件并重新加载后即可恢复。", $"The theme “{now.Chosen}” was not found, and the dark theme is shown meanwhile. Put the theme file back and reload to restore it."), Fix());
@@ -204,9 +204,10 @@ public sealed partial class SettingsWindow
         else if (!missing)
         {
             if (theme.DisplayDescription.Length > 0) yield return ThemeLine(MessageKind.Plain, theme.DisplayDescription);
-            var links = new List<(string, Action)>();
-            if (file.Homepage.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) links.Add((Loc.T("主页 ↗", "Homepage ↗"), () => OpenOutside(() => UI.OpenUrl(file.Homepage))));
-            if (theme.Path is { } path) links.Add((Path.GetFileName(path) + " ↗", () => OpenThemeFile(path)));
+            var links = new List<RowAction>();
+            if (file.Homepage.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) links.Add(RowAction.Web(Loc.T("主页", "Homepage"), file.Homepage));
+            // The file opens on this PC: no mark of leaving for the web.
+            if (theme.Path is { } path) links.Add(new(Path.GetFileName(path), () => OpenThemeFile(path)) { Tip = path });
             if (file.Author.Length > 0 || links.Count > 0) yield return ThemeLine(MessageKind.Plain, file.Author.Length > 0 ? Loc.T("作者：", "By ") + file.Author : Loc.T("主题文件：", "Theme file:"), [.. links]);
         }
         // Values the file has wrong that are left out rather than refusing the theme (a hover style it does not know, say).
@@ -214,13 +215,13 @@ public sealed partial class SettingsWindow
         foreach (var bad in users.Where(user => !user.Usable))
             yield return ThemeLine(MessageKind.Bad, (bad.Path is { } at ? PanelThemes.DisplayFileName(at) : bad.Id) + Loc.T(" 无法使用：", " cannot be used: ") + bad.Error, bad.Path is { } where && !ReferenceEquals(bad, broken) ? [(Loc.T("打开主题文件", "Open the theme file"), () => OpenThemeFile(where))] : []);
     }
-    private WrapPanel ThemeLine(MessageKind kind, string text, params (string Label, Action Do)[] links)
+    private WrapPanel ThemeLine(MessageKind kind, string text, params RowAction[] links)
     {
         var line = new WrapPanel();
         var words = TextLine(text, 12, TextSecondary); words.TextWrapping = TextWrapping.Wrap; words.LineHeight = 18; words.Margin = new Thickness(0, 0, text[^1] is ':' ? 6 : text[^1] is '：' ? 0 : 12, 3);
         if (kind != MessageKind.Plain) words.Foreground = UI.Brush(kind == MessageKind.Bad ? _palette.Negative : _palette.CautionText);
         line.Children.Add(words);
-        foreach (var (label, act) in links) { var link = TextLink(label, act, 12); link.Margin = new Thickness(0, 0, 12, 3); line.Children.Add(link); }
+        foreach (var one in links) { var link = one.Url is { } url ? WebLink(one.Label, url, size: 12) : TextLink(one.Label, one.Do, 12); link.Margin = new Thickness(0, 0, 12, 3); if (one.Tip is { } tip) link.ToolTip = tip; line.Children.Add(link); }
         return line;
     }
 
