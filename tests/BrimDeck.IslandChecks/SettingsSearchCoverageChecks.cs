@@ -82,6 +82,34 @@ internal static partial class SettingsSwitchChecks
         var sized = window.Find(Loc.T("紧凑", "Compact")).FirstOrDefault(hit => hit.Thing.Id == "size.Usage");
         Check(sized is not null && Path(sized).Contains(Loc.T("选项“紧凑”", "option “Compact”")), "A choice was not found by its name, or not said to be one.");
 
+        // Where nothing is found for what was typed, the known words in it are searched, and the list says for which.
+        string? Meant(string text) => (string?)typeof(SettingsWindow).GetMethod("Meant", Fields)!.Invoke(window, [text]);
+        string longer = Loc.T("配对码", "pairingcode"), part = Loc.T("配对", "pair");
+        Check(window.Find(longer).Count == 0 && Meant(longer) == part && Meant(Loc.T("天气设置", "weather settings")) == Loc.T("天气", "weather") && Meant("zzzzqqqq") is null && Meant("reload zzzz") is null,
+            "A word longer than a known one does not lead to the known one: " + Meant(longer) + ", " + Meant(Loc.T("天气设置", "weather settings")));
+        Type(longer); Until(() => List() is not null);
+        Check(Found().Count > 0 && (string)Get("_searched")! == part && Found().All(hit => window.Find(part).Any(one => one.Same.Equals(hit.Same))), "The list does not show what the known part of the words finds.");
+        box.Text = "";
+
+        // A word on a button of the page leads to that page's setting, and a setting with a demonstration is found by its button.
+        Check(window.Find(Loc.T("重新加载", "Reload")).Any(hit => hit.Thing.Id == "panelTheme" && Path(hit).Contains(Loc.T("按钮“重新加载”", "button “Reload”"))), "The themes' Reload button is not found.");
+        Check(window.Find(Loc.T("迁移", "migrate")).Any(hit => hit.Thing.Id == "dataHome"), "Moving the data is not found where the data is moved.");
+        Check(window.Find(Loc.T("演示", "Demo")).Count(hit => Path(hit).Contains(Loc.T("按钮“演示”", "button “Demo”"))) > 10, "Settings with a demonstration are not found by its button.");
+        Check(window.Find(Loc.T("复制命令行路径", "Copy command line path")).Any(hit => hit.Thing.Id == "cliPath" && Path(hit).Contains(Loc.T("曾用名", "formerly"))), "A button's earlier name is not said to be one.");
+
+        // A page below, the row that opens it and a row on it with its name are one result, which leads into the page.
+        foreach (string name in new[] { Loc.T("单独存放部分数据", "Keep some data elsewhere"), Loc.T("编辑当前主题", "Edit current theme"), Loc.T("直接打开某个页面", "Open a certain page"), Loc.T("本地歌词", "Local lyrics"), Loc.T("模型价格", "Model prices") })
+            Check(window.Find(name).Where(hit => hit.Title == name).ToList() is [{ Thing.Kind: SettingsWindow.FoundKind.Below }], name + " is not one result that is the page: " + string.Join(" | ", window.Find(name).Where(hit => hit.Title == name).Select(hit => hit.Thing.Kind + " " + Path(hit))));
+        var twice = Things().Where(one => one.Kind is SettingsWindow.FoundKind.Row or SettingsWindow.FoundKind.Below && one.Of is null).GroupBy(one => (one.Page, one.Title, one.Place)).Where(same => same.Count() > 1 && same.Any(one => one.Kind == SettingsWindow.FoundKind.Below)).Select(same => same.Key.Title).ToList();
+        Check(twice.Count == 0, "A page below and a row are two results of one name in one place: " + string.Join(", ", twice));
+        Check(window.Find(Loc.T("各项位置", "各项位置")).Any(hit => hit.Thing is { Kind: SettingsWindow.FoundKind.Below, Page: SettingsPage.General }), "A page below is not found by the words of the row that opens it.");
+
+        // The settings of a theme that cannot be edited (its file is gone) are not on its page, and not found; the page is.
+        Write(s => s.PanelTheme = "zz-missing-theme");
+        Check(Things().All(one => one.Id != "theme.app.manual") && window.Find(Loc.T("手动填写的来源", "Sources entered by hand")).All(hit => hit.Thing.Id != "theme.app.manual")
+            && window.Find(Loc.T("编辑当前主题", "Edit current theme")).Any(hit => hit.Thing.Kind == SettingsWindow.FoundKind.Below), "Settings in a section that is not shown are found.");
+        Write(s => s.PanelTheme = before.PanelTheme);
+
         // Clicked, the one result opens into the applications; one of those leads to its page.
         Type(usage); Until(() => List() is not null);
         Button Line(Func<string, bool> named) => Tree(List()!).OfType<Button>().First(one => named(AutomationProperties.GetName(one)));

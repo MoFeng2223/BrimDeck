@@ -23,7 +23,7 @@ public sealed partial class SettingsWindow
     private SectionSpec PlayersSection() => new()
     {
         Id = "players", Title = Loc.T("播放器", "Players"),
-        Words = ["网易云", "QQ 音乐", "酷狗", "Apple Music", "汽水音乐", "Cloudy", "波点音乐", "完整控制", "始终启用完整控制", "歌词时间", "歌词不同步", "提前", "延后", "播放来源", "full control", "lyrics timing", "playback sources"],
+        Words = ["网易云", "QQ 音乐", "酷狗", "Apple Music", "汽水音乐", "Cloudy", "波点音乐", "完整控制", "歌词时间", "歌词不同步", "提前", "延后", "播放来源", "full control", "lyrics timing", "playback sources"],
         Help = () => Loc.T("单击一行可以调整歌词时间。开启完整控制后，BrimDeck 可以获取更完整的播放信息，并提供更多播放控制，具体功能因播放器而异。",
             "Click a row to adjust its lyrics timing. With full control, BrimDeck gets fuller playback information and offers more playback controls; what they are varies by player."),
         Rows =

@@ -620,7 +620,7 @@ public sealed partial class SettingsWindow
     private static string DemoWord => Loc.T("演示", "Demo");
     private string OffWords(SettingsPage feature) => Loc.T($"“{_pages[feature].Title}”已关闭", $"{_pages[feature].Title} is off");
 
-    // What rows (and, as page/section, sections) were called before, where the name shares no words with what they say now.
+    // What rows (and, as page/section, sections) were called before, where what was typed of the old name is not in what they say now.
     private static string[] EarlierNames(string place) => place switch
     {
         "in.Weather" => ["在“收起外观”中添加天气", "Add weather in Collapsed view"], "pageOrder" => ["Pages shown"],
@@ -633,9 +633,11 @@ public sealed partial class SettingsWindow
         "sensorService" => ["当前读数", "Reading now"], "w.Monitor" => ["系统监控尺寸", "System monitor size"], "eqAlways" => ["Collapsed equalizer shown"],
         "swWheel" => ["Switch by turning the wheel over the side strip"], "dragRemove" => ["Remove from transfer after a move to a copy-only target"],
         "w.Notices" => ["通知页的宽度与高度", "Width and height of the notices page"], "nPop" => ["Pop up notices on the indicator or when hidden"], "levels" => ["Send an example"],
-        "cliPath" => ["Copy command line path"], "cliApps" => ["已选出的来源", "Manage sources"], "mailImages" => ["Load email images"],
+        "cliPath" => ["复制命令行路径", "Copy command line path"], "cliApps" => ["已选出的来源", "Manage sources"], "mailImages" => ["Load email images"],
         "Agents/tools" => ["工具列表", "Tool list"], "Agents/moments" => ["＋ 新建样式", "＋ New style", "样式标签页", "使用此样式的工具", "Tools using this style"],
         "mo.start" => ["Working on a prompt"], "mo.approval" => ["Waiting for approval"], "mo.question" => ["It waits for your answer"],
+        // Every player's switch of the full control.
+        _ when place.StartsWith("fc.", StringComparison.Ordinal) => ["始终启用完整控制", "Always enable full control"],
         _ => []
     };
 }
