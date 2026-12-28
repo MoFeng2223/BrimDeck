@@ -15,12 +15,43 @@ public sealed partial class SettingsWindow
     private long _thingsAt;
     // The gathered results that are opened into their pages, by what they are (SearchHit.Same).
     private readonly HashSet<object> _openFound = [];
-    private void ForgetFound() { _nowWords.Clear(); _choiceWords.Clear(); _things = null; }
+    // Every name and word of what there is to find, for telling which parts of a text are known (SearchWords.Parts).
+    private SearchWords.Known? _known;
+    private void ForgetFound() { _nowWords.Clear(); _choiceWords.Clear(); _things = null; _known = null; }
     // Kept for two seconds at most, for what changes without the rows being told (a device connecting, a list read).
     private List<Findable> Things()
     {
         if (_things is null || System.Diagnostics.Stopwatch.GetElapsedTime(_thingsAt).TotalSeconds > 2) { ForgetFound(); _things = [.. Findables()]; _thingsAt = System.Diagnostics.Stopwatch.GetTimestamp(); }
         return _things;
+    }
+
+    // The words searched in place of those typed, where those find nothing: a name a letter or two off, else the known words in
+    // what was typed (SearchWords.Parts). All of them together; where that finds nothing either, all but one of them, then one
+    // alone. Of several ways that find something, the one with more words that are whole names or words of something, then the
+    // one that finds the least, which says the most. "Pairing code" typed where only "pair" is known leads to what "pair" finds,
+    // and the list says so. A word for what everything here is ("weather settings") counts only where a name has it with the
+    // others: in an explanation it is beside any word.
+    internal string? Meant(string text)
+    {
+        var things = Things();
+        if (SearchWords.Near(text, things.Select(one => one.Title)) is { } near) return near;
+        var known = _known ??= new(things.SelectMany(one => one.All.Prepend(one.Title)));
+        if (SearchWords.Parts(text, known) is not { } parts) return null;
+        string? best = null; int whole = 0, fewest = 0;
+        void Try(IReadOnlyList<string> words)
+        {
+            string asked = string.Join(' ', words); int found = Find(asked).Count, names = words.Count(known.Is); if (found == 0) return;
+            if (best is null || names > whole || names == whole && found < fewest) (best, whole, fewest) = (asked, names, found);
+        }
+        if (parts.Any(SearchWords.SaysNothing) && !parts.All(SearchWords.SaysNothing))
+        {
+            if (Find(string.Join(' ', parts)).Any(hit => hit.Match.Named)) return string.Join(' ', parts);
+            parts = [.. parts.Where(part => !SearchWords.SaysNothing(part))];
+        }
+        Try(parts);
+        if (best is null && parts.Count > 2) for (int i = 0; i < parts.Count; i++) { int left = i; Try([.. parts.Where((_, at) => at != left)]); }
+        if (best is null && parts.Count > 1) foreach (string part in parts.Distinct()) Try([part]);
+        return best;
     }
 
     // The names of a row's choices: those it was described with, or those it has now (RowSpec.Options).

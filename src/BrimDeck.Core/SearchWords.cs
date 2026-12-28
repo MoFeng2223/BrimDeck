@@ -88,6 +88,67 @@ public sealed class SearchWords
         }
         return nearest;
     }
+    // Every name and word there is to find, for telling which parts of a text are known (Parts).
+    public sealed class Known
+    {
+        private readonly string _all;
+        private readonly HashSet<string> _words = new(StringComparer.Ordinal);
+        public Known(IEnumerable<string> names)
+        {
+            var all = new System.Text.StringBuilder();
+            foreach (string name in names)
+            {
+                string plain = Plain(name);
+                if (plain.Length > 0 && _words.Add(plain)) all.Append(plain).Append('\n');
+                // Its words alone as well: "pair" of "pair devices".
+                for (int i = 0, from = 0; i <= name.Length; i++)
+                    if (i == name.Length || !char.IsLetterOrDigit(name[i])) { if (i > from) _words.Add(name[from..i].ToLowerInvariant()); from = i + 1; }
+            }
+            _all = all.ToString();
+        }
+        // Some name or word has it, as a word typed has to be had to be found.
+        public bool Has(ReadOnlySpan<char> part) => _all.AsSpan().Contains(part, StringComparison.Ordinal);
+        // It is a name, or a word of one.
+        public bool Is(string word) => _words.Contains(word);
+    }
+
+    // The known words a text is made of, for when nothing is found for it as it stands. A word typed that no name or word has
+    // ("pairing" where "pair" is known, two words typed as one, a name with a word added) is taken apart into the known ones it
+    // has: as much of it as they cover, in as few as possible, whole names and words before parts of them, and the rest of it is
+    // left out. Of Chinese, any two characters and more that a name or a word has. Of Latin letters and digits, whole names and
+    // words of four and more, the first where the word typed begins: letters within another word are no word ("load" in
+    // "reload", "rate" in "migrate"). Null where less than half of what was typed is known, or it is one known word as it stands.
+    public static IReadOnlyList<string>? Parts(string typed, Known known)
+    {
+        var parts = new List<string>(); int letters = 0, covered = 0;
+        foreach (string word in typed.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        {
+            string plain = Plain(word); int length = plain.Length; if (length == 0) continue;
+            letters += length;
+            if (known.Has(plain)) { parts.Add(plain); covered += length; continue; }
+            bool latin = plain.All(char.IsAscii); int least = latin ? 4 : 2;
+            // From each place on: how much is covered, in how many pieces, how many of them whole words, and how long the piece
+            // there is (0: none starts there). Of two ways that agree in the rest, the one with the earlier and the longer piece.
+            var best = new (int Covered, int Pieces, int Whole, int Take)[length + 1];
+            for (int i = length - 1; i >= 0; i--)
+            {
+                best[i] = i == 0 && latin ? default : best[i + 1] with { Take = 0 };
+                for (int take = least; i + take <= length; take++)
+                {
+                    string piece = plain.Substring(i, take); bool whole = known.Is(piece);
+                    if (latin ? !whole : !known.Has(piece)) { if (latin) continue; break; }
+                    var rest = best[i + take]; (int Covered, int Pieces, int Whole) now = (take + rest.Covered, 1 + rest.Pieces, (whole ? 1 : 0) + rest.Whole), was = (best[i].Covered, best[i].Pieces, best[i].Whole);
+                    if (now.Covered > was.Covered || now.Covered == was.Covered && (now.Pieces < was.Pieces || now.Pieces == was.Pieces && now.Whole >= was.Whole)) best[i] = (now.Covered, now.Pieces, now.Whole, take);
+                }
+            }
+            for (int i = 0; i < length; i += Math.Max(1, best[i].Take)) if (best[i].Take > 0) parts.Add(plain.Substring(i, best[i].Take));
+            covered += best[0].Covered;
+        }
+        return parts.Count == 0 || covered * 2 < letters || parts.Count == 1 && covered == letters ? null : parts;
+    }
+    // A word for what everything here is: beside another it tells nothing of what is looked for.
+    public static bool SaysNothing(string word) => Empty.Contains(word);
+    private static readonly HashSet<string> Empty = new(StringComparer.Ordinal) { "设置", "设定", "选项", "setting", "settings", "option", "options" };
     private static int Distance(string a, string b)
     {
         int[] above = [.. Enumerable.Range(0, b.Length + 1)];

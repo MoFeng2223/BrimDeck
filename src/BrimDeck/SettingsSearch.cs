@@ -232,7 +232,7 @@ public sealed partial class SettingsWindow
         if (text.Length == 0) { CloseHits(); return; }
         using var fonts = OwnFonts();
         var found = Laid(Find(text)); _searched = text; string? near = null;
-        if (found.Count == 0 && SearchWords.Near(text, Things().Select(one => one.Title)) is { } meant) { near = meant; found = Laid(Find(meant)); }
+        if (found.Count == 0 && Meant(text) is { } meant) { near = meant; found = Laid(Find(meant)); }
         bool opened = _hits is null; var hits = _hits = _hitFrame ??= MakeHitFrame(); var scroll = (ScrollViewer)hits.Child;
         foreach (var note in _hitNotes) _hitList.Children.Remove(note);
         _hitNotes.Clear();

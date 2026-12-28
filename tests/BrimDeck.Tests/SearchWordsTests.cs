@@ -36,6 +36,18 @@ static class SearchWordsTests
         check("A misspelt name is recognized: one letter off from four letters on, two from eight, none in shorter or Chinese words",
             SearchWords.Near("workbody", names) == "WorkBuddy" && SearchWords.Near("cloude", names) == "Claude" && SearchWords.Near("codx", names) == "Codex"
             && SearchWords.Near("cod", names) is null && SearchWords.Near("clouda", names) is null && SearchWords.Near("wxrkbxdy", names) is null && SearchWords.Near("微星", names) is null && SearchWords.Near("photoshop", names) is null);
+        // Words longer than those known, or made of several of them, are taken apart into the known ones (SearchWords.Parts).
+        var known = new SearchWords.Known(["局域网中的另一台电脑", "配对", "已下载的更新包", "更新", "开机自启动", "自动启动", "鼠标穿透", "设置窗口主题", "提交量", "反馈", "Pair devices", "Update downloads", "Theme", "Colors", "Turn on", "Frame rate", "Ringtone", "Load email images"]);
+        static string? Apart(string typed, SearchWords.Known known) => SearchWords.Parts(typed, known) is { } parts ? string.Join(' ', parts) : null;
+        check("A word longer than a known one is taken for the known part of it, and words typed as one for each of them",
+            Apart("配对码", known) == "配对" && Apart("下载更新", known) == "下载 更新" && Apart("开机自动启动", known) == "开机 自动启动" && Apart("鼠标穿透设置", known) == "鼠标穿透 设置"
+            && Apart("局域网 配对码", known) == "局域网 配对" && Apart("pairing", known) == "pair" && Apart("themecolors", known) == "theme colors" && Apart("updatesdownloads", known) == "update downloads" && Apart("updatedownloads", known) is null);
+        check("Letters within another word are no word, and what is mostly unknown is not taken apart",
+            Apart("reload", known) is null && Apart("migrate", known) is null && Apart("return", known) is null && Apart("zzzzqqqq", known) is null && Apart("配", known) is null
+            && Apart("配对", known) is null && Apart("完全不相干的一句话配对", known) is null && Apart("pair", known) is null && Apart("theme zzzz", known) == "theme" && Apart("theme zzzzzzzz", known) is null);
+        check("Of ways to take a word apart that cover as much, whole names and words count before parts of them",
+            Apart("提交反馈", known) == "提交 反馈" && new SearchWords.Known(["开机自启动", "自动启动"]) is var two && Apart("开机自动启动", two) == "开机 自动启动"
+            && SearchWords.SaysNothing("设置") && SearchWords.SaysNothing("settings") && !SearchWords.SaysNothing("配置"));
 
         check("Every quota source is added with a usage source, its own where it has one",
             ProviderCatalog.Sources.All(source => ProviderCatalog.IsUsageSource(ProviderCatalog.UsageBeside(source))) && ProviderCatalog.UsageBeside(ProviderId.WorkBuddy) == ProviderId.WorkBuddy
