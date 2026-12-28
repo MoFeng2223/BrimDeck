@@ -88,7 +88,8 @@ public partial class MainWindow
     private void PeekPanelClosed()
     {
         if (!_peek.Active) return;
-        Dispatcher.BeginInvoke(() => { if (!_expanded) EndPeek(); });
+        // A retired panel is closing for good (its monitor went away): laying it out again would show a closed window.
+        Dispatcher.BeginInvoke(() => { if (!_expanded && !_retiring) EndPeek(); });
     }
 
     // The line as it would be placed, in DIPs from the monitor's corner (the screen's frame), with its edge and where it senses the
