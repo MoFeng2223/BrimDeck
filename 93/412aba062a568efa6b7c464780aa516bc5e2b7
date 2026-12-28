@@ -1,0 +1,25 @@
+src/BrimDeck/SettingsPage.Music.Players.cs
+  s_6f24f607928d28::t_77c8e544676bad 26
+src/BrimDeck/SettingsSearch.cs
+  s_6f24f607928d28::t_77c8e544676bad 623,636,639-640
+tests/BrimDeck.IslandChecks/SettingsSearchCoverageChecks.cs
+  s_6f24f607928d28::t_41f5175a11ff12 85-112
+src/BrimDeck/SettingsPage.Notices.Apps.cs
+  s_6f24f607928d28::t_77c8e544676bad 551
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.9",
+  "base_commit_sha": "93412aba062a568efa6b7c464780aa516bc5e2b7",
+  "prompts": {},
+  "sessions": {
+    "s_6f24f607928d28": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0460fe7b-7740-4383-a3c7-b511c2622d7a",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
