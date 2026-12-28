@@ -1,0 +1,24 @@
+src/BrimDeck/Assets/Demos/zh/faces-island.json
+  s_01efe5e68c7064::t_a532bd2a2efff2 3,7,11,55,59,63
+src/BrimDeck/Assets/Demos/en/faces-island.json
+  s_01efe5e68c7064::t_a532bd2a2efff2 3,7,11,55,59,63
+scripts/readme-media/DemoFaces.Island.cs
+  s_01efe5e68c7064::t_e8bb60752b4b84 16
+  s_01efe5e68c7064::t_ea08349005eba5 19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "1d9730edd0220ed26b7c76dbe14306e4570fe3a6",
+  "prompts": {},
+  "sessions": {
+    "s_01efe5e68c7064": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87798edf-173b-4c79-b7b9-c41db8448d8f",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

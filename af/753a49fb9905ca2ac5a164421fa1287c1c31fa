@@ -1,0 +1,24 @@
+scripts/readme-media/DemoFaces.Notices.cs
+  s_01efe5e68c7064::t_04f3ba34206b96 24-31,70-71,79-80,96-97,112-114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "af753a49fb9905ca2ac5a164421fa1287c1c31fa",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_01efe5e68c7064": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87798edf-173b-4c79-b7b9-c41db8448d8f",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
