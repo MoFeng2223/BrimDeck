@@ -375,7 +375,7 @@ public sealed partial class SettingsWindow
     {
         // What was said over the page goes with it. Said before the first page is up, it stays (a settings file that could not be read).
         if (_host.Shown is not null) SaveStatus("");
-        StopBuild(); _whenShown.Clear(); _later.Clear();
+        StopBuild(); _whenShown.Clear(); _later.Clear(); _helpBubble?.Close();
         if (_entered && _pages.TryGetValue(_at.Page, out var page)) page.Left?.Invoke();
         _entered = false;
         EndAppDrag(false, false);

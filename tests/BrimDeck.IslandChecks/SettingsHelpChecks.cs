@@ -454,6 +454,21 @@ internal static partial class SettingsSwitchChecks
             Check(bubble.Mark is null && bare.IsKeyboardFocused, "A description without a name stayed after the pointer left its mark.");
             Hover(bare, true); Check(bubble.ShownFor(bare), "The pointer does not show the description of the mark with the focus again."); Hover(bare, false);
             Check(bubble.Mark is null, "A description without a name came back to its own mark as the pointer left it.");
+            // Shown for the focus alone, it goes as well when the pointer leaves the mark: a tooltip closed whenever it did.
+            after.Focus(); bare.Focus();
+            Check(bubble.ShownFor(bare), "The focus does not show a description without a name.");
+            Hover(bare, false);
+            Check(bubble.Mark is null && bare.IsKeyboardFocused, "A description without a name that the focus showed stayed after the pointer left its mark.");
+            // Esc on the mark with the focus closes the words of the mark under the pointer too, and its own stay away.
+            mark.Focus(); Hover(bare, true);
+            Check(bubble.ShownFor(bare) && Press(mark, Key.Escape) && bubble.Mark is null, "Esc does not close the description of the mark under the pointer.");
+            Hover(bare, false);
+            Check(bubble.Mark is null, "The description of the mark with the focus came back after Esc.");
+            // A turn of the wheel anywhere in the window closes them: the page scrolls.
+            after.Focus(); mark.Focus();
+            Check(bubble.ShownFor(mark), "The focus does not show the description again after Esc.");
+            after.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, -120) { RoutedEvent = Mouse.PreviewMouseWheelEvent });
+            Check(bubble.Mark is null && mark.IsKeyboardFocused, "The description stayed while the wheel turned.");
         }
         finally { window.Close(); }
     }

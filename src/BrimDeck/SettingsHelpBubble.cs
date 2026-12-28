@@ -25,8 +25,8 @@ namespace BrimDeck;
 // take the place of those of the mark with the focus, which come back as the pointer leaves.
 //
 // A pop-up is a window of its own. It does not follow the settings window and lies over every other one, so it closes as that
-// window moves, changes its size or is left for another, as the page scrolls the mark out of view, and at a press anywhere else in
-// the window. What happens in a pop-up that has no parent is not passed on to the mark or to the settings window (Popup's
+// window moves, changes its size or is left for another, as another page opens, at a turn of the wheel and at a press anywhere else
+// in the window, and as the page scrolls the mark out of view. What happens in a pop-up that has no parent is not passed on to the mark or to the settings window (Popup's
 // IgnoreModelParentBuildRoute): the keys and the pointer in it are handled on the frame and the names themselves.
 internal sealed class HelpBubble
 {
@@ -52,6 +52,8 @@ internal sealed class HelpBubble
     private readonly ScrollChangedEventHandler _scrolled;
     private FrameworkElement? _mark;
     private Window? _host;
+    // The window the words last showed in: a click on a name in them brings it to the front.
+    private Window? _window;
     private LinkedText? _shown;
     // The pointer opened it or has been on it: it goes when the pointer is on neither the mark nor the pop-up.
     private bool _pointer;
@@ -133,7 +135,8 @@ internal sealed class HelpBubble
         {
             if (!ReferenceEquals(e.OriginalSource, mark)) return;
             bool shown = ReferenceEquals(_mark, mark);
-            if (e.Key == Key.Escape) { _dismissed = true; if (shown) Close(); e.Handled = true; }
+            // Esc closes what shows, also the words of another mark that the pointer is on, and keeps this mark's own away.
+            if (e.Key == Key.Escape) { _dismissed = true; Close(); e.Handled = true; }
             else if (e.Key == Key.Tab && Keyboard.Modifiers == ModifierKeys.None)
             {
                 // The words of another mark, under the pointer, took the pop-up, or the window moved: Tab still reaches the names.
@@ -160,15 +163,16 @@ internal sealed class HelpBubble
             return;
         }
         Close();
-        _mark = mark; _pointer = pointer; _left = pointer ? Pointer() : null;
+        // Shown for the focus with the pointer resting on the mark, the words are the pointer's as well.
+        _mark = mark; _pointer = pointer || mark.IsMouseOver; _left = _pointer ? Pointer() : null;
         // As a tooltip's text is drawn like that of what it opens from (PanelTheme.Text).
         TextClarity.Follow(Frame, mark);
         Fill(words, font ?? mark.TryFindResource("FontPanel") as FontFamily);
         if (Window.GetWindow(mark) is { } host)
         {
-            _host = host;
+            _host = _window = host;
             host.LocationChanged += HostChanged; host.SizeChanged += HostResized; host.StateChanged += HostChanged; host.Deactivated += HostChanged; host.Closed += HostChanged;
-            host.PreviewMouseMove += HostPointer; host.MouseLeave += HostPointer; host.PreviewMouseDown += HostPressed; host.AddHandler(ScrollViewer.ScrollChangedEvent, _scrolled, true);
+            host.PreviewMouseMove += HostPointer; host.MouseLeave += HostPointer; host.PreviewMouseDown += HostPressed; host.PreviewMouseWheel += HostWheel; host.AddHandler(ScrollViewer.ScrollChangedEvent, _scrolled, true);
         }
         if (_popup is not null) { _popup.PlacementTarget = mark; _popup.IsOpen = true; }
     }
@@ -178,7 +182,7 @@ internal sealed class HelpBubble
         if (_host is { } host)
         {
             host.LocationChanged -= HostChanged; host.SizeChanged -= HostResized; host.StateChanged -= HostChanged; host.Deactivated -= HostChanged; host.Closed -= HostChanged;
-            host.PreviewMouseMove -= HostPointer; host.MouseLeave -= HostPointer; host.PreviewMouseDown -= HostPressed; host.RemoveHandler(ScrollViewer.ScrollChangedEvent, _scrolled);
+            host.PreviewMouseMove -= HostPointer; host.MouseLeave -= HostPointer; host.PreviewMouseDown -= HostPressed; host.PreviewMouseWheel -= HostWheel; host.RemoveHandler(ScrollViewer.ScrollChangedEvent, _scrolled);
             _host = null;
         }
         // The focus on one of the names goes back to the mark, without showing the words again: left in a pop-up that is gone, it
@@ -201,8 +205,8 @@ internal sealed class HelpBubble
         foreach (var link in Words.Inlines.OfType<Hyperlink>())
         {
             _links.Add(link);
-            // After the link's own click, which has gone to the setting.
-            link.Click += (_, _) => { var host = _host; Close(); if (host is { IsActive: false, IsVisible: true }) host.Activate(); };
+            // After the link's own click, which has gone to the setting, and may have closed the words on its way to another page.
+            link.Click += (_, _) => { Close(); if (_window is { IsActive: false, IsVisible: true } window) window.Activate(); };
             link.LostKeyboardFocus += (_, e) => { if (_links.Contains(link)) FocusMoved(e.NewFocus); };
             link.PreviewKeyDown += (_, e) => LinkKey(link, e);
         }
@@ -240,10 +244,20 @@ internal sealed class HelpBubble
     // name does, and runs on through any other move, so the words do not stay over what the pointer went to instead.
     private void PointerMoved(bool ended = false)
     {
-        if (_mark is not { } mark || !_pointer) return;
+        if (_mark is not { } mark) return;
+        // However they came to show, as a tooltip closed whenever the pointer left.
         if (_links.Count == 0) { if (!mark.IsMouseOver) Leave(); return; }
+        if (!_pointer) return;
         if (Pointer() is not { } at || OnScreen(mark) is not { } from || OnScreen(Frame) is not { } to) { Leave(); return; }
-        if (Within(from, to, at) || KeysHold()) { _left = _at = at; _grace.Stop(); return; }
+        bool on = Within(from, to, at);
+        if (on || KeysHold())
+        {
+            _left = _at = at; _grace.Stop();
+            // On a pixel of theirs that takes no pointer (a round corner, the far edge, the gap) outside the settings window, nothing
+            // tells of the pointer's next move: its place is looked at again in a while.
+            if (on && !mark.IsMouseOver && !Frame.IsMouseOver && _host is not { IsMouseOver: true }) _grace.Start();
+            return;
+        }
         if (ended) { Leave(); return; }
         // What only repeats the pointer's place is not a move.
         bool onward = _at != at && _left is { } left && Toward(left, to, at);
@@ -280,11 +294,14 @@ internal sealed class HelpBubble
             if (ReferenceEquals(node, _mark)) return;
         Close();
     }
+    // The wheel scrolls the page, and the mark with it. Words without a name whose mark is under the pointer go as it leaves the
+    // pointer, as a tooltip did.
+    private void HostWheel(object sender, MouseWheelEventArgs e) { if (_links.Count > 0 || _mark is not { IsMouseOver: true }) Close(); }
     private void HostChanged(object? sender, EventArgs e) => Close();
     private void HostResized(object sender, SizeChangedEventArgs e) => Close();
 
-    // The page moved under the pop-up. It follows a mark that has the focus (the page scrolls to the one Tab came to) or still lies
-    // under the pointer, and goes with any other, and with one that left the view.
+    // The page moved under the pop-up otherwise than by the wheel. It follows a mark that has the focus (the page scrolls to the one
+    // Tab came to) or still lies under the pointer, and goes with any other, and with one that left the view.
     private void Scrolled(object sender, ScrollChangedEventArgs e)
     {
         if (_mark is not { } mark || e.VerticalChange == 0 && e.HorizontalChange == 0 || e.OriginalSource is not ScrollViewer scroll || !scroll.IsAncestorOf(mark)) return;
