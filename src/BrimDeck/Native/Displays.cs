@@ -1,11 +1,11 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 using BrimDeck.Core;
+using Microsoft.Win32;
 
 namespace BrimDeck.Native;
 
-// A connected monitor. Id is the monitor's device path, which stays the same across restarts and changes of the primary
-// monitor; the GDI device name (\\.\DISPLAY1) and the monitor handle may change whenever the display layout changes.
+// Id is the monitor's device path. It can change with the port or driver. The GDI name and handle are less stable still.
 // Refresh: the refresh rate of the monitor's mode in hertz, null where the display configuration does not give one.
 public sealed record DisplayInfo(string Id, string Name, string Device, IntPtr Handle, bool Primary, Rect Bounds)
 {
@@ -14,6 +14,22 @@ public sealed record DisplayInfo(string Id, string Name, string Device, IntPtr H
 
 public static class Displays
 {
+    // The device interface path contains the PnP instance. Only read its cached EDID, including for a disconnected port.
+    public static string? HardwareKey(string id)
+    {
+        if (!id.StartsWith(@"\\?\DISPLAY#", StringComparison.OrdinalIgnoreCase)) return null;
+        var parts = id.Split('#');
+        if (parts.Length != 4 || !parts[1].All(char.IsAsciiLetterOrDigit)
+            || !parts[2].All(c => char.IsAsciiLetterOrDigit(c) || c is '&' or '_')) return null;
+        try
+        {
+            using var device = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Enum\DISPLAY\{parts[1]}\{parts[2]}\Device Parameters");
+            return device?.GetValue("EDID") is byte[] data ? DisplayIdentity.FromEdid(data) : null;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or System.IO.IOException or ArgumentException)
+        { return null; }
+    }
+
     // The primary monitor first, then the others from left to right and top to bottom.
     public static IReadOnlyList<DisplayInfo> Current()
     {

@@ -30,6 +30,7 @@ public enum DisplayPlacement { Primary, Chosen }
 // the profile its panel shows, or null for the current one (DeckSettings.CurrentProfile).
 public sealed record ChosenDisplay(string Id, string Name)
 {
+    public string? HardwareKey { get; init; }
     public Guid? Profile { get; init; }
 }
 // One app's own answers to the three window rules, as "app rules": for each of the three contexts the app can be in, the

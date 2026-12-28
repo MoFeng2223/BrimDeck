@@ -25,9 +25,10 @@ public sealed class ProfileRuleDisplay
 {
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
+    public string? HardwareKey { get; set; }
     public bool Hidden { get; set; }
     public Guid? Profile { get; set; }
-    public ProfileRuleDisplay Copy() => new() { Id = Id, Name = Name, Hidden = Hidden, Profile = Profile };
+    public ProfileRuleDisplay Copy() => (ProfileRuleDisplay)MemberwiseClone();
 }
 
 // Switches profiles while an app runs or is in front. The first rule in the list that holds applies: it may make another profile
@@ -319,7 +320,7 @@ public static class Profiles
                 if (rule.Id == Guid.Empty || !ruleIds.Add(rule.Id)) { rule.Id = Guid.NewGuid(); ruleIds.Add(rule.Id); }
                 rule.Profile = Known(rule.Profile);
                 rule.Displays = (rule.Displays ?? []).OfType<ProfileRuleDisplay>().Where(d => !string.IsNullOrWhiteSpace(d.Id))
-                    .Select(d => new ProfileRuleDisplay { Id = d.Id.Trim(), Name = (d.Name ?? "").Trim(), Hidden = d.Hidden, Profile = d.Hidden ? null : Known(d.Profile) })
+                    .Select(d => new ProfileRuleDisplay { Id = d.Id.Trim(), Name = (d.Name ?? "").Trim(), HardwareKey = d.HardwareKey, Hidden = d.Hidden, Profile = d.Hidden ? null : Known(d.Profile) })
                     .DistinctBy(d => d.Id).ToList();
                 return rule;
             })

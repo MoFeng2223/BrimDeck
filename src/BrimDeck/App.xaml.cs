@@ -234,7 +234,7 @@ public partial class App : Application
         RowFrames.Use(MemoryPlan);
         Deck = new MainWindow(this); MainWindow = Deck;
         FramePump.Install(Dispatcher); FramePump.Use();
-        Displays = Native.Displays.Current(); AssignDisplays();
+        RefreshDisplays(); AssignDisplays();
         // From here each step is on its own (Step): the app keeps running after an error at the start, and one step failing
         // used to skip every later one, which left a panel with no tray icon, no saving and no answer to a second start.
         Step(Deck.Show);
@@ -609,10 +609,19 @@ public partial class App : Application
         {
             _arrangePending = false;
             if (Exiting) return;
-            Displays = Native.Displays.Current();
+            RefreshDisplays();
             ArrangePanels();
             _settingsWindow?.DisplaysChanged();
         });
+    }
+    private void RefreshDisplays()
+    {
+        Displays = Native.Displays.Current();
+        if (!DisplayIdentity.Restore(Settings, [.. Displays.Select(d => (d.Id, d.Name))], Native.Displays.HardwareKey)) return;
+        // A subsequent edit on another profile's panel must not write the old shared display paths back.
+        _profileSettings.Clear();
+        RefreshHoldingRule();
+        QueueSave();
     }
     // Gives the main panel its monitor and opens or closes the panels of the other monitors. A panel that keeps its
     // monitor is kept, with its state.

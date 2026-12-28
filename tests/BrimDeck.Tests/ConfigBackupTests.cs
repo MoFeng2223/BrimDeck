@@ -159,7 +159,7 @@ internal static class ConfigBackupTests
             && ConfigBackup.DisplaysToMatch(primaryOnly, []).Count == 0);
 
         // Prepare: display remapping, key handling, transient rule state reset.
-        var map = new Dictionary<string, BackupDisplay?> { [@"\\?\DISPLAY#DEL40B6#OLD-A"] = here[1], [@"\\?\DISPLAY#BOE#OLD-B"] = null };
+        var map = new Dictionary<string, BackupDisplay?> { [@"\\?\DISPLAY#DEL40B6#OLD-A"] = here[1] with { HardwareKey = "replacement" }, [@"\\?\DISPLAY#BOE#OLD-B"] = null };
         var current = new DeckSettings { Apps = [unkeyed.Copy()] };
         var prepared = ConfigBackup.Prepare(Unpack(noKeyBytes), current, map, row => row.InstanceId == unkeyed.InstanceId);
         var monitor = prepared.DisplayMonitors.First(d => d.Profile == second);
@@ -167,6 +167,7 @@ internal static class ConfigBackupTests
         var twice = new Dictionary<string, BackupDisplay?> { [@"\\?\DISPLAY#DEL40B6#OLD-A"] = here[1], [@"\\?\DISPLAY#BOE#OLD-B"] = here[1] };
         check("Prepare remaps displays/rules, deduplicates colliding targets, keeps local keys and marks no key before it is written",
             monitor.Id == here[1].Id && monitor.Name == "DELL U2720Q" && prepared.ProfileRules.Single().Displays.Single().Id == here[1].Id
+            && monitor.HardwareKey == "replacement" && prepared.ProfileRules.Single().Displays.Single().HardwareKey == "replacement"
             && prepared.DisplayMonitors.Any(d => d.Id == @"\\?\DISPLAY#BOE#OLD-B")
             && prepared.Entry(keyed.InstanceId)!.SecretRevision == Guid.Empty
             && prepared.Entry(unkeyed.InstanceId)!.SecretRevision == unkeyed.SecretRevision

@@ -353,12 +353,12 @@ public static class ConfigBackup
         // So does pass-through such a rule turned on.
         if (settings.ClickThroughByRule) settings.ClickThrough = settings.ClickThroughByRule = false;
         BackupDisplay? Target(string id) => map.TryGetValue(id, out var target) ? target : null;
-        settings.DisplayMonitors = [.. settings.DisplayMonitors.Select(d => Target(d.Id) is { } to ? d with { Id = to.Id, Name = to.Name } : d)
+        settings.DisplayMonitors = [.. settings.DisplayMonitors.Select(d => Target(d.Id) is { } to ? d with { Id = to.Id, Name = to.Name, HardwareKey = to.HardwareKey } : d)
             .DistinctBy(d => d.Id, StringComparer.OrdinalIgnoreCase)];
         foreach (var rule in settings.ProfileRules)
         {
             foreach (var display in rule.Displays)
-                if (Target(display.Id) is { } to) { display.Id = to.Id; display.Name = to.Name; }
+                if (Target(display.Id) is { } to) { display.Id = to.Id; display.Name = to.Name; display.HardwareKey = to.HardwareKey; }
             rule.Displays = [.. rule.Displays.DistinctBy(d => d.Id, StringComparer.OrdinalIgnoreCase)];
         }
         foreach (var app in settings.Apps)
@@ -483,7 +483,7 @@ public sealed record BackupPackage(BackupManifest Manifest, DeckSettings Setting
 }
 
 // A display as a file names it: its device path and its name at the time.
-public sealed record BackupDisplay(string Id, string Name);
+public sealed record BackupDisplay(string Id, string Name, string? HardwareKey = null);
 
 // Something left to do after an import: what it is, and the names it concerns.
 public sealed record ImportNote(string Text, IReadOnlyList<string> Names);

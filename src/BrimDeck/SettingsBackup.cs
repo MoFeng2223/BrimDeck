@@ -390,7 +390,7 @@ public sealed partial class SettingsWindow
             {
                 var map = new Dictionary<string, BackupDisplay?>(StringComparer.OrdinalIgnoreCase);
                 for (int i = 0; i < missing.Count; i++)
-                    map[missing[i].Id] = view.Displays[i].SelectedIndex is >= 0 and var at && at < displays.Count ? new BackupDisplay(displays[at].Id, displays[at].Name) : null;
+                    map[missing[i].Id] = view.Displays[i].SelectedIndex is >= 0 and var at && at < displays.Count ? new BackupDisplay(displays[at].Id, displays[at].Name, Native.Displays.HardwareKey(displays[at].Id)) : null;
                 var ready = BackupBusy(view.Root, view.Status, view.Import, Loc.T("正在导入…", "Importing…"));
                 App.ImportOutcome outcome;
                 try { outcome = await _app.ImportAsync(package, map); }

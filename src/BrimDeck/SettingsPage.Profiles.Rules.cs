@@ -150,7 +150,7 @@ public sealed partial class SettingsWindow
                 choice => Edit(rule =>
                 {
                     rule.Displays.RemoveAll(own => own.Id == display.Id);
-                    if (choice != usual) rule.Displays.Add(new ProfileRuleDisplay { Id = display.Id, Name = display.Name, Hidden = choice == NoPanel, Profile = Guid.TryParse(choice, out var chosen) ? chosen : null });
+                    if (choice != usual) rule.Displays.Add(new ProfileRuleDisplay { Id = display.Id, Name = display.Name, HardwareKey = Displays.HardwareKey(display.Id), Hidden = choice == NoPanel, Profile = Guid.TryParse(choice, out var chosen) ? chosen : null });
                 })), rule => rule.Displays.FirstOrDefault(own => own.Id == display.Id) is not { } own ? usual : own.Hidden ? NoPanel : ProfileChoice(S, own.Profile));
         }
 

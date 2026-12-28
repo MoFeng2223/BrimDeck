@@ -78,7 +78,8 @@ public sealed partial class SettingsWindow
         bool Set(DeckSettings s) => s.Display == DisplayPlacement.Chosen && s.DisplayMonitors.Any(chosen => Missing(s, chosen) || Profiles.Find(s, chosen.Profile) is not null);
         if (displays.Count == 0 || displays.Count < 2 && !Set(S)) return null;
         // Choosing displays starts from the primary one, showing the profile in use; some display always has a panel.
-        void Seed(DeckSettings s) { if (s.DisplayMonitors.Count == 0) { var start = displays.First(display => IsMain(display, displays)); s.DisplayMonitors.Add(new ChosenDisplay(start.Id, start.Name)); } }
+        static ChosenDisplay Choose(DisplayInfo d) => new(d.Id, d.Name) { HardwareKey = Displays.HardwareKey(d.Id) };
+        void Seed(DeckSettings s) { if (s.DisplayMonitors.Count == 0) s.DisplayMonitors.Add(Choose(displays.First(display => IsMain(display, displays)))); }
         var rows = new List<RowSpec>
         {
             ChoiceRow("display", Loc.T("显示在", "Show on"), [(DisplayPlacement.Primary, Loc.T("仅主显示器", "Primary only")), (DisplayPlacement.Chosen, Loc.T("自选显示器", "Choose displays"))],
@@ -94,7 +95,7 @@ public sealed partial class SettingsWindow
                 Value = Bind(Shown, (s, choice) =>
                 {
                     Seed(s); s.DisplayMonitors.RemoveAll(chosen => chosen.Id == display.Id);
-                    if (choice != NoPanel) s.DisplayMonitors.Add(new ChosenDisplay(display.Id, display.Name) { Profile = Guid.TryParse(choice, out var id) ? id : null });
+                    if (choice != NoPanel) s.DisplayMonitors.Add(Choose(display) with { Profile = Guid.TryParse(choice, out var id) ? id : null });
                     Seed(s);
                 }),
                 OptionText = now => Options().FirstOrDefault(option => option.Item1 == (string)now!).Item2 ?? InUseLabel,
