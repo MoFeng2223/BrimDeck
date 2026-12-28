@@ -305,6 +305,9 @@ internal sealed partial class Renderer(App app, string output, string language, 
             if (scenes.Contains("demo-compare")) await DemoCompareScene();
             if (scenes.Contains("settings-window")) await SettingsWindowScene();
             if (scenes.Contains("settings-speed")) await SettingsSpeedScene();
+            // What typing in the settings' search field, deleting from it and coming back to it costs; for checking.
+            if (scenes.Contains("settings-search-perf")) await SettingsSearchPerfScene();
+            if (scenes.Contains("settings-search-found")) await SettingsSearchFoundScene();
             // About › 数据存储 with the data moved, parts kept apart (one unreachable) and files left behind, and the windows of a
             // move: its progress and the question at start when the data folder cannot be reached; for checking.
             if (scenes.Contains("data-storage")) await DataStorageScene();
