@@ -1,0 +1,46 @@
+tests/BrimDeck.IslandChecks/SettingsSearchChecks.cs
+  s_c06d89b75a03d4::t_0f22636f149cdc 73
+  s_c06d89b75a03d4::t_3ece1b3d1b22b2 56-64,67,70-72
+  s_c06d89b75a03d4::t_3baf40919ca99a 65-66,68-69
+tests/BrimDeck.Tests/SearchWordsTests.cs
+  s_c06d89b75a03d4::t_b1d6d6d8f6bb8a 17-19,22-24,26-27
+  s_c06d89b75a03d4::t_3baf40919ca99a 20-21,25
+src/BrimDeck/SettingsSearch.cs
+  s_c06d89b75a03d4::t_d966f1570032e1 59
+  s_c06d89b75a03d4::t_4510d0107afeb8 53-54,68-73,77,133-135,160-161,164-181,210-212
+  s_c06d89b75a03d4::t_c20199348d3ad8 74-75,79,91,96-99,307-310,330-333
+  s_c06d89b75a03d4::t_141246258fddde 116-118,121-127,129,136,138-139,141-144,182-186,192,195-198,203-207,214-224,226-229,231,238,268-270,276,281,286-287,289-292,297,302,304,306,311-319,323-325,334-351,355-356,361-366,369-371,374,401-402,406,450,463-468,470
+  s_c06d89b75a03d4::t_3ece1b3d1b22b2 119-120,128,209,271,288,293-294,296,352-354,357-360,380-381
+  s_c06d89b75a03d4::t_9cc37ee0ff1e7c 76,375-379
+  s_c06d89b75a03d4::t_b25fad44738d19 65-67,78,80-90,92-95
+  s_c06d89b75a03d4::t_f1337e3f83e2fb 154
+  s_c06d89b75a03d4::t_b9b333289105e0 130-131
+  s_c06d89b75a03d4::t_b749c17f0b217e 194,208,213
+  s_c06d89b75a03d4::t_5dac128a8d211b 279,320-322,326-329
+  s_c06d89b75a03d4::t_f438a31b2aafba 132,383-384,469
+src/BrimDeck.Core/SearchWords.cs
+  s_c06d89b75a03d4::t_599689a352af55 23-32,45-53
+src/BrimDeck/SettingsMotion.cs
+  s_c06d89b75a03d4::t_141246258fddde 63-72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.9",
+  "base_commit_sha": "c99175717e6bcbdfbff2bceefd184c36364bac36",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_c06d89b75a03d4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7f01ffb0-3405-414c-90b8-2a39d3d6894e",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
