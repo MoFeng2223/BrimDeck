@@ -67,7 +67,10 @@ internal static partial class SettingsSwitchChecks
             return null;
         };
         // Leaves the page and opens it again, which reads the tools again.
-        void Reopen() { window.Go(new(SettingsPage.General)); window.Go(new(SettingsPage.Agents)); Made(); Pump(150); }
+        // The page before stays on screen, whole, until the new one has rows enough to take its place; the rows to wait for are the
+        // new page's, so the page is complete first and the one before is gone.
+        void Built(SettingsWindow of) => Until(() => !(bool)typeof(SettingsWindow).GetProperty("Building", Fields)!.GetValue(of)!);
+        void Reopen() { window.Go(new(SettingsPage.General)); window.Go(new(SettingsPage.Agents)); Built(window); Made(); Pump(150); }
         // The table makes its rows a few at a time.
         string turnOn = Loc.T("开启 ", "Turn on ");
         void Made() => Until(() => Tree(window).OfType<CheckBox>().Count(b => b.IsVisible && AutomationProperties.GetName(b).StartsWith(turnOn, StringComparison.Ordinal)) == settings.AgentHarnessesFound.Count + settings.AgentWslFound.Count);
@@ -191,7 +194,7 @@ internal static partial class SettingsSwitchChecks
                 Check(Claude(next).IsChecked == true && states["claude"] == HookState.Installed, "The next window was not told of the change.");
                 // Without brim.exe a tool can only be turned off.
                 next.AgentBrimPresent = () => false;
-                next.Go(new(SettingsPage.General)); next.Go(new(SettingsPage.Agents));
+                next.Go(new(SettingsPage.General)); next.Go(new(SettingsPage.Agents)); Built(next);
                 Until(() => Tree(next).OfType<CheckBox>().Any(b => b.IsVisible && AutomationProperties.GetName(b).StartsWith(turnOn, StringComparison.Ordinal) && !b.IsEnabled));
                 Check(Claude(next).IsEnabled && Tree(next).OfType<Button>().Single(b => b.Content as string == Loc.T("全部关闭", "Turn all off")).IsEnabled, "Without brim.exe the tools that are on cannot be turned off.");
                 int written = writes;
@@ -199,7 +202,7 @@ internal static partial class SettingsSwitchChecks
                 Until(() => writes > written && states["claude"] == HookState.Missing);
             }
             finally { release.Set(); next.Close(); }
-            window.Go(new(SettingsPage.Agents)); Pump(150);
+            window.Go(new(SettingsPage.Agents)); Built(window); Pump(150);
 
             var rows = new StackPanel();
             var fill = typeof(SettingsWindow).GetMethod("FillDeviceRows", Fields)!;
@@ -447,6 +450,8 @@ internal static partial class SettingsSwitchChecks
                 "Agent reads blocked navigation or selected a page after leaving.");
             initial = Content().Children[0];
             window.Rebuild();
+            // The new page's rows are made in a turn of their own, after the call.
+            Until(() => !(bool)typeof(SettingsWindow).GetProperty("Building", Fields)!.GetValue(window)!);
             Check(Content().Children[0] != initial, "The old page survived settings invalidation.");
         }
         finally { release.Set(); window.AgentHookState = _ => HookState.Missing; }
