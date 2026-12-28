@@ -1,0 +1,21 @@
+src/BrimDeck/Fonts.cs
+  s_a318452abef033::t_6d9766c35255b8 72-78,85
+src/BrimDeck/ClockFace.cs
+  s_a318452abef033::t_6d9766c35255b8 25-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.9",
+  "base_commit_sha": "eb1a8d9526a6fb25cf732a3bcf794941072480b3",
+  "prompts": {},
+  "sessions": {
+    "s_a318452abef033": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8e393e97-add8-4157-85e6-f90c76dd3798",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

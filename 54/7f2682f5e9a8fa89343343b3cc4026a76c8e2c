@@ -1,0 +1,23 @@
+tests/BrimDeck.IslandChecks/FontPreviewChecks.cs
+  s_a318452abef033::t_a9242e3cb12fec 72-75,213-216,218,303-305,311
+src/BrimDeck/CollapsedRowPreview.cs
+  s_a318452abef033::t_a9242e3cb12fec 18-23,26
+tests/BrimDeck.IslandChecks/CompactLineChecks.cs
+  s_a318452abef033::t_a9242e3cb12fec 153-159,166-168,178,210
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.9",
+  "base_commit_sha": "547f2682f5e9a8fa89343343b3cc4026a76c8e2c",
+  "prompts": {},
+  "sessions": {
+    "s_a318452abef033": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8e393e97-add8-4157-85e6-f90c76dd3798",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
