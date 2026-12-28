@@ -1,0 +1,19 @@
+src/BrimDeck/Native/WindowsHost.cs
+  s_ad89e88643aaca::t_c651ca2db09095 320-321
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "0be565048f8b8f76dc18ff969d1daec8fd2e67f8",
+  "prompts": {},
+  "sessions": {
+    "s_ad89e88643aaca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bff376c9-8a0f-4870-ab22-1e0150fa1379",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
