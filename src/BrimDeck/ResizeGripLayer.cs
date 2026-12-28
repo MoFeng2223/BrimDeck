@@ -69,19 +69,22 @@ internal sealed class ResizeGripLayer : RasterTextElement, IRowLayerOver
     }
 
     // For the settings' demonstrations, which draw a moment rather than follow a pointer: the layer as it is with its hints this far
-    // in, without a clock of its own. right: the open panel's right side, or the collapsed surface's right end.
-    internal void Pose(Form form, DipRect rect, double header, double radius, bool line, double near, double right, double bottom, string label = "")
+    // in, without a clock of its own. right: the open panel's right side, or the collapsed surface's right end. nearTop, top: the
+    // handle above the clock.
+    internal void Pose(Form form, DipRect rect, double header, double radius, bool line, double near, double right, double bottom, string label = "", double nearTop = 0, double top = 0)
     {
         (_form, _rect, _header, _radius, _line, _label) = (form, rect, header, radius, line, label);
-        (_near, _right, _bottom, _badge) = (new(near), new(right), new(bottom), new(label.Length > 0 ? 1 : 0));
+        (_near, _right, _bottom, _badge, _nearTop, _top) = (new(near), new(right), new(bottom), new(label.Length > 0 ? 1 : 0), new(nearTop), new(top));
         InvalidateVisual();
     }
+    // Where the open panel's handle above the clock is, by its middle.
+    internal static Point TopHandle(DipRect panel) => new(panel.X + panel.Width / 2, panel.Y + HandleInset);
     // Where the open panel's handle on its right side is, by its middle.
     internal static Point RightHandle(DipRect panel, double header, double radius) => new(panel.Right - HandleInset, SideMiddle(panel, header, radius));
     private static double SideMiddle(DipRect panel, double header, double radius) { double below = panel.Y + header; return below + (panel.Bottom - radius - below) / 2; }
-    internal void PoseMove(DipRect rect, Geometry outline, bool hangs, double shown)
+    internal void PoseMove(DipRect rect, Geometry outline, bool hangs, double shown, bool thin = false)
     {
-        (_form, _rect, _moveOutline, _moveHangs, _moveThin, _moveShown) = (Form.Move, rect, outline, hangs, false, new(shown));
+        (_form, _rect, _moveOutline, _moveHangs, _moveThin, _moveShown) = (Form.Move, rect, outline, hangs, thin, new(shown));
         InvalidateVisual();
     }
 
@@ -215,7 +218,7 @@ internal sealed class ResizeGripLayer : RasterTextElement, IRowLayerOver
         double nearTop = Math.Clamp(_nearTop.At(now), 0, 1), top = Lit(_top, now);
         var r = _rect;
         // The handle above the clock: the bottom's, just inside the top edge. It moves the panel, so its edge does not glow.
-        Handle(drawing, new Point(r.X + r.Width / 2, r.Y + HandleInset), false, nearTop, top);
+        Handle(drawing, TopHandle(r), false, nearTop, top);
         if (near + left + right + bottom < .01) return;
         double below = r.Y + _header, middle = SideMiddle(r, _header, _radius);
         // The glow along each lit edge, between the header and the corner, or between the corners.

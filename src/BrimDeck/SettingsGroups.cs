@@ -27,14 +27,21 @@ public sealed partial class SettingsWindow
     private Panel? _target;
     private Panel Target => _target ?? _content;
 
-    private TextBlock SectionHeading(string title, FrameworkElement? action, Func<string>? help)
+    private TextBlock SectionHeading(string title, FrameworkElement? action, Func<string>? help, string? demo = null)
     {
         var row = new Grid { MinHeight = 32, Margin = new Thickness(0, 0, 0, 8) };
         row.ColumnDefinitions.Add(new ColumnDefinition()); row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var label = TextLine(title, 18, TextPrimary, FontWeights.SemiBold); label.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetHeadingLevel(label, AutomationHeadingLevel.Level2);
         // An info icon right after the title, as the settings rows carry theirs.
-        row.Children.Add(help is null ? Inked(label) : new HelpHeading(label, HelpIcon(title, help, 15)) { HorizontalAlignment = HorizontalAlignment.Left });
+        FrameworkElement name = help is null ? Inked(label) : new HelpHeading(label, HelpIcon(title, help, 15)) { HorizontalAlignment = HorizontalAlignment.Left };
+        // The demonstration's button follows, as on a row.
+        if (demo is not null)
+        {
+            var line = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left }; line.Children.Add(name); line.Children.Add(DemoButton(title, () => OpenDemo(demo, null, null), help is null ? 8 : 4));
+            FillLine(line); name = line;
+        }
+        row.Children.Add(name);
         if (action is not null) { FillLine(action); Grid.SetColumn(action, 1); row.Children.Add(action); }
         Target.Children.Add(row);
         return label;

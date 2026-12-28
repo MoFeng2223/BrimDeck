@@ -168,6 +168,15 @@ internal sealed class DemoIslandView : Canvas
 
         double way = opens ? On(0, 1, to.ByKeys ? Soft.Out : Soft.Bounce) : closes ? On(PanelMotion.CloseSurfaceDelay, to.IsLine ? .92 : 1, Soft.Drawer) : morphs ? On(0, 1, Soft.Follow) : On(0, 1, Soft.InOut);
         var box = DemoStage.Mix(from.Box, to.Box, way);
+        // Dragged to another edge it does not cross the screen: it sinks into the edge it leaves where the pointer is along it, and
+        // rises out of the other one there, as the notch and the line do while they are moved (MoveGhost).
+        bool hops = dragged is not null && !from.Open && !to.Open && from.Edge != to.Edge; var on = hops && way < .5 ? from : to; double risen = 1;
+        if (hops)
+        {
+            risen = Soft.Out.Ease(Math.Clamp(Math.Abs(way - .5) / Hop, 0, 1));
+            double middle = DemoStage.Mix(from.Box.X + from.Box.Width / 2, to.Box.X + to.Box.Width / 2, way), along = on.Box.Width * (.75 + .25 * risen), depth = Math.Max(.5, on.Box.Height * risen);
+            box = new Rect(middle - along / 2, on.Edge == ScreenEdge.Bottom ? on.Box.Bottom - depth : on.Box.Y, along, depth);
+        }
         bool rebounds = from.Notice == NoticeShapeMotion.Rebound && to.Notice is null && !to.Open;
         if (to.Springs || rebounds)
         {
@@ -186,12 +195,12 @@ internal sealed class DemoIslandView : Canvas
         // For a notice the indicator becomes the notch or the capsule and goes back on a way of its own.
         bool pops = to.Forms || from.Notice is not null && !from.IsLine && to.IsLine;
         if (pops) { (box, shoulder, near, far, line) = DemoNoticeMotion.Between(from, to, t); rim = 1 - line; }
-        Opacity = DemoStage.Mix(from.Opacity, to.Opacity, Math.Clamp(t / .22, 0, 1));
+        Opacity = DemoStage.Mix(from.Opacity, to.Opacity, Math.Clamp(t / .22, 0, 1)) * Math.Clamp(risen * 1.5, 0, 1);
         Visibility = Opacity > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         var color = Blend(Look.ColorOf("surface"), Look.ColorOf("indicator"), line);
         if (to.IsLine && to.Light is { } lit) color = Blend(color, DemoNoticeLight.OnLine(lit), IslandLiquid.BreathAt(t - to.EffectsAt) * .85);
-        var frame = Frame(to.Edge, box);
+        var frame = Frame(on.Edge, box);
         // In a frame whose top is the edge the island hangs from.
         var corners = new CornerRadius(near, near, far, far);
         foreach (var shape in new[] { _cast, _body })
@@ -209,8 +218,11 @@ internal sealed class DemoIslandView : Canvas
         var outline = IslandBorder.BuildOutline(box.Width, box.Height, shoulder, corners).Clone(); var here = outline.Clone(); outline.Transform = frame; outline.Freeze();
         _faces.Clip = outline;
         Faces(from, to, box, On, t, age);
-        Grips(from, to, here, box, t);
+        Grips(from, to, on.Edge, here, box, t);
     }
+    // The share of a drag to another edge that sinking into the one and rising out of the other each take: MoveGhost's time for it
+    // against the time a drag takes here.
+    private const double Hop = .27;
 
     // From a frame whose top edge is the screen's edge to where the island is.
     private static MatrixTransform Frame(ScreenEdge edge, Rect box)
@@ -268,15 +280,20 @@ internal sealed class DemoIslandView : Canvas
         foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>()) foreach (var below in Within(child)) yield return below;
     }
 
-    private void Grips(DemoIsland from, DemoIsland to, Geometry outline, Rect box, double t)
+    private void Grips(DemoIsland from, DemoIsland to, ScreenEdge edge, Geometry outline, Rect box, double t)
     {
         var place = new DipRect(box.X, box.Y, box.Width, box.Height);
-        if (to.Moving) { _grips.PoseMove(place, outline, to.Hangs, from.Moving ? 1 : Math.Clamp(t / Eased.Hover, 0, 1)); return; }
+        // The layer draws in the frame of the edge the island hangs from, as on the panel: at the bottom, upside down about the island's middle.
+        _grips.RenderTransform = to.Moving && edge == ScreenEdge.Bottom ? new MatrixTransform(1, 0, 0, -1, 0, box.Y + box.Bottom) : Transform.Identity;
+        if (to.Moving) { _grips.PoseMove(place, outline, to.Hangs, from.Moving ? 1 : Math.Clamp(t / Eased.Hover, 0, 1), to.IsLine); return; }
         // Once the pointer has come to them.
         double shown = to.Grip == DemoGrip.None ? 0 : from.Grip != DemoGrip.None ? 1 : Math.Clamp((t - DemoPointer.Travel * .7) / Eased.Hover, 0, 1);
         double turned = Math.Clamp((t - DemoPointer.Travel * .7) / Eased.Hover, 0, 1);
         double Lit(DemoGrip grip) => DemoStage.Mix(from.Grip == grip ? 1 : 0, to.Grip == grip ? 1 : 0, turned);
-        _grips.Pose(to.Open ? ResizeGripLayer.Form.Panel : ResizeGripLayer.Form.Compact, place, PanelHeader.ToolbarFor(to.Box.Height), to.Far, to.IsLine, to.Grip == DemoGrip.End ? 0 : shown, Lit(DemoGrip.Right) + (to.Open ? 0 : Lit(DemoGrip.End)), Lit(DemoGrip.Bottom), to.Sized ? $"{box.Width:0} × {box.Height:0}" : "");
+        // The handle above the clock shows by itself: the pointer that is near it is in the header, away from the sides and the bottom.
+        bool top = to.Grip == DemoGrip.Top;
+        _grips.Pose(to.Open ? ResizeGripLayer.Form.Panel : ResizeGripLayer.Form.Compact, place, PanelHeader.ToolbarFor(to.Box.Height), to.Far, to.IsLine, to.Grip == DemoGrip.End || top ? 0 : shown, Lit(DemoGrip.Right) + (to.Open ? 0 : Lit(DemoGrip.End)), Lit(DemoGrip.Bottom), to.Sized ? $"{box.Width:0} × {box.Height:0}" : "",
+            top ? shown : 0, Lit(DemoGrip.Top));
     }
 
     internal static Color Blend(Color from, Color to, double share) => Color.FromArgb((byte)Math.Round(from.A + (to.A - from.A) * share), (byte)Math.Round(from.R + (to.R - from.R) * share),

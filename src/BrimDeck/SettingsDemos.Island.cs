@@ -162,6 +162,43 @@ public sealed partial class SettingsWindow
                 Down(Loc.T("松开后，按住底部的把手", "Let go, then press the handle at the bottom"), Of(640, 200, DemoGrip.Bottom, true)) with { Act = DemoAct.Press, Seconds = 1 }, Down(Loc.T("向下拖动，面板变高", "Drag it down: the panel gets taller"), Of(640, 260, DemoGrip.Bottom, true)) with { Drags = true, Seconds = 1.5 }];
         });
 
+    // The layout section's own: the handle above the open panel's clock moves the collapsed surface (MainWindow.Move.cs), which changes
+    // the edge and the offsets the section sets. The notch and the indicator go to the edge nearest the pointer, here the taskbar's;
+    // the capsule goes anywhere. What the rows then say stands beside it, in the rows' own words.
+    private Demo LayoutDemo()
+    {
+        var styles = Enum.GetValues<CompactStyle>(); var work = new DipRect(0, 0, DemoStage.W, DemoStage.Desktop); var need = new RowNeed(s => s.PanelHandles, "panelHandles");
+        static DemoIsland By(DemoIsland island, double x, double y) => island with { Box = Rect.Offset(island.Box, x, y) };
+        (string, string) Line(string row, object value) => (_rows[row].Title, WordsOf(_rows[row], value));
+        DemoOption Option(CompactStyle style)
+        {
+            bool capsule = style == CompactStyle.Capsule; string name = StyleName(style), lower = name.ToLowerInvariant(), key = style == CompactStyle.Line ? "l" : "n";
+            var rest = DemoIsland.Rest(style, capsule ? UsualCapsule : Usual); var open = rest.Opened(UsualPanel); var held = open with { Grip = DemoGrip.Top };
+            var there = capsule ? By(rest, 240, 355) : By(DemoIsland.Rest(style, Usual, ScreenEdge.Bottom), 200, 0);
+            // The words of the rows for the place it was dropped at, worked out as a drop saves it (MainWindow.FinishMove).
+            (string, string)[] card;
+            if (capsule) { var (across, top) = CollapsedMove.CapsulePlace(there.Box.X, there.Box.Y, there.Box.Width, work); card = [Line("cTop", top), Line("cOffset", across)]; }
+            else { var (from, to) = CollapsedMove.AlongRange(style, there.Edge, there.OverTaskbar, DemoStage.W, DemoStage.H, work); card = [Line(key + "Edge", there.Edge), Line(key + "Offset", CollapsedMove.Offset(there.On().X, from, to))]; }
+            var near = BrimDeck.DemoView.Top(1.5); var handle = ResizeGripLayer.TopHandle(new(open.Box.X, open.Box.Y, open.Box.Width, open.Box.Height));
+            // The capsule is held by its middle. The others follow the pointer along their edge only: it stands clear of them and of the move icon.
+            Point lifted = capsule ? rest.On() : rest.On(0, 34), dropped = capsule ? there.On() : there.On(0, -34);
+            return new(null, name,
+                capsule ? Loc.T("按住展开面板顶部的把手拖动，可以把胶囊移到屏幕上的任意位置。松开后，“布局”中的偏移随之改变。", "Press the handle at the top of the expanded panel and drag: the capsule moves anywhere on the screen. When you let go, its offsets under Layout change with it.")
+                    : Loc.T($"按住展开面板顶部的把手拖动，可以把{name}移到屏幕的任意一边。松开后，“布局”中的“贴靠位置”和偏移随之改变。", $"Press the handle at the top of the expanded panel and drag: the {lower} moves to any edge of the screen. When you let go, Edge and the offset under Layout change with it."),
+                [
+                    new(Loc.T("面板已展开", "The panel is open"), open) { View = near, Pointer = new Point(700, 150), Seconds = 1 },
+                    new(Loc.T("鼠标移到顶部中间，出现把手", "At the middle of the top, a handle appears"), held) { View = near, Pointer = handle, Cursor = DemoCursor.Move, Seconds = 1.2 },
+                    new(Loc.T("按住把手", "Press the handle"), held) { View = near, Pointer = handle, Cursor = DemoCursor.Move, Act = DemoAct.Press },
+                    // The surface is lifted by its middle once the panel has closed.
+                    new(Loc.T("开始拖动，面板收起", "Start dragging: the panel closes"), rest) { Pointer = lifted, Cursor = DemoCursor.Move, Act = DemoAct.Press, Seconds = 1 },
+                    new(capsule ? Loc.T("拖到任意位置，胶囊跟随鼠标", "Drag it anywhere: the capsule follows the pointer") : Loc.T($"拖到屏幕底部，{name}移到底部", $"Drag it toward the bottom: the {lower} moves to that edge"),
+                        there with { Moving = true }) { Pointer = dropped, Cursor = DemoCursor.Move, Drags = true, Seconds = 1.6 },
+                    new(Loc.T("松开，停在新位置", "Let go: it stays there"), there) { Pointer = dropped, Card = card, Seconds = 2.4 }
+                ]) { Need = need };
+        }
+        return new([.. styles.Select(Option)]) { Title = Loc.T("拖动把手移动位置", "Move by dragging the handle"), Start = Array.IndexOf(styles, LaidOut), Applies = false };
+    }
+
     // argument: the style whose width it is (CompactStyle).
     private Demo AutoWidthDemo(string? argument, RowSpec row) => OnOff(row, Loc.T("内容变多时变宽，变少时变窄。", "It widens as more is shown and narrows as less is."), Loc.T("保持设定的宽度，不随内容变化。", "It keeps the width set for it, whatever it shows."),
         on =>

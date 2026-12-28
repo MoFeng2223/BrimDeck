@@ -13,7 +13,8 @@ namespace ReadmeMedia;
 // draw is asked for in BRIMDECK_SETTINGS_SHOTS, separated by semicolons: page[/below][#section], then light or dark, the width, and
 // the height or "tall" (as high as the whole page), each optional after a comma: "Look,light,1080,780;Controls/pages,dark,840,tall".
 // "all" draws every page. "row=id" goes to a row; "find=words" types them into the search field. "demo=name[/argument][@row][:choice[:step[:seconds]]]"
-// in place of the page draws a demonstration's dialog at a step (counted from 1), without a choice one picture of all its choices' steps.
+// in place of the page draws a demonstration's dialog at a step (counted from 1), without a choice one picture of all its choices' steps;
+// the name is a row's demonstration or a section's.
 internal sealed partial class Renderer
 {
     // What the pages that read something show in every picture and timing.
@@ -90,13 +91,14 @@ internal sealed partial class Renderer
         object? Get(object target, string property) => target.GetType().GetProperty(property, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(target);
         var row = ((System.Collections.IDictionary)Program.Field(window, "_rows")!).Values.Cast<object>().FirstOrDefault(row => Get(row, "DemoShown") is ValueTuple<string, string?> shown && shown.Item1 == name && (argument is null || shown.Item2 == argument) && (id is null || (string)Get(row, "Id")! == id));
         // Closed however this ends: the window listens to the application until it is.
-        try { if (row is null) Console.WriteLine($"no row shows the demonstration {asked}"); else await Draw(row); }
+        // A section's demonstration is about no row.
+        try { if (row is null && !SectionDemos(window).Contains(name)) Console.WriteLine($"neither a row nor a section shows the demonstration {asked}"); else await Draw(row); }
         finally { try { window.Close(); } catch (ArgumentOutOfRangeException) { } }
 
-        async Task Draw(object row)
+        async Task Draw(object? row)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var view = window.GetType().GetMethod("ViewDemo", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, [name, argument ?? ((ValueTuple<string, string?>)Get(row, "DemoShown")!).Item2, row, () => { }])!;
+            var view = window.GetType().GetMethod("ViewDemo", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(window, [name, argument ?? (row is null ? null : ((ValueTuple<string, string?>)Get(row, "DemoShown")!).Item2), row, () => { }])!;
             long made = clock.ElapsedMilliseconds;
             var frame = (FrameworkElement)Get(view, "Frame")!; var stage = (FrameworkElement)Get(view, "Stage")!; frame.Resources = window.Resources;
             TextOptions.SetTextFormattingMode(frame, TextFormattingMode.Ideal);

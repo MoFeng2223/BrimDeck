@@ -23,7 +23,8 @@ internal sealed record Demo(IReadOnlyList<DemoOption> Options)
 
 // Value: what the row's setting takes, null for an example that is not one value of it.
 // Now: whether the setting is on this choice, where its value does not say so by itself.
-internal sealed record DemoOption(object? Value, string Name, string Note, IReadOnlyList<DemoStep> Steps) { public Func<bool>? Now { get; init; } }
+// Need: a setting the panel does what is shown only with, which the dialog names while it is not so.
+internal sealed record DemoOption(object? Value, string Name, string Note, IReadOnlyList<DemoStep> Steps) { public Func<bool>? Now { get; init; } public RowNeed? Need { get; init; } }
 
 internal enum DemoAct { None, Click, DoubleClick, Press, WheelUp, WheelDown }
 internal enum DemoCursor { Arrow, Hand, SizeAcross, SizeDown, Move }
@@ -80,7 +81,8 @@ internal interface IDemoLive { void At(double seconds); }
 // A face that follows the size of the island around it. It keeps its own box, in the middle of the island's top.
 internal interface IDemoFitted { void Fit(Size box); }
 
-internal enum DemoGrip { None, End, Right, Bottom }
+// Top: the handle above the clock, which moves the panel.
+internal enum DemoGrip { None, End, Right, Bottom, Top }
 
 internal sealed record DemoIsland(CompactStyle Style, Rect Box)
 {

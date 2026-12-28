@@ -22,9 +22,8 @@ public sealed partial class SettingsWindow
             new() { Id = "style", Title = Loc.T("样式", "Style"), Words = ["收起外观", "收起样式", "collapsed style"], Rows = [StyleRow()] },
             new()
             {
-                Id = "place", Title = Loc.T("布局", "Layout"), Words = ["尺寸与位置", "移动", "任务栏", "贴边", "固定在任务栏", "宽度", "高度", "长度", "size and position", "taskbar", "width", "height"],
-                Help = () => Loc.T("调整时，BrimDeck 保持收起并立即变化；单击其他位置后恢复。", "While you adjust it, BrimDeck stays collapsed and changes at once; click anywhere else to let it go."),
-                Action = LayoutHead, Rows = LayoutRows()
+                Id = "place", Title = Loc.T("布局", "Layout"), Words = ["尺寸与位置", "移动", "拖动", "把手", "任务栏", "贴边", "固定在任务栏", "宽度", "高度", "长度", "size and position", "drag", "handle", "taskbar", "width", "height"],
+                Demo = "layout", Action = LayoutHead, Rows = LayoutRows()
             },
             new()
             {

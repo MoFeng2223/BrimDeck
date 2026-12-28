@@ -23,7 +23,15 @@ public sealed partial class SettingsWindow
         ["levels"] = (_, _) => LevelsDemo(), ["motion"] = (_, row) => MotionDemo(row), ["hover"] = (_, row) => NoticeHoverDemo(row), ["opens"] = (_, row) => NoticeOpensDemo(row), ["popup"] = (_, row) => PopupDemo(row)
     };
 
-    private void OpenDemo(string name, string? argument, RowSpec row)
+    // Those shown from beside a section's title (SectionSpec.Demo), which are about no row.
+    private Dictionary<string, Func<Demo>>? _sectionDemos;
+    private Dictionary<string, Func<Demo>> SectionDemos => _sectionDemos ??= new()
+    {
+        ["layout"] = LayoutDemo
+    };
+
+    // row: the row it is about; null for a section's.
+    private void OpenDemo(string name, string? argument, RowSpec? row)
     {
         var dialog = new Window { Title = Loc.T("演示", "Demo"), Owner = this, SizeToContent = SizeToContent.WidthAndHeight,
             WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, FontFamily = SettingsFont(UiFontRole.Panel),
@@ -40,10 +48,11 @@ public sealed partial class SettingsWindow
     }
 
     // The dialog's content, apart from its window so that the rendering of it for checking can draw it.
-    private DemoDialog? ViewDemo(string name, string? argument, RowSpec row, Action close)
+    private DemoDialog? ViewDemo(string name, string? argument, RowSpec? row, Action close)
     {
-        if (!Demos.TryGetValue(name, out var make)) return null;
-        using (OwnFonts()) return new DemoDialog(this, make(argument, row), row, close);
+        Func<Demo>? make = row is null ? SectionDemos.GetValueOrDefault(name) : Demos.TryGetValue(name, out var ofRow) ? () => ofRow(argument, row) : null;
+        if (make is null) return null;
+        using (OwnFonts()) return new DemoDialog(this, make(), row, close);
     }
 
     // One choice at a time, chosen above the stage.
@@ -51,19 +60,20 @@ public sealed partial class SettingsWindow
     {
         private readonly SettingsWindow _window;
         private readonly Demo _demo;
-        private readonly RowSpec _row;
+        // Null where the demonstration is a section's.
+        private readonly RowSpec? _row;
         private readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Height = 20, Margin = new Thickness(12, 13, -6, 5) };
         private readonly TextBlock _caption;
         private readonly List<TextBlock> _notes = [];
         private readonly Button _play, _use;
-        // Why the setting cannot be changed now, in the place of the button that would.
+        // Why the setting cannot be changed now, in the place of the button that would; or what the panel needs before it does what is shown.
         private readonly TextBlock _reason;
         private readonly Action<object?>? _pick;
         private int _option;
         public DemoStage Stage { get; }
         public FrameworkElement Frame { get; }
 
-        public DemoDialog(SettingsWindow window, Demo demo, RowSpec row, Action close)
+        public DemoDialog(SettingsWindow window, Demo demo, RowSpec? row, Action close)
         {
             (_window, _demo, _row) = (window, demo, row);
             double wide = Room(window, demo);
@@ -88,12 +98,12 @@ public sealed partial class SettingsWindow
             foreach (var option in demo.Options) { var note = window.TextLine(option.Note, 12.5, window.TextSecondary); note.TextWrapping = TextWrapping.Wrap; _notes.Add(note); notes.Children.Add(note); }
             body.Children.Add(notes);
             // Sets the choice shown.
-            _use = Action("", () => { _window.Choose(_row, _demo.Options[_option].Value); Refresh(); }, "SettingsPrimaryButton"); DockPanel.SetDock(_use, Dock.Right); foot.Children.Add(_use);
+            _use = Action("", () => { if (_row is null) return; _window.Choose(_row, _demo.Options[_option].Value); Refresh(); }, "SettingsPrimaryButton"); DockPanel.SetDock(_use, Dock.Right); foot.Children.Add(_use);
             foot.Children.Add(_play); body.Children.Add(foot);
             _reason = window.TextLine("", 12.5, window.TextSecondary); _reason.TextWrapping = TextWrapping.Wrap; _reason.TextAlignment = TextAlignment.Right; _reason.VerticalAlignment = VerticalAlignment.Center; _reason.Margin = new Thickness(20, 0, 0, 0);
             foot.LastChildFill = true; DockPanel.SetDock(_play, Dock.Left); foot.Children.Add(_reason);
             Stage.Changed += Refresh;
-            Frame = window.SyncDialogFrame(demo.Title ?? row.Title, body, close);
+            Frame = window.SyncDialogFrame(demo.Title ?? row?.Title ?? "", body, close);
             int now = demo.Options.ToList().FindIndex(IsNow); Choose(now >= 0 ? now : demo.Start);
 
             Button Action(string text, Action click, string style)
@@ -113,7 +123,7 @@ public sealed partial class SettingsWindow
             return Math.Round(Math.Clamp(Math.Min(room.Width / dpi.DpiScaleX - 80, high), 480, DemoStage.Widest));
         }
 
-        private bool IsNow(DemoOption option) => option.Now?.Invoke() ?? option.Value is not null && _row.Value is not null && RowValue.Same(_window.ValueOf(_row), option.Value);
+        private bool IsNow(DemoOption option) => option.Now?.Invoke() ?? option.Value is not null && _row?.Value is not null && RowValue.Same(_window.ValueOf(_row), option.Value);
 
         public void Choose(int option)
         {
@@ -144,8 +154,9 @@ public sealed partial class SettingsWindow
             for (int i = 0; i < _notes.Count; i++) _notes[i].Visibility = i == _option ? Visibility.Visible : Visibility.Hidden;
             for (int i = 0; i < _dots.Children.Count; i++) ((Ellipse)((Button)_dots.Children[i]).Content).SetResourceReference(Shape.FillProperty, i == Stage.Index ? "SettingsAccent" : "SettingsBorder");
             _play.Content = Stage.Playing ? Loc.T("暂停", "Pause") : !Stage.Paused && Stage.Index == shown.Steps.Count - 1 ? Loc.T("重新播放", "Play again") : Loc.T("播放", "Play");
-            var blocked = _demo.Applies ? _window.Blocked(_row) : null; _reason.Text = blocked is null ? "" : _window.ReasonOf(blocked).Text;
-            _use.Visibility = _demo.Applies && _row.Value is not null && shown.Value is not null ? Visibility.Visible : Visibility.Collapsed;
+            var blocked = shown.Need is { } need && !need.Met(_window.S) ? _window.First(need) : _demo.Applies && _row is not null ? _window.Blocked(_row) : null;
+            _reason.Text = blocked is null ? "" : _window.ReasonOf(blocked).Text;
+            _use.Visibility = _demo.Applies && _row?.Value is not null && shown.Value is not null ? Visibility.Visible : Visibility.Collapsed;
             _use.Content = now ? Loc.T("当前使用", "In use") : Loc.T("改为此项", "Use this"); _use.IsEnabled = !now && blocked is null;
             // The reason keeps clear of the button beside it.
             _reason.Margin = new Thickness(20, 0, _use.Visibility == Visibility.Visible ? 12 : 0, 0);

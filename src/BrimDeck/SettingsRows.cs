@@ -296,11 +296,18 @@ public sealed partial class SettingsWindow
         // As high as the line: centred in it by itself, a lower one was rounded to a whole pixel, and the words in it once more.
         label.HorizontalAlignment = HorizontalAlignment.Left;
         if (row.DemoShown is not { } demo) return label;
-        var play = Stroke("M 1,0.8 L 8,5 L 1,9.2 Z", 9, 10, TextSecondary); var words = TextLine(Loc.T("演示", "Demo"), 12, TextSecondary);
-        var show = new Button { Style = (Style)FindResource("SettingsDemoButton"), Content = new MarkedLine(play, words, 5), Margin = new Thickness(row.HelpText is null ? 8 : 4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-        show.Click += (_, _) => OpenDemo(demo.Name, demo.Argument, row); AutomationProperties.SetName(show, Loc.T("演示：" + row.Title, "Demo: " + row.Title));
-        var line = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left }; line.Children.Add(label); line.Children.Add(show);
+        var line = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left }; line.Children.Add(label);
+        line.Children.Add(DemoButton(row.Title, () => OpenDemo(demo.Name, demo.Argument, row), row.HelpText is null ? 8 : 4));
         return line;
+    }
+
+    // Opens a demonstration, after the name of the row or the section it is about. left: its distance from that name.
+    private Button DemoButton(string about, Action open, double left)
+    {
+        var play = Stroke("M 1,0.8 L 8,5 L 1,9.2 Z", 9, 10, TextSecondary); var words = TextLine(Loc.T("演示", "Demo"), 12, TextSecondary);
+        var show = new Button { Style = (Style)FindResource("SettingsDemoButton"), Content = new MarkedLine(play, words, 5), Margin = new Thickness(left, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        show.Click += (_, _) => open(); AutomationProperties.SetName(show, Loc.T("演示：" + about, "Demo: " + about));
+        return show;
     }
 
     private Button RestoreButton(RowSpec row)

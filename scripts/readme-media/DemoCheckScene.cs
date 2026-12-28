@@ -11,20 +11,25 @@ using BrimDeck.Core.Notices;
 namespace ReadmeMedia;
 
 // Checks of the settings' demonstrations, not for the README; run only when named. demo-check: every step of every demonstration looks
-// the same whatever is set, the panel's own theme stays as it is, and a dialog that was closed leaves nothing behind.
+// the same whatever is set, the panel's own theme stays as it is, a dialog that was closed leaves nothing behind, and a dialog names
+// the setting its demonstration needs while that is off.
 // demo-compare: the demonstrations' island and panel beside the real ones, from the panel itself.
 internal sealed partial class Renderer
 {
     private static object? Member(object target, string name) => target.GetType().GetProperty(name, Program.Any)?.GetValue(target) ?? target.GetType().GetField(name, Program.Any)?.GetValue(target);
     private static readonly MethodInfo ViewDemo = typeof(SettingsWindow).GetMethod("ViewDemo", Program.Any)!;
 
-    private static List<(string Name, string? Argument, object Row)> DemoRows(SettingsWindow window)
+    // Row: null for the demonstration of a section, which is about no row.
+    private static List<(string Name, string? Argument, object? Row)> DemoRows(SettingsWindow window)
     {
-        var rows = new List<(string, string?, object)>();
+        var rows = new List<(string, string?, object?)>();
         foreach (var row in ((System.Collections.IDictionary)Program.Field(window, "_rows")!).Values)
             if (Member(row!, "DemoShown") is ValueTuple<string, string?> shown) rows.Add((shown.Item1, shown.Item2, row!));
+        foreach (string name in SectionDemos(window)) rows.Add((name, null, null));
         return rows;
     }
+    private static IEnumerable<string> SectionDemos(SettingsWindow window)
+        => ((System.Collections.IDictionary)Program.Field(window, "_pages")!).Values.Cast<object>().SelectMany(page => ((System.Collections.IEnumerable)Member(page, "Sections")!).Cast<object>()).Select(section => Member(section, "Demo")).OfType<string>();
 
     private async Task DemoCheckScene()
     {
@@ -60,7 +65,7 @@ internal sealed partial class Renderer
                         foreach (double t in new[] { .1, (double)Member(one, "Still")! })
                         {
                             show.Invoke(view, [step, t]); var frame = (FrameworkElement)Member(view, "Frame")!; frame.Resources = window.Resources; frame.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); frame.Arrange(new Rect(frame.DesiredSize)); frame.UpdateLayout();
-                            string key = $"{name}/{argument}/{(string)Member(row, "Id")!}/{option + 1}/{step + 1}/{t:0.##}"; var pixels = DemoPixels(stage); steps++;
+                            string key = $"{name}/{argument}/{(row is null ? "" : (string)Member(row, "Id")!)}/{option + 1}/{step + 1}/{t:0.##}"; var pixels = DemoPixels(stage); steps++;
                             if (!first.TryGetValue(key, out var before)) { if (kind == differing[0].Name) first[key] = pixels; else { Console.WriteLine($"DIFFERENT {key}: only with \"{kind}\""); different++; } }
                             else if (!before.AsSpan().SequenceEqual(pixels)) { different++; Console.WriteLine($"DIFFERENT {key} with \"{kind}\""); }
                         }
@@ -80,6 +85,13 @@ internal sealed partial class Renderer
         Open(3); await Settle(); long start = Used();
         for (int round = 0; round < 3; round++) { Open(rows.Count); await Settle(); Console.WriteLine($"round {round + 1}: {(Used() - start) / 1024.0 / 1024:0.0} MB more on the heap, {gone.Count(one => one.IsAlive)} of {gone.Count} stages alive"); }
         await Paused();
+        // What a demonstration needs of the settings is named in its dialog while it is not so, and only then.
+        foreach (bool on in new[] { false, true })
+        {
+            _settings.PanelHandles = on; var view = ViewDemo.Invoke(settings, ["layout", null, null, () => { }])!; string said = ((TextBlock)Program.Field(view, "_reason")!).Text;
+            Console.WriteLine($"layout with the panel's handles {(on ? "on" : "off")}: {(said.Length > 0 == !on ? "right" : "WRONG")} (\"{said}\")");
+        }
+        _settings.PanelHandles = saved.PanelHandles;
         try { settings.Close(); } catch (ArgumentOutOfRangeException) { }
 
         string Theme() => string.Join(",", new[] { "surface", "textPrimary", "accent", "fill" }.Select(key => (string)use.GetMethod("Hex", Program.Any)!.Invoke(null, [key])!));
