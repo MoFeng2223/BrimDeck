@@ -33,8 +33,9 @@ public sealed partial class SettingsWindow
             new()
             {
                 Id = "profiles", Title = Loc.T("配置", "Your profiles"), Words = ["多套设置", "方案", "工作", "游戏", "work", "games"],
-                Help = () => Loc.T("每个配置保存一套外观、展开方式、避让规则和各页面的显示方式。语言、快捷键、开机自启动、鼠标穿透、像素位移和显示器选择由所有配置共用。",
-                    "A profile keeps its own looks, ways of opening, window rules and page layouts. Every profile shares the language, the shortcuts, starting with Windows, mouse pass-through, pixel shift and the choice of displays."),
+                // A name whose setting is not there, as the displays with only one, is plain words.
+                LinkedHelp = () => Loc.T($"每个配置单独保存外观、展开方式、避让规则，以及显示的功能和内容。\n所有配置共用[语言|language]、[快捷键|{HotkeyRowId(HotkeyKind.Expand)}]、[开机自启动|startup]、[鼠标穿透|click-through]、[像素位移|pixelShift]、[显示器|display]、[设备|deviceList]、[天气城市|wCities]、[通知应用|noticeApps]和[账户|usageApps]。",
+                    $"Each profile keeps its own looks, ways of opening and window rules, and the features and content it shows.\nAll profiles share the [language|language], [shortcuts|{HotkeyRowId(HotkeyKind.Expand)}], [starting with Windows|startup], [mouse pass-through|click-through], [pixel shift|pixelShift], [displays|display], [devices|deviceList], [weather cities|wCities], [notification apps|noticeApps] and [accounts|usageApps]."),
                 Action = () =>
                 {
                     var add = AddAppButton(Loc.T("新建配置", "New profile"), NewProfileMenu, Loc.T("新建配置", "New profile")); add.FontSize = 12.5;

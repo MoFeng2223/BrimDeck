@@ -40,7 +40,7 @@ internal static partial class SettingsSwitchChecks
             foreach (var language in new[] { "zh-CN", "en-US" })
             {
                 Loc.Use(language); var app = ReasonsApp(data); app.Settings.Style = CompactStyle.Line;
-                CheckHelpWords(app); CheckHelpLooks(app, folder);
+                CheckHelpWords(app); CheckSectionHelp(app, folder); CheckHelpLooks(app, folder);
             }
             CheckHelpKeys();
             Console.WriteLine("settings-help: ok");
@@ -238,6 +238,38 @@ internal static partial class SettingsSwitchChecks
         var other = shown.Rows.Values.First(row => row.HelpText is not null && row.HelpLinks is null);
         bubble.Fill(new LinkedText(other.HelpText!()), null);
         Check(bubble.Links.Count == 0 && bubble.Words.Text == other.HelpText!() && !bubble.Words.Inlines.OfType<Hyperlink>().Any(), "A plain description came with a link.");
+    }
+
+    // The descriptions of sections that name settings: each name leads to its row, and the mark after the section's title tells it.
+    private static void CheckSectionHelp(App app, string? folder)
+    {
+        using var shown = new ReasonsWindow(app); var window = shown.Window; int linked = 0;
+        _ = ((IEnumerable<RowSpec>)Call(window, "Everything")!).ToList();
+        var pages = ((System.Collections.IDictionary)typeof(SettingsWindow).GetField("_pages", Fields)!.GetValue(window)!).Values.Cast<PageSpec>().ToList();
+        var bubble = Bubble(window, popup: true);
+        foreach (var (page, section) in pages.SelectMany(page => page.Sections.Select(section => (page, section))).Where(one => one.section.LinkedHelp is not null).ToList())
+        {
+            linked++; var words = section.LinkedHelp!(); string said = words.Text;
+            Check(section.Help!() == said && said.IndexOfAny(['[', ']', '|']) < 0, $"{section.Title}: a screen reader has \"{section.Help!()}\", the pop-up \"{said}\".");
+            shown.Go(new(page.Id, section.Id)); shown.Unmark();
+            Check(Tree(shown.Root).OfType<FrameworkElement>().Any(element => element.GetType().Name == "HelpMark" && AutomationProperties.GetHelpText(element) == said), $"{section.Title}: no mark tells \"{said}\".");
+            // The displays have a row only while there is something to choose.
+            var there = words.Names.Where(name => shown.Rows.ContainsKey(name.Row!)).ToList();
+            Check(words.Names.Except(there).All(name => name.Row == "display"), $"{section.Title}: \"{string.Join(", ", words.Names.Except(there).Select(name => name.Row))}\" lead nowhere.");
+            for (int i = 0; i < there.Count; i++)
+            {
+                bubble.Fill(words, null); string name = said.Substring(there[i].At, there[i].Length); var target = shown.Rows[there[i].Row!];
+                Check(bubble.Links.Count == there.Count && Words(bubble.Links[i]) == name, $"{section.Title}: link {i + 1} of {bubble.Links.Count} is not \"{name}\".");
+                bubble.Links[i].DoClick(); shown.Settle();
+                Check(window.Place.Page == target.Page && window.Place.Section == target.Section && window.Place.Sub == target.Sub, $"{section.Title}: \"{name}\" led to {window.Place}, not to {target.Page}/{target.Section}/{target.Sub}.");
+                Console.WriteLine($"{section.Title}: {name} -> {target.Page}/{target.Section}/{target.Id}");
+            }
+            if (folder is null) continue;
+            Directory.CreateDirectory(folder); FontFamily font; using (BrimDeck.Fonts.Plain()) font = BrimDeck.Fonts.Panel;
+            var own = Bubble(window, popup: false); using var stage = new HelpStage(window, own.Frame, 2); own.Fill(words, font); stage.Lay();
+            var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(stage.Draw().Picture)); using var file = File.Create(Path.Combine(folder, $"section-{(Loc.IsEnglish ? "en" : "zh")}-{section.Id}.png")); encoder.Save(file);
+        }
+        Check(linked >= 1, "No section's description names a setting.");
     }
 
     // ---- How they are drawn
