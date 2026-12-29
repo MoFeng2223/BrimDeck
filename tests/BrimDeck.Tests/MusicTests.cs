@@ -422,6 +422,20 @@ internal static class MusicTests
             && columns is { Cover: 0, SideCover: 0, InfoWidth: > 0, LyricLines: > 0 }
             && withoutTimeline.ProgressHeight == 0);
 
+        // A tall first page's toolbar used to reach into a short music page: 34 is its page switch's bottom, 32 a middle page's.
+        foreach (double bottom in new[] { 32d, 34 })
+            foreach (double height in new[] { DeckPages.MinHeight, 142, 199, 200, 300 })
+            {
+                var own = MusicLayout.Calculate(440, height, true, true);
+                var page = MusicLayout.Calculate(440, height, true, true, switchBottom: bottom);
+                var split = page.Columns(true, cover: true);
+                check($"Music page at {height} keeps clear of a page switch ending at {bottom}, with the transport in place and nothing cut",
+                    page.Row + page.CoverY >= bottom + page.Metrics.SectionGap && page.Row + page.ControlsY == own.Row + own.ControlsY
+                    && page.Row + page.ProgressY == own.Row + own.ProgressY && page.Cover <= page.UpperHeight
+                    && split.CurrentLine * split.WrapLines <= split.Height && split.CurrentLyric > page.Metrics.Lyric && page.LyricLines > 0
+                    && (height < 200 || page == own));
+            }
+
         // Shrinking the panel used to make a third lyric line reappear between two shorter layouts.
         var previous = MusicLayout.Calculate(width, DeckPages.MaxHeight, true, true);
         double? heightWithExtraLine = null;

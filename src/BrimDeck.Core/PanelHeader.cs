@@ -2,7 +2,7 @@ namespace BrimDeck.Core;
 
 // The row above both pages of the open panel: the page switch at the left, the clock in the centre, and the media source,
 // sync and settings buttons at the right. All values are whole DIPs.
-// Row: the height the page gives its header. The music page gives it Toolbar + Top, so its content starts right below.
+// Row: the height the page gives its header. The music page's is MusicLayout.Row, so its content starts right below.
 // Height: the toolbar's even height. Side: the shared inset of the switch's left edge and the gear's visible right edge.
 // SwitchHeight: 28, or 24 in a row below 36. ButtonHeight: each button inside the switch. SwitchTop: from the panel's top
 // edge to the switch. RightMargin: the right group's margin that puts the gear's ink at Side. SettingsHeight: the settings
@@ -11,6 +11,7 @@ public sealed record PanelHeader(double Row, double Height, double Side, double 
     double RightMargin, double SettingsHeight)
 {
     public double ContentSide { get; init; } = Side;
+    public double SwitchBottom => SwitchTop + SwitchHeight;
 
     // The open panel's corner radius. Its top corners are rounded whenever it does not start at the monitor's top edge.
     public const double PanelRadius = 24;
@@ -33,7 +34,7 @@ public sealed record PanelHeader(double Row, double Height, double Side, double 
             inset - GearInset, height >= 32 ? 24 : 20);
     }
 
-    public static PanelHeader Music(MusicMetrics metrics) => For(metrics.Toolbar + metrics.Top, metrics.Side);
+    public static PanelHeader Music(MusicLayout layout) => For(layout.Row, layout.Metrics.Side);
 
     public static double ToolbarFor(double panelHeight) => panelHeight < 150 ? 28 : panelHeight >= 290 ? 40 : 36;
     public static PanelHeader ForPanel(double height) => For(ToolbarFor(height), height < 170 ? 14 : 20);

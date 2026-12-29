@@ -99,6 +99,8 @@ public sealed record MusicLayout(MusicMetrics Metrics, double Density, double Bo
     }
     // The height of the upper part, above the progress bar; the cover is centred in it.
     public double UpperHeight { get; init; }
+    // The height above the page body: Toolbar + Top, or more where the page switch reaches lower than that.
+    public double Row { get; init; }
     // The lyric lines the room beside the cover holds, whether or not there are lyrics to show in them (LyricLines with lyrics).
     public int LyricRoom { get; init; }
     // The lyric lines of the column layout: the current one, wrapped over its rows (CurrentLyricMetrics), and the lines around it.
@@ -119,40 +121,48 @@ public sealed record MusicLayout(MusicMetrics Metrics, double Density, double Bo
     // The page is laid out at the whole DIP below its height: the rounded positions differ between a whole and a part of a DIP
     // (at 440 wide without a timeline, 192 and 191 held five column lines and 192.5 and 191.5 four), and a panel dragged at a
     // scaling above 100 % goes through such heights. What is left over (less than a DIP) stays below the transport.
+    //
+    // switchBottom: the page switch's bottom edge from the panel's top. Every page has the first page's toolbar
+    // (PanelHeader.WithControlsOf), which can be taller than a short music page's own. The body starts at least SectionGap
+    // below the switch, the gap the upper part also has above the progress bar; the upper part gives up the height.
     public static MusicLayout Calculate(double width, double height, bool lyrics, bool timeline, bool message = false, bool fullControlEntry = false, bool transport = true,
-        bool lyricsExpected = false)
+        bool lyricsExpected = false, double switchBottom = 0)
     {
         height = Math.Floor(height);
-        var layout = Measure(width, height, lyrics, timeline, message, fullControlEntry, transport, lyricsExpected);
+        var layout = Measure(width, height, lyrics, timeline, message, fullControlEntry, transport, lyricsExpected, switchBottom);
         int room = RoomOf(layout), columns = ColumnLinesOf(layout), others = StackedOthersOf(layout);
         double settled = DensityFor(width, double.MaxValue);
         static bool Settled(MusicLayout l, double density) =>
             l.Density >= density && l.Cover >= Math.Max(40, l.BodyWidth - l.Metrics.Gap - l.Metrics.MinColumn);
         for (double taller = height + 1; !Settled(layout, settled) && taller <= height + 2000; taller++)
         {
-            var next = Measure(width, taller, lyrics, timeline, message, fullControlEntry, transport, lyricsExpected);
+            var next = Measure(width, taller, lyrics, timeline, message, fullControlEntry, transport, lyricsExpected, switchBottom);
             room = Math.Min(room, RoomOf(next)); columns = Math.Min(columns, ColumnLinesOf(next)); others = Math.Min(others, StackedOthersOf(next));
             if (Settled(next, settled)) break;
         }
         return layout with { LyricRoom = room, LyricLines = lyrics ? room : 0, ColumnLines = columns, LyricOthers = lyrics ? others : 0 };
     }
-    private static int RoomOf(MusicLayout l) => Math.Max(0, (int)Math.Floor((l.MiddleHeight - l.Metrics.MiddleGap) / l.Metrics.LyricLine));
+    private static int RoomOf(MusicLayout l) => LinesUnderTitles(l.Metrics, l.MiddleHeight);
+    // The lines the room under the titles holds. The gap above them gives way before the only line does.
+    private static int LinesUnderTitles(MusicMetrics c, double height) =>
+        Math.Max(height >= c.LyricLine ? 1 : 0, (int)Math.Floor((height - c.MiddleGap) / c.LyricLine));
     // The current line is larger and wraps; the rest of the upper part holds as many lines around it as fit.
     private static int ColumnLinesOf(MusicLayout l) => 1 + OtherLines(l.Metrics, Math.Max(0, l.UpperHeight));
     private static int StackedOthersOf(MusicLayout l) => OtherLines(l.Metrics, Math.Max(0, l.MiddleHeight - l.Metrics.MiddleGap));
     private static MusicLayout Measure(double width, double height, bool lyrics, bool timeline, bool message, bool fullControlEntry, bool transport,
-        bool lyricsExpected)
+        bool lyricsExpected, double switchBottom)
     {
         double density = DensityFor(width, height);
         var c = MusicMetrics.At(density);
-        double bodyW = width - 2 * c.Side, bodyH = height - c.Toolbar - c.Top - c.Bottom;
+        double row = Math.Max(c.Toolbar + c.Top, Math.Ceiling(switchBottom) + c.SectionGap);
+        double bodyW = width - 2 * c.Side, bodyH = height - row - c.Bottom;
         // The transport glyphs occupy 3..21 of a 24-unit square; their ink ends at the body bottom.
         double controlsY = Math.Round(bodyH - c.Play * 7 / 8), inkTop = controlsY + c.Play / 8;
         // The times sit just below the bar, clear of it while the hovered bar is thicker.
         double timesY = Math.Round(inkTop - c.ControlsGap - c.TimeLine);
         double progressY = Math.Round(timesY - c.BarHover / 2 - 2 - c.SeekRow / 2), barTop = progressY + (c.SeekRow - c.Bar) / 2;
         double upper = Math.Floor((timeline ? barTop : inkTop) - c.SectionGap);
-        double cover = Math.Max(40, Math.Min(upper, bodyW - c.Gap - c.MinColumn));
+        double cover = Math.Max(Math.Min(40, upper), Math.Min(upper, bodyW - c.Gap - c.MinColumn));
         double coverY = Math.Floor((upper - cover) / 2), textX = cover + c.Gap, textW = bodyW - textX;
         // The text beside the cover is as tall as the cover. Title and artist take a line each unless the lyrics or the
         // message would then have no line left. Below them sit the current lyric, then the next one, then the one before.
@@ -160,11 +170,11 @@ public sealed record MusicLayout(MusicMetrics Metrics, double Density, double Bo
         double Room(double header) => cover - header - c.MiddleGap;
         bool below = lyrics || lyricsExpected || message;
         bool merge = below ? Room(separate) < c.LyricLine : cover < separate;
-        double headH = merge ? c.TitleLine : separate, room = Room(headH);
+        double headH = merge ? c.TitleLine : separate;
         // The room under the titles holds as many lines as the room allows: it is filled rather than capped at three.
         // Calculate keeps the count from going up as the panel gets shorter.
-        int lines = !lyrics ? 0 : Math.Max(0, (int)Math.Floor(room / c.LyricLine));
-        bool showMessage = message && room >= c.LyricLine;
+        int fits = LinesUnderTitles(c, cover - headH), lines = lyrics ? fits : 0;
+        bool showMessage = message && fits > 0;
         // The play button sits at the centre of the panel, with previous and next spread out with the panel's width
         // rather than packed beside it. The mode button is left of previous, with the same gap as between the others.
         // The speaker sits at the right end of the transport row and keeps its place as the panel narrows: the gaps give way
@@ -180,7 +190,7 @@ public sealed record MusicLayout(MusicMetrics Metrics, double Density, double Bo
         if (!enable) fullControlRoom = 0;
         double radius = Math.Clamp(Math.Round(cover * .08), 5, 16);
         return new(c, density, bodyW, bodyH, cover, coverY, radius, textX, textW, merge, headH, cover - headH, lines, showMessage,
-            timeline ? progressY : 0, timeline ? c.SeekRow : 0, timesY, controlsY, gap, tripletX, tripletW, modeX, enable, fullControlRoom) { UpperHeight = upper };
+            timeline ? progressY : 0, timeline ? c.SeekRow : 0, timesY, controlsY, gap, tripletX, tripletW, modeX, enable, fullControlRoom) { UpperHeight = upper, Row = row };
     }
 
     // In the column layout the upper part has two columns, so the titles and the lyrics are not read as one block: the title,
@@ -226,6 +236,13 @@ public sealed record MusicLayout(MusicMetrics Metrics, double Density, double Bo
         double info = lyrics ? Math.Round(Math.Clamp(BodyWidth * share, 120, Math.Max(120, BodyWidth * MaxInfoShare)), MidpointRounding.AwayFromZero) : BodyWidth;
         double lyricsX = lyrics ? info + 2 * gap + 1 : BodyWidth, lyricsW = Math.Max(0, BodyWidth - lyricsX);
         var (currentFont, currentLine, wrapLines) = CurrentLyricMetrics(c, height, lyrics);
+        // A part too short for the current line's rows has them smaller, no smaller than the other lines, so the last is not cut.
+        if (currentLine * wrapLines > height)
+        {
+            double fitted = Math.Max(c.LyricLine, Math.Floor(height / wrapLines));
+            currentFont = Math.Max(c.Lyric, Math.Floor(currentFont * fitted / currentLine * 2) / 2);
+            currentLine = fitted;
+        }
         double currentSlot = currentLine * wrapLines;
         // ColumnLines keeps the count from going up as the panel gets shorter; the room itself is the cap.
         int others = !lyrics ? 0 : Math.Min(Math.Max(0, ColumnLines - 1), Math.Max(0, (int)Math.Floor((height - currentSlot) / c.LyricLine)));

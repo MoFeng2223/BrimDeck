@@ -89,7 +89,7 @@ internal static class CollapsedGeometryTests
 
         // Panel header alignment across pages (merged from PanelHeaderTests, regression e9b1ae13).
         var firstHeader = PanelHeader.ForPanel(200);
-        var musicHeader = PanelHeader.Music(MusicMetrics.At(1));
+        var musicHeader = PanelHeader.Music(MusicLayout.Calculate(440, 200, true, true));
         var sharedHeader = musicHeader.WithControlsOf(firstHeader);
         check("Changing pages keeps toolbar controls in place while preserving music bounds, and invalid measurements have zero height",
             sharedHeader.Height == firstHeader.Height && sharedHeader.SwitchTop == firstHeader.SwitchTop && sharedHeader.Side == firstHeader.Side
