@@ -19,7 +19,7 @@ public sealed partial class SettingsWindow
             var onto = start with { Caption = Loc.T("将鼠标移向标签页", "Move the pointer to the tab"), Pointer = tab, Seconds = DemoPointer.Travel };
             if (rule == WindowBehavior.Normal)
                 return [start, onto, onto with { Caption = Loc.T("面板展开，无法单击标签页", "The panel opens, and the tab cannot be clicked"), Island = usual.Opened(UsualPanel), Seconds = 2.6 }];
-            return [start, onto, onto with { Caption = Loc.T("BrimDeck 变成指示条，露出标签页", "BrimDeck becomes the indicator, and the tab shows"), Island = line, Seconds = 2.5 },
+            return [start, onto, onto with { Caption = Loc.T("BrimDeck 变成指示条，露出标签页", "BrimDeck becomes the indicator, and the tab shows"), Island = line, Seconds = 1.2 },
                 onto with { Caption = Loc.T("单击标签页，切换到对应的网页", "Click the tab: its page comes up"), Island = line, Window = after, Act = DemoAct.Click, Leads = false, Seconds = 2.3 },
                 onto with { Caption = Loc.T("将鼠标移到指示条上", "Move the pointer to the indicator"), Island = line, Window = after, Pointer = line.On(), Seconds = DemoPointer.Travel },
                 onto with { Caption = Loc.T("面板照常展开", "The panel opens as usual"), Island = line.Opened(UsualPanel), Window = after, Pointer = line.On(), Seconds = 2.6 }];
