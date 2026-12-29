@@ -1012,8 +1012,8 @@ public partial class MainWindow
             button.IsEnabled = enabled; button.AnimationsEnabled = animate; button.Tag = command;
             AutomationProperties.SetName(button, name);
         }
-        // The player's own volume ends the transport row: a speaker with up to two waves (MusicVisuals.VolumeStep). The wheel
-        // over it turns the player's sessions down or up, and resting on it opens a lever.
+        // The player's own volume ends the transport row: a speaker with two waves, or a cross when silent (MusicVisuals.VolumeStep).
+        // The wheel over it turns the player's sessions down or up, and resting on it opens a lever.
         bool translationAvailable = !showSmtcHint && hasLyrics && _lyrics.HasTranslations;
         bool rightSlot = !showSmtcHint && (track.CanLike || (track.SeparateModes && track.CanRepeat));
         var (volumeX, volumeSize, translationX, modeX, sideIconSize) = layout.SideButtons(rightSlot, translationAvailable);
@@ -1382,7 +1382,7 @@ public partial class MainWindow
         WriteVolume(Math.Clamp((float)(current + delta), 0f, 1f));
     }
 
-    // The speaker, redrawn when its step of the level (MusicVisuals.VolumeStep), its size or the look changes.
+    // The speaker, redrawn when it goes silent or comes back (MusicVisuals.VolumeStep), or its size or the look changes.
     private void PaintVolumeIcon(float level, bool force = false)
     {
         string key = $"{MusicVisuals.VolumeStep(level)}|{_volumeSize}|{_volumeBeside}|{_volumeLook.Generation}";

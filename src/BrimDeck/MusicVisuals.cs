@@ -89,13 +89,11 @@ internal static class MusicVisuals
     }
     // The line of an icon drawn at size, so that it comes out as thick as those of the icons drawn at beside in the same row.
     private static double LineBeside(double size, double beside) => Line * beside / size;
-    // The four speakers, parsed once and frozen: the icon is drawn again whenever the level crosses a step or the look changes. The
-    // waves are arcs about one point; a third would run into them at the icon's smallest size.
+    // The two speakers, parsed once and frozen: the icon is drawn again whenever the sound goes silent or comes back, or the look
+    // changes. The waves are arcs about one point; a third would run into them at the icon's smallest size.
     private static readonly Geometry[] SpeakerShapes = [.. new[]
     {
         " M 15.6,9.2 L 21.2,14.8 M 21.2,9.2 L 15.6,14.8",
-        "",
-        " M 14.69,8.82 A 6,6 0 0 1 14.69,15.18",
         " M 14.69,8.82 A 6,6 0 0 1 14.69,15.18 M 18.43,5.11 A 11.2,11.2 0 0 1 18.43,18.89"
     }.Select(waves =>
     {
@@ -104,8 +102,8 @@ internal static class MusicVisuals
         shape.Freeze();
         return shape;
     })];
-    // Which speaker a level has: a cross when it is silent, no wave up to 30%, one up to 70%, then two.
-    internal static int VolumeStep(double level) => level <= .001 ? 0 : level < .30 ? 1 : level < .70 ? 2 : 3;
+    // Which speaker a level has: a cross when it is silent, both waves at any other level, so the icon keeps its size.
+    internal static int VolumeStep(double level) => level <= .001 ? 0 : 1;
     // The player's own volume. beside: the size of the icons it stands in a row with, whose lines it matches at its own size.
     internal static FrameworkElement VolumeIcon(double level, double size, double beside, Brush brush)
     {
