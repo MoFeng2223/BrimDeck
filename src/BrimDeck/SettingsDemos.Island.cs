@@ -73,7 +73,8 @@ public sealed partial class SettingsWindow
         follows =>
         {
             var rest = DemoIsland.Rest(CompactStyle.Notch, DemoFace.Picture("i-wide")); var at = new Point(338, 21); double half = UsualPanel.Size.Width / 2;
-            return [new DemoStep(Loc.T("收起时，鼠标在刘海左侧", "Collapsed, with the pointer at its left part"), rest) { Pointer = at, Seconds = 1.6 },
+            return [new DemoStep(Loc.T("收起时", "Collapsed"), rest) { Pointer = new Point(520, 230) },
+                new(Loc.T("鼠标移到上面", "The pointer moves onto it"), rest) { Pointer = at, Seconds = .6 },
                 new(follows ? Loc.T("展开后，面板在鼠标附近", "Expanded, the panel is near the pointer") : Loc.T("展开后，面板在正中间", "Expanded, the panel is in the middle"),
                     rest.Opened(UsualPanel, follows ? Math.Clamp(at.X, rest.Box.X + half, rest.Box.Right - half) : null)) { Pointer = at, Seconds = 1.8 }];
         });
