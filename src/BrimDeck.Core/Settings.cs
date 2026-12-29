@@ -271,7 +271,6 @@ public static class ClockDates
             ClockDateFormat.YearWords => english ? date.ToString("MMM d, yyyy", invariant) : $"{date.Year}年{date.Month}月{date.Day}日",
             _ => date.ToString("M/d", invariant)
         };
-        string name = english ? date.ToString("ddd", invariant) : "周" + "日一二三四五六"[(int)date.DayOfWeek];
         var system = AgendaLocale.Current.Main;
         if (system != CalendarSystem.Gregorian && CalendarSystems.Of(DateOnly.FromDateTime(date), system) is { } own)
         {
@@ -290,6 +289,7 @@ public static class ClockDates
                 _ => $"{own.Month}/{own.Day}"
             };
         }
+        string name = english ? date.ToString("ddd", invariant) : "周" + "日一二三四五六"[(int)date.DayOfWeek];
         return weekday switch { ClockWeekday.Before => name + " " + day, ClockWeekday.Hidden => day, _ => day + " " + name };
     }
 }
@@ -1452,8 +1452,8 @@ public sealed class DeckSettings
         copy.AgentApprovalsHeld = [.. AgentApprovalsHeld ?? []];
         copy.AgentQuestionsHeld = [.. AgentQuestionsHeld ?? []];
         copy.AgentHarnessesSeen = [.. AgentHarnessesSeen ?? []];
-        copy.AgentStyles = [.. (AgentStyles ?? []).Select(style => style.Copy())];
         copy.AgendaHolidayRegions = [.. AgendaHolidayRegions ?? [""]];
+        copy.AgentStyles = [.. (AgentStyles ?? []).Select(style => style.Copy())];
         copy.AgentStyleOf = new(AgentStyleOf ?? [], StringComparer.Ordinal);
         copy.AgentFiguresShown = [.. AgentFiguresShown ?? []];
         copy.MailAccounts = (MailAccounts ?? []).Select(account => account.Copy()).ToList();
