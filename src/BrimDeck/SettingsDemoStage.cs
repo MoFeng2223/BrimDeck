@@ -475,12 +475,14 @@ internal sealed class DemoPointer(double unit) : FrameworkElement
         drawing.PushOpacity(shown); DemoInk.Card(drawing, box, 5); DemoInk.Write(drawing, words, 13, DemoInk.Text, box.X + 10, box.Y + 14); drawing.Pop();
     }
 
-    // A mouse whose wheel turns, with an arrow the way it turns.
+    // A mouse whose wheel turns by one notch, with an arrow the way it turns: the mark on the wheel runs across it once a step, so that
+    // each run is seen to do one thing.
     private void Wheel(DrawingContext drawing, Point at, bool down)
     {
         drawing.DrawRoundedRectangle(Brushes.White, new Pen(UI.Brush("#1B1D22"), 1.4), new Rect(at.X, at.Y, 20, 31), 10, 10);
-        double turn = _t / .55 % 1, y = down ? turn : 1 - turn;
-        drawing.PushOpacity(Math.Sin(Math.PI * turn) * .75 + .25);
+        drawing.DrawRoundedRectangle(UI.Brush("#DDE1E7"), null, new Rect(at.X + 8, at.Y + 5, 4, 15), 2, 2);
+        double turn = Math.Clamp(_t / .34, 0, 1), run = Soft.InOut.Ease(turn), y = down ? run : 1 - run;
+        drawing.PushOpacity(Math.Min(1, Math.Min(turn / .15, (1 - turn) / .2)));
         drawing.DrawRoundedRectangle(DemoInk.Accent, null, new Rect(at.X + 8, at.Y + 5 + 7 * y, 4, 8), 2, 2);
         drawing.Pop();
         double x = at.X + 30, middle = at.Y + 15.5, tip = down ? 1 : -1;
@@ -521,8 +523,8 @@ internal sealed class DemoPointer(double unit) : FrameworkElement
     // In the middle of the desktop left free under a panel 200 DIPs high. One goes before the next comes.
     private void Headlines(DrawingContext drawing)
     {
-        bool stays = _from != _step && _from.Headline == _step.Headline;
-        if (_from != _step && !stays && _from.Headline is { } old) Headline(drawing, old, 1 - Math.Clamp(_t / .14, 0, 1));
+        bool stays = _from.Headline == _step.Headline;
+        if (!stays && _from.Headline is { } old) Headline(drawing, old, 1 - Math.Clamp(_t / .14, 0, 1));
         if (_step.Headline is { } now) Headline(drawing, now, stays ? 1 : Soft.Out.Ease(Math.Clamp((_t - .14) / .22, 0, 1)));
     }
     private static void Headline(DrawingContext drawing, (string Words, string? Under) line, double shown)

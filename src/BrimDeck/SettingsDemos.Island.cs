@@ -143,7 +143,7 @@ public sealed partial class SettingsWindow
             var view = wheel == MouseWheelAction.Volume ? BrimDeck.DemoView.Whole : BrimDeck.DemoView.Top(1.6); var rest = DemoIsland.Rest(CompactStyle.Notch, Usual); var panel = rest.Opened(UsualPanel);
             // On the free part of the header: over a list of a page the wheel scrolls that list.
             var at = new Point(612, 16);
-            // Down for a while and then up again; the large words stay while the wheel turns one way.
+            // One notch of the wheel a step, some down and then as many up again; the large words stay while the wheel turns one way.
             DemoStep Turned(string caption, string headline, DemoIsland island, bool down, double seconds = 1.1) => new(caption, island) { View = view, Pointer = at, Act = down ? DemoAct.WheelDown : DemoAct.WheelUp, Headline = (headline, null), Seconds = seconds };
             var first = new DemoStep(Loc.T("面板已展开", "The panel is open"), panel) { View = view, Pointer = at, Seconds = .8 };
             switch (wheel)
@@ -155,11 +155,12 @@ public sealed partial class SettingsWindow
                     return [first, .. pages.Skip(1).Select(one => Turned(Loc.T($"向下滚动，切换到“{one.Name}”", $"Scroll down: {one.Name} comes next"), next, rest.Opened(one.Page), true)),
                         .. pages.SkipLast(1).Reverse().Select(one => Turned(Loc.T($"向上滚动，返回“{one.Name}”", $"Scroll up: back to {one.Name}"), back, rest.Opened(one.Page) with { Back = true }, false))];
                 case MouseWheelAction.Volume:
-                    // Three notches at a time, each a press of the volume key, which is two percent.
-                    return [first, .. new[] { 46, 52, 58 }.Select(volume => Turned(Loc.T("向上滚动，增大音量", "Scroll up: the volume goes up"), Loc.T("向上滚动：增大音量", "Scroll up: louder"), panel, false) with { Volume = volume }),
-                        .. new[] { 52, 46, 40 }.Select(volume => Turned(Loc.T("向下滚动，减小音量", "Scroll down: the volume goes down"), Loc.T("向下滚动：减小音量", "Scroll down: quieter"), panel, true) with { Volume = volume })];
+                    // A notch presses the volume key once, which is two percent (MainWindow.WheelVolume).
+                    return [first, .. new[] { 42, 44, 46, 48 }.Select(volume => Turned(Loc.T("向上滚动，增大音量", "Scroll up: the volume goes up"), Loc.T("向上滚动：增大音量", "Scroll up: louder"), panel, false, .75) with { Volume = volume }),
+                        .. new[] { 46, 44, 42, 40 }.Select(volume => Turned(Loc.T("向下滚动，减小音量", "Scroll down: the volume goes down"), Loc.T("向下滚动：减小音量", "Scroll down: quieter"), panel, true, .75) with { Volume = volume })];
                 default:
-                    return [first, Turned(Loc.T("向下滚动，没有变化", "Scrolling down changes nothing"), Loc.T("向下滚动：没有变化", "Scroll down: nothing changes"), panel, true, 1.65), Turned(Loc.T("向上滚动，没有变化", "Scrolling up changes nothing"), Loc.T("向上滚动：没有变化", "Scroll up: nothing changes"), panel, false, 1.65)];
+                    return [first, .. Enumerable.Repeat(Turned(Loc.T("向下滚动，没有变化", "Scrolling down changes nothing"), Loc.T("向下滚动：没有变化", "Scroll down: nothing changes"), panel, true, .75), 3),
+                        .. Enumerable.Repeat(Turned(Loc.T("向上滚动，没有变化", "Scrolling up changes nothing"), Loc.T("向上滚动：没有变化", "Scroll up: nothing changes"), panel, false, .75), 3)];
             }
         });
 
