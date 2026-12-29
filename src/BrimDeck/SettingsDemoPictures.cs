@@ -16,7 +16,9 @@ internal static class DemoPictures
     // A part of a picture that moves: frames laid out in rows on a sheet of their own, shown one after another over the part's place.
     // Where: in DIPs from the picture's top left corner. Once: it stays on its last frame rather than starting over.
     public sealed record Film(double X, double Y, double W, double H, int Frames, int Columns, double Rate, bool Once = false);
-    public sealed record Entry(double W, double H, IReadOnlyList<Film>? Films = null);
+    // A part of the collapsed row: the page it opens (null for the clock), where it is along the row, and the frame that marks it.
+    public sealed record Part(string? Page, double From, double To, double X, double Y, double W, double H);
+    public sealed record Entry(double W, double H, IReadOnlyList<Film>? Films = null, IReadOnlyList<Part>? Parts = null);
 
     private static string Language => Loc.IsEnglish ? "en" : "zh";
     private static readonly Dictionary<string, Dictionary<string, Entry>> Lists = [];

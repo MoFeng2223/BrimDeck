@@ -49,6 +49,9 @@ internal sealed record DemoStep(string Caption, DemoIsland Island)
     public double? Volume { get; init; }
     // Lines beside an enlarged island that say what is seen on it.
     public IReadOnlyList<(string Label, string Value)>? Card { get; init; }
+    // What matters at this step, large in the picture itself for whoever does not read the caption, with smaller words under it. It
+    // stays in place while the next step has the same.
+    public (string Words, string? Under)? Headline { get; init; }
     // What the click does comes with the next step: it lands just before that, so that nothing waits in between.
     // By default a click does so; a click that does its work within its own step does not.
     public bool? Leads { get; init; }

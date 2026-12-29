@@ -26,11 +26,9 @@ internal sealed partial class Renderer
         _settings.NotchDevices = _settings.NotchTransfer = _settings.NotchAgenda = true; Refresh(); await DemoFilm("i-wide", 3, 32, 20, DemoBars);
         await DemoFresh();
 
-        // The title's part of the row, without and with the frames that mark what the panel would open on.
+        // The row with its title, and where the frames lie that mark what the panel would open on.
         DemoSong(); _settings.MusicText = CompactMusicText.Title; Refresh(); await DemoFilm("i-parts", 4, 32, 20, DemoBars);
-        object part = Program.Call(_deck, "HoverPartAt", [typeof(double)], ((Rect)Program.Call(_deck, "CompactPartBounds", [typeof(CompactPart)], CompactPart.Music)!) is var at ? at.X + at.Width / 2 - (double)Program.Field(_deck, "_windowOffset")! : 0)!;
-        object groups = part.GetType().GetField("Item1")!.GetValue(part)!; Program.Call(_deck, "ShowHoverFrame", [groups.GetType()], groups);
-        await DemoFilm("i-framed", 4, 32, 20, DemoBars); Program.Call(_deck, "HideHoverFrame", []);
+        var film = System.Text.Json.JsonSerializer.SerializeToNode(_faces["i-parts"])!; film["parts"] = System.Text.Json.JsonSerializer.SerializeToNode(DemoParts()); _faces["i-parts"] = film;
         await DemoFresh();
 
         DemoSong(); await DemoPage(DeckPage.Music); DemoVolume(); await DemoFilm("i-music", 2, 32, 20, DemoBars);
@@ -38,6 +36,27 @@ internal sealed partial class Renderer
         await DemoPage(DeckPage.Weather); await DemoWeather(); await DemoFace("i-weather", 2);
         await DemoFresh();
         await DemoSizes();
+    }
+
+    // Each part of the row in order: the page it opens (none for the clock), from where to where it answers for the pointer, and its frame.
+    private List<object> DemoParts()
+    {
+        var layer = (FrameworkElement)_deck.FindName("ContentLayer")!; var content = (FrameworkElement)_deck.FindName("IslandContent")!; var surface = (Rect)Program.Call(_deck, "SurfaceOnStage", [])!;
+        var moved = layer.TransformToAncestor(content).Transform(new Point()); var parts = new List<(double From, double To, string? Page, Rect? Frame)>(); var seen = new HashSet<string>();
+        for (double along = surface.Left; along < surface.Right; along++)
+        {
+            object found = Program.Call(_deck, "HoverPartAt", [typeof(double)], along)!; object groups = found.GetType().GetField("Item1")!.GetValue(found)!, part = found.GetType().GetField("Item2")!.GetValue(found)!; string? page = Member(part, "Page")?.ToString();
+            if (!seen.Add(page ?? "")) continue;
+            var frames = new List<Rect>();
+            if (page is not null) { Program.Call(_deck, "ShowHoverFrame", [groups.GetType()], groups); frames.AddRange((List<Rect>)Program.Field(_deck, "_hoverFrameAt")!); Program.Call(_deck, "HideHoverFrame", []); }
+            int i = 0;
+            foreach (var group in (List<List<FrameworkElement>>)groups)
+            {
+                var box = Rect.Empty; foreach (var element in group) box.Union(element.TransformToAncestor(layer).TransformBounds(new Rect(element.RenderSize)));
+                parts.Add((box.Left, box.Right, page, page is null ? null : Rect.Offset(frames[i++], -moved.X, -moved.Y)));
+            }
+        }
+        return [.. parts.OrderBy(part => part.From).Select(part => (object)new { page = part.Page, from = Math.Round(part.From, 2), to = Math.Round(part.To, 2), x = part.Frame?.X ?? 0, y = part.Frame?.Y ?? 0, w = part.Frame?.Width ?? 0, h = part.Frame?.Height ?? 0 })];
     }
 
     private double DemoWidth => ((FrameworkElement)_deck.FindName("ContentLayer")!).ActualWidth;

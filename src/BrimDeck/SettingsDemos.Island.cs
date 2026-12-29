@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using BrimDeck.Core;
 
@@ -79,23 +80,54 @@ public sealed partial class SettingsWindow
                     rest.Opened(UsualPanel, follows ? Math.Clamp(at.X, rest.Box.X + half, rest.Box.Right - half) : null)) { Pointer = at, Seconds = 1.8 }];
         });
 
+    // Every choice opens the panel twice, since only the second time tells them apart: what was viewed in between counts for the page
+    // viewed last and not for a fixed one, and the part under the pointer decides anew each time.
     private Demo SegmentDemo(RowSpec row)
     {
         string also = Loc.T("鼠标停在未读通知、Agent、文件中转或计划上时，仍打开对应的页面。", " Unread notices, agents, the file transfer and the planner under the pointer still open their own page.");
-        var view = BrimDeck.DemoView.Top(1.4);
-        DemoOption Option(DefaultDeckPage? value, string name, string note, string opens, DemoFace page)
+        var view = BrimDeck.DemoView.Top(1.4); var aside = new Point(860, 290); var entry = DemoPictures.Of("i-parts"); var size = new Size(entry.W, entry.H); var music = DemoFace.Picture("i-music");
+        DemoStep At(string caption, DemoIsland island, Point pointer, double seconds, (string, string?)? headline = null) => new(caption, island) { View = view, Pointer = pointer, Seconds = seconds, Headline = headline };
+        (string, string?) First(string? under = null) => (Loc.T("第一次展开：AI 用量", "First time: AI usage"), under);
+        // The pointer leaves, and the panel closes behind it.
+        DemoStep[] Closes(DemoIsland open, DemoIsland rest, (string, string?)? headline) => [At(Loc.T("鼠标离开面板", "The pointer leaves the panel"), open, aside, .65, headline), At(Loc.T("面板收起", "The panel closes"), rest, aside, 1, (Loc.T("收起面板", "The panel closes"), null))];
+
+        // The same is done for both: the panel opens on the usage page and closes on the music page. last: it opens there again.
+        List<DemoStep> Switched(bool last)
         {
-            // The frames show as the pointer comes near, before it is on the row.
-            bool frames = value == DefaultDeckPage.Hover; const double rests = 1; var size = DemoFace.Picture("i-parts").Size;
-            var rest = DemoIsland.Rest(CompactStyle.Notch, new DemoFace("parts", size, () => new DemoFramed(frames ? rests + DemoPointer.Travel * .8 : null))); var near = rest.On(34, 23);
-            return new(value, name, note, [new DemoStep(Loc.T("收起时", "Collapsed"), rest) { View = view, Pointer = new Point(700, 240), Seconds = rests },
-                new(frames ? Loc.T("鼠标靠近歌名，框出音乐部分", "The pointer nears the title; the music parts are framed") : Loc.T("鼠标靠近歌名", "The pointer nears the title"), rest) { View = view, Pointer = near, Seconds = 1.6 },
-                new(opens, rest.Opened(page)) { View = view, Pointer = rest.On(34, 8), Seconds = 1.8 }]);
+            var rest = DemoIsland.Rest(CompactStyle.Notch, DemoFace.Picture("i-parts")); var on = rest.On(34, 8); var usage = rest.Opened(UsualPanel); var other = rest.Opened(music);
+            // The music's button in the header of the usage page.
+            var button = usage.Box.TopLeft + new Vector(60.5, 18);
+            (string, string?)? set = last ? null : (Loc.T("固定页面：AI 用量", "One page: AI usage"), null), turned = (Loc.T("切换到“音乐”", "Changed to Music"), null);
+            return [At(last ? Loc.T("收起时", "Collapsed") : Loc.T("已将“AI 用量”设为固定页面", "AI usage is set as the page"), rest, aside, last ? 1 : 1.5, set), At(Loc.T("鼠标移到上面", "The pointer moves onto it"), rest, on, .6, set),
+                At(last ? Loc.T("第一次展开，显示“AI 用量”", "It opens for the first time, on AI usage") : Loc.T("第一次展开，显示固定的“AI 用量”", "It opens for the first time, on AI usage as set"), usage, on, 1.6, First()),
+                At(Loc.T("单击“音乐”，切换页面", "Click Music to change the page"), usage, button, .8, First()) with { Act = DemoAct.Click }, At(Loc.T("已切换到“音乐”", "Music is shown"), other, button, 1.3, turned),
+                .. Closes(other, rest, turned), At(Loc.T("鼠标再次移到上面", "The pointer moves onto it again"), rest, on, .6),
+                last ? At(Loc.T("第二次展开，显示上次停留的“音乐”", "The second time it opens on Music, viewed last"), other, on, 2.4, (Loc.T("第二次展开：音乐", "Second time: Music"), Loc.T("上次停留的页面", "The page viewed last")))
+                    : At(Loc.T("第二次展开，仍显示固定的“AI 用量”", "The second time it opens on AI usage again, as set"), usage, on, 2.4, (Loc.T("第二次展开：AI 用量", "Second time: AI usage"), Loc.T("仍是固定的页面", "Still the page that is set")))];
         }
+
+        // The pointer goes along below the row, and the frames follow it; then it moves up and the panel opens on the part it is on.
+        List<DemoStep> Followed()
+        {
+            // The frames go with the pointer from when the row was last collapsed, so each time has a face of its own.
+            List<DemoFramed.Mark> first = [], second = [];
+            DemoIsland Row(string key, List<DemoFramed.Mark> marks) => DemoIsland.Rest(CompactStyle.Notch, new DemoFace(key, size, () => new DemoFramed(marks)));
+            DemoIsland rest = Row("parts", first), again = Row("parts-again", second), usage = rest.Opened(UsualPanel); double left = rest.Box.X + (rest.Box.Width - size.Width) / 2;
+            Point Below(string page) { var part = entry.Parts!.Where(one => one.Page == page).MaxBy(one => one.To - one.From)!; return new(left + (part.From + part.To) / 2, rest.On(0, 23).Y); }
+            Point Onto(string page) => Below(page) with { Y = rest.On(0, 8).Y };
+            var opened = First(Loc.T("鼠标停在用量圆环上", "The pointer is on the usage rings")); var closes = Closes(usage, again, opened);
+            DemoStep[] once = [At(Loc.T("收起时", "Collapsed"), rest, aside, .8), At(Loc.T("鼠标靠近天气，框出天气部分", "The pointer nears the weather, and it is framed"), rest, Below("Weather"), 1.1),
+                At(Loc.T("鼠标移到歌名附近，框出音乐部分", "It moves near the title, and the music parts are framed"), rest, Below("Music"), 1.1), At(Loc.T("鼠标移到用量圆环附近，框出用量部分", "It moves near the usage rings, and they are framed"), rest, Below("Usage"), 1.1), At(Loc.T("鼠标移到用量圆环上", "It moves onto the usage rings"), rest, Onto("Usage"), .6)];
+            DemoStep[] twice = [closes[1], At(Loc.T("鼠标靠近歌名，框出音乐部分", "The pointer nears the title; the music parts are framed"), again, Below("Music"), 1.1), At(Loc.T("鼠标移到歌名上", "It moves onto the title"), again, Onto("Music"), .6)];
+            first.AddRange(DemoFramed.Follow(once, aside, rest.Box, left, entry.Parts!)); second.AddRange(DemoFramed.Follow(twice, aside, again.Box, left, entry.Parts!));
+            return [.. once, At(Loc.T("打开对应的“AI 用量”", "Its page, AI usage, opens"), usage, Onto("Usage"), 1.6, opened), closes[0], .. twice,
+                At(Loc.T("打开对应的“音乐”", "Its page, Music, opens"), again.Opened(music), Onto("Music"), 2.4, (Loc.T("第二次展开：音乐", "Second time: Music"), Loc.T("鼠标停在歌名上", "The pointer is on the title")))];
+        }
+
         var demo = new Demo([
-            Option(DefaultDeckPage.Last, WordsOf(row, DefaultDeckPage.Last), Loc.T("打开上次停留的页面。", "The page viewed last opens.") + also, Loc.T("打开上次停留的“AI 用量”", "AI usage, viewed last, opens"), UsualPanel),
-            Option(DefaultDeckPage.Hover, WordsOf(row, DefaultDeckPage.Hover), Loc.T("鼠标停在哪一段内容上，就打开对应的页面。停在时间上时，打开上次停留的页面。", "The page of whatever part is under the pointer opens; over the clock, the page viewed last."), Loc.T("打开对应的“音乐”", "Its page, Music, opens"), DemoFace.Picture("i-music")),
-            Option(null, Loc.T("固定页面", "One page"), Loc.T("打开选定的页面，这里以“天气”为例。", "The chosen page opens, here Weather.") + also, Loc.T("打开选定的“天气”", "Weather, the chosen page, opens"), DemoFace.Picture("i-weather"))]);
+            new(DefaultDeckPage.Last, WordsOf(row, DefaultDeckPage.Last), Loc.T("打开上次停留的页面。", "The page viewed last opens.") + also, Switched(true)),
+            new(DefaultDeckPage.Hover, WordsOf(row, DefaultDeckPage.Hover), Loc.T("鼠标停在哪一段内容上，就打开对应的页面。停在时间上时，打开上次停留的页面。", "The page of whatever part is under the pointer opens; over the clock, the page viewed last."), Followed()),
+            new(null, Loc.T("固定页面", "One page"), Loc.T("打开选定的页面，这里以“AI 用量”为例。", "The chosen page opens, here AI usage.") + also, Switched(false))]);
         return demo with { Start = S.DefaultPage is DefaultDeckPage.Last or DefaultDeckPage.Hover ? 0 : 2 };
     }
 
@@ -108,7 +140,9 @@ public sealed partial class SettingsWindow
         wheel =>
         {
             // The volume shows over the taskbar, so all of the screen is needed for it.
-            var view = wheel == MouseWheelAction.Volume ? BrimDeck.DemoView.Whole : BrimDeck.DemoView.Top(1.6); var rest = DemoIsland.Rest(CompactStyle.Notch, Usual); var panel = rest.Opened(UsualPanel); var at = new Point(462, 122);
+            var view = wheel == MouseWheelAction.Volume ? BrimDeck.DemoView.Whole : BrimDeck.DemoView.Top(1.6); var rest = DemoIsland.Rest(CompactStyle.Notch, Usual); var panel = rest.Opened(UsualPanel);
+            // On the free part of the header: over a list of a page the wheel scrolls that list.
+            var at = new Point(612, 16);
             var first = new DemoStep(Loc.T("面板已展开", "The panel is open"), panel) { View = view, Pointer = at, Seconds = 1 };
             return wheel switch
             {
@@ -217,14 +251,82 @@ public sealed partial class SettingsWindow
                 new(on ? Loc.T("停止播放，自动变窄", "The music stops, and it narrows") : Loc.T("停止播放，宽度不变", "The music stops; the width stays"), few) { View = view, Seconds = 1.2 }];
         }) with { Tall = .5 };
 
-    // The row with a title in it, whose parts of the music are framed once from has passed; never when it is null.
+    // The row with a title in it, and the frames that follow the pointer along it (Follow).
     private sealed class DemoFramed : Grid, IDemoLive
     {
-        private readonly DemoPicture _plain = new("i-parts"), _framed = new("i-framed") { Opacity = 0 };
-        private readonly double? _from;
-        public DemoFramed(double? from) { _from = from; Children.Add(_plain); Children.Add(_framed); }
-        // As long as the panel's own frames take (MainWindow.ShowHoverFrame).
-        public void At(double seconds) { _framed.Opacity = _from is { } start ? Soft.Out.Ease(Math.Clamp((seconds - start) / .14, 0, 1)) : 0; _plain.Opacity = _framed.Opacity < 1 ? 1 : 0; }
+        // From this moment on the frames mark this page's parts; none where the pointer is not near or on the clock.
+        public sealed record Mark(double At, IReadOnlyList<Rect> Frames);
+        private readonly DemoPicture _row = new("i-parts");
+        private readonly DemoFrames _frames;
+        public DemoFramed(IReadOnlyList<Mark> marks) { _frames = new(marks); Children.Add(_row); Children.Add(_frames); }
+        public void At(double seconds) => _frames.At(seconds);
+
+        // What the frames mark while the pointer goes the way of these steps, as MainWindow.TrackHoverFrame has it: whether it is near the
+        // island counts, and otherwise only its place along the row, whose parts meet halfway across each gap.
+        public static List<Mark> Follow(IReadOnlyList<DemoStep> steps, Point from, Rect box, double left, IReadOnlyList<DemoPictures.Part> parts)
+        {
+            var marks = new List<Mark>(); string? marked = null; double began = 0; var near = Rect.Inflate(box, MinApproach, MinApproach);
+            foreach (var step in steps)
+            {
+                var to = step.Pointer!.Value;
+                for (double t = 0; t < step.Length; t += 1 / 120d)
+                {
+                    var at = from + (to - from) * Soft.InOut.Ease(Math.Clamp(t / DemoPointer.Travel, 0, 1));
+                    string? page = near.Contains(at) ? parts[CollapsedHover.PartAt([.. parts.Select(part => (part.From, part.To))], at.X - left)].Page : null;
+                    if (page == marked) continue;
+                    marked = page; marks.Add(new(began + t, page is null ? [] : [.. parts.Where(part => part.Page == page).Select(part => new Rect(part.X, part.Y, part.W, part.H))]));
+                }
+                from = to; began += step.Length;
+            }
+            return marks;
+        }
+        // The shadow's reach in the default themes (MainWindow.HoverApproachOnStage).
+        private const double MinApproach = 18;
+    }
+
+    // The frames of MainWindow.ShowHoverFrame in the default theme: together they fade in and out, and glide to the next part.
+    private sealed class DemoFrames : FrameworkElement
+    {
+        private const double Fade = .14, Glide = .16;
+        private static readonly Brush Fill = UI.Brush(Color.FromArgb(0x1C, 255, 255, 255)), Edge = UI.Brush(Color.FromArgb(0x4A, 255, 255, 255));
+        private static readonly IEasingFunction Out = new CubicEase { EasingMode = EasingMode.EaseOut }, In = new CubicEase { EasingMode = EasingMode.EaseIn };
+        private readonly IReadOnlyList<DemoFramed.Mark> _marks;
+        private double _t = -1;
+        public DemoFrames(IReadOnlyList<DemoFramed.Mark> marks) { _marks = marks; IsHitTestVisible = false; }
+        public void At(double seconds) { if (_t == seconds) return; _t = seconds; InvalidateVisual(); }
+
+        protected override void OnRender(DrawingContext drawing)
+        {
+            var (frames, shown) = Now(_t); if (shown <= 0) return;
+            drawing.PushOpacity(shown);
+            foreach (var frame in frames)
+            {
+                drawing.DrawRoundedRectangle(Fill, null, frame, 5, 5);
+                var ring = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(frame, 5, 5), new RectangleGeometry(Rect.Inflate(frame, -1, -1), 4, 4)); drawing.DrawGeometry(Edge, null, ring);
+            }
+            drawing.Pop();
+        }
+
+        // Every mark goes on from where the one before it had come to, so that any moment can be shown on its own.
+        private (IReadOnlyList<Rect> Frames, double Shown) Now(double t)
+        {
+            IReadOnlyList<Rect> from = [], to = []; double shown = 0, began = 0; bool visible = false;
+            (IReadOnlyList<Rect>, double) Reached(double at)
+            {
+                double way = Out.Ease(Math.Clamp((at - began) / Glide, 0, 1)), turn = Math.Clamp((at - began) / Fade, 0, 1);
+                return ([.. to.Select((frame, i) => i < from.Count ? Between(from[i], frame, way) : frame)], visible ? DemoStage.Mix(shown, 1, Out.Ease(turn)) : DemoStage.Mix(shown, 0, In.Ease(turn)));
+            }
+            foreach (var mark in _marks)
+            {
+                if (mark.At > t) break;
+                var (frames, reached) = Reached(mark.At); bool glides = visible && mark.Frames.Count > 0;
+                (from, shown, began, visible) = (glides ? frames : [], reached, mark.At, mark.Frames.Count > 0);
+                // Fading out they stay where they are; shown again they appear at their parts.
+                to = visible ? mark.Frames : frames;
+            }
+            return Reached(t);
+        }
+        private static Rect Between(Rect a, Rect b, double way) => new(DemoStage.Mix(a.X, b.X, way), DemoStage.Mix(a.Y, b.Y, way), DemoStage.Mix(a.Width, b.Width, way), DemoStage.Mix(a.Height, b.Height, way));
     }
 
     // The usage page as it lays itself out while it is dragged from 520 by 200 to 640 and then to 260 high: a picture every ten DIPs

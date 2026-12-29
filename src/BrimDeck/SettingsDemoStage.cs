@@ -417,6 +417,7 @@ internal sealed class DemoPointer(double unit) : FrameworkElement
         drawing.PushTransform(new ScaleTransform(unit, unit));
         if (_step.Card is { } card) Card(drawing, card);
         if (_step.Keys is { } keys) Keys(drawing, keys);
+        Headlines(drawing);
         if (_step.Pointer is { } to) Pointer(drawing, to);
         drawing.Pop();
     }
@@ -516,6 +517,25 @@ internal sealed class DemoPointer(double unit) : FrameworkElement
             drawing.DrawRoundedRectangle(edge, null, new Rect(x, middle - high / 2 + 2, wides[i], high), 6, 6); drawing.DrawRoundedRectangle(fill, new Pen(edge, 1), cap, 6, 6);
             DemoInk.Write(drawing, caps[i], size, DemoInk.Text, x + (wides[i] - DemoInk.Wide(caps[i], size, true)) / 2, cap.Y + cap.Height / 2, true); x += wides[i] + gap;
         }
+        drawing.Pop();
+    }
+
+    // In the middle of the desktop left free under a panel 200 DIPs high. One goes before the next comes.
+    private void Headlines(DrawingContext drawing)
+    {
+        bool stays = _from != _step && _from.Headline == _step.Headline;
+        if (_from != _step && !stays && _from.Headline is { } old) Headline(drawing, old, 1 - Math.Clamp(_t / .14, 0, 1));
+        if (_step.Headline is { } now) Headline(drawing, now, stays ? 1 : Soft.Out.Ease(Math.Clamp((_t - .14) / .22, 0, 1)));
+    }
+    private static void Headline(DrawingContext drawing, (string Words, string? Under) line, double shown)
+    {
+        if (shown <= 0) return;
+        const double size = 34, small = 19, middle = 352;
+        drawing.PushOpacity(shown);
+        // Bold rather than semibold: Chinese has no weight between, and Latin letters among it would look thin.
+        var words = DemoInk.Words(line.Words, size, DemoInk.Text, true); words.SetFontWeight(FontWeights.Bold);
+        drawing.DrawText(words, new Point((DemoStage.Widest - words.Width) / 2, (line.Under is null ? middle : middle - 16) - words.Height / 2));
+        if (line.Under is { } under) DemoInk.Write(drawing, under, small, DemoInk.Text, (DemoStage.Widest - DemoInk.Wide(under, small)) / 2, middle + 24);
         drawing.Pop();
     }
 
