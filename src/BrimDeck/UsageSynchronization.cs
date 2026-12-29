@@ -1,5 +1,6 @@
 using System.Windows;
 using BrimDeck.Core;
+using BrimDeck.Native;
 using System.Windows.Automation;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -29,12 +30,12 @@ public partial class MainWindow
     internal bool AutomaticSyncEnabled => _app.QuotaWantedAnywhere && Settings.UsageAutoSync;
     // The panel that reads the data; the panels of other monitors show its sync state.
     private MainWindow Lead => _lead ?? this;
-    private bool Refreshing => Lead._refreshing;
+    internal bool Refreshing => Lead._refreshing;
 
-    // The main panel reads by itself while a profile in use wants a quota (App.FollowShownSettings).
+    // The main panel reads by itself while a profile in use wants a quota (App.FollowShownSettings) and the displays are seen.
     internal void ApplySyncSchedule()
     {
-        if (_lead is null && IsLoaded && AutomaticSyncEnabled) { if (!_refresh.IsEnabled) { _refresh.Start(); _syncCycleStart = DateTime.UtcNow; } }
+        if (_lead is null && IsLoaded && AutomaticSyncEnabled && !DisplayPower.Unseen) { if (!_refresh.IsEnabled) { _refresh.Start(); _syncCycleStart = DateTime.UtcNow; } }
         else _refresh.Stop();
     }
 

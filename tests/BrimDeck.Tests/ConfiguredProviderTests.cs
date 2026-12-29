@@ -323,8 +323,20 @@ internal static class ConfiguredProviderTests
         bool first = await Asked([kept, twin], [kept, other, twin]) > 0;
         bool hidden = await Asked([other], [kept, other, twin]) > 0 && await Asked([], [kept, other, twin]) == 0;
         check("A site's Retry-After holds while its row is hidden, also for another row with the same key", first && hidden && await Asked([kept], [kept, other]) == 0);
-        await Asked([other], [other]);
-        check("Once its rows are gone nothing is kept of the site", await Asked([kept], [kept, other]) > 0);
+        // Told of the wait by the settings' test, or by a row that is gone since: another row with the same key keeps to it.
+        AppEntry tried = Row("https://tried.test"); secrets.Write(tried.InstanceId, "tried-key"); await providers.TestAsync(tried); await Asked([other], [other, tried]);
+        bool tested = await Asked([tried], [other, tried]) == 0; await Asked([other], [other, twin]);
+        bool gone = await Asked([twin], [other, twin]) == 0;
+        now = now.AddSeconds(181);
+        check("It holds for whoever has the key until it ends", tested && gone && await Asked([tried], [tried]) > 0 && await Asked([twin], [twin]) > 0);
+        // The last reading stays while its row is hidden, and goes with the row.
+        now = now.AddSeconds(181);
+        handler.Respond = request => request.RequestUri!.AbsolutePath.EndsWith("/status") ? Reply("""{"success":true,"data":{"quota_per_unit":500000,"quota_display_type":"USD"}}""")
+            : Reply("""{"code":true,"data":{"total_granted":9000000,"total_used":2800000,"total_available":6200000,"unlimited_quota":false,"expires_at":1800000000}}""");
+        await Asked([kept], [kept, other]); await Asked([other], [kept, other]);
+        handler.Respond = _ => new HttpResponseMessage(HttpStatusCode.InternalServerError) { Content = new StringContent("") };
+        bool stale = (await providers.RefreshAsync([kept], default, [kept, other]))[0].IsStale; await Asked([other], [other]);
+        check("A hidden row's last reading is kept, a removed one's is not", stale && !(await providers.RefreshAsync([kept], default, [kept, other]))[0].IsStale);
     }
 
     // New API's charges of the day are counted here, from midnight in the chosen time zone.

@@ -25,7 +25,7 @@ internal static class UsageColumnTests
 
     internal static void Run(string root, Action<string, bool> check)
     {
-        Apart(check); Lists(check); Upgrade(root, check); Backup(check); Reading(check); Reminders(check);
+        Apart(check); Lists(root, check); Upgrade(root, check); Backup(check); Reading(check); Reminders(check);
     }
 
     private static void Apart(Action<string, bool> check)
@@ -76,11 +76,11 @@ internal static class UsageColumnTests
         many.Profiles.Add(blank); many.Profiles.Add(Profiles.Duplicate(many, first, "copy")); many.Normalize();
         var fresh = new DeckSettings();
         check("A copied profile shows its template's applications, a blank one the first Claude and the first Codex, as a new user's",
-            Shown(Profiles.For(many, many.Profiles[^1].Id)) == Shown(many) && Shown(Profiles.For(many, blank.Id)) == "A,B0" && fresh.ConfiguredApps.Select(app => app.QuotaSource).SequenceEqual([ProviderId.Claude, ProviderId.Codex])
+            Shown(Profiles.For(many, many.Profiles[^1].Id)) == Shown(many) && Shown(Profiles.For(many, blank.Id)) == "A,B" && fresh.ConfiguredApps.Select(app => app.QuotaSource).SequenceEqual([ProviderId.Claude, ProviderId.Codex])
             && fresh.ListedApps.Count == 4 && none.Values![nameof(DeckSettings.UsageColumns)]!.AsArray().Select(column => (bool)column!["Enabled"]!).SequenceEqual([false]));
     }
 
-    private static void Lists(Action<string, bool> check)
+    private static void Lists(string root, Action<string, bool> check)
     {
         // Columns of no application, twice the same, empty ones, and an application without a column.
         AppEntry a = App(ProviderId.Claude, "A"), b = App(ProviderId.Codex, "B"), c = App(ProviderId.DeepSeek, "C");
@@ -108,6 +108,12 @@ internal static class UsageColumnTests
         var again = SettingsUndo.BringBack(instead, full, without, second2, false); var direct = SettingsUndo.BringBack(without, full, without, second2, false);
         check("With seven shown by then, an application taken back is hidden in its place", again.ConfiguredApps.Count == most && again.Shows(again.Apps[^1].InstanceId) && !again.Shows(second2) && again.ListedApps[1].InstanceId == second2
             && direct.Shows(second2) && direct.ConfiguredApps.Count == most && direct.ConfiguredApps[1].InstanceId == second2);
+
+        // The first Claude is the list's, before the settings are saved and read again as after.
+        var sorted = Edit(new DeckSettings { Apps = [App(ProviderId.Claude, "A1"), App(ProviderId.Claude, "A2")] }, s => { }); sorted = Edit(sorted, s => Order(s, "A2", "A1"));
+        var reread = SettingsMigrations.Read(new SettingsStore(root).Serialize(sorted));
+        string FirstOf(DeckSettings s) { var made = Profiles.Blank(s, "blank"); s.Profiles.Add(made); s.Normalize(); return Shown(Profiles.For(s, made.Id)); }
+        check("A blank profile shows the same applications after a restart", FirstOf(sorted) == "A2" && FirstOf(reread) == "A2");
 
         // Unusable columns in a profile are replaced, not the whole file.
         var damaged = Two(out _, out var second); Profiles.Find(damaged, second)!.Values![nameof(DeckSettings.UsageColumns)] = JsonNode.Parse("""[{"Accounts":"x"}]""");
@@ -169,6 +175,12 @@ internal static class UsageColumnTests
         }
         check("The file's columns are kept while its list agrees, and take over what a version before moved, hid, showed, added or removed",
             Taken("a+ c- b-") == "ab+ c-" && Taken("c- a+ b-") == "c- ab+" && Taken("a- c+ b-") == "ab- c+" && Taken("a+ c- b- d+") == "ab+ c- d+" && Taken("b- c-") == "b- c-" && Taken("a- c- b+") == "ab+ c-");
+        // An account in two columns, hidden in the first: the list says that it showed.
+        var doubled = JsonNode.Parse("""
+            {"Apps":[{"InstanceId":"00000000-0000-0000-0000-00000000000a","Enabled":true}],"UsageColumns":[{"Accounts":["00000000-0000-0000-0000-00000000000a"],"Enabled":false},{"Accounts":["00000000-0000-0000-0000-00000000000a"],"Enabled":true}]}
+            """)!.AsObject();
+        UsageColumn.FromFile(doubled);
+        check("Of an account's two columns the first stays, shown as the list says", doubled["UsageColumns"].Deserialize<List<UsageColumn>>() is [{ Enabled: true }]);
     }
 
     private static void Backup(Action<string, bool> check)

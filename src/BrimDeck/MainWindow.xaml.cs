@@ -470,11 +470,7 @@ public partial class MainWindow : Window
     internal void OnDisplayPowerChanged()
     {
         UpdatePointerTracking();
-        if (_lead is null)
-        {
-            if (DisplayPower.Unseen) _refresh.Stop();
-            else ApplySyncSchedule();
-        }
+        ApplySyncSchedule();
     }
     private void UpdateClock()
     {
@@ -1956,13 +1952,15 @@ public partial class MainWindow : Window
             _refreshing = false; _syncAsked = false; foreach (var deck in _app.Decks) deck.FirstReadEnded();
             RestartSyncCycle();
             foreach (var deck in _app.Decks) { deck.RenderUsage(); deck.RenderSyncButton(); }
-            if (_refreshRequested)
+            bool due = _app.UsageDue();
+            if (_refreshRequested || due)
             {
-                var completionOnly = _queuedCompletionOnly;
+                // A round that only shows what was read in the background does not start every source (UsageService).
+                var completionOnly = _queuedCompletionOnly && !due;
                 _queuedCompletionOnly = true; _refreshRequested = false;
                 _ = RefreshAsync(backgroundCompletion: completionOnly);
             }
-            else if (!_app.ReadNewUsage()) _app.TidyAfterUsageRefresh();
+            else _app.TidyAfterUsageRefresh();
         }
     }
 

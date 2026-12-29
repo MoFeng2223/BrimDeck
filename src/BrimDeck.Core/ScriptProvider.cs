@@ -481,7 +481,7 @@ public sealed class ConfiguredProviders : IDisposable
         var configurations = entries.Where(e => !ProviderCatalog.IsBuiltIn(e.QuotaSource)).Select(e => (Entry: e.Copy(), Secret: ReadSecret(e))).ToList();
         var groups = configurations.GroupBy(p => ProviderCatalog.RequestKey(p.Entry, p.Secret)).ToList();
         // State kept for a site or key that is no longer configured is dropped, so edits do not accumulate it. That of a row not read now,
-        // which no profile in use shows, stays: the site's Retry-After still holds once a profile that shows it is back.
+        // which no profile in use shows, stays. A site's Retry-After holds until it ends, whoever was told of it (TestAsync).
         foreach (var group in groups)
         {
             if (!_readFor.TryGetValue(group.Key, out var readFor)) _readFor[group.Key] = readFor = [];
@@ -490,7 +490,8 @@ public sealed class ConfiguredProviders : IDisposable
         var rows = (every ?? configurations.Select(p => p.Entry)).Select(entry => entry.ConfigurationKey).ToHashSet();
         foreach (var (key, readFor) in _readFor) { readFor.IntersectWith(rows); if (readFor.Count == 0) _readFor.Remove(key); }
         void Prune<T>(ConcurrentDictionary<string, T> map) { foreach (var key in map.Keys) if (!_readFor.ContainsKey(key)) map.TryRemove(key, out _); }
-        Prune(_lastGood); Prune(_retryAt); Prune(_memory);
+        Prune(_lastGood); Prune(_memory);
+        var now = _clock(); foreach (var key in _retryAt.Keys) if (RetryUntil(key, now) is null) _retryAt.TryRemove(key, out _);
         var tasks = groups.Select(async group =>
         {
             var first = group.First();

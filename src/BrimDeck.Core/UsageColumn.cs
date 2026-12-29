@@ -96,7 +96,8 @@ public sealed class UsageColumn
         else
         {
             columns = [.. columns.OfType<UsageColumn>()];
-            foreach (var column in columns) column.Accounts = [.. (column.Accounts ?? []).Where(seen.Contains)];
+            // An account's first column counts, as in Fit.
+            foreach (var column in columns) column.Accounts = [.. (column.Accounts ?? []).Where(seen.Remove)];
             columns.RemoveAll(column => column.Accounts.Count == 0);
             var before = Listed(columns, list.Select(app => app.App));
             if (!before.SequenceEqual(list))

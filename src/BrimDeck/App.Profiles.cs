@@ -87,20 +87,22 @@ public partial class App
     // What the last round of reading was asked for (UsageScope.Reads); null until the first is due (MainWindow.Loaded).
     private IReadOnlySet<string>? _usageRead;
     internal void UsageAsked(DeckSettings scope) => _usageRead = UsageScope.Reads(scope);
-    // Reads the usage when the profiles in use want something the last round did not read. What is no longer wanted, and what comes
+    // Whether a round is due: the profiles in use want something the last one did not read. What is no longer wanted, and what comes
     // back before the next round, needs none, so profiles that rules switch to and fro do not read again each time. A round under way
-    // asks here again as it ends (MainWindow.RefreshAsync), since by then the profiles may want something else. again: read whatever the
-    // last round read. Returns whether a round was asked for.
-    internal bool ReadNewUsage(bool again = false)
+    // looks here again as it ends (MainWindow.RefreshAsync), since by then the profiles may want something else.
+    internal bool UsageDue()
     {
         if (_usageRead is not { } read) return false;
         var scope = DataSettings();
-        bool wanted = !UsageScope.Reads(scope).IsSubsetOf(read);
         // Without any quota wanted there are no rounds, and the last one grows old.
-        if (!scope.QuotaWanted) UsageAsked(scope);
-        if (!wanted && !again || !Deck.AutomaticSyncEnabled) return false;
-        _ = Deck.RefreshAsync(queueIfBusy: again);
-        return true;
+        if (!scope.QuotaWanted && !Deck.Refreshing) UsageAsked(scope);
+        return Deck.AutomaticSyncEnabled && !UsageScope.Reads(scope).IsSubsetOf(read);
+    }
+    // again: read it whatever the last round read.
+    private void ReadNewUsage(bool again)
+    {
+        bool due = UsageDue();
+        if (_usageRead is not null && (due || again)) _ = Deck.RefreshAutomaticallyAsync(queueIfBusy: again);
     }
 
     // Makes another profile current, by the user's choice (the profiles page, the tray, the hotkey). A rule that holds no longer
@@ -258,7 +260,7 @@ public partial class App
         ApplyToDecks(styles);
         StartMedia();
         FollowShownSettings();
-        ReadNewUsage();
+        ReadNewUsage(again: false);
     }
     // What the panels share and take from every panel's settings (ShownSettings, FeatureOn), again after the settings, the displays or
     // their profiles changed, and once the panels of the other displays are open. A new service of that kind belongs here.

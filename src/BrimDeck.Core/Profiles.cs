@@ -214,11 +214,12 @@ public static class Profiles
         var values = source is null || source.Id == settings.CurrentProfile ? Values(settings) : (JsonObject?)source.Values?.DeepClone() ?? Values(settings);
         return new DeckProfile { Name = name, Values = values };
     }
-    // A new profile with every setting of its own at its default, as a new user starts.
+    // A new profile with every setting of its own at its default, as a new user starts. The first Claude and the first Codex are those of
+    // the list the user sees: the accounts have no lasting order of their own (UsageColumn.ToFile).
     public static DeckProfile Blank(DeckSettings settings, string name)
     {
         var values = (JsonObject)Defaults.Value.DeepClone();
-        values[nameof(DeckSettings.UsageColumns)] = JsonSerializer.SerializeToNode(UsageColumn.ForNewUser(settings.Apps));
+        values[nameof(DeckSettings.UsageColumns)] = JsonSerializer.SerializeToNode(UsageColumn.ForNewUser(settings.ListedApps));
         return new() { Name = name, Values = values };
     }
 
