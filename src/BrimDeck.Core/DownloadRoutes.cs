@@ -10,7 +10,8 @@ public sealed record DownloadRoute(string Id, string Name, Func<Uri, Uri> Addres
 
 // gh-proxy (gh-proxy.org) fetches a public GitHub URL on the caller's behalf: the mirror address is its host followed by
 // the full GitHub URL. A mirror could serve any bytes, so only files whose size and SHA-256 were read from GitHub directly
-// may be downloaded through one.
+// may be downloaded through one. update.json is read through them only while GitHub cannot be reached, and the SHA-256 it
+// gives is then confirmed with GitHub before the download (InstallerUpdateBackend).
 public static class GitHubMirrors
 {
     public const string GitHub = "github";
@@ -23,6 +24,8 @@ public static class GitHubMirrors
 // How routes are measured and when a download leaves one for another.
 public sealed record RouteTiming
 {
+    // A version check that GitHub has not answered for this long asks the mirrors as well.
+    public TimeSpan CheckWait { get; init; } = TimeSpan.FromSeconds(5);
     // A test receives this much of the file, for this long after its first byte. A route that sends nothing within TestWait counts
     // as unreachable; the mirrors may take several seconds to begin and are fast then.
     public int TestBytes { get; init; } = 2 * 1024 * 1024;

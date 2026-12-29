@@ -31,6 +31,9 @@ public sealed class UpdateCheckException(HttpStatusCode status, TimeSpan? retryA
     public TimeSpan? RetryAfter { get; } = retryAfter;
 }
 
+// The version was read through a mirror, and GitHub could not confirm the size and SHA-256 given for its package.
+public sealed class UpdateUnconfirmedException() : Exception("GitHub did not confirm the update package.");
+
 // The downloaded package could not be written (a full disk, a folder that cannot be written); the connection was not at fault.
 public sealed class UpdateWriteException(Exception inner) : Exception("The update package could not be written.", inner);
 
@@ -322,6 +325,7 @@ public sealed class AppUpdates
         }
         catch (OperationCanceledException) when (download.IsCancellationRequested) { Stage = AppUpdateStage.Available; }
         catch (UpdateWriteException) { Stage = AppUpdateStage.Available; Error = Loc.T("无法保存更新包，请检查磁盘空间后重试。", "The update package could not be saved. Check the free disk space and try again."); }
+        catch (UpdateUnconfirmedException) { Stage = AppUpdateStage.Available; Error = Loc.T("无法通过 GitHub 核实更新包，因此没有下载。请稍后重试，或更换网络。", "The update package could not be verified with GitHub, so it was not downloaded. Try again later or on another network."); }
         catch (Exception)
         {
             Stage = AppUpdateStage.Available;

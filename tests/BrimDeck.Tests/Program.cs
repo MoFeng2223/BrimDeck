@@ -169,6 +169,7 @@ try
     ReleaseHistoryTests.Run(root, Check);
     await InstallerUpdateTests.Run(root, Check);
     await DownloadRouteTests.Run(root, Check);
+    await UpdateMirrorTests.Run(root, Check);
     await PortableUpdateTests.Run(root, Check);
     SettingsMigrationTests.Run(root, Check);
     SettingsUnavailableTests.Run(root, Check);

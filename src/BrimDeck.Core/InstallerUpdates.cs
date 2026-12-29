@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Text.Json;
@@ -78,15 +79,20 @@ public sealed class InstallerUpdateBackend : IAppUpdateBackend
     private readonly string _appPath;
     private readonly Func<ProcessStartInfo, bool> _launch;
     private readonly DownloadRoutes? _routes;
+    private readonly Func<UpdateManifest, Uri>? _release;
     private UpdateManifest? _available;
+    // The manifest came through a mirror, and GitHub has not confirmed its package yet.
+    private bool _unconfirmed;
 
     // appPath is the running executable; a portable copy replaces the folder it is in. betaManifest is the newest beta's
-    // update.json, read only when betas are asked for. routes are the ways a package can be downloaded; the manifests
-    // are always read from their own address, since they carry the size and SHA-256 every download is checked against.
+    // update.json, read only when betas are asked for. routes are the ways a package can be downloaded, and a manifest read
+    // while GitHub cannot be reached. release is GitHub's own description of a version (its REST API), which lists the SHA-256
+    // of each file.
     public InstallerUpdateBackend(HttpClient http, Uri manifest, Func<UpdateManifest, UpdatePackage, Uri> package, string currentVersion,
         string directory, UpdateMode mode, Func<ProcessStartInfo, bool>? launch = null, string? appPath = null, Uri? betaManifest = null,
-        DownloadRoutes? routes = null)
+        DownloadRoutes? routes = null, Func<UpdateManifest, Uri>? release = null)
     {
+        _release = release;
         _http = http; _manifest = manifest; _betaManifest = betaManifest; _package = package; _directory = directory; Mode = mode; _routes = routes;
         CurrentVersion = currentVersion;
         _appPath = appPath ?? Environment.ProcessPath ?? "";
@@ -134,22 +140,66 @@ public sealed class InstallerUpdateBackend : IAppUpdateBackend
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
-        var manifest = await ReadManifestAsync(_manifest, timeout.Token).ConfigureAwait(false);
+        var (manifest, direct) = await ReadManifestAsync(_manifest, true, timeout.Token).ConfigureAwait(false);
         if (beta && _betaManifest is not null)
         {
             try
             {
-                var newest = await ReadManifestAsync(_betaManifest, timeout.Token).ConfigureAwait(false);
-                if (ApplicationVersion.Compare(newest.Version, manifest.Version) > 0) manifest = newest;
+                var newest = await ReadManifestAsync(_betaManifest, direct, timeout.Token).ConfigureAwait(false);
+                if (ApplicationVersion.Compare(newest.Manifest.Version, manifest.Version) > 0) (manifest, direct) = newest;
             }
             catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or JsonException ||
                 ex is OperationCanceledException && !cancellation.IsCancellationRequested) { }
         }
-        _available = IsNewer(manifest) ? manifest : null;
+        _available = IsNewer(manifest) ? manifest : null; _unconfirmed = !direct;
         return _available is null ? null : Describe(_available);
     }
 
-    private async Task<UpdateManifest> ReadManifestAsync(Uri uri, CancellationToken cancellation)
+    // GitHub is asked first, and what it answers counts, a refusal included. When it cannot be reached, or has not answered
+    // within CheckWait, all mirrors are asked at once and the first valid manifest is taken; a GitHub that is only slow may
+    // still be the first. With gitHub false it was found unreachable just before and is not asked. Direct: read from GitHub itself.
+    private async Task<(UpdateManifest Manifest, bool Direct)> ReadManifestAsync(Uri uri, bool gitHub, CancellationToken cancellation)
+    {
+        var mirrors = _routes?.All.Where(route => route.Id != GitHubMirrors.GitHub).ToList() ?? [];
+        if (mirrors.Count == 0) return (await FetchManifestAsync(uri, cancellation).ConfigureAwait(false), true);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        async Task<(UpdateManifest? Manifest, Exception? Error, bool Direct)> Ask(Uri address, bool direct)
+        {
+            try { return (await FetchManifestAsync(address, stop.Token).ConfigureAwait(false), null, direct); }
+            catch (Exception ex) { return (null, ex, direct); }
+        }
+        try
+        {
+            List<Task<(UpdateManifest? Manifest, Exception? Error, bool Direct)>> asked = [];
+            Exception? error = null;
+            if (gitHub)
+            {
+                var first = Ask(uri, true); asked.Add(first);
+                await Task.WhenAny(first, Task.Delay(_routes!.Timing.CheckWait, stop.Token)).ConfigureAwait(false);
+                if (first.IsCompleted)
+                {
+                    var answer = await first.ConfigureAwait(false);
+                    if (answer.Manifest is { } manifest) return (manifest, true);
+                    if (answer.Error is UpdateCheckException or InvalidDataException or JsonException) ExceptionDispatchInfo.Throw(answer.Error);
+                }
+                cancellation.ThrowIfCancellationRequested();
+            }
+            asked.AddRange(mirrors.Select(route => Ask(route.Address(uri), false)));
+            await foreach (var done in Task.WhenEach(asked).ConfigureAwait(false))
+            {
+                var answer = await done.ConfigureAwait(false);
+                if (answer.Manifest is { } manifest) return (manifest, answer.Direct);
+                if (answer.Direct) error = answer.Error;
+            }
+            cancellation.ThrowIfCancellationRequested();
+            // A Retry-After that GitHub sent late still counts.
+            if (error is UpdateCheckException refused) ExceptionDispatchInfo.Throw(refused);
+            throw new HttpRequestException("The update manifest could not be read from GitHub or a mirror.", error);
+        }
+        finally { stop.Cancel(); }
+    }
+
+    private async Task<UpdateManifest> FetchManifestAsync(Uri uri, CancellationToken cancellation)
     {
         using var response = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellation).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode) throw new UpdateCheckException(response.StatusCode, RetryAfter(response.Headers.RetryAfter));
@@ -184,6 +234,11 @@ public sealed class InstallerUpdateBackend : IAppUpdateBackend
             : throw new InvalidOperationException("Update selection changed.");
         // A release published before portable packages existed has nothing a portable copy can apply.
         var package = manifest.Package(Mode) ?? throw new InvalidDataException("The release has no package for this copy.");
+        if (_unconfirmed)
+        {
+            await ConfirmAsync(manifest, package, cancellation).ConfigureAwait(false);
+            if (_available == manifest) _unconfirmed = false;
+        }
         Writing(() => Directory.CreateDirectory(_directory));
         var target = Path.Combine(_directory, package.File); var partial = target + ".partial";
         try
@@ -210,6 +265,41 @@ public sealed class InstallerUpdateBackend : IAppUpdateBackend
             });
         }
         catch { TryDelete(partial); TryDelete(target); throw; }
+    }
+
+    // A mirror could name a package of its own with a SHA-256 to match, so what it said about the package must be what GitHub
+    // says: in its API, whose host is often reachable while github.com is not, or in the version's own update.json.
+    private async Task ConfirmAsync(UpdateManifest manifest, UpdatePackage package, CancellationToken cancellation)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        stop.CancelAfter(ConfirmTimeout);
+        async Task<bool> Agrees(Func<Task<UpdatePackage?>> read)
+        {
+            try { return await read().ConfigureAwait(false) is { } known && known.Size == package.Size && known.Sha256.Equals(package.Sha256, StringComparison.OrdinalIgnoreCase); }
+            catch (Exception) { return false; }
+        }
+        List<Task<bool>> asked = [Agrees(async () => (await FetchManifestAsync(_package(manifest, package with { File = UpdateManifest.FileName }), stop.Token).ConfigureAwait(false)).Package(Mode))];
+        if (_release is not null) asked.Add(Agrees(async () => ListedPackage(await _http.GetStringAsync(_release(manifest), stop.Token).ConfigureAwait(false), package.File)));
+        try
+        {
+            await foreach (var done in Task.WhenEach(asked).ConfigureAwait(false))
+                if (await done.ConfigureAwait(false)) return;
+        }
+        finally { stop.Cancel(); }
+        cancellation.ThrowIfCancellationRequested();
+        throw new UpdateUnconfirmedException();
+    }
+    private static readonly TimeSpan ConfirmTimeout = TimeSpan.FromSeconds(20);
+
+    // A file as GitHub's API lists it among a release's assets, with its digest as "sha256:<hex>".
+    private static UpdatePackage? ListedPackage(string release, string file)
+    {
+        const string prefix = "sha256:";
+        using var json = JsonDocument.Parse(release);
+        foreach (var asset in json.RootElement.GetProperty("assets").EnumerateArray())
+            if (asset.GetProperty("name").GetString() == file && asset.GetProperty("digest").GetString() is { } digest && digest.StartsWith(prefix, StringComparison.Ordinal))
+                return new(file, asset.GetProperty("size").GetInt64(), digest[prefix.Length..]);
+        return null;
     }
 
     private async Task DownloadByRoutesAsync(RouteSteering steering, PackageDownload download, CancellationToken cancellation)
