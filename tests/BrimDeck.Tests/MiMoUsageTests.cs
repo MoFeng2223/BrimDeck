@@ -85,7 +85,7 @@ static class MiMoUsageTests
             && dNone.StatusLabel == Loc.T("未订阅会员", "No membership") && d401.StatusLabel == Loc.T("登录已失效", "Sign-in expired"));
 
         var secondRow = new AppEntry { QuotaSource = ProviderId.MiMo, LoginRevision = Guid.NewGuid() };
-        settings.Apps.Add(secondRow);
+        settings.AddColumn(secondRow);
         var desktop = new Desktop(signedIn);
         desktop.Sessions[secondRow.LoginKey] = new MiMoUsage.MiMoSession("serviceToken=second", "").Serialize();
         var api = new DesktopApi(HttpStatusCode.OK, Member);

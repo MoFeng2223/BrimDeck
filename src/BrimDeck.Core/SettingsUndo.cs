@@ -24,6 +24,13 @@ public static class SettingsUndo
         var settings = back.Deserialize<DeckSettings>() ?? new(); settings.Normalize();
         return Profiles.Switch(settings, now.CurrentProfile);
     }
+    // Takes back the removal of an application (DeckSettings.RemoveAccount). Where as many show by now as a profile can, it comes back
+    // hidden rather than in place of one shown since.
+    public static DeckSettings BringBack(DeckSettings now, DeckSettings was, DeckSettings after, Guid account, bool ruled)
+    {
+        if (Profiles.Find(now, was.CurrentProfile) is not null && Profiles.For(now, was.CurrentProfile).ColumnsFull) { was = was.Copy(); was.Show(account, false); }
+        return TakeBack(now, was, after, ruled);
+    }
     private static JsonObject Written(DeckSettings settings) => JsonSerializer.SerializeToNode(settings)!.AsObject();
 
     private static void Merge(JsonObject now, JsonObject was, JsonObject after)
@@ -37,14 +44,18 @@ public static class SettingsUndo
             else if (present is JsonArray list && before is JsonArray old && changed is JsonArray next) MergeItems(list, old, next);
         }
     }
-    // A list changed since as well: only of things with an id of their own can it be told which are which.
+    // A list changed since as well: only of things with an id of their own can it be told which are which. One that comes back stands
+    // after the one it stood after, or the nearest before it that is still there.
     private static void MergeItems(JsonArray now, JsonArray was, JsonArray after)
     {
         if (Named(now) is not { } present || Named(was) is not { } before || Named(after) is not { } changed) return;
+        int place = 0;
         foreach (var (id, old) in before)
         {
-            if (changed.TryGetValue(id, out var next)) { if (present.TryGetValue(id, out var item)) Merge(item, old, next); }
-            else if (!present.ContainsKey(id)) now.Add(old.DeepClone());
+            bool there = present.TryGetValue(id, out var item);
+            if (changed.TryGetValue(id, out var next)) { if (there) Merge(item!, old, next); }
+            else if (!there) { now.Insert(place++, old.DeepClone()); continue; }
+            if (there) place = now.IndexOf(item) + 1;
         }
         foreach (var (id, added) in changed)
             if (!before.ContainsKey(id) && present.TryGetValue(id, out var item) && JsonNode.DeepEquals(item, added)) now.Remove(item);

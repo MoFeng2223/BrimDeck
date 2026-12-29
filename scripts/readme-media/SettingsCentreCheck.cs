@@ -51,7 +51,7 @@ internal sealed partial class Renderer
     {
         _settings.Animations = false; SettingsWindowData(); _settings.AgendaHolidayRegions = ["", "US", "CN"];
         // One that is not signed in, which says so at the right of its row.
-        if (!_settings.Apps.Any(app => app.QuotaSource == ProviderId.Muse)) _settings.Apps.Add(new AppEntry { QuotaSource = ProviderId.Muse, UsageSource = ProviderCatalog.UsageBeside(ProviderId.Muse), LoginRevision = Guid.NewGuid() });
+        if (!_settings.Apps.Any(app => app.QuotaSource == ProviderId.Muse)) _settings.AddColumn(new AppEntry { QuotaSource = ProviderId.Muse, UsageSource = ProviderCatalog.UsageBeside(ProviderId.Muse), LoginRevision = Guid.NewGuid() });
         _centrePictures = Environment.GetEnvironmentVariable("BRIMDECK_CENTRE_PICTURES");
         var scales = (Environment.GetEnvironmentVariable("BRIMDECK_CENTRE_SCALES") ?? "1,1.25,1.5").Split(',').Select(text => double.Parse(text, CultureInfo.InvariantCulture)).ToList();
         var pages = Environment.GetEnvironmentVariable("BRIMDECK_CENTRE_PAGES")?.Split(',');

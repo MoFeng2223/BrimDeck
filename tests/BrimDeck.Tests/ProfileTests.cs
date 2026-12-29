@@ -96,7 +96,7 @@ internal static class ProfileTests
         working.ClockSeconds = !working.ClockSeconds;
         var returned = Profiles.Switch(Profiles.Switch(working, focus.Id), original);
         var kept = working.Copy(); Profiles.Keep(kept);
-        var blank = working.Copy(); var fresh = Profiles.Blank("空白"); blank.Profiles.Add(fresh); blank.Normalize();
+        var blank = working.Copy(); var fresh = Profiles.Blank(blank, "空白"); blank.Profiles.Add(fresh); blank.Normalize();
         var blankShown = Profiles.Switch(blank, fresh.Id);
         check("Profiles.Store updates non-current profiles and shared keys, in-use edits survive switches, and Blank starts with defaults",
             Profiles.For(stored, focus.Id).ClockSeconds && !stored.ClockSeconds && stored.Language == Loc.English && stored.CurrentProfile == original

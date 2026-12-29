@@ -47,6 +47,7 @@ public static class SettingsMigrations
         PlannerWeeksKept(root);
         IslandPartsShared(root);
         ExclusiveRuleGone(root);
+        UsageColumn.FromFile(root);
         var settings = root.Deserialize<DeckSettings>() ?? new();
         settings.Normalize();
         return settings;
@@ -73,7 +74,11 @@ public static class SettingsMigrations
         string[] switches = ["Claude", "Codex", "Antigravity", "Cursor"];
         if (root["Apps"] is not JsonArray && switches.Any(root.ContainsKey))
             root["Apps"] = new JsonArray(ProviderCatalog.BuiltIns.Select((id, i) =>
-                JsonSerializer.SerializeToNode(new AppEntry { QuotaSource = id, UsageSource = id, Enabled = Flag(root, switches[i]) })).ToArray());
+            {
+                var app = JsonSerializer.SerializeToNode(new AppEntry { QuotaSource = id, UsageSource = id })!;
+                app["Enabled"] = Flag(root, switches[i]);
+                return app;
+            }).ToArray());
         foreach (var name in switches) root.Remove(name);
         if (root["Apps"] is not JsonArray apps) return;
         foreach (var app in apps.OfType<JsonObject>())

@@ -77,19 +77,32 @@ public partial class App
     internal IEnumerable<DeckSettings> ShownSettings => Decks.Select(deck => deck.PanelSettings).Distinct();
     // Whether a feature is on in any of them; with all of its switches off it stops working.
     internal bool FeatureOn(SettingsPage page) => ShownSettings.Append(Settings).Any(settings => Features.IsOn(settings, page));
-    internal bool QuotaWantedAnywhere => ShownSettings.Any(settings => settings.QuotaWanted);
-    // The settings the usage is read with: the applications are shared, and they are read when any panel shows quotas.
-    internal DeckSettings DataSettings()
+    // The settings of every profile in use, the current one first; each profile once.
+    private IEnumerable<DeckSettings> UsedSettings => ShownSettings.Prepend(Settings).Distinct();
+    internal bool QuotaWantedAnywhere => UsedSettings.Any(settings => settings.QuotaWanted);
+    // The settings the usage is read with: they show every application that a profile in use shows (UsageScope).
+    internal DeckSettings DataSettings() => UsageScope.Of(Settings, ShownSettings);
+    // The settings a quota notice of this application follows: those of a profile in use that shows it and reminds of its quota.
+    internal DeckSettings? RemindingSettings(Guid app) => UsageScope.Reminding(UsedSettings, app);
+    // What the last round of reading was asked for (UsageScope.Reads); null until the first is due (MainWindow.Loaded).
+    private IReadOnlySet<string>? _usageRead;
+    internal void UsageAsked(DeckSettings scope) => _usageRead = UsageScope.Reads(scope);
+    // Whether a round is due: the profiles in use want something the last one did not read. What is no longer wanted, and what comes
+    // back before the next round, needs none, so profiles that rules switch to and fro do not read again each time. A round under way
+    // looks here again as it ends (MainWindow.RefreshAsync), since by then the profiles may want something else.
+    internal bool UsageDue()
     {
-        var settings = Settings.Copy();
-        if (!settings.QuotaWanted && QuotaWantedAnywhere) settings.UsagePage = true;
-        return settings;
+        if (_usageRead is not { } read) return false;
+        var scope = DataSettings();
+        // Without any quota wanted there are no rounds, and the last one grows old.
+        if (!scope.QuotaWanted && !Deck.Refreshing) UsageAsked(scope);
+        return Deck.AutomaticSyncEnabled && !UsageScope.Reads(scope).IsSubsetOf(read);
     }
-    private string DataKey()
+    // again: read it whatever the last round read.
+    private void ReadNewUsage(bool again)
     {
-        var settings = DataSettings();
-        bool antigravityCli = settings.EnabledApps.Any(e => e.QuotaSource == ProviderId.Antigravity && e.AntigravityCli);
-        return string.Join("|", settings.IncludeWsl, antigravityCli, string.Join(",", settings.RequiredProviders.Order()), string.Join(",", settings.EnabledApps.Select(e => e.ConfigurationKey).Order()));
+        bool due = UsageDue();
+        if (_usageRead is not null && (due || again)) _ = Deck.RefreshAutomaticallyAsync(queueIfBusy: again);
     }
 
     // Makes another profile current, by the user's choice (the profiles page, the tray, the hotkey). A rule that holds no longer
@@ -115,7 +128,7 @@ public partial class App
         if (Settings.Profiles.Count >= Profiles.Maximum) return;
         var settings = Settings.Copy();
         var name = Profiles.NextName(settings);
-        var made = blank ? Profiles.Blank(name) : Profiles.Duplicate(settings, settings.CurrentProfile, name);
+        var made = blank ? Profiles.Blank(settings, name) : Profiles.Duplicate(settings, settings.CurrentProfile, name);
         made.Id = id; settings.Profiles.Add(made);
         settings = Profiles.Switch(settings, made.Id);
         settings.ReturnProfile = null;
@@ -247,8 +260,7 @@ public partial class App
         ApplyToDecks(styles);
         StartMedia();
         FollowShownSettings();
-        var key = DataKey(); bool data = key != _dataKey; _dataKey = key;
-        if (data) _ = Deck.RefreshAutomaticallyAsync(queueIfBusy: true);
+        ReadNewUsage(again: false);
     }
     // What the panels share and take from every panel's settings (ShownSettings, FeatureOn), again after the settings, the displays or
     // their profiles changed, and once the panels of the other displays are open. A new service of that kind belongs here.
@@ -263,8 +275,8 @@ public partial class App
         if (_monitorSettingsDrives) ApplyMonitorDemand(lingered: false); else UpdateMonitorExtras();
         // The planner's to-dos left on earlier days move to today once the setting says so.
         Agenda.ApplySettings();
+        Deck.ApplySyncSchedule();
     }
-    private string _dataKey = "";
     // Each panel takes its settings again; one whose collapsed style changed morphs into it (MainWindow.MorphShape).
     private void ApplyToDecks(IReadOnlyDictionary<MainWindow, CompactStyle> styles)
     {

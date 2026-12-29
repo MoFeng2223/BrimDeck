@@ -29,7 +29,7 @@ public sealed partial class SettingsWindow
             Entered = EnterUsage, Left = LeaveUsage,
             Subs = [PricesPage()],
             MakeSub = name => Guid.TryParseExact(name, "N", out var id) && S.Entry(id) is { } app ? AppPage(app) : null,
-            MadeSubs = () => S.Apps.Select(app => (app.InstanceId.ToString("N"), app.Name)), SubsListed = true,
+            MadeSubs = () => S.ListedApps.Select(app => (app.InstanceId.ToString("N"), app.Name)), SubsListed = true,
             Sections =
             [
                 new()

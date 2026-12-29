@@ -299,7 +299,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             var configured = Task.Run(async () =>
             {
                 List<ProviderSnapshot> read;
-                try { read = await _configured.RefreshAsync(settings.EnabledApps, deadline.Token); }
+                try { read = await _configured.RefreshAsync(settings.EnabledApps, deadline.Token, settings.Apps); }
                 // The deadline, not the application's end: the sources that were still being read show a timeout, and the others stay.
                 catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
                 {

@@ -107,7 +107,7 @@ static class CopilotUsageTests
             legacy.Apps.Count == 2 && legacy.Apps.All(a => a.CopilotAccountId == "old-account") && legacy.CopilotAccountId == "");
         var independent = legacy.Copy();
         var second = independent.Apps[1];
-        second.Enabled = true;
+        independent.Show(second.InstanceId, true);
         second.LoginRevision = Guid.NewGuid();
         second.CopilotAccountId = "other-account";
         using var accounts = new UsageService(new Desktop(), locations, clock: () => now)

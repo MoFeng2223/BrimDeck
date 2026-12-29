@@ -467,20 +467,31 @@ public sealed class ConfiguredProviders : IDisposable
         return now < pause.Until ? pause.Until : null;
     }
     private readonly ConcurrentDictionary<string, string> _memory = new();
+    // The rows (AppEntry.ConfigurationKey) each site and key was read for.
+    private readonly Dictionary<string, HashSet<string>> _readFor = [];
     public ConfiguredProviders(IProviderSecrets? secrets = null, HttpClient? http = null, Func<DateTimeOffset>? clock = null)
     {
         _secrets = secrets; _ownsHttp = http is null;
         _http = http ?? new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
         _clock = clock ?? (() => DateTimeOffset.Now);
     }
-    public async Task<List<ProviderSnapshot>> RefreshAsync(IEnumerable<AppEntry> entries, CancellationToken ct)
+    // every: all the rows there are, when some of them are not to be read now.
+    public async Task<List<ProviderSnapshot>> RefreshAsync(IEnumerable<AppEntry> entries, CancellationToken ct, IEnumerable<AppEntry>? every = null)
     {
         var configurations = entries.Where(e => !ProviderCatalog.IsBuiltIn(e.QuotaSource)).Select(e => (Entry: e.Copy(), Secret: ReadSecret(e))).ToList();
         var groups = configurations.GroupBy(p => ProviderCatalog.RequestKey(p.Entry, p.Secret)).ToList();
-        // State kept for a site or key that is no longer configured is dropped, so edits do not accumulate it.
-        var current = groups.Select(g => g.Key).ToHashSet();
-        static void Prune<T>(ConcurrentDictionary<string, T> map, HashSet<string> keep) { foreach (var key in map.Keys) if (!keep.Contains(key)) map.TryRemove(key, out _); }
-        Prune(_lastGood, current); Prune(_retryAt, current); Prune(_memory, current);
+        // State kept for a site or key that is no longer configured is dropped, so edits do not accumulate it. That of a row not read now,
+        // which no profile in use shows, stays. A site's Retry-After holds until it ends, whoever was told of it (TestAsync).
+        foreach (var group in groups)
+        {
+            if (!_readFor.TryGetValue(group.Key, out var readFor)) _readFor[group.Key] = readFor = [];
+            readFor.UnionWith(group.Select(p => p.Entry.ConfigurationKey));
+        }
+        var rows = (every ?? configurations.Select(p => p.Entry)).Select(entry => entry.ConfigurationKey).ToHashSet();
+        foreach (var (key, readFor) in _readFor) { readFor.IntersectWith(rows); if (readFor.Count == 0) _readFor.Remove(key); }
+        void Prune<T>(ConcurrentDictionary<string, T> map) { foreach (var key in map.Keys) if (!_readFor.ContainsKey(key)) map.TryRemove(key, out _); }
+        Prune(_lastGood); Prune(_memory);
+        var now = _clock(); foreach (var key in _retryAt.Keys) if (RetryUntil(key, now) is null) _retryAt.TryRemove(key, out _);
         var tasks = groups.Select(async group =>
         {
             var first = group.First();

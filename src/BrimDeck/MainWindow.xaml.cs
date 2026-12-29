@@ -246,6 +246,8 @@ public partial class MainWindow : Window
                 _app.AssignDisplays();
                 // With the panels of the other displays open; the start itself goes on meanwhile (App.OnStartup).
                 _ = Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, _app.FollowShownSettings);
+                // The first round reads what the profiles in use show now.
+                _app.UsageAsked(_app.DataSettings());
                 RestoreLastSeen();
                 // With a previous reading already shown, let the first frames and device discovery
                 // finish before the first log scan. A manual sync meanwhile supersedes this one.
@@ -468,11 +470,7 @@ public partial class MainWindow : Window
     internal void OnDisplayPowerChanged()
     {
         UpdatePointerTracking();
-        if (_lead is null)
-        {
-            if (DisplayPower.Unseen) _refresh.Stop();
-            else ApplySyncSchedule();
-        }
+        ApplySyncSchedule();
     }
     private void UpdateClock()
     {
@@ -559,7 +557,6 @@ public partial class MainWindow : Window
         {
             WindowsHost.SetCapturable(this, Settings.WindowCapture || PanelKeys.Holding);
             if (_noticeWindow is not null) WindowsHost.SetCapturable(_noticeWindow, Settings.WindowCapture);
-            ApplySyncSchedule();
             ApplyMusicSettings();
         }
         TraceSettings();
@@ -1029,10 +1026,10 @@ public partial class MainWindow : Window
     private void RestoreLastSeen()
     {
         // Usage that is not wanted keeps nothing on disk.
-        if (!Settings.QuotaWanted) { try { _app.LastSeen.Clear(); } catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); } return; }
+        if (!_app.QuotaWantedAnywhere) { try { _app.LastSeen.Clear(); } catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); } return; }
         if (Snapshots.Count > 0) return;
         List<ProviderSnapshot> restored;
-        try { restored = _app.LastSeen.Load(Settings); }
+        try { restored = _app.LastSeen.Load(_app.DataSettings()); }
         catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); return; }
         if (restored.Count == 0) return;
         _app.RestoredUsage = restored;
@@ -1150,10 +1147,10 @@ public partial class MainWindow : Window
     {
         if (_lead is not null) return;
         // Only fresh readings count: what a start shows from the previous run (UsageLastSeen) neither seeds a level nor rises past one.
-        var rise = _levels.Update(Settings, Snapshots);
         // Levels are still tracked while the notices are off, so switching them back on does not replay an earlier rise.
-        if (rise is null || !Settings.QuotaAlerts || _app.Notices is not { } notices) return;
-        notices.Post(QuotaNotices.Input(rise, MetricLabel(rise.Metric), Settings));
+        var rise = _levels.Update(_app.DataSettings(), Snapshots, app => _app.RemindingSettings(app) is not null);
+        if (rise is null || _app.Notices is not { } notices || _app.RemindingSettings(rise.Entry.InstanceId) is not { } settings) return;
+        notices.Post(QuotaNotices.Input(rise, MetricLabel(rise.Metric), settings));
     }
 
     // The capsule while the line has opened into it (MainWindow.Peek.cs).
@@ -1904,14 +1901,14 @@ public partial class MainWindow : Window
     }
     private Task<List<ProviderSnapshot>> LoadSnapshotsAsync(DateTime? historyStart, bool backgroundCompletion, Action<IReadOnlyList<ProviderSnapshot>> progress)
     {
-        var settings = _app.DataSettings();
+        var settings = _app.DataSettings(); _app.UsageAsked(settings);
         RefreshPrices();
         return Task.Run(() => _app.Usage.RefreshAsync(settings, _app.Lifetime.Token, historyStart, progress, backgroundCompletion));
     }
     // The finished round is kept for the next start, off the UI thread; the snapshots are not changed once published.
     private void KeepLastSeen(IReadOnlyList<ProviderSnapshot> round)
     {
-        var settings = Settings.Copy();
+        var settings = _app.DataSettings();
         var store = _app.LastSeen;
         if (!settings.QuotaWanted) { _app.KeepUsage(store.Clear); return; }
         _app.KeepUsage(() => store.Save(round, settings));
@@ -1955,9 +1952,11 @@ public partial class MainWindow : Window
             _refreshing = false; _syncAsked = false; foreach (var deck in _app.Decks) deck.FirstReadEnded();
             RestartSyncCycle();
             foreach (var deck in _app.Decks) { deck.RenderUsage(); deck.RenderSyncButton(); }
-            if (_refreshRequested)
+            bool due = _app.UsageDue();
+            if (_refreshRequested || due)
             {
-                var completionOnly = _queuedCompletionOnly;
+                // A round that only shows what was read in the background does not start every source (UsageService).
+                var completionOnly = _queuedCompletionOnly && !due;
                 _queuedCompletionOnly = true; _refreshRequested = false;
                 _ = RefreshAsync(backgroundCompletion: completionOnly);
             }

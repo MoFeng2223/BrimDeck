@@ -17,16 +17,16 @@ internal static class SettingsStoreTests
         var chosen = new DeckSettings { QuickSize = PanelSize.Spacious, Width = 1100 };
         chosen.SetEnabled(ProviderId.Cursor, false);
         check("Changing the provider count keeps the chosen panel width", chosen.Width == 1100 && chosen.QuickSize == PanelSize.Spacious);
-        var moved = new DeckSettings(); var first = moved.Apps[0]; moved.Apps.RemoveAt(0); moved.Apps.Add(first);
-        moved.Apps[0].ThemeColor = "ff8800"; moved.Apps[1].WarningColor = "#zzzzzz"; moved.Apps.Add(new AppEntry { QuotaSource = ProviderId.Codex, ThemeColor = "#000000" });
+        var moved = new DeckSettings(); moved.UsageColumns = [.. moved.UsageColumns.Skip(1), moved.UsageColumns[0]];
+        moved.ListedApps[0].ThemeColor = "ff8800"; moved.ListedApps[1].WarningColor = "#zzzzzz"; moved.AddColumn(new AppEntry { QuotaSource = ProviderId.Codex, ThemeColor = "#000000" });
         moved.Normalize();
-        check("Order and duplicate sources are kept while colors are normalized", moved.Apps.Select(app => app.QuotaSource).SequenceEqual([ProviderId.Codex, ProviderId.Antigravity, ProviderId.Cursor, ProviderId.Claude, ProviderId.Codex]) &&
-            moved.Apps[0].ThemeColor == "#FF8800" && moved.Apps[1].WarningColor == "" && moved.Apps[1].Warning == AppPresets.WarningColor);
-        var copied = moved.Copy(); copied.Apps[0].ThemeColor = "#123456";
-        check("Copies do not share application entries", moved.Apps[0].ThemeColor == "#FF8800");
+        check("Order and duplicate sources are kept while colors are normalized", moved.ListedApps.Select(app => app.QuotaSource).SequenceEqual([ProviderId.Codex, ProviderId.Antigravity, ProviderId.Cursor, ProviderId.Claude, ProviderId.Codex]) &&
+            moved.ListedApps[0].ThemeColor == "#FF8800" && moved.ListedApps[1].WarningColor == "" && moved.ListedApps[1].Warning == AppPresets.WarningColor);
+        var copied = moved.Copy(); copied.ListedApps[0].ThemeColor = "#123456";
+        check("Copies do not share application entries", moved.ListedApps[0].ThemeColor == "#FF8800");
         var store = new SettingsStore(Path.Combine(root, "settings")); store.Save(moved);
         var loaded = store.Load();
-        check("Settings roundtrip keeps order and colors", loaded.Apps.Select(app => app.QuotaSource).SequenceEqual(moved.Apps.Select(app => app.QuotaSource)) && loaded.Apps[0].ThemeColor == "#FF8800");
+        check("Settings roundtrip keeps order and colors", loaded.ListedApps.Select(app => app.InstanceId).SequenceEqual(moved.ListedApps.Select(app => app.InstanceId)) && loaded.ListedApps[0].ThemeColor == "#FF8800");
         File.WriteAllText(store.FilePath, "broken json");
         check("Corrupt settings recover visibly", store.Load().Style == CompactStyle.Notch && store.LoadWarning is not null);
         var unreadableCopies = Directory.GetFiles(store.DirectoryPath, "settings.unreadable-*.json");

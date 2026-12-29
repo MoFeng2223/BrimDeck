@@ -257,6 +257,7 @@ internal sealed partial class Renderer(App app, string output, string language, 
             if (scenes.Contains("agent-tools")) await AgentToolsScene();
             // The off-peak week of an expanded application row in each of its states; for checking.
             if (scenes.Contains("offpeak")) await OffPeakScene();
+            if (scenes.Contains("usage-columns")) await UsageColumnsScene();
             // The app update with its download route and speed, in each of its states; for checking.
             if (scenes.Contains("update-route")) await UpdateRouteScene();
             // The local lyrics page (音乐 › 本地歌词) in each of its states; for checking.
