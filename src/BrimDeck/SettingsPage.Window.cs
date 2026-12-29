@@ -40,8 +40,8 @@ public sealed partial class SettingsWindow
                         ChoiceRow("rule-pointer", Loc.T("鼠标移到收起的 BrimDeck 上时", "Pointer on collapsed BrimDeck"),
                             [(WindowBehavior.Normal, BehaviorName(WindowBehavior.Normal)), (WindowBehavior.Line, BehaviorName(WindowBehavior.Line))], s => s.PointerOver, (s, v) => s.PointerOver = v).OnNewCard()
                             .Refresh(DeckRefresh.None).Need(s => s.Style != CompactStyle.Line, "style", Loc.T("“[收起样式]”已经是指示条", "[Collapsed style] is the indicator already")).Demo("pointer").Words("挡住标签页", "点不到", "避开鼠标", "browser tabs", "悬停")
-                            .Help(Loc.T("选择“显示为指示条”后，鼠标移到收起的 BrimDeck 上时，它会变成指示条，便于点击下方的内容；鼠标移开后恢复。",
-                                "As indicator, the collapsed BrimDeck turns into the indicator when the pointer reaches it, so you can click what is beneath; it comes back once the pointer leaves."))
+                            .LinkedHelp(Loc.T("选择“显示为指示条”后，鼠标移到收起的 BrimDeck 上时，它会变成指示条，便于点击下方的内容；鼠标移开后恢复。\n展开指示条时，按“[指示条展开为|lineOpens]”的选择显示面板、胶囊或刘海。",
+                                "As indicator, the collapsed BrimDeck turns into the indicator when the pointer reaches it, so you can click what is beneath; it comes back once the pointer leaves.\nThe indicator then opens the panel, the capsule or the notch, as set in “[Indicator opens|lineOpens]”."))
                     ]
                 },
                 new()
