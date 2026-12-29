@@ -35,15 +35,15 @@ static class OpenCodeUsageTests
 
         // Allowance parsing.
         using var okDoc = JsonDocument.Parse("""{"usage":{"rolling":{"status":"ok","percent":4,"resetsAt":"2026-10-26T19:30:00.000Z"},"weekly":{"status":"ok","percent":1},"monthly":{"status":"ok","percent":0,"resetsAt":"2026-11-26T00:00:00.000Z"}}}""");
-        var quotas = OpenCodeUsage.Allowance(okDoc.RootElement, out bool limited);
+        var quotas = OpenCodeUsage.Allowance(okDoc.RootElement);
         using var fullDoc = JsonDocument.Parse("""{"usage":{"rolling":{"status":"rate-limited","percent":104},"weekly":{"status":"ok"},"monthly":{"percent":-3}}}""");
-        var clamped = OpenCodeUsage.Allowance(fullDoc.RootElement, out bool isLimited);
-        check("OpenCode Allowance parses 5h/weekly/monthly windows, rate-limit flag, clamps [0,100], and ignores empty payloads",
-            !limited && quotas.Select(q => q.Minutes).SequenceEqual(new int?[] { 300, 10080, null })
+        var clamped = OpenCodeUsage.Allowance(fullDoc.RootElement);
+        check("OpenCode Allowance parses 5h/weekly/monthly windows, clamps [0,100], and ignores empty payloads",
+            quotas.Select(q => q.Minutes).SequenceEqual(new int?[] { 300, 10080, null })
             && quotas[0].ResetAt == DateTimeOffset.Parse("2026-10-26T19:30:00Z") && quotas[0].Start is null
             && quotas[2].Start == DateTimeOffset.Parse("2026-10-26T00:00:00Z") && UsageMetric.FromQuota(quotas[2]).Start == quotas[2].Start
-            && isLimited && clamped.Count == 2 && clamped[0].UsedPercent == 100 && clamped[1].UsedPercent == 0 && clamped[1].Start is null
-            && OpenCodeUsage.Allowance(default, out _).Count == 0);
+            && clamped.Count == 2 && clamped[0].UsedPercent == 100 && clamped[1].UsedPercent == 0 && clamped[1].Start is null
+            && OpenCodeUsage.Allowance(default).Count == 0);
 
         // 2.x + 1.x SQLite token records.
         var start = new DateTimeOffset(new DateTime(2026, 10, 20, 0, 0, 0, DateTimeKind.Local));

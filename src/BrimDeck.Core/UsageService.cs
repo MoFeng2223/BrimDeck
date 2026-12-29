@@ -2325,11 +2325,10 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         }
         response.EnsureSuccessStatusCode();
         using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
-        var quotas = OpenCodeUsage.Allowance(doc.RootElement, out bool limited);
+        var quotas = OpenCodeUsage.Allowance(doc.RootElement);
         if (quotas.Count == 0) throw new InvalidDataException();
         snapshot.Quotas = quotas;
         Connected(snapshot, "OpenCode Go", now);
-        if (limited) snapshot.Status = Loc.T("已达到 OpenCode Go 的用量上限，重置前请求会被拒绝", "The OpenCode Go limit is reached; requests are refused until it resets.");
     }
 
     // CodeAgent's credit allowance (CodeAgentUsage), read with the sign-in CodeAgent keeps. An expired or refused sign-in is renewed

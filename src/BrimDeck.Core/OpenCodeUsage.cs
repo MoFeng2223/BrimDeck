@@ -197,15 +197,14 @@ public static class OpenCodeUsage
     // GET /zen/go/v1/usage: { usage: { rolling, weekly, monthly: { status: "ok" | "rate-limited", percent, resetsAt } } }.
     // The rolling window is 5 hours; a workspace without Go is refused with HTTP 403. The answer does not say whether the
     // plan is Go or Go Plus: each percentage is of that plan's own limit.
-    public static List<Quota> Allowance(JsonElement root, out bool limited)
+    public static List<Quota> Allowance(JsonElement root)
     {
-        var quotas = new List<Quota>(); limited = false;
+        var quotas = new List<Quota>();
         var usage = root.Get("usage");
         foreach (var (name, label, minutes) in new[] { ("rolling", "5 小时额度", (int?)300), ("weekly", "每周额度", 7 * 24 * 60), ("monthly", "每月额度", null) })
         {
             var meter = usage.Get(name);
             if (meter.Get("percent").Number() is not { } percent) continue;
-            limited |= meter.Get("status").Text() == "rate-limited";
             var reset = meter.Get("resetsAt").Date();
             quotas.Add(new(label, Math.Clamp(percent, 0, 100), reset, minutes, name == "monthly" ? reset?.AddMonths(-1) : null));
         }

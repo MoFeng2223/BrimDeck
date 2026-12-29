@@ -240,8 +240,8 @@ internal static class ConfiguredProviderTests
         var cfBlocked = (await providers.TestAsync(entry)).Snapshot;
         handler.Respond = req => GoReply(req, () => Rejected());
         var goBad = (await providers.TestAsync(entry)).Snapshot;
-        check("OpenCode Go sends BrimDeck UA, parses 3 windows & limit status, distinguishes OpenCode 403 from Cloudflare 403, and redacts 401",
-            agent.StartsWith("BrimDeck/", StringComparison.Ordinal) && go.LiveQuota && go.Metrics.Select(m => m.Window).SequenceEqual(new int?[] { 300, 10080, null }) && go.Status.Contains("上限")
+        check("OpenCode Go sends BrimDeck UA, parses 3 windows, reports a used-up limit as plainly connected, distinguishes OpenCode 403 from Cloudflare 403, and redacts 401",
+            agent.StartsWith("BrimDeck/", StringComparison.Ordinal) && go.LiveQuota && go.Metrics.Select(m => m.Window).SequenceEqual(new int?[] { 300, 10080, null }) && go.Metrics[0].Percent == 100 && go.Status == "已连接"
             && !noGo.LiveQuota && noGo.Status.Contains("没有订阅 OpenCode Go")
             && !cfBlocked.LiveQuota && !cfBlocked.Status.Contains("没有订阅")
             && goBad.StatusLabel == "密钥无效" && !goBad.Status.Contains("fixture-key"));

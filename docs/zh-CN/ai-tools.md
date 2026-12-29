@@ -129,7 +129,7 @@ Kimi Code CLI、桌面版与 VS Code 扩展共用同一个数据目录与登录�
 
 OpenCode CLI 与桌面版共用同一个数据目录（`%USERPROFILE%\.local\share\opencode`），登录与会话记录都保存在其中的 `opencode.db`，任选其一登录即可。OpenCode 1.x 与 2.x 也使用这个目录。
 
-- **配额**：显示 OpenCode 登录 OpenCode Console 时所选工作区的 OpenCode Go 额度，包括 5 小时、每周与每月额度的已用比例和重置时间。OpenCode 只返回比例，不返回套餐档位，因此不区分 Go 与 Go Plus。工作区未订阅 OpenCode Go 时，状态显示"未订阅 Go"；达到用量上限时，状态中会提示。
+- **配额**：显示 OpenCode 登录 OpenCode Console 时所选工作区的 OpenCode Go 额度，包括 5 小时、每周与每月额度的已用比例和重置时间。OpenCode 只返回比例，不返回套餐档位，因此不区分 Go 与 Go Plus。工作区未订阅 OpenCode Go 时，状态显示"未订阅 Go"。
 - **登录**：使用 OpenCode 自己的登录，不续期登录。登录过期时不发送请求，使用一次 OpenCode 即可续期。OpenCode 中没有 Console 登录、只保存了 API 密钥时，使用该密钥。
 - **数据目录**：设置了 `XDG_DATA_HOME`（须为绝对路径）时，读取其中的 `opencode` 目录；设置了 `OPENCODE_DB` 时，读取该数据库，与 OpenCode 的用法一致。
 - **Token 用量与费用**：读取本机 OpenCode 数据库中的每次模型请求，包含 CLI 与桌面版，以及 OpenCode 1.x 留下的记录。费用使用 OpenCode 记录的金额，即按 OpenCode 标价计算的金额：免费模型为 0；OpenCode Go 的模型同样按标价计算，表示这次请求相当于多少钱，不是从账户余额中扣除的金额。失败的请求没有 Token，不计入。OpenCode 为会话生成标题的请求没有单独的记录，不计入。

@@ -295,10 +295,9 @@ internal sealed class ScriptSession(HttpClient http, AppEntry entry, string secr
         JsonElement root;
         try { using var doc = JsonDocument.Parse(body); root = doc.RootElement.Clone(); }
         catch (JsonException) { root = default; }
-        var quotas = OpenCodeUsage.Allowance(root, out bool limited);
+        var quotas = OpenCodeUsage.Allowance(root);
         if (quotas.Count == 0) throw new InvalidDataException(t("OpenCode 返回的 Go 用量无法识别。", "The Go usage OpenCode returned is not recognized."));
-        List<string> warnings = limited ? [t("已达到 OpenCode Go 的用量上限，重置前请求会被拒绝", "The OpenCode Go limit is reached; requests are refused until it resets.")] : [];
-        return new(quotas.Select(UsageMetric.FromQuota).ToList(), "", "plan", [], warnings) { Source = "OpenCode Go" };
+        return new(quotas.Select(UsageMetric.FromQuota).ToList(), "", "plan", [], []) { Source = "OpenCode Go" };
     }
     // A Command Code API key (created in Command Code Studio) reads the same plan quota as Command Code's own sign-in, read by
     // CommandCodeUsage. The key is sent only to api.commandcode.ai.
