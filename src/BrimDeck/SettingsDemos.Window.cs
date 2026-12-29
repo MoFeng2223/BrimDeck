@@ -142,7 +142,7 @@ public sealed partial class SettingsWindow
         var first = new DemoStep(Loc.T("BrimDeck 在窗口上方", "BrimDeck is above a window"), rest) { Window = window, Pointer = new Point(790, 230), View = view };
         if (!on) return [first, new(Loc.T("鼠标可以操作 BrimDeck", "BrimDeck takes the pointer"), rest) { Window = window, Pointer = at, View = view }, new(Loc.T("悬停或单击后展开，取决于“展开方式”", "It opens on hover or on a click, as Expand on is set"), rest.Opened(UsualPanel)) { Window = window, Pointer = at, View = view }];
         var through = window with { Hit = true };
-        return [first, new(Loc.T("鼠标移到上面，不会展开", "The pointer moves onto it; it stays collapsed"), rest) { Window = window, Pointer = at, View = view, Seconds = 1.8 }, new(Loc.T("单击落到下方的窗口，切换了标签页", "A click goes to the window beneath: it switches tabs"), rest) { Window = through, Pointer = at, Act = DemoAct.Click, Leads = false, View = view, Seconds = 1.8 },
+        return [first, new(Loc.T("鼠标移到上面，不会展开", "The pointer moves onto it; it stays collapsed"), rest) { Window = window, Pointer = at, View = view, Seconds = 1.1 }, new(Loc.T("单击落到下方的窗口，切换了标签页", "A click goes to the window beneath: it switches tabs"), rest) { Window = through, Pointer = at, Act = DemoAct.Click, Leads = false, View = view, Seconds = 1.8 },
             new(Loc.T("设置展开快捷键后，可以用快捷键展开", "Once an expand shortcut is set, it opens the panel"), rest.Opened(UsualPanel) with { ByKeys = true }) { Window = through, Pointer = first.Pointer, Keys = SetKeys, View = view, Seconds = 2.3 }];
     });
 }
