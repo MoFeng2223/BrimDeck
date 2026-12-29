@@ -96,7 +96,7 @@ TRAE 和 Grok Build 支持 `VSCODE_APPDATA`，Grok Bot 支持 `SAND_USER_DATA_DI
 ## 联网与安全
 
 - 仅连接以下地址：各工具的官方接口、你在设置中填写的站点、OpenRouter 模型目录及记录中用到的模型的渠道列表（同步模型单价，只发送模型名称）、歌词服务（LRCLIB、网易云音乐、QQ 音乐、酷狗音乐、汽水音乐、酷我）、播放器提供的封面地址，以及 GitHub Releases（检查更新；启用增强传感器时下载传感器服务与 PawnIO 官方模块）。
-- 下载更新时，BrimDeck 默认先从 GitHub 下载，速度足够时只连接 GitHub。速度持续较慢或下载失败时，会连接 gh-proxy 的节点（v4、cdn、v6、axisnow.gh-proxy.org）测试速度，并改用更快的线路。你也可以在“下载线路”中固定使用一条线路；展开线路列表时，会逐个连接这些节点测试速度。这些节点会看到你的 IP 地址和所下载的文件名。下载的文件必须与版本信息 `update.json` 中记录的大小和 SHA-256 一致才会安装。
+- 点击下载更新后，BrimDeck 默认同时向 GitHub 和 gh-proxy 的四个节点（v4、cdn、v6、axisnow.gh-proxy.org）请求更新包。最先传回首段数据的线路继续下载，其余请求随即取消。测速数据只保存在内存中。下载持续较慢或失败时，BrimDeck 会尝试切换线路。你也可以在“下载线路”中固定使用一条线路。展开列表时，BrimDeck 会同时测试各条线路的速度。这些节点会看到你的 IP 地址和文件名。只有文件大小和 SHA-256 均通过校验后才会安装。
 - 检查更新时，BrimDeck 先从 GitHub 读取 `update.json`。无法连接 GitHub 或 5 秒内没有取得结果时，同时向上述 gh-proxy 节点读取，采用最先返回的有效结果；这些节点会看到你的 IP 地址。版本信息来自这些节点时，下载前会直接向 GitHub（github.com 或 api.github.com）核实安装包的大小和 SHA-256，无法核实时不下载。
 - Claude 桌面版的数据目录包括 `%APPDATA%\Claude`、商店版 `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude` 和 `%LOCALAPPDATA%\Packages\AnthropicPBC.Claude_*\LocalCache\Roaming\Claude`，以及 `%LOCALAPPDATA%\Claude-Data\<安装名>`。
 - 读取的登录令牌仅在内存中使用，不写入磁盘；Claude 桌面版与 Grok Bot 桌面版的登录缓存使用当前用户的 Windows 加密功能在内存中解密。

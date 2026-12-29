@@ -36,31 +36,49 @@ internal static class DownloadRouteTests
             return (error, File.Exists(saved) && File.ReadAllBytes(saved).AsSpan().SequenceEqual(file) && !File.Exists(saved + ".partial"), reports);
         }
 
-        server.Speeds[GitHub] = 1_500_000;
+        void DelayMirrors(int ms) { foreach (var host in GitHubMirrors.Hosts) server.Late[host] = ms; }
+        server.Speeds[GitHub] = 1_500_000; DelayMirrors(500);
         var (error, intact, reports) = await Download();
-        check("a fast enough GitHub is used alone: no mirror is contacted", error is null && intact && server.Hosts.All(host => host == GitHub) && server.Tests.Count == 0);
+        check("all routes start together and the winning GitHub response is reused", error is null && intact
+            && server.Hosts.Order().SequenceEqual(GitHubMirrors.Hosts.Append(GitHub).Order()) && server.Starts.SequenceEqual([(GitHub, 0L)])
+            && server.Cancelled == 4 && server.Open == 0);
         check("the transfer is reported with its speed and route", reports.Any(r => r.Speed is > 700_000 and < 3_000_000 && r.Route == GitHubMirrors.GitHub && r.Size == file.Length && r.Received > 0));
 
         server.Reset(); server.Speeds[GitHub] = 100_000; server.Speeds[V4] = 120_000; server.Speeds[Cdn] = 700_000; server.Speeds[V6] = 400_000; server.Speeds[Axisnow] = 3_000_000;
+        DelayMirrors(240);
         (error, intact, reports) = await Download();
         check("a slow GitHub is left for the fastest route, which goes on from the bytes received", error is null && intact
             && server.Starts.Select(s => s.Host).SequenceEqual([GitHub, Axisnow]) && server.Starts[1].From > 0 && server.Starts[1].From < file.Length);
-        check("the other routes are tested one after another while the download goes on", server.Tests.SequenceEqual([V4, Cdn, V6, Axisnow]) && server.MostTests == 1
+        check("the other routes are tested together while the download goes on", server.Tests.Order().SequenceEqual(GitHubMirrors.Hosts.Order()) && server.MostTests > 1
             && reports.Any(r => r.Testing) && reports.Any(r => r.Route == Axisnow));
 
         server.Reset(); foreach (var host in GitHubMirrors.Hosts.Append(GitHub)) server.Speeds[host] = 200_000;
         (error, intact, _) = await Download();
         check("a slow route is kept when no other is clearly faster, and the search is not repeated at once", error is null && intact && server.Starts.Count == 1 && server.Tests.Count == 4);
 
-        server.Reset(); server.Silent.Add(GitHub); server.Silent.Add(V4);
+        server.Reset(); server.Silent.Add(GitHub); server.Silent.Add(V4); server.Speeds[V6] = server.Speeds[Axisnow] = 10_000;
+        server.Speeds[Cdn] = 1_500_000;
         (error, intact, _) = await Download();
-        check("a GitHub that never answers is left for the first route that works", error is null && intact && server.Starts.SequenceEqual([(Cdn, 0L)]) && server.Tests.SequenceEqual([V4, Cdn]));
+        check("a mirror wins without waiting for silent hosts or keeping the slow responses", error is null && intact
+            && server.Starts.SequenceEqual([(Cdn, 0L)]) && server.Hosts.Count == 5 && server.Cancelled == 2 && server.Open == 0);
+        check("only the verified package and its pending manifest remain", Directory.GetFiles(Path.Combine(root, "routes-" + runs))
+            .Select(Path.GetFileName).Order().SequenceEqual(new[] { manifest.File, "pending.json" }.Order()));
 
-        // GitHub answers while the mirrors are being tested, and is faster than they are.
-        server.Reset(); server.Late[GitHub] = 380; server.Speeds[GitHub] = 1_000_000;
-        foreach (var host in GitHubMirrors.Hosts) { server.Late[host] = 100; server.Speeds[host] = 300_000; }
+        server.Reset(); server.Speeds[GitHub] = 10_000; server.WrongSize.Add(V4); server.Late[Cdn] = 40;
+        server.Silent.Add(V6); server.Failing.Add(Axisnow);
         (error, intact, _) = await Download();
-        check("a GitHub that begins to send during the tests is measured before it is left", error is null && intact && server.Starts.SequenceEqual([(GitHub, 0L)]));
+        check("early headers or a wrong length cannot win", error is null && intact && server.Starts.SequenceEqual([(Cdn, 0L)]) && server.Open == 0);
+
+        server.Reset(); foreach (var host in GitHubMirrors.Hosts.Append(GitHub)) server.Speeds[host] = 1_000;
+        using var early = new CancellationTokenSource();
+        server.AllOpened = () => early.Cancel();
+        (error, _, _) = await Download(cancellation: early.Token);
+        check("cancelling during selection closes every stream and leaves no files", error is OperationCanceledException && server.Open == 0
+            && server.Hosts.Count == 5 && !Directory.EnumerateFileSystemEntries(Path.Combine(root, "routes-" + runs)).Any());
+
+        server.Reset(); DelayMirrors(100); server.Late[GitHub] = 100;
+        (error, intact, _) = await Download(during: (run, transfer) => { if (transfer.Testing) run.Choose(V6); });
+        check("a manual choice during selection takes over immediately", error is null && intact && server.Starts.SequenceEqual([(V6, 0L)]) && server.Open == 0);
 
         server.Reset(); server.Speeds[Cdn] = 300_000;
         (error, intact, _) = await Download(Cdn);
@@ -72,7 +90,7 @@ internal static class DownloadRouteTests
         check("a chosen route that fails ends the download without using another", error is HttpRequestException && !intact && server.Hosts.All(host => host == V6)
             && reports.All(r => r.Route == V6));
 
-        server.Reset(); server.Speeds[GitHub] = 600_000;
+        server.Reset(); server.Speeds[GitHub] = 600_000; DelayMirrors(150);
         (error, intact, _) = await Download(during: (run, transfer) => { if (transfer.Received > 50_000) run.Choose(V4); });
         check("choosing another route moves the running download, which keeps what it has", error is null && intact
             && server.Starts.Select(s => s.Host).SequenceEqual([GitHub, V4]) && server.Starts[1].From > 50_000);
@@ -97,7 +115,7 @@ internal static class DownloadRouteTests
         check("a route that went on from another's damaged bytes is tried again from the beginning",
             error is null && intact && server.Starts.SequenceEqual([(GitHub, 0L), (GitHub, 20_000L), (V4, 20_000L), (V4, 0L)]));
 
-        server.Reset(); server.Speeds[GitHub] = 600_000; server.Speeds[V4] = 600_000; server.Corrupt.Add(V4); int moves = 0;
+        server.Reset(); server.Speeds[GitHub] = 600_000; DelayMirrors(150); server.Speeds[V4] = 600_000; server.Corrupt.Add(V4); int moves = 0;
         (error, intact, _) = await Download(during: (run, transfer) =>
         {
             if (moves == 0 && transfer.Received > 50_000) { moves = 1; run.Choose(V4); }
@@ -117,7 +135,7 @@ internal static class DownloadRouteTests
         (error, _, _) = await Download();
         check("a folder that cannot be made is a failure to save, not of a route", error is UpdateWriteException && server.Starts.Count == 1);
 
-        server.Reset(); server.Speeds[GitHub] = 600_000;
+        server.Reset(); server.Speeds[GitHub] = 600_000; DelayMirrors(150);
         using var cancel = new CancellationTokenSource();
         (error, intact, _) = await Download(during: (_, transfer) => { if (transfer.Received > 0) cancel.Cancel(); }, cancellation: cancel.Token);
         check("a cancelled download stops without trying another route", error is OperationCanceledException && !intact && server.Starts.Count == 1);
@@ -138,7 +156,10 @@ internal static class DownloadRouteTests
         var routes = updates.Routes!;
         check("routes are named and mirror addresses hold the full GitHub address", routes.All.Count == 5 && routes.All[1].Name == "gh-proxy v4"
             && routes.All[1].Address(Direct).AbsoluteUri == "https://v4.gh-proxy.org/" + Direct.AbsoluteUri && updates.Route is null);
-        await updates.MeasureRoutesAsync(false);
+        var measuring = updates.MeasureRoutesAsync(false);
+        bool together = routes.IsTesting(GitHubMirrors.GitHub) && routes.IsTesting(V4);
+        await measuring;
+        check("the menu tests routes in parallel and releases their responses", together && server.MostTests > 1 && server.Open == 0 && routes.All.All(r => !routes.IsTesting(r.Id)));
         double Speed(string id) => routes.SpeedOf(id)?.BytesPerSecond ?? -1;
         check("tests tell a fast route from a slow one, and a failing or wrong file from both",
             Speed(GitHubMirrors.GitHub) is > 100_000 and < 800_000 && Speed(V4) > Speed(GitHubMirrors.GitHub) * 1.5
@@ -155,7 +176,7 @@ internal static class DownloadRouteTests
         check("the chosen route is remembered, and its failure names it", reopened.Route?.Id == V6 && reopened.Stage == AppUpdateStage.Available
             && reopened.Error!.Contains("gh-proxy v6") && reopened.Transfer is null);
         reopened.Route = null; await reopened.DownloadAsync();
-        check("choosing automatically again downloads by GitHub", reopened.Stage == AppUpdateStage.Ready && reopened.Error is null);
+        check("choosing automatically again downloads by an available route", reopened.Stage == AppUpdateStage.Ready && reopened.Error is null);
         reopened.FinishSaving();
         var file = Path.Combine(data, "update-state.json");
         File.WriteAllText(file, File.ReadAllText(file).Replace("\"Route\":\"\"", "\"Route\":\"gone.example\""));
@@ -199,7 +220,9 @@ internal static class DownloadRouteTests
         public HashSet<string> WrongSize { get; } = [];
         public HashSet<string> Corrupt { get; } = [];
         public Dictionary<string, Queue<int>> Cuts { get; } = [];
-        // Every request for the file by host; the downloads among them with the byte each starts from; the tests; the most tests at once.
+        // Starts counts transfers that read beyond the prefix, and all range resumes.
+        public int Open, Cancelled;
+        public Action? AllOpened;
         public List<string> Hosts { get; } = [];
         public List<(string Host, long From)> Starts { get; } = [];
         public List<string> Tests { get; } = [];
@@ -209,7 +232,7 @@ internal static class DownloadRouteTests
         public void Reset()
         {
             Speeds.Clear(); Failing.Clear(); Silent.Clear(); Late.Clear(); WrongSize.Clear(); Corrupt.Clear(); Cuts.Clear();
-            lock (Hosts) { Hosts.Clear(); Starts.Clear(); Tests.Clear(); MostTests = 0; }
+            lock (Hosts) { Hosts.Clear(); Starts.Clear(); Tests.Clear(); MostTests = Cancelled = 0; AllOpened = null; }
         }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -218,22 +241,28 @@ internal static class DownloadRouteTests
             if (uri.AbsolutePath.EndsWith("/update.json")) return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Manifest) };
             var host = uri.Host; var range = request.Headers.Range?.Ranges.SingleOrDefault(); bool test = range?.To is not null;
             lock (Hosts) { Hosts.Add(host); if (test) Tests.Add(host); }
-            if (Silent.Contains(host)) await Task.Delay(Timeout.Infinite, cancellationToken);
-            if (Late.TryGetValue(host, out var wait)) await Task.Delay(wait, cancellationToken);
+            try
+            {
+                if (Silent.Contains(host)) await Task.Delay(Timeout.Infinite, cancellationToken);
+                if (Late.TryGetValue(host, out var wait)) await Task.Delay(wait, cancellationToken);
+            }
+            catch (OperationCanceledException) { Interlocked.Increment(ref Cancelled); throw; }
             if (Failing.Contains(host)) throw new HttpRequestException("unreachable");
             if (host != GitHub && uri.PathAndQuery.TrimStart('/') != Direct.AbsoluteUri) return new HttpResponseMessage(HttpStatusCode.NotFound);
             long from = range?.From ?? 0, end = Math.Min(range?.To ?? long.MaxValue, file.Length - 1);
             int? limit = null;
             if (!test)
             {
-                lock (Hosts) Starts.Add((host, from));
+                if (from > 0) lock (Hosts) Starts.Add((host, from));
                 if (Cuts.TryGetValue(host, out var cuts) && cuts.TryDequeue(out var cut)) limit = cut;
             }
             byte[] body = Corrupt.Contains(host) ? [.. file.Select(b => (byte)(b ^ 0xFF))] : file;
             if (test) lock (Hosts) MostTests = Math.Max(MostTests, ++_testing);
+            if (Interlocked.Increment(ref Open) == 5) AllOpened?.Invoke();
             var content = new StreamContent(new PacedStream(body[(int)from..(int)(end + 1)], limit, Speeds.TryGetValue(host, out var speed) ? speed : null,
-                () => { if (test) lock (Hosts) _testing--; }));
-            content.Headers.ContentLength = end + 1 - from;
+                () => { if (!test && from == 0) lock (Hosts) Starts.Add((host, from)); },
+                () => { Interlocked.Decrement(ref Open); if (test) lock (Hosts) _testing--; }));
+            content.Headers.ContentLength = end + 1 - from + (range is null && WrongSize.Contains(host) ? 1 : 0);
             if (range is null) return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
             content.Headers.ContentRange = new ContentRangeHeaderValue(from, end, WrongSize.Contains(host) ? file.Length + 1 : file.Length);
             return new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = content };
@@ -241,13 +270,14 @@ internal static class DownloadRouteTests
     }
 
     // Sends its bytes at a speed, and breaks off after a limit.
-    private sealed class PacedStream(byte[] data, int? limit, int? speed, Action closed) : Stream
+    private sealed class PacedStream(byte[] data, int? limit, int? speed, Action continued, Action closed) : Stream
     {
         private readonly Stopwatch _clock = Stopwatch.StartNew();
         private int _at;
-        private bool _closed;
+        private bool _closed, _continued;
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
+            if (!_continued && _at >= 16 * 1024) { _continued = true; continued(); }
             if (_at == data.Length) return 0;
             if (limit is { } most && _at >= most) throw new IOException("The connection was reset.");
             int n = Math.Min(buffer.Length, (limit ?? data.Length) - _at);

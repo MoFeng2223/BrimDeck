@@ -213,19 +213,20 @@ public sealed class InstallerUpdateBackend : IAppUpdateBackend
     private static readonly TimeSpan StallTimeout = TimeSpan.FromSeconds(30);
     public DownloadRoutes? Routes => _routes;
 
-    // Tests the routes that have no recent measurement, one after another, except the one a running download uses.
+    // Test the routes together, except the one a running download uses.
     public async Task MeasureRoutesAsync(AppRelease release, string? except, CancellationToken cancellation)
     {
         if (_routes is null || _available is not { } manifest || manifest.Version != release.Version || manifest.Package(Mode) is not { } package) return;
-        foreach (var route in _routes.All)
-            if (route.Id != except) await _routes.MeasureAsync(route, _package(manifest, package), package.Size, KeepSpeeds, cancellation).ConfigureAwait(false);
+        var direct = _package(manifest, package);
+        await Task.WhenAll(_routes.All.Where(route => route.Id != except)
+            .Select(route => _routes.MeasureAsync(route, direct, package.Size, KeepSpeeds, cancellation))).ConfigureAwait(false);
     }
     private static readonly TimeSpan KeepSpeeds = TimeSpan.FromMinutes(10);
 
     public Task DownloadAsync(AppRelease release, Action<int> progress, CancellationToken cancellation) =>
         DownloadAsync(release, new UpdateDownload("", progress), cancellation);
 
-    // The package is asked for by one route at a time (RouteSteering) until it is complete and intact. The next route goes on from
+    // Only the selected route writes to the file. The next route goes on from
     // the bytes the last one delivered, since the SHA-256 covers the whole file; after a wrong size or checksum it starts again
     // from 0. A file that cannot be written (a full disk) ends the download at once: another route would not help.
     public async Task DownloadAsync(AppRelease release, UpdateDownload run, CancellationToken cancellation)
@@ -244,7 +245,10 @@ public sealed class InstallerUpdateBackend : IAppUpdateBackend
         try
         {
             await using var download = new PackageDownload(partial, package, run.Progress);
-            var steering = new RouteSteering(_routes, run, _package(manifest, package), package.Size, () => download.Total);
+            var direct = _package(manifest, package);
+            download.Start = await FirstAsync(run, direct, package.Size, cancellation).ConfigureAwait(false);
+            cancellation.ThrowIfCancellationRequested();
+            var steering = new RouteSteering(_routes, run, direct, package.Size, () => download.Total, download.Start?.Route);
             using var watching = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
             var watch = steering.WatchAsync(watching.Token);
             try { await DownloadByRoutesAsync(steering, download, cancellation).ConfigureAwait(false); }
@@ -300,6 +304,63 @@ public sealed class InstallerUpdateBackend : IAppUpdateBackend
             if (asset.GetProperty("name").GetString() == file && asset.GetProperty("digest").GetString() is { } digest && digest.StartsWith(prefix, StringComparison.Ordinal))
                 return new(file, asset.GetProperty("size").GetInt64(), digest[prefix.Length..]);
         return null;
+    }
+
+    private sealed record PackageStart(DownloadRoute Route, Uri Address, HttpResponseMessage Response, byte[] Prefix) : IDisposable
+    {
+        public void Dispose() => Response.Dispose();
+    }
+
+    // Race the actual requests so the first route to deliver 16 KiB can keep its connection. Until then each
+    // response has only a small buffer in memory. A manual choice interrupts the race.
+    private async Task<PackageStart?> FirstAsync(UpdateDownload run, Uri direct, long size, CancellationToken cancellation)
+    {
+        if (_routes is not { All.Count: > 1 } routes || routes.Find(run.Route) is not null) return null;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        stop.CancelAfter(routes.Timing.TestWait);
+        void Chosen() => stop.Cancel();
+        run.Chosen += Chosen;
+        PackageStart? first = null;
+        Task<PackageStart?>[] requests = [];
+        try
+        {
+            if (routes.Find(run.Route) is not null) return null;
+            run.Report?.Invoke(new(0, size, null, "", true, false));
+            requests = routes.All.Select(route => StartAsync(route, direct, size, stop.Token)).ToArray();
+            await foreach (var done in Task.WhenEach(requests).ConfigureAwait(false))
+                if (await done.ConfigureAwait(false) is { } start) { first = start; break; }
+            // If none answered, keep the usual retry and failure handling.
+            return first;
+        }
+        finally
+        {
+            run.Chosen -= Chosen;
+            stop.Cancel();
+            foreach (var request in requests)
+            {
+                var start = await request.ConfigureAwait(false);
+                if (start != first) start?.Dispose();
+            }
+        }
+    }
+
+    private async Task<PackageStart?> StartAsync(DownloadRoute route, Uri direct, long size, CancellationToken cancellation)
+    {
+        HttpResponseMessage? response = null;
+        try
+        {
+            var address = route.Address(direct);
+            response = await _http.GetAsync(address, HttpCompletionOption.ResponseHeadersRead, cancellation).ConfigureAwait(false);
+            var end = ResponseEnd(response, 0, size);
+            var source = await response.Content.ReadAsStreamAsync(cancellation).ConfigureAwait(false);
+            var prefix = new byte[Math.Min(16 * 1024, end)];
+            await source.ReadExactlyAsync(prefix, cancellation).ConfigureAwait(false);
+            var start = new PackageStart(route, address, response, prefix);
+            response = null; // The caller owns the open response.
+            return start;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or OperationCanceledException) { return null; }
+        finally { response?.Dispose(); }
     }
 
     private async Task DownloadByRoutesAsync(RouteSteering steering, PackageDownload download, CancellationToken cancellation)
@@ -366,30 +427,41 @@ public sealed class InstallerUpdateBackend : IAppUpdateBackend
     // asked for next; it must start at the bytes already received and stay within the package, whose length it gives or leaves
     // unknown ("*"). A server that ignores the range sends the whole file, and the bytes received are dropped for it. A request
     // that returns has delivered at least one byte.
-    private async Task ReceiveAsync(Uri uri, PackageDownload download, RouteSteering steering, byte[] buffer, CancellationToken cancellation)
+    private static long ResponseEnd(HttpResponseMessage response, long offset, long size)
     {
-        long size = download.Package.Size;
-        download.Trim();
-        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-        if (download.Total > 0) request.Headers.Range = new RangeHeaderValue(download.Total, null);
-        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode) throw new PackageRequestException(response.StatusCode, RetryAfter(response.Headers.RetryAfter));
-        steering.Answered();
         var headers = response.Content.Headers;
         long end;
         if (response.StatusCode == HttpStatusCode.PartialContent)
         {
-            if (headers.ContentRange is not { Unit: "bytes", From: { } from, To: { } to } range || from != download.Total || to < from || to >= size ||
+            if (headers.ContentRange is not { Unit: "bytes", From: { } from, To: { } to } range || from != offset || to < from || to >= size ||
                 range.Length is { } whole && whole != size)
                 throw new InvalidDataException("Package size mismatch.");
             end = to + 1;
         }
         else
         {
-            if (download.Total > 0) download.Restart();
+            offset = 0;
             end = size;
         }
-        if (headers.ContentLength is { } length && length != end - download.Total) throw new InvalidDataException("Package size mismatch.");
+        if (headers.ContentLength is { } length && length != end - offset) throw new InvalidDataException("Package size mismatch.");
+        return end;
+    }
+
+    private async Task ReceiveAsync(Uri uri, PackageDownload download, RouteSteering steering, byte[] buffer, CancellationToken cancellation)
+    {
+        download.Trim();
+        // Use the open response exactly once, unless a manual choice has already changed the route.
+        var first = download.Start;
+        download.Start = null;
+        if (first is not null && first.Address != uri) { first.Dispose(); first = null; }
+        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+        if (download.Total > 0) request.Headers.Range = new RangeHeaderValue(download.Total, null);
+        using var response = first?.Response ?? await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation).ConfigureAwait(false);
+        var end = ResponseEnd(response, download.Total, download.Package.Size);
+        steering.Answered();
+        if (response.StatusCode != HttpStatusCode.PartialContent && download.Total > 0) download.Restart();
+        if (first is not null) await download.AppendAsync(uri, first.Prefix, cancellation).ConfigureAwait(false);
         await using var source = await response.Content.ReadAsStreamAsync(cancellation).ConfigureAwait(false);
         // The client timeout ends with the response headers; a body that stops arriving fails after 30 seconds without data.
         using var stall = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
@@ -439,6 +511,7 @@ public sealed class InstallerUpdateBackend : IAppUpdateBackend
         }
 
         public UpdatePackage Package { get; }
+        public PackageStart? Start { get; set; }
         public long Total { get; private set; }
         private readonly HashSet<Uri> _sources = [];
         public bool SentOnlyBy(Uri source) => _sources.All(sent => sent == source);
@@ -471,6 +544,7 @@ public sealed class InstallerUpdateBackend : IAppUpdateBackend
 
         public async ValueTask DisposeAsync()
         {
+            Start?.Dispose();
             _hash.Dispose();
             try { await _file.DisposeAsync().ConfigureAwait(false); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new UpdateWriteException(ex); }

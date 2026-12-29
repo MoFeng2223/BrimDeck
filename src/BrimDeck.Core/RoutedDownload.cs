@@ -47,7 +47,7 @@ public sealed class SpeedMeter(TimeSpan keep)
     public TimeSpan Measured => _samples.Count < 2 ? TimeSpan.Zero : _samples[^1].At - _samples[0].At;
 }
 
-// Which route a download uses, and its reports. Automatically: GitHub first, at once; while it stays slow the others are tested
+// Which route a download uses, and its reports. After the initial choice, while it stays slow the others are tested
 // beside the running download, which moves only to one clearly faster; a route that fails is left for the fastest one known.
 // A route the person chose is kept until they choose another one or it fails.
 internal sealed class RouteSteering
@@ -70,11 +70,11 @@ internal sealed class RouteSteering
     private int _looks;
     private bool _testing;
 
-    public RouteSteering(DownloadRoutes? routes, UpdateDownload run, Uri direct, long size, Func<long> received)
+    public RouteSteering(DownloadRoutes? routes, UpdateDownload run, Uri direct, long size, Func<long> received, DownloadRoute? first)
     {
         _routes = routes; _timing = routes?.Timing ?? new(); _run = run; _direct = direct; _size = size; _received = received;
         _meter = new(_timing.SlowFor > _timing.SpeedOver ? _timing.SlowFor : _timing.SpeedOver);
-        _current = routes?.Find(run.Route) ?? routes?.All[0] ?? new("", "", uri => uri);
+        _current = routes?.Find(run.Route) ?? first ?? routes?.All[0] ?? new("", "", uri => uri);
     }
 
     private bool Automatic => _routes is not null && _routes.Find(_run.Route) is null;
@@ -168,21 +168,28 @@ internal sealed class RouteSteering
     private async Task LookAsync(CancellationToken cancellation)
     {
         DownloadRoute from; double before; List<DownloadRoute> others;
+        CancellationToken active;
         lock (_gate)
         {
             from = _current; before = _meter.Over(_timing.SlowFor) ?? 0; _testing = true;
+            active = _attempt?.Token ?? default;
             others = [.. _routes!.All.Where(route => route != from && !_failed.Contains(route.Id))];
         }
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellation, active);
         bool Settled() { lock (_gate) return !Automatic || _current != from || _next is not null; }
         Report();
         CancellationTokenSource? attempt = null;
+        async Task<(DownloadRoute Route, double? Speed)> Test(DownloadRoute route) =>
+            (route, await _routes!.MeasureAsync(route, _direct, _size, _timing.LookAgainAfter, stop.Token).ConfigureAwait(false));
+        var tests = others.Select(Test).ToArray();
         try
         {
             DownloadRoute? best = null; double top = 0;
-            foreach (var route in others)
+            await foreach (var done in Task.WhenEach(tests).ConfigureAwait(false))
             {
                 if (Settled()) return;
-                if (await _routes.MeasureAsync(route, _direct, _size, _timing.LookAgainAfter, cancellation).ConfigureAwait(false) is { } speed && speed > top) { best = route; top = speed; }
+                var (route, measured) = await done.ConfigureAwait(false);
+                if (measured is { } speed && speed > top) { best = route; top = speed; }
                 // Nothing comes by the current route: the first one that works will do.
                 if (best is not null && _received() == _attemptFrom) break;
             }
@@ -200,6 +207,9 @@ internal sealed class RouteSteering
         catch (OperationCanceledException) { }
         finally
         {
+            stop.Cancel();
+            try { await Task.WhenAll(tests).ConfigureAwait(false); }
+            catch (OperationCanceledException) { }
             lock (_gate) { _testing = false; _lookAt = _clock.Elapsed + _timing.LookAgainAfter; }
             if (attempt is not null) _ = attempt.CancelAsync();
         }

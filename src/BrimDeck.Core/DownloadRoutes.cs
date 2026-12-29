@@ -46,18 +46,15 @@ public sealed record RouteTiming
 // A route's last measurement; no speed means that it could not be reached or offered another file.
 public sealed record RouteSpeed(double? BytesPerSecond, DateTimeOffset At);
 
-// The routes a file can be downloaded by and how fast each was when last tested. One route is tested at a time: tested together
-// they share the connection, and each looks slower than it is.
+// The menu and the running download can measure different routes together. Only one test per route runs at a time.
 public sealed class DownloadRoutes(HttpClient http, IReadOnlyList<DownloadRoute> routes, RouteTiming? timing = null)
 {
     private readonly ConcurrentDictionary<string, RouteSpeed> _speeds = new();
-    private readonly SemaphoreSlim _one = new(1);
-    private volatile string? _testing;
+    private readonly Dictionary<string, SemaphoreSlim> _tests = routes.ToDictionary(route => route.Id, _ => new SemaphoreSlim(1, 1));
 
     public IReadOnlyList<DownloadRoute> All => routes;
     public RouteTiming Timing { get; } = timing ?? new();
-    // The route being tested. Changed is raised, from any thread, when a test begins or ends.
-    public string? Testing => _testing;
+    public bool IsTesting(string id) => _tests[id].CurrentCount == 0;
     public event Action? Changed;
 
     public DownloadRoute? Find(string? id) => routes.FirstOrDefault(route => route.Id == id);
@@ -68,16 +65,17 @@ public sealed class DownloadRoutes(HttpClient http, IReadOnlyList<DownloadRoute>
     // route that could not be used is asked again each time.
     public async Task<double?> MeasureAsync(DownloadRoute route, Uri direct, long size, TimeSpan fresh, CancellationToken cancellation)
     {
-        await _one.WaitAsync(cancellation).ConfigureAwait(false);
+        var test = _tests[route.Id];
+        await test.WaitAsync(cancellation).ConfigureAwait(false);
         try
         {
             if (SpeedOf(route.Id) is { BytesPerSecond: { } known } last && DateTimeOffset.UtcNow - last.At < fresh) return known;
-            _testing = route.Id; Changed?.Invoke();
+            Changed?.Invoke();
             var speed = await TestAsync(route.Address(direct), size, cancellation).ConfigureAwait(false);
             _speeds[route.Id] = new(speed, DateTimeOffset.UtcNow);
             return speed;
         }
-        finally { _testing = null; _one.Release(); Changed?.Invoke(); }
+        finally { test.Release(); Changed?.Invoke(); }
     }
 
     // Counted from the first bytes on: the time a route takes to answer says little about how fast a large file arrives.

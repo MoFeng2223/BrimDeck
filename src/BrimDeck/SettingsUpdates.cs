@@ -212,8 +212,8 @@ public sealed partial class SettingsWindow
     }
 
     private static string RouteTitle => Loc.T("下载线路", "Download route");
-    private static string RouteHelp => Loc.T("自动选择：先从 GitHub 下载，较慢时改用更快的线路。\n下载过程中可以更换线路，已下载的部分会保留。",
-        "Automatic: downloads from GitHub first, and uses a faster route when GitHub is slow.\nYou can change the route during the download; what has been downloaded is kept.");
+    private static string RouteHelp => Loc.T("自动选择会同时请求 GitHub 和各镜像，使用最先传回首段数据的线路。\n下载过程中可以更换线路，已下载的部分会保留。",
+        "Automatic tries GitHub and all mirrors at once and keeps the first to deliver the initial data.\nYou can change routes during the download and keep your progress.");
     private static string RouteAutomatic => Loc.T("自动选择", "Automatic");
     // The download route: chosen automatically, GitHub or one of its mirrors. There only while there is something to download by it.
     private RowSpec RouteRow() => new RowSpec("route", RouteTitle)
@@ -310,7 +310,7 @@ public sealed partial class SettingsWindow
             {
                 // The route in use shows the speed of the download itself.
                 var measured = routes.SpeedOf(route.Id);
-                bool testing = routes.Testing == route.Id;
+                bool testing = routes.IsTesting(route.Id) || updates.Transfer is { Testing: true, Route: "" };
                 double? speed = updates.Transfer is { } transfer && transfer.Route == route.Id ? transfer.Speed : measured?.BytesPerSecond;
                 bool unreachable = !testing && speed is null && measured is { BytesPerSecond: null };
                 text.Text = testing ? Loc.T("正在测速…", "Testing…") : unreachable ? Loc.T("无法连接", "Can’t connect") : speed is { } known ? TransferText.Speed(known) : "";

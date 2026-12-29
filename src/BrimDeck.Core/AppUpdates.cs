@@ -170,6 +170,8 @@ public sealed class AppUpdates
     public async Task MeasureRoutesAsync(bool again)
     {
         if (Release is not { } release || Routes is not { } routes) return;
+        // The initial package requests already cover every route.
+        if (Transfer is { Testing: true, Route: "" }) return;
         StopMeasuring();
         if (again) routes.Forget();
         using var measuring = new CancellationTokenSource();
@@ -312,6 +314,7 @@ public sealed class AppUpdates
     public async Task DownloadAsync(CancellationToken cancellation = default)
     {
         if (IsBusy || Release is null || !CanInstall || Stage == AppUpdateStage.Ready) return;
+        StopMeasuring();
         var release = Release;
         using var download = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         _download = download; Stage = AppUpdateStage.Downloading; Progress = 0; Transfer = null; Error = null; Notify();
