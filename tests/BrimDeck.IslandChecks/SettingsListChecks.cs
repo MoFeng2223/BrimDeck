@@ -43,12 +43,12 @@ internal static partial class SettingsSwitchChecks
         var folder = System.IO.Directory.CreateTempSubdirectory("brim-lists-").FullName;
         using var shelf = new ShelfService(folder, Dispatcher.CurrentDispatcher);
         Set(app, "Shelf", shelf);
-        // The search asks every row whether it is shown and what it lists, the sync rows and the shelf's categories among them.
-        using (var sync = new ClipboardSyncService(app, folder)) { Set(app, "ClipboardSync", sync); CheckSearchPress(window); CheckSearch(app, window); CheckSearchCoverage(app, window); }
-        Set(app, "ClipboardSync", RuntimeHelpers.GetUninitializedObject(typeof(App).GetProperty("ClipboardSync", Fields | BindingFlags.Public)!.PropertyType));
         // One panel that was never made, asked only for its settings.
         var deck = RuntimeHelpers.GetUninitializedObject(typeof(MainWindow)); typeof(MainWindow).GetField("_app", Fields)!.SetValue(deck, app); Set(app, "Deck", deck);
         typeof(App).GetField("_otherDecks", Fields)!.SetValue(app, new Dictionary<string, MainWindow>());
+        // The search asks every row whether it is shown and what it lists, the sync rows and the shelf's categories among them.
+        using (var sync = new ClipboardSyncService(app, folder)) { Set(app, "ClipboardSync", sync); CheckSearchPress(window); CheckSearch(app, window); CheckSearchCoverage(app, window); }
+        Set(app, "ClipboardSync", RuntimeHelpers.GetUninitializedObject(typeof(App).GetProperty("ClipboardSync", Fields | BindingFlags.Public)!.PropertyType));
         app.Settings.Apps = [.. Enumerable.Range(0, 300).Select(at => new AppEntry { Site = $"https://{at}.example" })]; foreach (var column in app.Settings.UsageColumns) column.Enabled = false;
         app.Settings.ProfileRules = [.. Enumerable.Range(0, Profiles.MaximumRules).Select(at => new ProfileRule { Name = "rule" + at })];
         app.Settings.FullscreenRules = [.. Enumerable.Range(0, AppPresets.MaximumFullscreenExceptions).Select(at => new FullscreenRule("screen" + at, ""))];
@@ -131,8 +131,10 @@ internal static partial class SettingsSwitchChecks
         // A hundred sources whose banners are not known yet are read once each.
         foreach (var part in new[] { "_quiet", "_windows" }) { var field = typeof(NoticeCenter).GetField(part, Fields)!; field.SetValue(app.Notices, RuntimeHelpers.GetUninitializedObject(field.FieldType)); }
         window.Go(new(SettingsPage.General)); Pump(100); banners.Reads.Clear();
-        window.Go(new(SettingsPage.Notices)); Until(() => Texts("Test ") == 100, 8000); Pump(300);
-        var read = banners.Reads.Where(one => one.Key.StartsWith("Test.App", StringComparison.Ordinal)).ToList();
+        window.Go(new(SettingsPage.Notices)); Until(() => Texts("Test ") == 100, 8000);
+        // One reading at a time: this page's waits for one still under way. The pause after it is for a second one, which must not come.
+        List<KeyValuePair<string, int>> Read() => [.. banners.Reads.Where(one => one.Key.StartsWith("Test.App", StringComparison.Ordinal))];
+        Until(() => Read().Count == 100, 8000); Pump(300); var read = Read();
         Check(read.Count == 100 && read.All(one => one.Value == 1), $"{read.Count} sources were read {read.Sum(one => one.Value)} times.");
 
         (list, _) = Begun(usage, Apps()); window.Close(); Left(list, "The window closed");
