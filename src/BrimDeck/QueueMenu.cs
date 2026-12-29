@@ -28,6 +28,7 @@ internal sealed class QueueMenu : ContextMenu
     public FrameworkElement? HeaderView { get; set; }
     // The playing song's row. The list opens there, with the song before it above.
     public int CurrentRow { get; set; }
+    private bool _placed;
     // Standard brushes drawn as rounded Border backgrounds inside the menu template. A custom FrameworkElement here did
     // not receive a usable arrange size from the template's ContentPresenter, so the theme showed alone.
     public Brush? BackdropBrush { get; private set; }
@@ -59,13 +60,15 @@ internal sealed class QueueMenu : ContextMenu
         UpdateLayout();
         // The song before it stays above only where two whole rows fit (a panel at its lowest shows little more than one).
         if (_scroll is not null) _scroll.ScrollToVerticalOffset(Math.Max(0, _scroll.ViewportHeight >= 2 * RowHeight ? CurrentRow - 1 : CurrentRow) * RowHeight);
+        UpdateLayout(); _placed = true;
         // Let the template measure the viewport first; ScrollChanged also brings new rows in as the list moves.
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(LoadVisibleCovers));
     }
     private void OnScrollChanged(object sender, ScrollChangedEventArgs e) => LoadVisibleCovers();
     private void LoadVisibleCovers()
     {
-        if (_scroll is null || _loadCover is null || !IsOpen) return;
+        // Not before the list stands at the playing song: the first layout, at the top, would ask for the first songs' covers.
+        if (_scroll is null || _loadCover is null || !IsOpen || !_placed) return;
         int first = Math.Max(0, (int)Math.Floor(_scroll.VerticalOffset / RowHeight));
         int count = Math.Max(1, (int)Math.Ceiling(_scroll.ViewportHeight / RowHeight)) + 4;
         for (int i = 0; i < _slots.Count; i++)

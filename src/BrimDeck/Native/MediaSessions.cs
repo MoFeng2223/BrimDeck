@@ -62,7 +62,12 @@ internal sealed class MediaSessions : IDisposable
     private readonly IMediaPlayerConnection[] _connections;
     private CloudyMediaConnection Cloudy { get; } = new();
     private (int Pid, string AppId) _cloudyOwner;
-    public bool CloudyFullControl { get => Cloudy.Enabled; set => Cloudy.Enabled = value; }
+    public bool CloudyFullControl
+    {
+        get => Cloudy.Enabled;
+        // The queue's covers are looked up only with full control on (docs/zh-CN/privacy.md): those still waiting go with it.
+        set { if (!value && Cloudy.Enabled) StopQueueCovers(); Cloudy.Enabled = value; }
+    }
     public bool CloudyControlsWanted { set => Cloudy.ControlsWanted = value; }
     // Why Cloudy's full control does not work while it is on, for the player's row in the settings. The music page does not
     // show it: Cloudy's song, transport and lyrics go on through its system session, and the message would take the lyrics' place.
@@ -87,6 +92,7 @@ internal sealed class MediaSessions : IDisposable
     }
     private readonly Dictionary<string, QueueCoverEntry> _queueCovers = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _queueCoverGate = new(3, 3);
+    private CancellationTokenSource _queueCoverRequests = new();
     private const int QueueCoverCapacity = 160;
     private static readonly TimeSpan QueueCoverRetry = TimeSpan.FromSeconds(30);
     // Downloaded artwork of recent songs, so switching back to one shows its cover at once.
@@ -109,8 +115,6 @@ internal sealed class MediaSessions : IDisposable
     private string? _selected, _pinned, _pinnedSource, _announcedPin, _announcedCloudyError;
     public IReadOnlyList<MediaTrack> Tracks { get; private set; } = [];
     public MediaTrack? Current { get; private set; }
-    // The current player's queue when it offers one (currently Cloudy); null for players without a queue command.
-    public MediaQueue? Queue => Current?.Queue;
     public BitmapSource? Cover { get; private set; }
     public string? Error { get; private set; }
     public bool CanEnableFullControl => Current?.IsNeteaseLog == true && Netease?.ProcessId is not null;
@@ -651,7 +655,7 @@ internal sealed class MediaSessions : IDisposable
     // used entry; a failed row keeps its music-note placeholder without affecting playback.
     public Task<BitmapSource?> QueueCoverAsync(MediaQueueItem item)
     {
-        if (_disposed || item.Source != "netease" || string.IsNullOrWhiteSpace(item.Id)) return Task.FromResult<BitmapSource?>(null);
+        if (_disposed || !CloudyFullControl || item.Local || item.Source != "netease" || string.IsNullOrWhiteSpace(item.Id)) return Task.FromResult<BitmapSource?>(null);
         var now = DateTimeOffset.UtcNow;
         lock (_queueCovers)
         {
@@ -664,7 +668,7 @@ internal sealed class MediaSessions : IDisposable
                 if (success || now < cached.RetryAt) return cached.Task;
                 _queueCovers.Remove(item.Id);
             }
-            var entry = new QueueCoverEntry(ReadQueueCoverAsync(item.Id), now + QueueCoverRetry, now);
+            var entry = new QueueCoverEntry(ReadQueueCoverAsync(item.Id, _queueCoverRequests.Token), now + QueueCoverRetry, now);
             _queueCovers[item.Id] = entry;
             if (_queueCovers.Count > QueueCoverCapacity)
             {
@@ -676,17 +680,32 @@ internal sealed class MediaSessions : IDisposable
             return entry.Task;
         }
     }
-    private async Task<BitmapSource?> ReadQueueCoverAsync(string id)
+    // Ends the lookups under way and forgets them, so that the list asks again once full control is back on.
+    private void StopQueueCovers()
     {
-        await _queueCoverGate.WaitAsync().ConfigureAwait(false);
+        CancellationTokenSource requests;
+        lock (_queueCovers)
+        {
+            foreach (var id in _queueCovers.Where(pair => !pair.Value.Task.IsCompleted).Select(pair => pair.Key).ToList()) _queueCovers.Remove(id);
+            requests = _queueCoverRequests; _queueCoverRequests = new();
+        }
+        requests.Cancel(); requests.Dispose();
+    }
+    private async Task<BitmapSource?> ReadQueueCoverAsync(string id, CancellationToken token)
+    {
+        try { await _queueCoverGate.WaitAsync(token).ConfigureAwait(false); }
+        catch (OperationCanceledException) { return null; }
         try
         {
-            if (_disposed) return null;
-            var details = await _songDetails.GetAsync(id).ConfigureAwait(false);
+            if (_disposed || token.IsCancellationRequested) return null;
+            // A lookup already sent is shared and runs on by itself; the wait for it ends at once, and with it the place at the gate.
+            var details = await _songDetails.GetAsync(id).WaitAsync(token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
             if (details?.CoverUrl is not { Length: > 0 } address || !Uri.TryCreate(address, UriKind.Absolute, out var uri) ||
                 uri.Scheme is not ("https" or "http")) return null;
             if (Resizable(uri)) uri = new Uri(uri.AbsoluteUri + $"?param={QueueCoverPixels}y{QueueCoverPixels}");
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(8));
             using var response = await _coverHttp.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
             if (response.Content.Headers.ContentLength > 4_000_000) return null;
@@ -1091,7 +1110,7 @@ internal sealed class MediaSessions : IDisposable
         foreach (var session in _sessions.Keys) Unsubscribe(session);
         foreach (var cache in _covers.Values) cache.CoverCancellation?.Cancel();
         _sessions.Clear(); _covers.Clear(); _routes.Clear(); _departed.Clear();
-        lock (_queueCovers) _queueCovers.Clear();
+        StopQueueCovers(); lock (_queueCovers) _queueCovers.Clear();
         foreach (var connection in _connections) { connection.Changed -= Schedule; connection.Dispose(); }
         _coverHttp.Dispose();
         _songDetails.Dispose();

@@ -274,7 +274,7 @@ public partial class MainWindow
         _mediaTrack = track; _mediaTracks = tracks; _mediaQueue = track?.Queue;
         bool queueChanged = !Equals(oldQueue, _mediaQueue);
         bool modeChanged = old is not null && track is not null &&
-            (old.Shuffle != track.Shuffle || old.Repeat != track.Repeat || old.Heartbeat != track.Heartbeat);
+            (old.CanRepeat != track.CanRepeat || old.Shuffle != track.Shuffle || old.Repeat != track.Repeat || old.Heartbeat != track.Heartbeat);
         if (changedSong || queueChanged || modeChanged) HideMusicSkipHint();
         if (queueChanged)
         {
@@ -542,6 +542,7 @@ public partial class MainWindow
         menu.HeaderView = BuildQueueHeader(queue, currentIndex, upcomingCount);
         AutomationProperties.SetName(menu, Loc.T("播放队列", "Play queue"));
         var entries = queue.Items;
+        menu.CurrentRow = Math.Max(0, Array.FindIndex([.. entries], item => item.Current));
         menu.UseCoverLoader(Look, item => _media?.QueueCoverAsync(item) ?? Task.FromResult<BitmapSource?>(null));
         for (int order = 0; order < entries.Count; order++)
         {
@@ -566,7 +567,7 @@ public partial class MainWindow
             var choice = new MenuItem { Style = (Style)FindResource("QueueMenuItem"), Header = row, Tag = item.Current ? "current" : null };
             AutomationProperties.SetName(choice, (item.Current ? Loc.T("正在播放：", "Now playing: ") : "") + caption);
             choice.Click += async (_, _) => await PlayQueueChoice(routeId, item);
-            if (item.Current) menu.CurrentRow = order; else menu.RegisterCover(order, cover, item, 34);
+            if (!item.Current) menu.RegisterCover(order, cover, item, 34);
             menu.Items.Add(choice);
         }
         if (queue.Count > entries.Count)
@@ -1990,7 +1991,8 @@ public partial class MainWindow
     }
     private string? MusicSkipHint(MediaTrack track, MediaCommand command)
     {
-        if (_mediaQueue is not { Items.Count: > 0 } queue) return null;
+        // Without a mode from the player (CanRepeat) the order it plays in is unknown.
+        if (_mediaQueue is not { Items.Count: > 0 } queue || !track.CanRepeat) return null;
         var mode = MusicPlaybackModes.Current(track);
         var preview = MusicQueueNavigation.Preview(queue, mode, command == MediaCommand.Next ? MusicSkipDirection.Next : MusicSkipDirection.Previous);
         string? target = null;

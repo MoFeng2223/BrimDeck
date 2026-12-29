@@ -34,13 +34,12 @@ public partial class MainWindow
         // The Cloudy queue uses wider song rows and the same hover boundary as the other toolbar menus.
         if (menu.Tag is "queue")
         {
-            // Below its button, right edges together as the source menu's, but no nearer than 8 to the panel's left edge. The
-            // list scrolls within the room down to the panel's foot.
-            menu.Width = Math.Clamp(ContentCanvas.Width - 48, 240, 320);
-            var foot = anchor.TranslatePoint(new Point(0, anchor.ActualHeight), ExpandedContent);
+            // Below its button, right edges together as the source menu's; narrower where 320 would come nearer than 8 to the
+            // panel's left edge. The list scrolls within the room down to the panel's foot.
+            var foot = anchor.TranslatePoint(new Point(anchor.ActualWidth, anchor.ActualHeight), ExpandedContent);
+            menu.Width = Math.Clamp(Math.Floor(foot.X - 8), 240, 320);
             menu.MaxHeight = Math.Clamp(ContentCanvas.Height - foot.Y - menu.VerticalOffset - 8, 100, 480);
-            double aligned = anchor.ActualWidth - menu.Width, left = Math.Max(aligned, 8 - foot.X);
-            menu.HorizontalOffset = SystemParameters.MenuDropAlignment ? left - aligned : left;
+            menu.HorizontalOffset = SystemParameters.MenuDropAlignment ? 0 : anchor.ActualWidth - menu.Width;
             return;
         }
         var compact = MusicSizes.For(PanelSize.Compact);
@@ -136,6 +135,8 @@ public partial class MainWindow
         menu.Closed += (_, _) =>
         {
             ContentCanvas.SizeChanged -= resized;
+            // The toolbar's buttons live as long as the window: without this each would keep its last list, with its covers.
+            if (ReferenceEquals(anchor.ContextMenu, menu)) anchor.ContextMenu = null;
             if (!ReferenceEquals(_toolbarMenu, menu)) return;
             _toolbarMenu = null; _toolbarMenuAnchor = null;
             _sourceMenuWatch.Stop(); _sourceMenuPress?.Dispose(); _sourceMenuPress = null; _sourceMenuOutsideAt = null;

@@ -1343,7 +1343,7 @@ public partial class MainWindow : Window
         // The closing ends the wait for the pointer to come back. The collapsed surface laid out again (a new width for its
         // content, a setting) leaves the capsule or the notch of the line its own wait: stopped here, it stayed until the pointer
         // had come and gone once more.
-        if (!expanded) { CloseSourceMenu(); _popupReturnArea = null; if (wasExpanded || !IslandFromLine) _leave.Stop(); _pageSwitchHold.Stop(); _detailPopup?.Close(); }
+        if (!expanded) { CloseSourceMenu(); HideMusicSkipHint(); _popupReturnArea = null; if (wasExpanded || !IslandFromLine) _leave.Stop(); _pageSwitchHold.Stop(); _detailPopup?.Close(); }
         if (wasExpanded && !expanded && PlannerTrace.Watching)
             PlannerTrace.Note($"panel closes: pointer inside {_pointerInside}, active {IsActive}, held {ShelfHolds}, context {_context}, hidden by rules {IsSuppressed}", stack: true);
         if (wasExpanded && !expanded) PanelClosed();

@@ -40,7 +40,7 @@ internal sealed partial class CloudyMediaConnection(string? socketPath = null,
     private DateTimeOffset _controlsAt;
     private TaskCompletionSource _wake = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private string? _wokenFor;
-    private sealed record Reading(int Pid, State State, CloudyControls? Controls, DesktopMediaSnapshot Track, MediaQueue? Queue);
+    private sealed record Reading(int Pid, State State, CloudyControls? Controls, DesktopMediaSnapshot Track);
     private sealed record Track(string Id, string Name, string? Artist, long DurationMs, bool Local, string? Source, string? EpisodeId);
     private sealed record QueueEntry(string? Source, string? Id, string? EpisodeId, string? Name, string? Artist, long DurationMs, bool Local);
     private sealed record UserRef(string Source, string Id);
@@ -62,7 +62,6 @@ internal sealed partial class CloudyMediaConnection(string? socketPath = null,
 
     public event Action? Changed;
     public DesktopMediaSnapshot? Snapshot => _reading?.Track;
-    public MediaQueue? Queue => _reading?.Queue;
     public int? ProcessId => _reading?.Pid;
     // A Cloudy process that runs while its socket cannot be used, so that its system session can still be told as Cloudy's.
     public int? RunningPid => _reading?.Pid ?? (_runningPid > 0 ? _runningPid : null);
@@ -280,7 +279,6 @@ internal sealed partial class CloudyMediaConnection(string? socketPath = null,
         bool liked = wire.LikesViaSocket ? state.Liked : controls?.Liked == true;
         long duration = state.DurationMs > 0 ? state.DurationMs : track.DurationMs;
         var (lyrics, offset) = LyricsFor(wire, state);
-        var queue = QueueFor(wire, state);
         var snapshot = new DesktopMediaSnapshot(track.Name, track.Artist ?? "", "",
             TimeSpan.FromMilliseconds(state.PositionMs), TimeSpan.FromMilliseconds(duration),
             state.Playing ? MediaState.Playing : MediaState.Paused,
@@ -289,8 +287,8 @@ internal sealed partial class CloudyMediaConnection(string? socketPath = null,
             Shuffle: mode == MusicPlaybackMode.Shuffle,
             Repeat: mode switch { MusicPlaybackMode.Track => MediaRepeat.Track, MusicPlaybackMode.List => MediaRepeat.List, _ => MediaRepeat.None },
             CanLike: canLike, Liked: canLike && liked,
-            PositionAt: DateTimeOffset.UtcNow, PlayerLyrics: lyrics, PlayerLyricsOffset: offset, Queue: queue);
-        return new(wire.Pid, state, controls, snapshot, queue);
+            PositionAt: DateTimeOffset.UtcNow, PlayerLyrics: lyrics, PlayerLyricsOffset: offset, Queue: QueueFor(wire, state));
+        return new(wire.Pid, state, controls, snapshot);
     }
 
     // Cloudy publishes the first 100 queue entries with all the identity needed to request one. The action itself may

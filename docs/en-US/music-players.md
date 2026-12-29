@@ -11,7 +11,7 @@ The music page and the collapsed view show the song that is playing and offer pl
 | Soda Music | The track, cover and progress the player shares with Windows media controls; Soda Music's own word-by-word lyrics come first | Play, pause, previous and next, seeking |
 | Bodian Music | Track, cover, progress (worked out from the time played); Bodian Music's own word-by-word lyrics come first<br>With full control: a seek in Bodian Music also moves the progress in BrimDeck | Play, pause, previous and next<br>With full control: also seeking |
 | Other players | The track, cover and progress the player shares with Windows media controls | The play, pause, previous, next and seeking the player supports |
-| Cloudy | Track, progress, lyrics and translations when supported, and artwork from the system media session | Play, pause, skip and seek through SMTC. Full control adds four playback modes and liking or unliking the current track |
+| Cloudy | Track, progress, lyrics and translations when supported, and artwork from the system media session | Play, pause, skip and seek through SMTC. Full control adds four playback modes, liking or unliking the current track, and viewing the play queue and choosing a song from it |
 
 "Other players" are players that use Windows media controls, that is, players that appear in the media card of the Windows volume flyout while they play.
 
@@ -66,6 +66,8 @@ When no player is found and none was added, the page shows the plain message as 
 Turn on **Full control** for Cloudy in **Settings › Music › Players**, or enable it on the music page while Cloudy is playing. Playback, skipping and seeking use Cloudy's Windows media session (SMTC). The panel enables each control when the session offers it.
 
 Full control uses Cloudy's local interface to sync the heart and playback mode when available. Both work even when the lyrics page hides its controls or Cloudy is minimized or in the tray. Changes in Cloudy also appear in the panel. The heart appears when you are signed in and the track supports likes.
+
+When Cloudy supports it, a queue button appears left of the player's name at the top right of the music page. Click it to see the queue (up to the first 100 songs), and click a song to play it. When playing in order or repeating the list, rest the pointer on Previous or Next to see which song comes next.
 
 For commands missing from older versions of Cloudy, BrimDeck uses Windows accessibility controls. If the layout hides a button, widen Cloudy's main window or bring the playback controls back into view.
 
