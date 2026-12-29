@@ -36,6 +36,10 @@ internal sealed record DemoStep(string Caption, DemoIsland Island)
     public DemoAct Act { get; init; }
     // The pointer takes what it holds along: the pointer, the windows and the island move together.
     public bool Drags { get; init; }
+    // When in its step the drag ends, in seconds; later for a long way.
+    public double DragEnds { get; init; } = .85;
+    // How far the drag has come t seconds into the step.
+    public double Dragged(double t) => Soft.InOut.Ease(Math.Clamp((t - .1) / (DragEnds - .1), 0, 1));
     // The files the pointer carries are drawn beside it, with what letting go will do to them.
     public string? Carries { get; init; }
     // The words that appear beside the pointer once it rests on a button.
@@ -68,7 +72,7 @@ internal sealed record DemoStep(string Caption, DemoIsland Island)
 
     public double Length => Waits + (Seconds > 0 ? Seconds : Act switch
     {
-        DemoAct.DoubleClick => 1, DemoAct.Click => .9, DemoAct.Press => .75, DemoAct.WheelUp or DemoAct.WheelDown => 1.3, _ => Drags ? 1.1 : Island.Open ? 1.5 : 1
+        DemoAct.DoubleClick => 1, DemoAct.Click => .9, DemoAct.Press => .75, DemoAct.WheelUp or DemoAct.WheelDown => 1.3, _ => Drags ? DragEnds + .25 : Island.Open ? 1.5 : 1
     });
     // The moment that shows the step best when it stands still: the light at its brightest, everything else arrived.
     public double Still => Island.Light is not null || Island.Liquid ? .42 + Island.EffectsAt : Island.Pulse ? .06 : Length;
@@ -101,13 +105,15 @@ internal enum DemoGrip { None, End, Right, Bottom, Top }
 
 internal sealed record DemoIsland(CompactStyle Style, Rect Box)
 {
-    // The top of the screen, or the bottom.
+    // The edge it is on. On a side edge the notch stands, its content in a column; the panel opens in a demonstration only from the top and the bottom.
     public ScreenEdge Edge { get; init; } = ScreenEdge.Top;
     public DemoFace? Face { get; init; }
     public bool Open { get; init; }
     // It was opened by the shortcut, which is quicker and without the spring (PanelMotion).
     public bool ByKeys { get; init; }
     public double Opacity { get; init; } = 1;
+    // The height the notch is set to, which its content grows with; its face is a picture taken at that height.
+    public double NotchHeight { get; init; } = CollapsedLimits.NotchHeightDefault;
     // The motion of the notice it shows; null while it shows its own content.
     public NoticeShapeMotion? Notice { get; init; }
     // A notice's effects as it arrives at this step.
@@ -129,6 +135,12 @@ internal sealed record DemoIsland(CompactStyle Style, Rect Box)
     // It lies over the taskbar, from the screen's own edge.
     public bool OverTaskbar { get; init; }
 
+    // On a side edge. Length: along the edge; Depth: away from it; Middle: where its middle is along the edge.
+    public bool Across => Edge is ScreenEdge.Left or ScreenEdge.Right;
+    public double Length => Across ? Box.Height : Box.Width;
+    public double Depth => Across ? Box.Width : Box.Height;
+    public double Middle => Across ? Box.Y + Box.Height / 2 : Box.X + Box.Width / 2;
+
     public bool IsLine => Style == CompactStyle.Line && !Open;
     // Whether it hangs from the screen's or the taskbar's edge, where it then has no corners.
     public bool Hangs => Style == CompactStyle.Notch && !Open || Open && (Edge == ScreenEdge.Bottom || Box.Y < 1);
@@ -137,16 +149,18 @@ internal sealed record DemoIsland(CompactStyle Style, Rect Box)
     public double Far => Open ? PanelHeader.PanelRadius : Style == CompactStyle.Notch ? CollapsedLimits.NotchCorner : Box.Height / 2;
 
     // A collapsed island of the usual size where BrimDeck puts one, by its own geometry. width: along the edge, the face's own where
-    // it is not given. top: how far it stands off its edge, where that is not the usual.
-    public static DemoIsland Rest(CompactStyle style, DemoFace? face, ScreenEdge edge = ScreenEdge.Top, bool overTaskbar = false, double width = 0, double? top = null)
+    // it is not given. top: how far it stands off its edge, where that is not the usual. high: NotchHeight.
+    public static DemoIsland Rest(CompactStyle style, DemoFace? face, ScreenEdge edge = ScreenEdge.Top, bool overTaskbar = false, double width = 0, double? top = null, double high = CollapsedLimits.NotchHeightDefault)
     {
         var work = new DipRect(0, 0, DemoStage.W, DemoStage.Desktop);
-        var frame = EdgeFrame.For(edge, DemoStage.W, DemoStage.H, work, overTaskbar); var settings = new DeckSettings();
+        var frame = EdgeFrame.For(edge, DemoStage.W, DemoStage.H, work, overTaskbar); var settings = new DeckSettings { NotchHeight = high }; double scale = style == CompactStyle.Notch ? high / CollapsedLimits.BaseHeight : 1;
         if (top is { } away) { settings.CapsuleTop = away; settings.LineTop = away; }
-        double inset = style == CompactStyle.Capsule ? CollapsedLimits.CapsuleInset : CollapsedLimits.NotchInset, along = width > 0 ? width : face?.Size.Width ?? 0;
-        var shape = CollapsedGeometry.Resolve(settings, style, frame.Monitor, frame.FromScreen(work), 1, Math.Max(0, along - 2 * inset), lineOverTaskbar: overTaskbar);
+        double inset = (style == CompactStyle.Capsule ? CollapsedLimits.CapsuleInset : CollapsedLimits.NotchInset) * scale, along = width > 0 ? width : (frame.Across ? face?.Size.Height : face?.Size.Width) ?? 0;
+        // A column's picture is as wide as the notch is deep there.
+        double? column = frame.Across && style == CompactStyle.Notch && face is not null ? face.Size.Width - 2 * CollapsedLimits.ColumnPad * scale : null;
+        var shape = CollapsedGeometry.Resolve(settings, style, frame.Monitor, frame.FromScreen(work), 1, Math.Max(0, along - 2 * inset), column: column, lineOverTaskbar: overTaskbar);
         var box = frame.ToScreen(shape.Surface);
-        return new(style, new Rect(box.X, box.Y, box.Width, box.Height)) { Edge = edge, OverTaskbar = overTaskbar, Face = style == CompactStyle.Line ? null : face };
+        return new(style, new Rect(box.X, box.Y, box.Width, box.Height)) { Edge = edge, OverTaskbar = overTaskbar, NotchHeight = high, Face = style == CompactStyle.Line ? null : face };
     }
 
     // The panel this island opens. x: the middle it opens around where that is not the island's own.
@@ -158,6 +172,8 @@ internal sealed record DemoIsland(CompactStyle Style, Rect Box)
         return Plain with { Box = new Rect(left, top, width, height), Face = face, Open = true, Style = Style == CompactStyle.Line ? CompactStyle.Notch : Style };
     }
 
+    // As far along its edge, from where Rest puts it.
+    public DemoIsland Along(double by) => this with { Box = Across ? Rect.Offset(Box, 0, by) : Rect.Offset(Box, by, 0) };
     // Another content, with the width that asks for (or the one given), about the same middle.
     public DemoIsland Showing(DemoFace face, double width = 0) => (this with { Face = face }).Widened(width > 0 ? width : face.Size.Width);
     public DemoIsland Widened(double width) => this with { Box = new Rect(Box.X + (Box.Width - width) / 2, Box.Y, width, Box.Height) };
@@ -167,6 +183,11 @@ internal sealed record DemoIsland(CompactStyle Style, Rect Box)
 
     // Where the pointer rests on it, from its middle.
     public Point On(double dx = 0, double dy = 0) => new(Box.X + Box.Width / 2 + dx, Box.Y + Box.Height / 2 + dy);
+    // A place so far along the edge from its middle and so far from the edge it hangs from.
+    public Point Off(double along, double away) => Edge switch
+    {
+        ScreenEdge.Bottom => new(Middle + along, Box.Bottom - away), ScreenEdge.Left => new(Box.X + away, Middle + along), ScreenEdge.Right => new(Box.Right - away, Middle + along), _ => new(Middle + along, Box.Y + away)
+    };
 }
 
 internal enum DemoWindowKind { Document, Browser, Video, Folder, Settings, Chat }
