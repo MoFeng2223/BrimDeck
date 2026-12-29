@@ -285,11 +285,11 @@ internal sealed class DemoIslandView : Canvas
         foreach (var made in _made.Values) { made.Visibility = Visibility.Hidden; (made as DemoPicture)?.Turn(1, 0, 1, 0); }
         if (same) { if (to.Face is { } kept) Place(kept, to, box, 1, 1, t, age); return; }
         // Another page of the open panel takes over as PageHandover has it: the header stays, spread over the panel's width, the old page
-        // leaves to the left, shrinking to the new page's size, and the new one comes from the right.
+        // leaves to the left, shrinking to the new page's size, and the new one comes from the right; going back it is the other way round.
         if (from.Open && to.Open && from.Face is { } before && to.Face is { } after && Made(before) is DemoPicture leaving && Made(after) is DemoPicture arriving)
         {
-            double gone = Soft.Follow.Ease(Math.Clamp(t / .2, 0, 1)), here = Soft.Follow.Ease(Math.Clamp(t / (Soft.Short / 1000d), 0, 1)), fit = Math.Min(1, Math.Min(after.Size.Width / before.Size.Width, after.Size.Height / before.Size.Height));
-            leaving.Turn(1 - gone, -PageHandover.Travel * gone, DemoStage.Mix(1, fit, gone), null); arriving.Turn(here, PageHandover.Travel * (1 - here), 1, (box.Width - after.Size.Width) / 2);
+            double gone = Soft.Follow.Ease(Math.Clamp(t / .2, 0, 1)), here = Soft.Follow.Ease(Math.Clamp(t / (Soft.Short / 1000d), 0, 1)), fit = Math.Min(1, Math.Min(after.Size.Width / before.Size.Width, after.Size.Height / before.Size.Height)), side = to.Back ? -PageHandover.Travel : PageHandover.Travel;
+            leaving.Turn(1 - gone, -side * gone, DemoStage.Mix(1, fit, gone), null); arriving.Turn(here, side * (1 - here), 1, (box.Width - after.Size.Width) / 2);
             if (gone < 1) Place(before, from, box, 1, 1, t, null); Place(after, to, box, 1, 1, t, age);
             return;
         }
@@ -429,8 +429,6 @@ internal sealed class DemoPointer(double unit) : FrameworkElement
         var at = Here(start + (to - start) * way);
         if (_from != _step && _from.Pointer is not null) Rings(drawing, Here(start), _from.Act, _before);
         Rings(drawing, at, _step.Act, _pressed);
-        bool holding = _from != _step && (_from.Act == DemoAct.Press || _from.Drags), held = _step.Act == DemoAct.Press && (_pressed > 0 || holding) || _step.Drags;
-        if (held) { drawing.PushOpacity(.35); drawing.DrawEllipse(DemoInk.Accent, null, at, 11, 11); drawing.Pop(); Circle(drawing, at, 11, 1.6); }
         if (_step.Carries is { } does) Carried(drawing, at, does);
         if (_step.Tip is { } tip) Tip(drawing, at, tip, Math.Clamp((_t - Travel - .12) / .12, 0, 1));
         var cursor = way < .7 && _dragged is null ? _from.Cursor : _step.Cursor;

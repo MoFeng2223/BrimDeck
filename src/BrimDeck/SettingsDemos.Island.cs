@@ -143,13 +143,24 @@ public sealed partial class SettingsWindow
             var view = wheel == MouseWheelAction.Volume ? BrimDeck.DemoView.Whole : BrimDeck.DemoView.Top(1.6); var rest = DemoIsland.Rest(CompactStyle.Notch, Usual); var panel = rest.Opened(UsualPanel);
             // On the free part of the header: over a list of a page the wheel scrolls that list.
             var at = new Point(612, 16);
-            var first = new DemoStep(Loc.T("面板已展开", "The panel is open"), panel) { View = view, Pointer = at, Seconds = 1 };
-            return wheel switch
+            // Down for a while and then up again; the large words stay while the wheel turns one way.
+            DemoStep Turned(string caption, string headline, DemoIsland island, bool down, double seconds = 1.1) => new(caption, island) { View = view, Pointer = at, Act = down ? DemoAct.WheelDown : DemoAct.WheelUp, Headline = (headline, null), Seconds = seconds };
+            var first = new DemoStep(Loc.T("面板已展开", "The panel is open"), panel) { View = view, Pointer = at, Seconds = .8 };
+            switch (wheel)
             {
-                MouseWheelAction.Pages => [first, new(Loc.T("向下滚动，切换到“音乐”", "Scroll down: Music comes next"), rest.Opened(DemoFace.Picture("i-music"))) { View = view, Pointer = at, Act = DemoAct.WheelDown, Seconds = 1.65 }],
-                MouseWheelAction.Volume => [first, new(Loc.T("向上滚动", "Scroll up"), panel) { View = view, Pointer = at, Act = DemoAct.WheelUp, Volume = 42 }, new(Loc.T("音量增大，面板保持不变", "The volume goes up; the panel stays as it is"), panel) { View = view, Pointer = at, Act = DemoAct.WheelUp, Volume = 64 }],
-                _ => [first, new(Loc.T("滚动滚轮，没有变化", "Turning the wheel changes nothing"), panel) { View = view, Pointer = at, Act = DemoAct.WheelDown }]
-            };
+                case MouseWheelAction.Pages:
+                    string next = Loc.T("向下滚动：下一个页面", "Scroll down: the next page"), back = Loc.T("向上滚动：上一个页面", "Scroll up: the previous page");
+                    (string Name, DemoFace Page)[] pages = [(Loc.T("AI 用量", "AI usage"), UsualPanel), (Loc.T("音乐", "Music"), DemoFace.Picture("i-music")), (Loc.T("系统监控", "System monitor"), DemoFace.Picture("i-monitor")), (Loc.T("中转站", "Shelf"), DemoFace.Picture("shelf-3"))];
+                    // The last page's film marks a file from 1.3 seconds on (DemoFiles); the wheel has gone on by then.
+                    return [first, .. pages.Skip(1).Select(one => Turned(Loc.T($"向下滚动，切换到“{one.Name}”", $"Scroll down: {one.Name} comes next"), next, rest.Opened(one.Page), true)),
+                        .. pages.SkipLast(1).Reverse().Select(one => Turned(Loc.T($"向上滚动，返回“{one.Name}”", $"Scroll up: back to {one.Name}"), back, rest.Opened(one.Page) with { Back = true }, false))];
+                case MouseWheelAction.Volume:
+                    // Three notches at a time, each a press of the volume key, which is two percent.
+                    return [first, .. new[] { 46, 52, 58 }.Select(volume => Turned(Loc.T("向上滚动，增大音量", "Scroll up: the volume goes up"), Loc.T("向上滚动：增大音量", "Scroll up: louder"), panel, false) with { Volume = volume }),
+                        .. new[] { 52, 46, 40 }.Select(volume => Turned(Loc.T("向下滚动，减小音量", "Scroll down: the volume goes down"), Loc.T("向下滚动：减小音量", "Scroll down: quieter"), panel, true) with { Volume = volume })];
+                default:
+                    return [first, Turned(Loc.T("向下滚动，没有变化", "Scrolling down changes nothing"), Loc.T("向下滚动：没有变化", "Scroll down: nothing changes"), panel, true, 1.65), Turned(Loc.T("向上滚动，没有变化", "Scrolling up changes nothing"), Loc.T("向上滚动：没有变化", "Scroll up: nothing changes"), panel, false, 1.65)];
+            }
         });
 
     private Demo GripDemo(RowSpec row) => Compare(row, new[] { GripDoubleClick.AutoWidth, GripDoubleClick.Move, GripDoubleClick.Off },
@@ -190,7 +201,8 @@ public sealed partial class SettingsWindow
             // On the handles.
             static Point Side(DemoIsland island) => ResizeGripLayer.RightHandle(new(island.Box.X, island.Box.Y, island.Box.Width, island.Box.Height), PanelHeader.ToolbarFor(island.Box.Height), island.Far); static Point Foot(DemoIsland island) => new(island.Box.X + island.Box.Width / 2, island.Box.Bottom - ResizeGripLayer.HandleInset);
             var first = new DemoStep(Loc.T("面板已展开", "The panel is open"), small) { View = view, Pointer = new Point(690, 96), Seconds = 1 };
-            if (!on) return [first, new(Loc.T("鼠标靠近边缘，不出现把手", "Near an edge, no handle appears"), small) { View = view, Pointer = Side(small), Seconds = 1.6 }];
+            if (!on) return [first, new(Loc.T("鼠标靠近右边缘，不出现把手", "Near the right edge, no handle appears"), small) { View = view, Pointer = Side(small), Seconds = 1.4 },
+                new(Loc.T("鼠标靠近下边缘，不出现把手", "Near the bottom edge, no handle appears"), small) { View = view, Pointer = Foot(small), Seconds = 1.4 }];
             DemoStep Across(string caption, DemoIsland island) => new(caption, island) { View = view, Pointer = Side(island), Cursor = DemoCursor.SizeAcross }; DemoStep Down(string caption, DemoIsland island) => new(caption, island) { View = view, Pointer = Foot(island), Cursor = DemoCursor.SizeDown };
             return [first, Across(Loc.T("鼠标靠近边缘，出现把手", "Near an edge, the handles appear"), Of(520, 200, DemoGrip.Right)) with { Seconds = 1.3 },
                 Across(Loc.T("按住右侧的把手", "Press the handle on the right"), Of(520, 200, DemoGrip.Right, true)) with { Act = DemoAct.Press }, Across(Loc.T("向右拖动，面板向两侧同时变宽", "Drag it right: the panel widens to both sides"), Of(640, 200, DemoGrip.Right, true)) with { Drags = true, Seconds = 1.3 },

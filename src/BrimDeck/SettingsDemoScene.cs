@@ -108,6 +108,8 @@ internal sealed record DemoIsland(CompactStyle Style, Rect Box)
     // It was opened by the shortcut, which is quicker and without the spring (PanelMotion).
     public bool ByKeys { get; init; }
     public double Opacity { get; init; } = 1;
+    // The page came by going back in the page switch, so it enters from the left (Handover.Back).
+    public bool Back { get; init; }
     // The motion of the notice it shows; null while it shows its own content.
     public NoticeShapeMotion? Notice { get; init; }
     // A notice's effects as it arrives at this step.

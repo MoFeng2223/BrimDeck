@@ -33,9 +33,27 @@ internal sealed partial class Renderer
 
         DemoSong(); await DemoPage(DeckPage.Music); DemoVolume(); await DemoFilm("i-music", 2, 32, 20, DemoBars);
         await DemoFresh();
+        // With the README's invented reading, handed over as in Monitor().
+        (_settings.MonitorWidth, _settings.MonitorHeight) = MonitorSizes.Default; var reading = MonitorSample() with { Processes = DemoProcesses() };
+        await DemoPage(DeckPage.Monitor); Program.Call(_deck, "MonitorUpdated", [typeof(MonitorSnapshot)], reading); await DemoFace("i-monitor", 2);
+        await DemoFresh();
         await DemoPage(DeckPage.Weather); await DemoWeather(); await DemoFace("i-weather", 2);
         await DemoFresh();
         await DemoSizes();
+    }
+
+    // The busiest applications, all of them Windows' own.
+    private static ProcessList DemoProcesses()
+    {
+        var prepare = Type.GetType("BrimDeck.ProcessIcons, BrimDeck")!.GetMethod("Prepare", Program.Any)!; string system = Environment.SystemDirectory;
+        ProcessSample App(int pid, string name, string path, double percent, ulong megabytes) { prepare.Invoke(null, [path]); return new(pid, name, percent, megabytes << 20, name.ToLowerInvariant(), path); }
+        List<ProcessSample> apps =
+        [
+            App(7740, Loc.T("Windows 资源管理器", "Windows Explorer"), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), 182, 330), App(1876, Loc.T("桌面窗口管理器", "Desktop Window Manager"), Path.Combine(system, "dwm.exe"), 126, 210),
+            App(4120, Loc.T("任务管理器", "Task Manager"), Path.Combine(system, "Taskmgr.exe"), 74, 96), App(6388, Loc.T("控制面板", "Control Panel"), Path.Combine(system, "control.exe"), 41, 148), App(9012, Loc.T("记事本", "Notepad"), Path.Combine(system, "notepad.exe"), 18, 62),
+            App(3304, "Windows PowerShell", Path.Combine(system, @"WindowsPowerShell\v1.0\powershell.exe"), 12, 160)
+        ];
+        return new(ProcessSample.Folded(apps, ProcessSort.Cpu), ProcessSample.Folded(apps, ProcessSort.Memory), ProcessSample.Folded(apps, ProcessSort.Gpu));
     }
 
     // Each part of the row in order: the page it opens (none for the clock), from where to where it answers for the pointer, and its frame.
