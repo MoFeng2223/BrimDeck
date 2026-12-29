@@ -76,7 +76,7 @@ internal sealed class NoticeIcons(System.Windows.Threading.Dispatcher dispatcher
             (image, sample) = await Task.Run(async () =>
             {
                 var bytes = await ReadAsync(iconRef).ConfigureAwait(false);
-                return bytes is not null && Decode(bytes) is { } decoded ? (decoded, Sample(decoded)) : ((BitmapSource?)null, (BitmapSource?)null);
+                return bytes is not null && Decode(bytes) is { } decoded ? (AgentIcons.IsRef(iconRef) ? Rounded(decoded) : decoded, Sample(decoded)) : ((BitmapSource?)null, (BitmapSource?)null);
             });
             if (sample is not null) accent = AccentOf(sample);
         }
@@ -99,7 +99,7 @@ internal sealed class NoticeIcons(System.Windows.Threading.Dispatcher dispatcher
         });
     }
 
-    private async Task<byte[]?> ReadAsync(string iconRef)
+    internal async Task<byte[]?> ReadAsync(string iconRef)
     {
         // A coding tool's icon (AgentIcons): the first of its sources that gives one, kept as a Windows logo is, so its saved
         // notices still show it once the tool is gone.
@@ -112,10 +112,11 @@ internal sealed class NoticeIcons(System.Windows.Threading.Dispatcher dispatcher
                 // reads its own again. A copy kept from an earlier source comes before it (the tool removed since); a tool whose
                 // only source is the built-in icon shows that, not a copy an earlier version kept (Codex's white mark).
                 if (source.StartsWith("brand:", StringComparison.Ordinal))
-                    return (stored is not null && sources.Length > 1 ? ReadImageFile(stored) : null) ?? AppBrandIcons.Read(source[6..]);
+                    return stored is not null && sources.Length > 1 && ReadImageFile(stored) is { } kept && Readable(kept) ? kept : AppBrandIcons.Read(source[6..]);
                 var bytes = source.StartsWith("aumid:", StringComparison.Ordinal) ? await windowsLogo(source[6..])
                     : source.StartsWith("exe:", StringComparison.Ordinal) ? await ReadProgram(source[4..]) : null;
-                if (bytes is null) continue;
+                // A picture that cannot be drawn leaves the next source its turn.
+                if (bytes is null || !Readable(bytes)) continue;
                 if (stored is not null) TryWrite(stored, bytes);
                 return bytes;
             }
@@ -382,6 +383,43 @@ internal sealed class NoticeIcons(System.Windows.Threading.Dispatcher dispatcher
     }
 
     // The icon scaled to the 16 by 16 pixels MusicVisuals.Accent averages, frozen, so the color is found from it at once.
+    private static bool Readable(byte[] bytes)
+    {
+        try { return Decode(bytes) is not null; }
+        catch (Exception ex) when (ex is IOException or NotSupportedException or ArgumentException or InvalidOperationException or FormatException
+                                   or System.Runtime.InteropServices.COMException or OverflowException) { return false; }
+    }
+
+    // The corner radius of a coding tool's square icon, as a share of its side: that of the icons their makers round themselves.
+    private const double CornerShare = .22;
+
+    // A picture that fills its square to all four corners, cut to rounded corners as most tools' icons have, so that a list of them
+    // looks alike; nothing is scaled. One whose corners are clear already keeps its own shape.
+    internal static BitmapSource Rounded(BitmapSource image)
+    {
+        int width = image.PixelWidth, height = image.PixelHeight, stride = width * 4;
+        var pixels = new byte[stride * height];
+        new FormatConvertedBitmap(image, PixelFormats.Pbgra32, null, 0).CopyPixels(pixels, stride, 0);
+        // An edge softened when the picture was scaled (Kimi's) still counts as filled.
+        bool Solid(int x, int y) => pixels[y * stride + x * 4 + 3] >= 128;
+        if (!Solid(0, 0) || !Solid(width - 1, 0) || !Solid(0, height - 1) || !Solid(width - 1, height - 1)) return image;
+        double radius = Math.Min(width, height) * CornerShare;
+        int reach = (int)Math.Ceiling(radius);
+        for (int y = 0; y < reach; y++)
+            for (int x = 0; x < reach; x++)
+            {
+                // How much of the pixel lies inside the corner's circle, by its middle's distance from the edge.
+                double dx = radius - x - .5, dy = radius - y - .5;
+                double inside = dx <= 0 || dy <= 0 ? 1 : Math.Clamp(radius - Math.Sqrt(dx * dx + dy * dy) + .5, 0, 1);
+                if (inside == 1) continue;
+                foreach (int at in (ReadOnlySpan<int>)[y * stride + x * 4, y * stride + (width - 1 - x) * 4, (height - 1 - y) * stride + x * 4, (height - 1 - y) * stride + (width - 1 - x) * 4])
+                    for (int channel = 0; channel < 4; channel++) pixels[at + channel] = (byte)Math.Round(pixels[at + channel] * inside);
+            }
+        var rounded = BitmapSource.Create(width, height, image.DpiX, image.DpiY, PixelFormats.Pbgra32, null, pixels, stride);
+        rounded.Freeze();
+        return rounded;
+    }
+
     private static BitmapSource Sample(BitmapSource image)
     {
         var scaled = new TransformedBitmap(image, new ScaleTransform(16d / image.PixelWidth, 16d / image.PixelHeight));

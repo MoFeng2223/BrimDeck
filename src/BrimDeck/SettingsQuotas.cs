@@ -175,7 +175,7 @@ public sealed partial class SettingsWindow
     private FrameworkElement SourceIcon(ProviderId source, double size)
     {
         string name = ProviderCatalog.Name(source);
-        return _app.Notices is { } center ? NoticeAppIcon(name, AgentIcons.For(source), size, center) : NoticeLetter.Plate(name, size, (Color)ColorConverter.ConvertFromString(_palette.Accent));
+        return _app.Notices is { } center ? NoticeAppIcon(name, AgentIcons.For(source), size, center) : NoticeLetter.Plate(name, size, (Color)ColorConverter.ConvertFromString(_palette.Accent), iconRef: AgentIcons.For(source));
     }
 
     // ---- Where the quota and the usage come from ----

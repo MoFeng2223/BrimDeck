@@ -63,8 +63,9 @@ internal static class Checks
         if (args is ["settings-help", .. var help]) return SettingsSwitchChecks.RunHelp(help);
         // "settings-sorting": dragging and moving items in the settings, and the order it saves (SettingsSortingChecks).
         if (args is ["settings-sorting"]) return SettingsSortingChecks.Run();
-        // "agent-icons": the copies of the icons coding agents' reports name (AgentIconChecks), and the time their rings are at (AgentTurnChecks).
-        if (args is ["agent-icons"]) return Math.Max(AgentIconChecks.Run(), AgentTurnChecks.Run());
+        // "agent-icons [folder]": the copies of the icons coding agents' reports name (AgentIconChecks), the time their rings are at
+        // (AgentTurnChecks), and the built-in icon of every quota and usage source (SourceIconChecks).
+        if (args is ["agent-icons", ..]) return new[] { AgentIconChecks.Run(), AgentTurnChecks.Run(), SourceIconChecks.Run(args.ElementAtOrDefault(1)) }.Max();
         if (args is ["music-launchers"]) return MusicLauncherChecks.Run();
         // "wheel": a list that glides with the wheel and follows a touchpad (WheelGlideChecks).
         if (args is ["wheel"]) return WheelGlideChecks.Run();

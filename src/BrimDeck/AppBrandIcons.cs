@@ -9,7 +9,7 @@ namespace BrimDeck;
 // Feishu, Telegram) have their official icons built in ("brand:<name>", Assets\Apps), so they show one whether installed or not; any other Windows
 // application, the Clock among them, has the icon of its Start menu entry ("aumid:<id>", read by NoticeIcons). An icon its
 // notices brought, or for WeChat its installed program's, comes first. The mail services' icons are built in the same way
-// ("brand:mail-<id>", Assets\Mail, MailProviders.IconRef), and the coding tools' that may be installed as a command line alone
+// ("brand:mail-<id>", Assets\Mail, MailProviders.IconRef), and the coding tools' and the quota and usage sources'
 // ("brand:agent-<id>", Assets\Agents, AgentIcons).
 internal static class AppBrandIcons
 {

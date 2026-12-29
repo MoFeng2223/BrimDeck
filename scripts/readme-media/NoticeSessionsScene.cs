@@ -185,6 +185,20 @@ internal sealed partial class Renderer
         await Shot("sessions-agents-idle", 520, 300);
         Set("_sessionRank", null);
 
+        // The tools' icons, square ones cut to rounded corners, each with the unread dot and without it.
+        Make();
+        string[] iconTools = ["codex", "kimi", "opencode", "claude", "codebuddy"];
+        for (int i = 0; i < iconTools.Length * 2; i++)
+        {
+            string tool = iconTools[i / 2], name = AgentHarnesses.Find(tool)!.Name;
+            Report(tool, name, "i" + i, "working", 20 + i, Loc.T(i % 2 == 0 ? "有未读通知" : "没有未读通知", i % 2 == 0 ? "With an unread notice" : "Without one"));
+            Report(tool, name, "i" + i, "done", 10 + i, body: "Ok.");
+            if (i % 2 == 0) Notice(new NoticeInput { Origin = NoticeOrigin.Cli, AppKey = "cli:" + name, AppName = name, InstanceKey = "", ReplaceKey = AgentKeysWire.Done(tool, "i" + i), IconRef = "agent:" + tool,
+                Title = Loc.T("已完成", "Done"), Body = "Ok.", Category = NoticeCategory.Success, Context = "BrimDeck" }, 10 + i);
+        }
+        Focus(K("claude", "i7"));
+        await Shot("sessions-icons", 760, 620);
+
         // Many sessions, one with a long name and a long folder.
         Make();
         string[] tools = ["claude", "codex", "cursor", "opencode", "antigravity"];

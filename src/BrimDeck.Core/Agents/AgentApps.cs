@@ -34,7 +34,12 @@ public static class AgentApps
         ["doubaowork"] = ["DoubaoWork.ChatApp"],
         ["dola"] = ["Cici.ChatApp"],
         ["qwenworkcn"] = ["com.qwen.work.cn"],
-        ["grokbot"] = ["electron.app.Grok Bot"],
+        // The id QwenWork gives itself (2.1.0, read from its program 2026-12-29); its installer may leave no Start menu entry.
+        ["qwenwork"] = ["com.qwen.work"],
+        // Grok Bot 1.13.1 registers the first id, earlier versions the second (2026-12-29).
+        ["grokbot"] = ["com.anysphere.sand", "electron.app.Grok Bot"],
+        // 7.19.0, 2026-12-29.
+        ["muse"] = ["Facebook.Muse_8xx8rvfyw5nnt!App"],
     };
 
     private static readonly Dictionary<string, string> s_harnessOf = s_ids.SelectMany(pair => pair.Value.Select(id => (Id: id, Harness: pair.Key)))
