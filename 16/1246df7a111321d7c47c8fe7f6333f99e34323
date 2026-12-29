@@ -1,0 +1,49 @@
+src/BrimDeck/MusicVisuals.cs
+  s_59b391e77d80d9::t_61778f295ad4cb 390,394-406,409,450
+src/BrimDeck.Core/EqualizerSignal.cs
+  s_59b391e77d80d9::t_61778f295ad4cb 66-83
+src/BrimDeck/Native/AudioLevelMeter.cs
+  s_59b391e77d80d9::t_61778f295ad4cb 11-12,14,39-42,50-51,61-66,118-120,127-130,132-134,152-153,172-175,178,181-182,206,249,261-262,272-274,276-278,299,305-307,318-324,328,330,343-350,388
+  s_59b391e77d80d9::t_391decceb3d9dc 275,288-289,365
+src/BrimDeck/Native/ProcessLoopbackCapture.cs
+  s_59b391e77d80d9::t_61778f295ad4cb 17-18,25-26,28-29,32,38,40,48,67,102,124,130,140,142
+src/BrimDeck.Core/EqualizerSignal.Flow.cs
+  s_59b391e77d80d9::t_61778f295ad4cb 13,94-95
+src/BrimDeck/Native/AppIdentity.cs
+  s_59b391e77d80d9::t_61778f295ad4cb 48-50
+src/BrimDeck/MainWindow.Music.cs
+  s_59b391e77d80d9::t_0e3cdcfc6df0c1 790-792
+  s_59b391e77d80d9::t_61778f295ad4cb 2816-2817,2819,2872-2873,2886-2887,2901
+tests/BrimDeck.IslandChecks/Program.cs
+  s_59b391e77d80d9::t_0e3cdcfc6df0c1 210-221
+tests/BrimDeck.Tests/EqualizerModeTests.cs
+  s_59b391e77d80d9::t_0e3cdcfc6df0c1 67-84
+tests/BrimDeck.WindowsTests/AudioMeterChecks.cs
+  s_59b391e77d80d9::t_0e3cdcfc6df0c1 14,18-20,24-25,36-38
+scripts/readme-media/RowLayerCheck.cs
+  s_87ff12fcd9f806::t_4906e056dff129 117-139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.9",
+  "base_commit_sha": "161246df7a111321d7c47c8fe7f6333f99e34323",
+  "prompts": {},
+  "sessions": {
+    "s_59b391e77d80d9": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "b2e4d624-e458-44da-bdc4-80d772685604",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_87ff12fcd9f806": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "0f8a8ec2-fb87-45d5-b87c-ad93059945ba",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
