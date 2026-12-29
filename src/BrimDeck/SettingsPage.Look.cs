@@ -114,8 +114,8 @@ public sealed partial class SettingsWindow
             SwitchRow("fontInSettings", Loc.T("设置窗口也使用此字体", "Use it in this window too"), s => s.SettingsFollowsFont, (s, v) => s.SettingsFollowsFont = v).Under().PlainFonts()
                 .Words("字体应用到设置窗口", "字体", "apply font to settings window").After(RebuildTheme),
             SwitchRow("pixelShift", Loc.T("像素位移", "Pixel shift"), s => s.PixelShift, (s, v) => s.PixelShift = v).Refresh(DeckRefresh.None).Words("OLED", "烧屏", "防烧屏", "残影", "屏幕保护", "OLED 防烧屏", "burn-in")
-                .Help(Loc.T("收起的面板每 2 分钟移动 1 个像素，降低 OLED 屏幕烧屏的风险。所有配置共用这个开关。",
-                    "Moves the collapsed panel by 1 pixel every 2 minutes to lower the risk of OLED burn-in. Every profile shares this switch."))
+                .LinkedHelp(Loc.T("收起的面板每 2 分钟移动 1 个像素，降低 OLED 屏幕烧屏的风险。\n“[配置方案|profiles]”中的所有配置共用这个开关。",
+                    "Moves the collapsed panel by 1 pixel every 2 minutes to lower the risk of OLED burn-in.\nAll profiles in “[Profiles|profiles]” share this switch."))
         ];
     }
 

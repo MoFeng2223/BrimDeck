@@ -71,8 +71,8 @@ public sealed partial class SettingsWindow
                     [
                         // The user's choice stays when a rule that turned it on stops holding.
                         SwitchRow("click-through", Loc.T("鼠标穿透模式", "Mouse pass-through"), s => s.ClickThrough, (s, v) => { s.ClickThrough = v; s.ClickThroughByRule = false; }).Refresh(DeckRefresh.ClickThrough).Demo("through").Words("玩游戏", "误触")
-                            .Help(Loc.T("开启后，鼠标经过不会展开面板，点击会直接落到下方窗口，只能用快捷键展开。所有配置共用这个开关。",
-                                "When on, the pointer passing over does not expand the panel and clicks go to the window beneath; only a shortcut opens it. Every profile shares this switch."))
+                            .LinkedHelp(Loc.T("开启后，收起的 BrimDeck 不再响应鼠标：移到上面不会展开面板，点击的是它下方的窗口。需要展开面板时，请使用快捷键。\n“[配置方案|profiles]”中的所有配置共用这个开关。",
+                                "When on, the collapsed BrimDeck ignores the mouse: pointing at it does not expand the panel, and clicks go to the window beneath. Use a shortcut to expand the panel.\nAll profiles in “[Profiles|profiles]” share this switch."))
                             .Message(() => Passes(S) && S.ExpandHotkey.Length == 0 && S.PinExpandHotkey.Length == 0
                                 ? new(Loc.T("还没有设置展开面板的快捷键，鼠标穿透时无法展开面板。", "No shortcut opens the panel yet, so it cannot be opened while clicks pass through."), MessageKind.Caution, (Loc.T("设置快捷键", "Set a shortcut"), () => Go(new(SettingsPage.Controls, "show")))) : null),
                         // These can be set at any time and wait for pass-through, which also comes from one app's rule or a held shortcut.
@@ -83,8 +83,8 @@ public sealed partial class SettingsWindow
                             .Help(Loc.T("开启后，用快捷键展开的面板可以正常点击，鼠标进入再离开后收起。关闭时，面板不接收鼠标，直到再按展开快捷键才收起。",
                                 "When on, a panel opened by a shortcut takes clicks as usual and collapses once the pointer has entered and left it. When off, it takes no mouse input and stays open until the shortcut collapses it.")),
                         SwitchRow("through-keyboard", Loc.T("展开后的面板接收键盘", "Expanded panel takes the keyboard"), s => s.ClickThroughKeyboard, (s, v) => s.ClickThroughKeyboard = v).Refresh(DeckRefresh.ClickThrough).Under()
-                            .Help(Loc.T("开启后，用快捷键展开的面板可以用 Tab、方向键、空格、回车操作，按 Esc 收起，这期间游戏收不到这些按键。",
-                                "When on, a panel opened by a shortcut takes Tab, the arrow keys, Space and Enter, and Esc collapses it. Your game does not get these keys meanwhile.")),
+                            .Help(Loc.T("开启后，用快捷键展开的面板可以用 Tab、方向键、空格、回车操作，按 Esc 收起。",
+                                "When on, a panel opened by a shortcut takes Tab, the arrow keys, Space and Enter, and Esc collapses it.")),
                         OpenRow("through-expand-key", Loc.T("展开面板的快捷键", "Shortcut that expands the panel"), () => new(SettingsPage.Controls, Row: HotkeyRowId(HotkeyKind.Expand)), () => S.ExpandHotkey.Length > 0 ? HotkeyDisplay(S.ExpandHotkey) : Loc.T("未设置", "Not set")).Under(),
                         OpenRow("through-key", Loc.T("切换鼠标穿透的快捷键", "Shortcut that switches pass-through"), () => new(SettingsPage.Controls, Row: HotkeyRowId(HotkeyKind.ClickThrough)), () => S.ClickThroughHotkey.Length > 0 ? HotkeyDisplay(S.ClickThroughHotkey) : Loc.T("未设置", "Not set")).Under()
                     ]
