@@ -302,10 +302,29 @@ internal static class ConfiguredProviderTests
             && !customErr.LiveQuota && !customErr.Status.Contains("fixture-key-a")
             && !customLoop.Snapshot.LiveQuota && customLoop.Seconds < 12 && !customRedirect.LiveQuota);
 
+        await Hidden(check);
         await NewApiDay(check);
         // Its times are written in China's.
         DeckTime.Use("China Standard Time");
         try { await RelayStations(check); } finally { DeckTime.Use(""); }
+    }
+
+    // A row that no profile in use shows is not read, and what is known of its site waits for it.
+    private static async Task Hidden(Action<string, bool> check)
+    {
+        var now = DateTimeOffset.Parse("2026-09-20T12:00:00Z");
+        static AppEntry Row(string site) => new() { QuotaSource = ProviderId.NewApi, Site = site, SecretRevision = Guid.NewGuid() };
+        AppEntry kept = Row("https://kept.test"), other = Row("https://other.test"), twin = kept.Copy(); twin.InstanceId = Guid.NewGuid(); twin.SecretRevision = Guid.NewGuid();
+        var secrets = new MemorySecrets(); foreach (var row in new[] { kept, other, twin }) secrets.Write(row.InstanceId, row == other ? "other-key" : "kept-key");
+        using var handler = new Handler(); using var http = new HttpClient(handler);
+        using var providers = new ConfiguredProviders(secrets, http, () => now);
+        handler.Respond = _ => new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Content = new StringContent("{}"), Headers = { RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(180)) } };
+        async Task<int> Asked(AppEntry[] shown, AppEntry[] every) { handler.Calls.Clear(); await providers.RefreshAsync(shown, default, every); return handler.Calls.Count; }
+        bool first = await Asked([kept, twin], [kept, other, twin]) > 0;
+        bool hidden = await Asked([other], [kept, other, twin]) > 0 && await Asked([], [kept, other, twin]) == 0;
+        check("A site's Retry-After holds while its row is hidden, also for another row with the same key", first && hidden && await Asked([kept], [kept, other]) == 0);
+        await Asked([other], [other]);
+        check("Once its rows are gone nothing is kept of the site", await Asked([kept], [kept, other]) > 0);
     }
 
     // New API's charges of the day are counted here, from midnight in the chosen time zone.

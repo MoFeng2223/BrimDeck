@@ -328,8 +328,8 @@ public static class Profiles
             for (int n = 2; !named.Add(unique); n++) unique = $"{name} {n}";
             profile.Name = unique;
             // The current profile's settings are the ones in use (a file written before profiles); another without any takes the defaults.
-            if (profile.Id == settings.CurrentProfile) profile.Values ??= Values(settings);
-            else FitColumns(settings, profile.Values ??= []);
+            profile.Values ??= profile.Id == settings.CurrentProfile ? Values(settings) : [];
+            FitColumns(settings, profile.Values);
         }
         settings.Profiles = profiles;
         if (settings.ReturnProfile is { } back && (back == settings.CurrentProfile || !profiles.Any(p => p.Id == back))) settings.ReturnProfile = null;

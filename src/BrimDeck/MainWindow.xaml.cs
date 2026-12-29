@@ -561,7 +561,6 @@ public partial class MainWindow : Window
         {
             WindowsHost.SetCapturable(this, Settings.WindowCapture || PanelKeys.Holding);
             if (_noticeWindow is not null) WindowsHost.SetCapturable(_noticeWindow, Settings.WindowCapture);
-            ApplySyncSchedule();
             ApplyMusicSettings();
         }
         TraceSettings();
@@ -1963,7 +1962,7 @@ public partial class MainWindow : Window
                 _queuedCompletionOnly = true; _refreshRequested = false;
                 _ = RefreshAsync(backgroundCompletion: completionOnly);
             }
-            else _app.TidyAfterUsageRefresh();
+            else if (!_app.ReadNewUsage()) _app.TidyAfterUsageRefresh();
         }
     }
 

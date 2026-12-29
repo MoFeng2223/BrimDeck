@@ -31,7 +31,8 @@ public partial class MainWindow
     private MainWindow Lead => _lead ?? this;
     private bool Refreshing => Lead._refreshing;
 
-    private void ApplySyncSchedule()
+    // The main panel reads by itself while a profile in use wants a quota (App.FollowShownSettings).
+    internal void ApplySyncSchedule()
     {
         if (_lead is null && IsLoaded && AutomaticSyncEnabled) { if (!_refresh.IsEnabled) { _refresh.Start(); _syncCycleStart = DateTime.UtcNow; } }
         else _refresh.Stop();

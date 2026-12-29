@@ -60,6 +60,16 @@ internal static class UsageColumnTests
         check("Taken back, it shows again in every profile where it did, another profile in use by then or not",
             Shown(returned) == "B,A" && Shown(Profiles.For(returned, second)) == "A,B,C" && elsewhere.CurrentProfile == second && Shown(elsewhere) == "A,B,C" && Shown(Profiles.For(elsewhere, first)) == "B,A");
 
+        // Another application hidden, or moved, since: it stands where it stood among the others.
+        var plain = Edit(settings, _ => { }); id = Id(plain, "B"); removed = Edit(plain, s => s.RemoveAccount(id));
+        DeckSettings Back(Action<DeckSettings> since) => SettingsUndo.BringBack(Edit(removed, since), plain, removed, id, false);
+        DeckSettings hiddenSince = Back(s => s.Show(Id(s, "A"), false)), movedSince = Back(s => Order(s, "C", "A")), addedSince = Back(s => { s.AddColumn(App(ProviderId.Kimi, "D")); Order(s, "D", "A", "C"); });
+        var firstOne = Id(plain, "A"); var withoutFirst = Edit(plain, s => s.RemoveAccount(firstOne));
+        check("Taken back after other changes, an application returns to its place and those changes stay",
+            Listed(hiddenSince) == "A,B,C" && Shown(hiddenSince) == "B,C" && Listed(movedSince) == "C,A,B" && Listed(addedSince) == "D,A,B,C"
+            && Listed(Profiles.For(hiddenSince, second)) == "A,B,C" && Shown(Profiles.For(hiddenSince, second)) == "A,B,C"
+            && Listed(SettingsUndo.BringBack(Edit(withoutFirst, s => s.Show(Id(s, "C"), false)), plain, withoutFirst, firstOne, false)) == "A,B,C");
+
         // The new profiles: a copy shows what its template does, a blank one what a new user sees.
         var many = Edit(edited, s => { s.Apps.Insert(0, App(ProviderId.Codex, "B0")); s.AddColumn(App(ProviderId.Claude, "A2")); });
         var blank = Profiles.Blank(many, "blank"); var none = Profiles.Blank(new DeckSettings { Apps = [App(ProviderId.Kimi)] }, "none");
@@ -90,10 +100,22 @@ internal static class UsageColumnTests
         check("At most seven applications show in each profile, counted for itself", capped && !room.Shows(room.Apps[0].InstanceId) && room.ConfiguredApps.Count == most
             && Profiles.For(room, copy.Id) is var reversed && reversed.ConfiguredApps.Count == most && !reversed.Shows(reversed.Apps[0].InstanceId) && reversed.ConfiguredApps[0].Name == "a8");
 
+        bool Eight(DeckSettings s) => Profiles.Find(s, copy.Id)!.Values![nameof(DeckSettings.UsageColumns)]!.AsArray().Count(column => (bool)column!["Enabled"]!) > most;
+        check("What a profile not in use has saved keeps the limit too", !Eight(full));
+
+        // The second of seven removed, the eighth shown instead, and the removal taken back: the eighth stays, the second is back, hidden.
+        var second2 = full.Apps[1].InstanceId; var without = Edit(full, s => s.RemoveAccount(second2)); var instead = Edit(without, s => s.Show(s.Apps[^1].InstanceId, true));
+        var again = SettingsUndo.BringBack(instead, full, without, second2, false); var direct = SettingsUndo.BringBack(without, full, without, second2, false);
+        check("With seven shown by then, an application taken back is hidden in its place", again.ConfiguredApps.Count == most && again.Shows(again.Apps[^1].InstanceId) && !again.Shows(second2) && again.ListedApps[1].InstanceId == second2
+            && direct.Shows(second2) && direct.ConfiguredApps.Count == most && direct.ConfiguredApps[1].InstanceId == second2);
+
         // Unusable columns in a profile are replaced, not the whole file.
         var damaged = Two(out _, out var second); Profiles.Find(damaged, second)!.Values![nameof(DeckSettings.UsageColumns)] = JsonNode.Parse("""[{"Accounts":"x"}]""");
         damaged.Show(Id(damaged, "A"), false); damaged.Normalize();
         check("A profile whose columns cannot be read takes those in use", Shown(Profiles.For(damaged, second)) == "B,C");
+        // Those saved with the profile in use repeat the ones in use.
+        Profiles.Current(damaged).Values![nameof(DeckSettings.UsageColumns)] = JsonNode.Parse("""[{"Accounts":"x"}]"""); damaged.Normalize();
+        check("Unreadable columns saved with the profile in use are replaced as well", Shown(damaged) == "B,C" && Shown(Profiles.With(damaged, Profiles.Current(damaged).Values)) == "B,C");
     }
 
     // A file of a version before the columns: one list with a switch each, shared by every profile.
@@ -196,6 +218,9 @@ internal static class UsageColumnTests
         check("A round is due for an application, a key, a source or a switch that the last one did not read, and not for one no longer shown or one renamed",
             Due(both, settings) && !Due(settings, both) && !Due(settings, settings) && Due(wsl, settings) && Due(settings, wsl) && Due(key, settings) && Due(source, settings) && Due(cli, agy) && Due(agy, cli) && !Due(settings, cli)
             && !Due(Edit(settings, s => s.Entry(Id(s, "A"))!.DisplayName = "other"), settings));
+        // One of two reads through the CLI, and so both do.
+        var pair = Edit(cli, s => s.AddColumn(App(ProviderId.Antigravity, "F"))); var pairOff = Edit(pair, s => s.Entry(Id(s, "E"))!.AntigravityCli = false); var pairBoth = Edit(pair, s => s.Entry(Id(s, "F"))!.AntigravityCli = true);
+        check("A round is due once Antigravity's CLI is wanted or wanted no longer, and not for a second application that wants it", Due(pairOff, pair) && Due(pair, pairOff) && !Due(pairBoth, pair) && Due(Edit(pair, s => s.Show(Id(s, "E"), false)), pair));
     }
 
     private static void Reminders(Action<string, bool> check)

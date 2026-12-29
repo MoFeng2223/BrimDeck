@@ -26,7 +26,8 @@ public sealed class UsageColumn
         => Fit(apps, Each(AtFirst.Select(source => apps.FirstOrDefault(app => app.QuotaSource == source)).OfType<AppEntry>()));
 
     // The columns brought in line with the accounts there are: those of accounts since removed, and second ones of an account, are left
-    // out; an account without a column, such as one added in another profile, is listed last, hidden.
+    // out; an account without a column, such as one added in another profile, is listed last, hidden. Columns shown past the limit stay
+    // listed, hidden.
     public static List<UsageColumn> Fit(IReadOnlyList<AppEntry> apps, IEnumerable<UsageColumn> columns)
     {
         var left = apps.OfType<AppEntry>().Select(app => app.InstanceId).ToHashSet(); var ids = new HashSet<Guid>();
@@ -37,6 +38,7 @@ public sealed class UsageColumn
             if (next.Accounts.Count > 0) Add(next);
         }
         foreach (var app in apps.OfType<AppEntry>()) if (left.Remove(app.InstanceId)) Add(Of(app.InstanceId, false));
+        foreach (var column in fit.Where(column => column.Enabled).Skip(AppPresets.MaximumShownApps)) column.Enabled = false;
         return fit;
         void Add(UsageColumn column)
         {

@@ -88,15 +88,19 @@ public partial class App
     private IReadOnlySet<string>? _usageRead;
     internal void UsageAsked(DeckSettings scope) => _usageRead = UsageScope.Reads(scope);
     // Reads the usage when the profiles in use want something the last round did not read. What is no longer wanted, and what comes
-    // back before the next round, needs none, so profiles that rules switch to and fro do not read again each time.
-    private void ReadNewUsage(bool again = false)
+    // back before the next round, needs none, so profiles that rules switch to and fro do not read again each time. A round under way
+    // asks here again as it ends (MainWindow.RefreshAsync), since by then the profiles may want something else. again: read whatever the
+    // last round read. Returns whether a round was asked for.
+    internal bool ReadNewUsage(bool again = false)
     {
-        if (_usageRead is not { } read) return;
+        if (_usageRead is not { } read) return false;
         var scope = DataSettings();
         bool wanted = !UsageScope.Reads(scope).IsSubsetOf(read);
         // Without any quota wanted there are no rounds, and the last one grows old.
         if (!scope.QuotaWanted) UsageAsked(scope);
-        if (wanted || again) _ = Deck.RefreshAutomaticallyAsync(queueIfBusy: true);
+        if (!wanted && !again || !Deck.AutomaticSyncEnabled) return false;
+        _ = Deck.RefreshAsync(queueIfBusy: again);
+        return true;
     }
 
     // Makes another profile current, by the user's choice (the profiles page, the tray, the hotkey). A rule that holds no longer
@@ -269,6 +273,7 @@ public partial class App
         if (_monitorSettingsDrives) ApplyMonitorDemand(lingered: false); else UpdateMonitorExtras();
         // The planner's to-dos left on earlier days move to today once the setting says so.
         Agenda.ApplySettings();
+        Deck.ApplySyncSchedule();
     }
     // Each panel takes its settings again; one whose collapsed style changed morphs into it (MainWindow.MorphShape).
     private void ApplyToDecks(IReadOnlyDictionary<MainWindow, CompactStyle> styles)

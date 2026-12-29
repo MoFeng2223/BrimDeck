@@ -87,7 +87,7 @@ public sealed partial class SettingsWindow
         Toast(Loc.T("已移除", "Removed"), ProviderCatalog.HasLogin(app.QuotaSource) ? null : () =>
         {
             if (S.Entry(id) is not null) return;
-            var back = SettingsUndo.TakeBack(S, was, after, _app.HoldingRule?.ClickThrough == true);
+            var back = SettingsUndo.BringBack(S, was, after, id, _app.HoldingRule?.ClickThrough == true);
             if (!S.DroppedKeys.Contains(id) && back.Entry(id) is { } kept) kept.SecretRevision = Guid.Empty;
             Write(back, DeckRefresh.All);
         });

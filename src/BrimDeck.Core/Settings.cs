@@ -1397,7 +1397,7 @@ public sealed class DeckSettings
     // The switched-on applications. Their quotas are read for the AI usage page or for the rings of the chosen compact
     // style; the two are shown independently, so either one keeps the data current.
     [JsonIgnore] public IReadOnlyList<AppEntry> ConfiguredApps => [.. ShownColumns.SelectMany(AccountsOf).Distinct()];
-    // The limit on them is kept by Normalize: what the usage is read with may show more than one profile can (UsageScope).
+    // The limit on them is kept by UsageColumn.Fit: what the usage is read with may show more than one profile can (UsageScope).
     [JsonIgnore] public IReadOnlyList<UsageColumn> ShownColumns => [.. UsageColumns.Where(column => column.Enabled)];
     [JsonIgnore] public bool ColumnsFull => ShownColumns.Count >= AppPresets.MaximumShownApps;
     public IReadOnlyList<AppEntry> AccountsOf(UsageColumn column) => [.. column.Accounts.Select(Entry).OfType<AppEntry>()];
@@ -1546,8 +1546,6 @@ public sealed class DeckSettings
             app.Normalize();
         }
         UsageColumns = UsageColumn.Fit(Apps, UsageColumns);
-        // Columns shown past the limit stay listed, hidden.
-        foreach (var column in ShownColumns.Skip(AppPresets.MaximumShownApps)) column.Enabled = false;
         if (!string.IsNullOrEmpty(CopilotAccountId))
         {
             foreach (var copilot in Apps.Where(a => a.QuotaSource == ProviderId.Copilot && a.LoginRevision == Guid.Empty))

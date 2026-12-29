@@ -18,8 +18,11 @@ public static class UsageScope
     public static IReadOnlySet<string> Reads(DeckSettings scope)
     {
         if (!scope.QuotaWanted) return new HashSet<string>();
-        return scope.EnabledApps.SelectMany(app => new[] { app.ConfigurationKey, "usage:" + app.UsageSource, app.QuotaSource == ProviderId.Antigravity ? "cli:" + app.AntigravityCli : "" })
-            .Append("wsl:" + scope.IncludeWsl).ToHashSet(StringComparer.Ordinal);
+        var reads = scope.EnabledApps.SelectMany(app => new[] { app.ConfigurationKey, "usage:" + app.UsageSource }).Append("wsl:" + scope.IncludeWsl).ToHashSet(StringComparer.Ordinal);
+        // One Antigravity application that reads through its CLI has all of them read so (UsageService).
+        var antigravity = scope.EnabledApps.Where(app => app.QuotaSource == ProviderId.Antigravity).ToList();
+        if (antigravity.Count > 0) reads.Add("cli:" + antigravity.Any(app => app.AntigravityCli));
+        return reads;
     }
 
     // The settings of a profile in use that shows the application and reminds of its quota; null when none does.
