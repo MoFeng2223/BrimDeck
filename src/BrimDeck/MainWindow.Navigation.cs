@@ -252,7 +252,7 @@ public partial class MainWindow
         if ((bool)GetValue(SuppressToolTipsProperty) != IsMusicPage)
         {
             SetValue(SuppressToolTipsProperty, IsMusicPage);
-            foreach (var control in new FrameworkElement[] { AIUsageButton, MonitorPageButton, MusicPageButton, ShelfPageButton, WeatherPageButton, DevicesPageButton, NoticesPageButton, AgendaPageButton, MediaSourceButton, TaskManagerButton, ClockLabel })
+            foreach (var control in new FrameworkElement[] { AIUsageButton, MonitorPageButton, MusicPageButton, ShelfPageButton, WeatherPageButton, DevicesPageButton, NoticesPageButton, AgendaPageButton, MediaSourceButton, ClockLabel })
                 ToolTipService.SetIsEnabled(control, !IsMusicPage);
         }
         PageSwitch.Visibility = _details && IsUsagePage || IsShelfPage && ShelfHidesSwitch ? Visibility.Collapsed : Visibility.Visible;
@@ -272,7 +272,7 @@ public partial class MainWindow
         MediaSourceLabel.Text = _mediaTrack is { } playing ? Loc.Label(playing.Source) : "";
         MediaSourcePin.Visibility = _pinnedMedia is not null && _pinnedMedia == _mediaTrack?.Id ? Visibility.Visible : Visibility.Collapsed;
         MediaSourceChevron.Visibility = _mediaTrack is not null && _mediaTracks.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
-        // The task manager button belongs to the monitor page, which Windows' task manager lists.
+        // The button that opens Windows' Task Manager shows only on the monitor page.
         TaskManagerButton.Visibility = IsMonitorPage ? Visibility.Visible : Visibility.Collapsed;
     }
 }

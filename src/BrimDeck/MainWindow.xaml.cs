@@ -1009,8 +1009,9 @@ public partial class MainWindow : Window
         System.Windows.Automation.AutomationProperties.SetName(MusicPageButton, Loc.T("音乐", "Music"));
         if (_app.Notices is null) System.Windows.Automation.AutomationProperties.SetName(NoticesPageButton, Loc.T("通知", "Notices"));
         System.Windows.Automation.AutomationProperties.SetName(AgendaPageButton, Loc.T("计划", "Planner"));
-        System.Windows.Automation.AutomationProperties.SetName(TaskManagerButton, Loc.T("任务管理器", "Task manager"));
-        TaskManagerButton.ToolTip = Loc.T("打开任务管理器", "Open task manager");
+        string taskManagerName = Loc.T("打开任务管理器", "Open Task Manager");
+        TaskManagerButton.ToolTip = taskManagerName;
+        System.Windows.Automation.AutomationProperties.SetName(TaskManagerButton, taskManagerName);
         System.Windows.Automation.AutomationProperties.SetName(SettingsButton, Loc.T("设置", "Settings"));
     }
     public void Preview(bool enabled, bool expanded = true, CompactStyle? style = null)
