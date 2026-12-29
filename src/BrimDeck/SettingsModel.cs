@@ -72,7 +72,9 @@ internal sealed class SectionSpec
     public string Title { get; init; } = "";
     // The words of the section's tab, where the title is too long for it.
     public string? Tab { get; init; }
-    public Func<string>? Help { get; init; }
+    public Func<string>? Help { get => field ?? (LinkedHelp is { } linked ? () => linked().Text : null); init; }
+    // The same with names of settings in it that lead to them, in place of Help.
+    public Func<LinkedText>? LinkedHelp { get; init; }
     // The demonstration shown from beside the title (SettingsDemos.cs), for what the section's rows have in common.
     public string? Demo { get; init; }
     public string[] Words { get; init; } = [];

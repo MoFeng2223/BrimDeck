@@ -27,14 +27,14 @@ public sealed partial class SettingsWindow
     private Panel? _target;
     private Panel Target => _target ?? _content;
 
-    private TextBlock SectionHeading(string title, FrameworkElement? action, Func<string>? help, string? demo = null, FrameworkElement? beside = null)
+    private TextBlock SectionHeading(string title, FrameworkElement? action, Func<string>? help, string? demo = null, FrameworkElement? beside = null, Func<LinkedText>? linked = null)
     {
         var row = new Grid { MinHeight = 32, Margin = new Thickness(0, 0, 0, 8) };
         row.ColumnDefinitions.Add(new ColumnDefinition()); row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var label = TextLine(title, 18, TextPrimary, FontWeights.SemiBold); label.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetHeadingLevel(label, AutomationHeadingLevel.Level2);
         // An info icon right after the title, as the settings rows carry theirs.
-        FrameworkElement name = help is null ? Inked(label) : new HelpHeading(label, beside is null ? [HelpIcon(title, help, 15)] : [HelpIcon(title, help, 15), beside]) { HorizontalAlignment = HorizontalAlignment.Left };
+        FrameworkElement name = help is null ? Inked(label) : new HelpHeading(label, beside is null ? [HelpIcon(title, help, 15, linked)] : [HelpIcon(title, help, 15, linked), beside]) { HorizontalAlignment = HorizontalAlignment.Left };
         // The demonstration's button follows, as on a row.
         if (demo is not null)
         {
