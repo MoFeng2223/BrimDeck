@@ -297,14 +297,16 @@ public sealed class QuotaLevels
     private bool _seeded;
 
     // The quota with the highest used share among those that rose to a higher level since the last call, or null. The first call that
-    // sees any fresh reading only records the levels.
-    public Rise? Update(DeckSettings settings, IReadOnlyList<ProviderSnapshot> snapshots)
+    // sees any fresh reading only records the levels. told: the applications whose rises count (all when null); the levels of the others
+    // are recorded too, so that one told of later does not replay an earlier rise.
+    public Rise? Update(DeckSettings settings, IReadOnlyList<ProviderSnapshot> snapshots, Func<Guid, bool>? told = null)
     {
         Rise? risen = null;
         bool fresh = false;
         foreach (var entry in settings.EnabledApps)
         {
             var source = DashboardUsage.Quota(entry, snapshots);
+            bool counts = told?.Invoke(entry.InstanceId) != false;
             foreach (var snapshot in source.AccountQuotas.Count > 0 ? source.AccountQuotas : [source])
             {
                 if (snapshot.IsStale || snapshot.LastSeenAt is not null || !snapshot.LiveQuota) continue;
@@ -316,7 +318,7 @@ public sealed class QuotaLevels
                     int level = AppPresets.Level(used);
                     bool rose = _seeded && _levels.TryGetValue(key, out var previous) && level > previous;
                     _levels[key] = level;
-                    if (rose && level > 0 && (risen is null || used > risen.Used)) risen = new Rise(entry,
+                    if (counts && rose && level > 0 && (risen is null || used > risen.Used)) risen = new Rise(entry,
                         snapshot.AccountTitle.Length > 0 ? quota with { Label = snapshot.AccountTitle + " · " + Loc.Label(quota.Label) } : quota, used);
                 }
             }

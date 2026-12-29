@@ -33,7 +33,7 @@ internal static class DashboardUsageTests
         mixed.QuotaSource = ProviderId.Antigravity; duplicate.QuotaSource = ProviderId.Antigravity;
         bool namesHandled = mixed.Name == "Antigravity" && duplicate.Name == "工作用量" && duplicate.Theme == "#FF0000";
         mixed.QuotaSource = duplicate.QuotaSource = ProviderId.Claude;
-        mixed.Enabled = false; bool stillEnabled = settings.Enabled(ProviderId.Claude) && settings.Enabled(ProviderId.Codex); mixed.Enabled = true;
+        settings.Show(mixed.InstanceId, false); bool stillEnabled = settings.Enabled(ProviderId.Claude) && settings.Enabled(ProviderId.Codex); settings.Show(mixed.InstanceId, true);
         var now = DateTimeOffset.Now;
         var quota = new ProviderSnapshot(ProviderId.Claude) { Plan = "Quota plan", LiveQuota = true, Quotas = [new("每周", 71, now.AddDays(1))], UsageAvailable = true, Entries = [new("wrong", now, "wrong", 9999, 0, 0, 0, 0)] };
         var usage = new ProviderSnapshot(ProviderId.Codex) { UsageAvailable = true, Entries = [new("stats", now, "test-model", 80, 5, 0, 0, 15, .25m)] };
@@ -71,15 +71,15 @@ internal static class DashboardUsageTests
             && normalized.SequenceEqual([null, null, null, 12.35m, null]));
 
         // Max 7 enabled apps cap.
-        var oversized = new DeckSettings { Apps = Enumerable.Range(1, 9).Select(i => new AppEntry { QuotaSource = ProviderId.Claude, UsageSource = ProviderId.Claude, DisplayName = "应用 " + i, Enabled = i != 1 }).ToList() };
-        oversized.Normalize();
-        bool capped = oversized.Apps.Count == 9 && oversized.EnabledApps.Count == 7 && !oversized.Apps[8].Enabled && oversized.ShownAppsFull;
-        oversized.Apps[3].Enabled = false; oversized.Normalize();
+        var oversized = new DeckSettings { Apps = Enumerable.Range(1, 9).Select(i => new AppEntry { QuotaSource = ProviderId.Claude, UsageSource = ProviderId.Claude, DisplayName = "应用 " + i }).ToList() };
+        oversized.Show(oversized.Apps[0].InstanceId, false); oversized.Normalize();
+        bool capped = oversized.Apps.Count == 9 && oversized.EnabledApps.Count == 7 && !oversized.Shows(oversized.Apps[8].InstanceId) && oversized.ColumnsFull;
+        oversized.Show(oversized.Apps[3].InstanceId, false); oversized.Normalize();
         oversized.SetEnabled(ProviderId.Cursor, true); oversized.Normalize();
         oversized.SetEnabled(ProviderId.Antigravity, true);
         check("Any number of apps can be configured while at most seven are enabled simultaneously",
-            capped && oversized.Apps[^2] is { QuotaSource: ProviderId.Cursor, Enabled: true }
-            && oversized.Apps[^1] is { QuotaSource: ProviderId.Antigravity, Enabled: false } && oversized.EnabledApps.Count == 7);
+            capped && oversized.Apps[^2].QuotaSource == ProviderId.Cursor && oversized.Shows(oversized.Apps[^2].InstanceId)
+            && oversized.Apps[^1].QuotaSource == ProviderId.Antigravity && !oversized.Shows(oversized.Apps[^1].InstanceId) && oversized.EnabledApps.Count == 7);
 
         // Source request deduplication and Codex Enterprise personal budget.
         var directory = Path.Combine(root, "source-requests");

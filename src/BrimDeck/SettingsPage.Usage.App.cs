@@ -56,8 +56,8 @@ public sealed partial class SettingsWindow
         RowSpec Source(string name, string title, bool quota) => new RowSpec(AppRowId(id, name), title) { Control = _ => { var (button, update) = SourceSelector(app, quota); return new(button, update); } }
             .FoundBy(() => S.Entry(id) is { } now ? [quota ? AppPresets.Name(now.QuotaSource) : ProviderCatalog.UsageName(now.UsageSource)] : []);
         // Which applications there are, what they read and whether they show is the user's own list: it has no default to go back to.
-        var shown = SwitchRow(AppRowId(id, "on"), Loc.T("在面板中显示", "Show in the panel"), OfApp(id, a => a.Enabled, (a, v) => a.Enabled = v)).Default(s => s.Entry(id)?.Enabled ?? true)
-            .Need(s => s.Entry(id)?.Enabled == true || !s.ShownAppsFull, null, TooManyApps);
+        var shown = SwitchRow(AppRowId(id, "on"), Loc.T("在面板中显示", "Show in the panel"), s => s.Shows(id), (s, v) => s.Show(id, v)).Default(s => s.Shows(id))
+            .Need(s => s.Shows(id) || !s.ColumnsFull, null, TooManyApps);
         return
         [
             shown,
@@ -80,16 +80,16 @@ public sealed partial class SettingsWindow
         // Removing drops the app's colors and sources with it, so it asks first.
         if (!Confirm(Loc.T("移除应用", "Remove app"), Loc.T($"将从面板移除“{app.Name}”，连同它的颜色和来源设置。", $"This removes {app.Name} from the panel, with its colors and sources."), Loc.T("移除", "Remove"))) return;
         CancelSignIn(id);
-        if (S.Entry(id) is not { } last) return;
-        int at = S.Apps.IndexOf(last); var kept = last.Copy();
+        if (S.Entry(id) is null) return;
         Go(new(SettingsPage.Usage, "apps"));
-        Change(s => s.Apps.RemoveAll(one => one.InstanceId == id));
-        // Its key stays while this can be taken back (App.DropLater). A sign-in is ended for good.
+        var was = S; Change(s => s.RemoveAccount(id)); var after = S.Copy();
+        // Every profile shows it again where it did. Its key stays while this can be taken back (App.DropLater). A sign-in is ended for good.
         Toast(Loc.T("已移除", "Removed"), ProviderCatalog.HasLogin(app.QuotaSource) ? null : () =>
         {
             if (S.Entry(id) is not null) return;
-            if (!S.DroppedKeys.Contains(id)) kept.SecretRevision = Guid.Empty;
-            Change(s => { kept.Enabled &= !s.ShownAppsFull; s.Apps.Insert(Math.Clamp(at, 0, s.Apps.Count), kept); });
+            var back = SettingsUndo.TakeBack(S, was, after, _app.HoldingRule?.ClickThrough == true);
+            if (!S.DroppedKeys.Contains(id) && back.Entry(id) is { } kept) kept.SecretRevision = Guid.Empty;
+            Write(back, DeckRefresh.All);
         });
     }
 

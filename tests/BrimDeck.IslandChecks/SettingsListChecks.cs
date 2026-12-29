@@ -49,7 +49,7 @@ internal static partial class SettingsSwitchChecks
         // One panel that was never made, asked only for its settings.
         var deck = RuntimeHelpers.GetUninitializedObject(typeof(MainWindow)); typeof(MainWindow).GetField("_app", Fields)!.SetValue(deck, app); Set(app, "Deck", deck);
         typeof(App).GetField("_otherDecks", Fields)!.SetValue(app, new Dictionary<string, MainWindow>());
-        app.Settings.Apps = [.. Enumerable.Range(0, 300).Select(at => new AppEntry { Enabled = false, Site = $"https://{at}.example" })];
+        app.Settings.Apps = [.. Enumerable.Range(0, 300).Select(at => new AppEntry { Site = $"https://{at}.example" })]; foreach (var column in app.Settings.UsageColumns) column.Enabled = false;
         app.Settings.ProfileRules = [.. Enumerable.Range(0, Profiles.MaximumRules).Select(at => new ProfileRule { Name = "rule" + at })];
         app.Settings.FullscreenRules = [.. Enumerable.Range(0, AppPresets.MaximumFullscreenExceptions).Select(at => new FullscreenRule("screen" + at, ""))];
         app.Settings.NoticeApps = [.. Enumerable.Range(0, 100).Select(at => new NoticeAppRule { Key = "windows:Test.App" + at, Name = "Test " + at })];
@@ -86,7 +86,7 @@ internal static partial class SettingsSwitchChecks
             => Check(after.SequenceEqual([.. before.Skip(1).Take(made - 1), before[0], .. before.Skip(made)]), $"{what}: {before.Count} became {after.Distinct().Count()}, or those not made yet moved.");
 
         SettingsPlace usage = new(SettingsPage.Usage), clipCats = new(SettingsPage.Shelf, Sub: "clipCats"), fileCats = new(SettingsPage.Shelf, Sub: "fileCats"), rules = new(SettingsPage.Profiles, "auto");
-        Guid[] Apps() => [.. app.Settings.Apps.Select(one => one.InstanceId)];
+        Guid[] Apps() => [.. app.Settings.ListedApps.Select(one => one.InstanceId)];
         var was = app.Settings.Apps.ToDictionary(one => one.InstanceId, one => one.Site); var ids = Apps();
         var (list, made) = Begun(usage, ids);
         Hold(list.Children.OfType<Border>().First());

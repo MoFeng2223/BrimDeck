@@ -103,6 +103,7 @@ try
     ThemeCoverageTests.Run(Check, Environment.GetEnvironmentVariable("BRIMDECK_THEME_REPORT") == "1");
     DisplayLayoutTests.Run(Check);
     ProfileTests.Run(Check);
+    UsageColumnTests.Run(root, Check);
     MediaAppTargetTests.Run(Check);
     LyricLeadsTests.Run(Check);
     SearchWordsTests.Run(Check);

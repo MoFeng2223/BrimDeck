@@ -126,8 +126,8 @@ static class QianwenUsageTests
         failing = "GetFundAccountAvailableAmount"; var part = (await service.RefreshAsync(settings)).Single(s => s.Id == ProviderId.Qianwen);
         var other = new AppEntry { QuotaSource = ProviderId.Qianwen, LoginRevision = Guid.NewGuid() };
         var otherSettings = settings.Copy();
-        otherSettings.Apps[0].Enabled = false;
-        otherSettings.Apps.Add(other);
+        otherSettings.Show(otherSettings.Apps[0].InstanceId, false);
+        otherSettings.AddColumn(other);
         secrets.Write(other.LoginKey, new QianwenUsage.Session("access", null, "me@example.com").Serialize());
         var noPrior = (await service.RefreshAsync(otherSettings)).Single(s => s.Id == ProviderId.Qianwen);
         service.DisconnectQianwen(ProviderId.Qianwen, other.LoginKey);

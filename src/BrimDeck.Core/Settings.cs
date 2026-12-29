@@ -362,7 +362,6 @@ public sealed class AppEntry
     // Empty means the automatically supplied quota-source name.
     public string DisplayName { get; set; } = "";
     [JsonIgnore] public string Name => string.IsNullOrWhiteSpace(DisplayName) ? AppPresets.Name(QuotaSource) : DisplayName;
-    public bool Enabled { get; set; } = true;
     public string ThemeColor { get; set; } = "";
     public string WarningColor { get; set; } = "";
     public string CriticalColor { get; set; } = "";
@@ -552,6 +551,7 @@ public static class MonitorSizes
 public sealed class DeckSettings
 {
     private List<AppEntry>? _apps;
+    private List<UsageColumn>? _usageColumns;
     private List<CompactReading>? _readings;
     private List<ExpandedReading>? _expanded;
     private List<CompactPart> _notchOrder = [.. CompactParts.Default], _capsuleOrder = [.. CompactParts.Default];
@@ -1320,12 +1320,26 @@ public sealed class DeckSettings
     public Guid CurrentProfile { get; set; }
     public Guid? ReturnProfile { get; set; }
     public List<ProfileRule> ProfileRules { get; set; } = [];
-    // The ordered application list; the order is the column order of the expanded panel. Claude and Codex are shown
-    // at first; the other built-in applications are listed but hidden.
+    // The applications, each an account with its key, sources and looks, shared by every profile. Which of them a profile shows, and in
+    // what order, is in its columns (UsageColumns). A list put in place of the whole one starts with a column for each.
     public List<AppEntry> Apps
     {
-        get => _apps ??= ProviderCatalog.BuiltIns.Select(id => new AppEntry { QuotaSource = id, UsageSource = id, Enabled = id is ProviderId.Claude or ProviderId.Codex }).ToList();
-        set => _apps = value;
+        get
+        {
+            if (_apps is null)
+            {
+                _apps = ProviderCatalog.BuiltIns.Select(id => new AppEntry { QuotaSource = id, UsageSource = id }).ToList();
+                _usageColumns ??= UsageColumn.ForNewUser(_apps);
+            }
+            return _apps;
+        }
+        set { _apps = value; _usageColumns = null; }
+    }
+    // This profile's columns, in the order of the expanded panel; the hidden ones too.
+    public List<UsageColumn> UsageColumns
+    {
+        get { var apps = Apps; return _usageColumns ??= UsageColumn.Each(apps); }
+        set => _usageColumns = value;
     }
 
     public bool ShowsSummary(CompactStyle style) => style switch { CompactStyle.Notch => NotchSummary, CompactStyle.Capsule => CapsuleSummary, _ => false };
@@ -1382,16 +1396,36 @@ public sealed class DeckSettings
         : LineOpens switch { IndicatorOpens.Capsule => CompactStyle.Capsule, IndicatorOpens.Notch => CompactStyle.Notch, _ => null };
     // The switched-on applications. Their quotas are read for the AI usage page or for the rings of the chosen compact
     // style; the two are shown independently, so either one keeps the data current.
-    [JsonIgnore] public IReadOnlyList<AppEntry> ConfiguredApps => Apps.Where(app => app.Enabled).Take(AppPresets.MaximumShownApps).ToList();
-    [JsonIgnore] public bool ShownAppsFull => ConfiguredApps.Count >= AppPresets.MaximumShownApps;
+    [JsonIgnore] public IReadOnlyList<AppEntry> ConfiguredApps => [.. ShownColumns.SelectMany(AccountsOf).Distinct()];
+    // The limit on them is kept by Normalize: what the usage is read with may show more than one profile can (UsageScope).
+    [JsonIgnore] public IReadOnlyList<UsageColumn> ShownColumns => [.. UsageColumns.Where(column => column.Enabled)];
+    [JsonIgnore] public bool ColumnsFull => ShownColumns.Count >= AppPresets.MaximumShownApps;
+    public IReadOnlyList<AppEntry> AccountsOf(UsageColumn column) => [.. column.Accounts.Select(Entry).OfType<AppEntry>()];
+    public IReadOnlyList<UsageColumn> ColumnsOf(Guid account) => [.. UsageColumns.Where(column => column.Accounts.Contains(account))];
+    // Every application, the hidden ones too, in this profile's order.
+    [JsonIgnore] public IReadOnlyList<AppEntry> ListedApps => [.. UsageColumns.SelectMany(AccountsOf).Distinct()];
+    public bool Shows(Guid account) => ColumnsOf(account).Any(column => column.Enabled);
+    public void Show(Guid account, bool shown) { foreach (var column in ColumnsOf(account)) column.Enabled = shown; }
+    // Adds an account in a column of its own, this profile's last; past the limit the column is hidden. The other profiles list it hidden.
+    public UsageColumn AddColumn(AppEntry account)
+    {
+        var column = new UsageColumn { Id = account.InstanceId, Accounts = [account.InstanceId], Enabled = !ColumnsFull };
+        UsageColumns.Add(column); Apps.Add(account); return column;
+    }
+    // Takes an account away, and with it its columns; the other profiles' go as the settings are normalized.
+    public void RemoveAccount(Guid account)
+    {
+        foreach (var column in ColumnsOf(account)) { column.Accounts.Remove(account); if (column.Accounts.Count == 0) UsageColumns.Remove(column); }
+        Apps.RemoveAll(app => app.InstanceId == account);
+    }
     [JsonIgnore] public bool QuotaWanted => UsagePage || ShowsSummary(Style) || IslandFromIndicator is { } island && ShowsSummary(island);
     [JsonIgnore] public IReadOnlyList<AppEntry> EnabledApps => QuotaWanted ? ConfiguredApps : [];
     [JsonIgnore] public IReadOnlySet<ProviderId> RequiredProviders => EnabledApps.SelectMany(app => new[] { app.QuotaSource, app.UsageSource }).ToHashSet();
     [JsonIgnore] public IReadOnlyList<ProviderId> StatisticsProviders => EnabledApps.Select(app => app.UsageSource).Distinct().ToList();
-    [JsonIgnore] public double MinimumWidth => Math.Clamp(Math.Max(440, AppPresets.MinimumColumnWidth * Math.Max(1, ConfiguredApps.Count) + 40), 440, 1200);
+    [JsonIgnore] public double MinimumWidth => Math.Clamp(Math.Max(440, AppPresets.MinimumColumnWidth * Math.Max(1, ShownColumns.Count) + 40), 440, 1200);
     public (double Width, double Height) PresetSize(PanelSize size)
     {
-        var (width, height) = PanelSizes.For(size, ConfiguredApps.Count);
+        var (width, height) = PanelSizes.For(size, ShownColumns.Count);
         return (Math.Max(width, MinimumWidth), height);
     }
     // The quick size whose width and height equal the current ones, if any.
@@ -1409,8 +1443,8 @@ public sealed class DeckSettings
     public void SetEnabled(ProviderId id, bool enabled)
     {
         var entries = Apps.Where(app => app.QuotaSource == id || app.UsageSource == id).ToList();
-        if (entries.Count == 0) { if (enabled) Apps.Add(new AppEntry { QuotaSource = id, UsageSource = id, LoginRevision = ProviderCatalog.HasLogin(id) ? Guid.NewGuid() : Guid.Empty, Enabled = !ShownAppsFull }); }
-        else foreach (var entry in entries) entry.Enabled = enabled;
+        if (entries.Count == 0) { if (enabled) AddColumn(new AppEntry { QuotaSource = id, UsageSource = id, LoginRevision = ProviderCatalog.HasLogin(id) ? Guid.NewGuid() : Guid.Empty }); }
+        else foreach (var entry in entries) Show(entry.InstanceId, enabled);
     }
     // The behavior a context calls for: the app's own rule first, where it chooses one for that context, and the global
     // rules everywhere else. The app is the one the context was detected for; a null app, as on the desktop, has no rule.
@@ -1437,6 +1471,7 @@ public sealed class DeckSettings
     {
         var copy = (DeckSettings)MemberwiseClone();
         copy._apps = _apps?.Select(app => app.Copy()).ToList();
+        copy._usageColumns = _usageColumns?.Select(column => column?.Copy()!).ToList();
         copy._readings = _readings?.Select(reading => reading?.Copy()!).ToList();
         copy._expanded = _expanded?.Select(reading => reading?.Copy()!).ToList();
         copy.ExpandedGridTiles = ExpandedGridTiles is null ? null : [.. ExpandedGridTiles];
@@ -1500,12 +1535,9 @@ public sealed class DeckSettings
                 return choices;
             });
         var seen = new HashSet<Guid>();
-        Apps = Apps.Where(app => app is not null && ProviderCatalog.Sources.Contains(app.QuotaSource)).ToList();
-        int shown = 0;
+        _apps = Apps.Where(app => app is not null && ProviderCatalog.Sources.Contains(app.QuotaSource)).ToList();
         foreach (var app in Apps)
         {
-            // Rows switched on past the limit are kept with their settings but switched off.
-            if (app.Enabled && ++shown > AppPresets.MaximumShownApps) app.Enabled = false;
             if (app.InstanceId == Guid.Empty || !seen.Add(app.InstanceId))
             {
                 do { app.InstanceId = Guid.NewGuid(); } while (!seen.Add(app.InstanceId));
@@ -1513,6 +1545,9 @@ public sealed class DeckSettings
             if (app.QuotaSource != ProviderId.Copilot) app.CopilotAccountId = "";
             app.Normalize();
         }
+        UsageColumns = UsageColumn.Fit(Apps, UsageColumns);
+        // Columns shown past the limit stay listed, hidden.
+        foreach (var column in ShownColumns.Skip(AppPresets.MaximumShownApps)) column.Enabled = false;
         if (!string.IsNullOrEmpty(CopilotAccountId))
         {
             foreach (var copilot in Apps.Where(a => a.QuotaSource == ProviderId.Copilot && a.LoginRevision == Guid.Empty))
@@ -1915,6 +1950,7 @@ public sealed class SettingsStore(string directory, string? appVersion = null)
         settings.AppVersion = _appVersion;
         settings.Normalize();
         var own = JsonSerializer.SerializeToNode(settings)!.AsObject();
+        UsageColumn.ToFile(own, settings);
         foreach (var (key, value) in _unknown) if (!own.ContainsKey(key)) own[key] = value?.DeepClone();
         JsonObject file;
         if (_newerFile is not null)

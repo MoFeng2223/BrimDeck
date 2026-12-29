@@ -67,13 +67,14 @@ internal sealed partial class Renderer
         if (Environment.GetEnvironmentVariable("BRIMDECK_SEARCH_DATA") == "heavy")
         {
             _settings.AgentHarnessesFound = [.. BrimDeck.Core.Agents.AgentHarnesses.All.Select(tool => tool.Id)];
-            foreach (var added in ProviderCatalog.Sources.Where(one => _settings.Apps.All(app => app.QuotaSource != one)).Take(6)) _settings.Apps.Add(new AppEntry { QuotaSource = added, UsageSource = ProviderCatalog.UsageBeside(added) });
+            foreach (var added in ProviderCatalog.Sources.Where(one => _settings.Apps.All(app => app.QuotaSource != one)).Take(6).ToList()) _settings.AddColumn(new AppEntry { QuotaSource = added, UsageSource = ProviderCatalog.UsageBeside(added) });
             for (int i = 0; i < 40; i++) _settings.NoticeApps.Add(new BrimDeck.Core.Notices.NoticeAppRule { Key = "windows:Contoso.Application" + i, Name = "Contoso " + i });
             for (int i = 0; i < 8; i++) _settings.NoticeApps.Add(new BrimDeck.Core.Notices.NoticeAppRule { Key = "cli:build" + i, Name = "build" + i });
             _settings.MailAccounts.Add(new BrimDeck.Core.Mail.MailAccount { Id = new Guid(7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0), Provider = BrimDeck.Core.Mail.MailProviders.Gmail, Address = "linchen.dev@gmail.com" });
         }
         // The same names for the same things in every run, so that two runs can be compared.
         for (int i = 0; i < _settings.Apps.Count; i++) _settings.Apps[i].InstanceId = new Guid(i + 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        _settings.UsageColumns = UsageColumn.Each(_settings.Apps);
         const double width = 1040, height = 780;
         var window = new SettingsWindow(app);
         var root = window.RootVisual; var resources = window.Resources; window.Content = null; root.Resources = resources;

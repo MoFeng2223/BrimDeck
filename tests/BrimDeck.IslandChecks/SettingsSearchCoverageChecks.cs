@@ -134,17 +134,17 @@ internal static partial class SettingsSwitchChecks
         var counted = window.Find("claude").Where(hit => hit.Thing.Page == SettingsPage.Usage && (hit.Title == "Claude" || hit.Title == usage)).ToList();
         Check(counted is [{ Thing: { Kind: SettingsWindow.FoundKind.Thing, Id: var led, Button: null }, Related: false } only] && led == $"app.{grokId}.use" && Path(only).Contains("Grok Bot") && Path(only).Contains(usage) && !Path(only).Contains(Loc.T("未添加", "Not added")),
             "A source that only counts usage is not found at the usage source it is: " + string.Join(" | ", counted.Select(hit => hit.Thing.Kind + " " + hit.Title + " " + Path(hit))));
-        Write(s => s.Apps.Insert(0, claude));
+        Write(s => { s.AddColumn(claude); s.UsageColumns = [s.UsageColumns[^1], .. s.UsageColumns.SkipLast(1)]; });
 
         // Two accounts of one name are told apart in the applications' order, as results and as those a result holds.
         var twin = new AppEntry { QuotaSource = ProviderId.Claude, UsageSource = ProviderId.Codex }; string twinId = twin.InstanceId.ToString("N");
-        Write(s => s.Apps.Add(twin));
+        Write(s => s.AddColumn(twin));
         string First() => window.Find("claude").First(hit => hit.Thing is { Kind: SettingsWindow.FoundKind.Thing, Page: SettingsPage.Usage, Title: "Claude" } && hit.Number == 1).Thing.Id!;
         string FirstHeld() => window.Find(usage).First(hit => hit.Members is not null && hit.Title == usage).Members!.First(member => member.Thing.Of == "Claude" && member.Number == 1).Thing.OfId!;
         // Where only the second one's setting is found, it is still the second.
         int Alone() => window.Find("codex").SelectMany(hit => hit.Members ?? [hit]).Single(hit => hit.Title == usage && hit.Thing.OfId == twinId).Number;
         Check(First() == claudeId && FirstHeld() == claudeId && Alone() == 2, "The first of two accounts is not the first application.");
-        Write(s => { int a = s.Apps.FindIndex(one => one.InstanceId == claude.InstanceId), b = s.Apps.FindIndex(one => one.InstanceId == twin.InstanceId); (s.Apps[a], s.Apps[b]) = (s.Apps[b], s.Apps[a]); });
+        Write(s => { int a = s.UsageColumns.FindIndex(one => one.Accounts[0] == claude.InstanceId), b = s.UsageColumns.FindIndex(one => one.Accounts[0] == twin.InstanceId); (s.UsageColumns[a], s.UsageColumns[b]) = (s.UsageColumns[b], s.UsageColumns[a]); });
         Check(First() == twinId && FirstHeld() == twinId && Alone() == 1, "Put the other way round, the first of two accounts is not the same in a result and in those it holds.");
         typeof(SettingsWindow).GetMethod("Write", Fields, [typeof(DeckSettings), typeof(DeckRefresh)])!.Invoke(window, [before, DeckRefresh.All]); window.SettingsChange = null; Pump(60);
         window.Go(new(SettingsPage.General)); Settled();

@@ -24,18 +24,20 @@ public sealed partial class SettingsWindow
         var rest = new RestOfList(this, Next, () => UpdateDividers(list)); _live.Add(Fill); return list;
         void Fill()
         {
-            foreach (var gone in rows.Keys.Except(S.Apps.Select(app => app.InstanceId)).ToList()) rows.Remove(gone);
+            var apps = S.ListedApps;
+            foreach (var gone in rows.Keys.Except(apps.Select(app => app.InstanceId)).ToList()) rows.Remove(gone);
             foreach (var made in rows.Values) made.Update();
-            List<UIElement> wanted = S.Apps.Count == 0 ? [none] : [.. S.Apps.Where(app => rows.ContainsKey(app.InstanceId)).Select(app => rows[app.InstanceId].Row)];
+            List<UIElement> wanted = apps.Count == 0 ? [none] : [.. apps.Where(app => rows.ContainsKey(app.InstanceId)).Select(app => rows[app.InstanceId].Row)];
             if (!list.Children.Cast<UIElement>().SequenceEqual(wanted)) { list.Children.Clear(); foreach (var row in wanted) list.Children.Add(row); UpdateDividers(list); }
-            list.MinHeight = S.Apps.Count * UsageAppHeight;
-            if (rows.Count < S.Apps.Count) rest.Go();
+            list.MinHeight = apps.Count * UsageAppHeight;
+            if (rows.Count < apps.Count) rest.Go();
         }
         bool Next()
         {
-            int at = S.Apps.FindIndex(app => !rows.ContainsKey(app.InstanceId)); if (at < 0) return false;
-            var made = rows[S.Apps[at].InstanceId] = UsageAppRow(S.Apps[at], () => list); made.Update(); list.Children.Insert(at, made.Row);
-            return rows.Count < S.Apps.Count;
+            var apps = S.ListedApps.ToList();
+            int at = apps.FindIndex(app => !rows.ContainsKey(app.InstanceId)); if (at < 0) return false;
+            var made = rows[apps[at].InstanceId] = UsageAppRow(apps[at], () => list); made.Update(); list.Children.Insert(at, made.Row);
+            return rows.Count < apps.Count;
         }
     });
 
@@ -62,11 +64,11 @@ public sealed partial class SettingsWindow
         var toggle = new CheckBox { Style = (Style)FindResource("SettingsToggle"), Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetAutomationId(toggle, "enabled-" + key);
         ToolTipService.SetShowOnDisabled(toggle, true); Grid.SetColumn(toggle, 2); line.Children.Add(toggle);
         bool filling = false;
-        void Switch(object sender, RoutedEventArgs e) { if (!filling) Change(s => { if (s.Entry(id) is { } now) now.Enabled = toggle.IsChecked == true; }); }
+        void Switch(object sender, RoutedEventArgs e) { if (!filling) Change(s => s.Show(id, toggle.IsChecked == true)); }
         toggle.Checked += Switch; toggle.Unchecked += Switch;
 
         var row = new Border { Child = line, Height = UsageAppHeight, BorderBrush = UI.Brush(_palette.RowDivider), Tag = id, RenderTransform = new TranslateTransform() };
-        AttachDrag(handle, app.Name, list, UsageAppHeight, rows => Change(s => s.Apps = SettingsSorting.Reorder(s.Apps, one => one.InstanceId, rows)));
+        AttachDrag(handle, app.Name, list, UsageAppHeight, rows => Change(s => s.UsageColumns = SettingsSorting.Reorder(s.UsageColumns, column => column.Accounts[0], rows)));
         ProviderId? drawn = null;
         return (row, () =>
         {
@@ -74,8 +76,8 @@ public sealed partial class SettingsWindow
             if (drawn != now.QuotaSource) { drawn = now.QuotaSource; icon.Child = SourceIcon(now.QuotaSource, 22); }
             name.Text = now.Name; name.ToolTip = null; dot.Fill = UI.Brush(PanelTheme.AppTheme(now)); state.Text = Lacking(now);
             AutomationProperties.SetName(open, now.Name + (state.Text.Length > 0 ? Loc.T("，", ", ") + state.Text : "")); AutomationProperties.SetName(toggle, Loc.T("显示 ", "Show ") + now.Name);
-            bool blocked = !now.Enabled && S.ShownAppsFull;
-            filling = true; toggle.IsChecked = now.Enabled; filling = false; toggle.IsEnabled = !blocked; toggle.ToolTip = blocked ? TooManyApps.Text : null;
+            bool shown = S.Shows(id), blocked = !shown && S.ColumnsFull;
+            filling = true; toggle.IsChecked = shown; filling = false; toggle.IsEnabled = !blocked; toggle.ToolTip = blocked ? TooManyApps.Text : null;
         });
     }
 
@@ -121,17 +123,17 @@ public sealed partial class SettingsWindow
     private void AddUsageApp(ProviderId source)
     {
         // Past the display limit a new app is added switched off.
-        bool off = !Features.IsOn(S, SettingsPage.Usage), full = S.ShownAppsFull; string name = AppPresets.Name(source);
-        var app = new AppEntry { QuotaSource = source, UsageSource = ProviderCatalog.UsageBeside(source), Enabled = !full, LoginRevision = ProviderCatalog.HasLogin(source) ? Guid.NewGuid() : Guid.Empty, Script = source == ProviderId.Custom ? ProviderScripts.Example : "" };
+        bool off = !Features.IsOn(S, SettingsPage.Usage), full = S.ColumnsFull; string name = AppPresets.Name(source);
+        var app = new AppEntry { QuotaSource = source, UsageSource = ProviderCatalog.UsageBeside(source), LoginRevision = ProviderCatalog.HasLogin(source) ? Guid.NewGuid() : Guid.Empty, Script = source == ProviderId.Custom ? ProviderScripts.Example : "" };
         var id = app.InstanceId; string sub = id.ToString("N");
-        Change(s => { if (off) s.UsagePage = true; s.Apps.Add(app); });
+        Change(s => { if (off) s.UsagePage = true; s.AddColumn(app); });
         Go(new(SettingsPage.Usage, "apps", sub));
         Toast((off ? Loc.T($"已开启 AI 用量，并添加“{name}”", $"AI usage turned on and {name} added") : Loc.T($"已添加“{name}”", $"{name} added"))
             + (full ? Loc.T($"。已显示 {AppPresets.MaximumShownApps} 个应用，它暂不显示", $". {AppPresets.MaximumShownApps} apps are shown already, so it is not shown for now") : ""), () =>
         {
             if (S.Entry(id) is null) return;
             CancelSignIn(id); if (_at.Page == SettingsPage.Usage && _at.Sub == sub) Go(new(SettingsPage.Usage, "apps"));
-            Change(s => { s.Apps.RemoveAll(one => one.InstanceId == id); if (off) s.UsagePage = false; });
+            Change(s => { s.RemoveAccount(id); if (off) s.UsagePage = false; });
         });
     }
 
@@ -140,14 +142,14 @@ public sealed partial class SettingsWindow
     private IEnumerable<Findable> FindableApps()
     {
         string place = Loc.T("应用", "Apps"); bool off = !Features.IsOn(S, SettingsPage.Usage); string? unused = off ? OffWords(SettingsPage.Usage) : null;
-        foreach (var app in S.Apps)
+        foreach (var app in S.ListedApps)
         {
-            var id = app.InstanceId; var source = app.QuotaSource; bool full = !app.Enabled && S.ShownAppsFull;
+            var id = app.InstanceId; var source = app.QuotaSource; bool full = !S.Shows(id) && S.ColumnsFull;
             yield return new(app.Name, SettingsPage.Usage, FoundKind.Thing, place, () => Go(new(SettingsPage.Usage, "apps", id.ToString("N"))))
             {
                 Id = id.ToString("N"), Words = [AppPresets.Name(source), .. SourceSearch.Aliases(source).Except(Former(source))], Earlier = Former(source), Icon = () => SourceIcon(source, 24), More = 2,
                 State = () => unused ?? (full ? TooManyApps.Text : Lacking(app)),
-                Switch = new(Loc.T("显示 ", "Show ") + app.Name, () => app.Enabled, on => Change(s => { if (s.Entry(id) is { } now) now.Enabled = on; }), () => !off && !full)
+                Switch = new(Loc.T("显示 ", "Show ") + app.Name, () => S.Shows(id), on => Change(s => s.Show(id, on)), () => !off && !full)
             };
         }
         string usage = Loc.T("用量来源", "Usage source");

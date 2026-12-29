@@ -4,7 +4,8 @@ using System.Text.Json.Nodes;
 namespace BrimDeck.Core;
 
 // A named set of the panel's own settings: its looks, pages and what the collapsed row shows. What belongs to the whole app
-// (startup, language, hotkeys, the applications and their keys, the players' full control, the clipboard's recording, the
+// (startup, language, hotkeys, the applications with their accounts and keys, but not which of them show and in what order (UsageColumn),
+// the players' full control, the clipboard's recording, the
 // displays, the profile rules, and the dynamic notices apart from their page) is shared by every profile (Profiles.GlobalKeys). Every profile keeps its settings in Values,
 // written as settings.json writes them. The current profile's settings are also the ordinary ones in settings.json; every change
 // to them is the profile's at once (Profiles.Keep).
@@ -100,8 +101,9 @@ public static class Profiles
         return new JsonObject(all.Where(pair => IsProfileKey(pair.Key)).Select(pair => KeyValuePair.Create(pair.Key, pair.Value?.DeepClone())));
     }
 
-    // A new profile's values: what a profile holds when nothing was chosen.
-    private static readonly Lazy<JsonObject> Defaults = new(() => Values(new DeckSettings()));
+    // A new profile's values: what a profile holds when nothing was chosen. The columns name the applications there are, so they have no
+    // default of their own (UsageColumn.ForNewUser).
+    private static readonly Lazy<JsonObject> Defaults = new(() => { var values = Values(new DeckSettings()); values.Remove(nameof(DeckSettings.UsageColumns)); return values; });
 
     // The settings with a profile's part replaced by these values. A member the values lack takes its default, as a member missing
     // from settings.json does: a profile saved by a version before the setting existed starts where a new user would, not with
@@ -213,7 +215,29 @@ public static class Profiles
         return new DeckProfile { Name = name, Values = values };
     }
     // A new profile with every setting of its own at its default, as a new user starts.
-    public static DeckProfile Blank(string name) => new() { Name = name, Values = (JsonObject)Defaults.Value.DeepClone() };
+    public static DeckProfile Blank(DeckSettings settings, string name)
+    {
+        var values = (JsonObject)Defaults.Value.DeepClone();
+        values[nameof(DeckSettings.UsageColumns)] = JsonSerializer.SerializeToNode(UsageColumn.ForNewUser(settings.Apps));
+        return new() { Name = name, Values = values };
+    }
+
+    // The applications any profile shows.
+    public static IReadOnlyList<AppEntry> AppsShown(DeckSettings settings)
+    {
+        var shown = settings.Profiles.Where(profile => profile.Id != settings.CurrentProfile && profile.Values is not null).SelectMany(profile => UsageColumn.Read(profile.Values![nameof(DeckSettings.UsageColumns)]) ?? [])
+            .Concat(settings.UsageColumns).Where(column => column.Enabled).SelectMany(column => column.Accounts).ToHashSet();
+        return [.. settings.Apps.Where(app => shown.Contains(app.InstanceId))];
+    }
+
+    // Brings the columns a profile saved in line with the applications there are. One without columns, as a version before them saved it,
+    // showed the shared list: it takes the ones in use.
+    private static void FitColumns(DeckSettings settings, JsonObject values)
+    {
+        const string name = nameof(DeckSettings.UsageColumns);
+        var fit = JsonSerializer.SerializeToNode(UsageColumn.Read(values[name]) is { } saved ? UsageColumn.Fit(settings.Apps, saved) : settings.UsageColumns);
+        if (!JsonNode.DeepEquals(values[name], fit)) values[name] = fit;
+    }
 
     // A name not yet taken: "专注", then "专注 2", "专注 3" and so on.
     public static string FreeName(DeckSettings settings, string name, Guid? except = null)
@@ -305,7 +329,7 @@ public static class Profiles
             profile.Name = unique;
             // The current profile's settings are the ones in use (a file written before profiles); another without any takes the defaults.
             if (profile.Id == settings.CurrentProfile) profile.Values ??= Values(settings);
-            else profile.Values ??= [];
+            else FitColumns(settings, profile.Values ??= []);
         }
         settings.Profiles = profiles;
         if (settings.ReturnProfile is { } back && (back == settings.CurrentProfile || !profiles.Any(p => p.Id == back))) settings.ReturnProfile = null;

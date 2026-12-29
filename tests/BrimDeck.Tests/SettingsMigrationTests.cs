@@ -14,7 +14,7 @@ internal static class SettingsMigrationTests
         File.WriteAllText(legacyStore.FilePath, """{"Width":900,"CompactSummary":false,"Cursor":false,"Apps":null}""");
         var legacy = legacyStore.Load();
         check("a file without a version runs the steps up to the running version", !legacy.NotchSummary && !legacy.CapsuleSummary && legacy.Width == 900
-            && legacy.Apps.Count == 4 && !legacy.Entry(ProviderId.Cursor)!.Enabled && legacy.Entry(ProviderId.Claude)!.Enabled);
+            && legacy.Apps.Count == 4 && !legacy.Shows(legacy.Entry(ProviderId.Cursor)!.InstanceId) && legacy.Shows(legacy.Entry(ProviderId.Claude)!.InstanceId));
         legacyStore.Save(legacy);
         var saved = File.ReadAllText(legacyStore.FilePath);
         check("saving records the running application version and no old members",

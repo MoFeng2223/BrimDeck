@@ -206,12 +206,12 @@ public partial class App
         // The rest looks at files: sign-ins, keys, the coding agents' own settings, sounds.
         return await Task.Run(() =>
         {
-            var signIns = new List<string>();
+            var signIns = new List<string>(); var shown = Profiles.AppsShown(prepared);
             foreach (var edition in new[] { WorkBuddyUsage.China, WorkBuddyUsage.International, WorkBuddyUsage.CodeBuddy, WorkBuddyUsage.CodeBuddyCn })
-                if (prepared.Apps.Any(a => a.Enabled && a.QuotaSource == edition.Id && !Usage.WorkBuddyConnected(edition.Id, a.LoginKey)))
+                if (shown.Any(a => a.QuotaSource == edition.Id && !Usage.WorkBuddyConnected(edition.Id, a.LoginKey)))
                     signIns.Add(AppPresets.Name(edition.Id));
-            if (prepared.Apps.Any(a => a.Enabled && a.QuotaSource == ProviderId.MiMo && !MiMo.SignedIn(a.LoginKey))) signIns.Add(AppPresets.Name(ProviderId.MiMo));
-            if (prepared.Apps.Any(a => a.Enabled && a.QuotaSource == ProviderId.Muse && !Muse.SignedIn(a.LoginKey))) signIns.Add(AppPresets.Name(ProviderId.Muse));
+            if (shown.Any(a => a.QuotaSource == ProviderId.MiMo && !MiMo.SignedIn(a.LoginKey))) signIns.Add(AppPresets.Name(ProviderId.MiMo));
+            if (shown.Any(a => a.QuotaSource == ProviderId.Muse && !Muse.SignedIn(a.LoginKey))) signIns.Add(AppPresets.Name(ProviderId.Muse));
             var keys = ConfigBackup.KeysToEnter(package, prepared, keysLost).Select(a => prepared.Entry(a.InstanceId)?.Name ?? a.Name).Distinct().ToList();
             var mailboxes = prepared.MailAccounts.Where(account => account.Enabled && (keysLost && package.Keys.ContainsKey(account.Id) || ReadKey(account.Id) is not { Length: > 0 })).Select(account => account.Address).Distinct().ToList();
             var readContent = ConfigBackup.ReadContentKeptHere.Select(key => package.Settings.NoticeRule(key)).OfType<NoticeAppRule>()

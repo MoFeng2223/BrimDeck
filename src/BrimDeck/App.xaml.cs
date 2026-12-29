@@ -244,7 +244,6 @@ public partial class App : Application
         Step(() => Agenda.Notices = Notices);
         Step(Mail.ApplySettings);
         Step(InitializeHotkeys);
-        Step(() => _dataKey = DataKey());
         Step(ApplyProfileRules);
         Step(StartBackgroundUpdates);
         // Only in smooth mode (WarmAtStart) for a user who has the monitor page with its power line.
@@ -520,13 +519,12 @@ public partial class App : Application
         Mail.ApplySettings();
         if (dropped.Count > 0) Saves.DropKeys(dropped);
         if (removed.Count > 0) _ = DropLater();
-        var dataKey = DataKey(); bool dataChanged = dataKey != _dataKey; _dataKey = dataKey;
         QueueSave();
         CollapsedChanged();
         _settingsWindow?.SettingsChanged();
         ApplyProfileRules();
         if (profileChanged) _settingsWindow?.ProfilesChanged();
-        if (dataChanged || syncEnabled || languageChanged || zoneChanged) _ = Deck.RefreshAutomaticallyAsync(queueIfBusy: true);
+        ReadNewUsage(again: syncEnabled || languageChanged || zoneChanged);
     }
     // The settings window's size group follows changes made on the panel (a drag, or content that changed the auto width).
     internal void CollapsedChanged() => _settingsWindow?.CollapsedChanged();
