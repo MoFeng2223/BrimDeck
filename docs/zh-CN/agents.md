@@ -17,6 +17,17 @@
 
 表格的“审批”“提问”两列写明岛上能做什么：“可在岛上审批”表示岛上和工具内都可以处理，先作出的决定生效；“仅提醒”表示岛上只提醒，需要回到工具内处理；“不提醒”表示该工具不报告这一事件。带箭头的项目可以改为“仅在岛上审批”或“仅在岛上回答”，见下文“审批与提问”。
 
+### Pi CLI
+
+在“本机的工具”中开启 Pi 后，在已有会话中执行 `/reload` 或重启 Pi。BrimDeck 通过 Pi 的扩展接口注册会话 Hooks，只管理 `extensions/brimdeck.ts`。它保留其他插件和设置，遇到同名的用户文件会停止安装。关闭后请再次执行 `/reload` 或重启 Pi。
+
+- 默认配置目录为 `%USERPROFILE%\.pi\agent`。如需更改，请让 Pi 和 BrimDeck 使用相同的 `PI_CODING_AGENT_DIR`，建议填写绝对路径。安装扩展时支持 `~`、本地 `file://` 地址和 Windows 盘符路径。相对路径取决于启动目录，BrimDeck 不会向其中写入扩展。
+- 如果仅为一次启动指定 `--agent-dir`，可以用 `-e` 加载已安装的扩展。例如在 PowerShell 中执行 `pi --agent-dir D:\PiWork -e "$HOME\.pi\agent\extensions\brimdeck.ts"`。使用 `--no-extensions` 或在设置中排除了该文件时，Pi 不会自动加载它。
+- `--session-dir`、`PI_CODING_AGENT_SESSION_DIR`、`sessionDir` 和 `--no-session` 不影响状态上报。扩展将会话标识、工作目录、提示词摘要、工具名称、交互标题、最后的回复和本轮用量交给本机 BrimDeck。
+- 已在 Pi 1.12.0 上验证。扩展通过 `agent_settled` 判断整轮任务结束，缺少该事件的旧版 Pi 无法报告完成状态。
+- 子代理按独立会话显示。Pi 官方示例启动的子进程使用自己的会话编号。`pi-subagents` 0.91.0 的前台子代理通过 `task:subagent:lifecycle` 按运行编号分别显示，该事件只提供名称和状态。其他插件创建的子代理如果没有加载此 Hook，也不发送该事件，BrimDeck 无法单独显示它们。
+- 其他扩展通过 Pi 的 `ctx.ui` 请求确认、选择或输入时，岛上只提醒，请在 Pi 中处理。直接在终端中读写的第三方提示可能无法识别。
+
 ### Cline、Roo Code、Kilo Code 和 Continue
 
 在“本机的工具”中查找已安装的扩展，分别开启需要的工具。它们默认关闭。开启后，BrimDeck 每 15 秒读取一次对应扩展的本地记录，关闭后停止读取。
@@ -113,6 +124,7 @@ Cline、Roo Code 和 Kilo Code 的审批与提问需要在编辑器内处理。C
 | OpenCode（CLI、桌面版） | 插件 `%USERPROFILE%\.config\opencode\plugins\brimdeck.js` | 显示状态、完成通知、审批（允许一次、总是允许、拒绝）；1.x 还可以回答提问，2.x 提问时提醒 |
 | MiMo Code（CLI） | 插件 `%USERPROFILE%\.config\mimocode\plugins\brimdeck.js` | 显示状态、完成通知、审批、回答提问 |
 | Command Code（CLI、桌面版） | 插件 `%USERPROFILE%\.commandcode\mods\brimdeck.ts` | 显示状态、完成通知、审批（允许、拒绝）、回答提问（均需打开开关） |
+| [Pi CLI](#pi-cli) | 扩展 `%USERPROFILE%\.pi\agent\extensions\brimdeck.ts`（或 `PI_CODING_AGENT_DIR` 下的 `extensions\brimdeck.ts`） | 显示状态和本轮用量，完成或失败时通知，确认和提问仅提醒 |
 | DeepSeek Harness（桌面版、Web、Headless） | 插件 `%USERPROFILE%\.dsh\brimdeck.mjs`（或 `DSH_HOME`），并在同目录的 `cordis.patch.yml` 中加入一行 | 显示状态、完成通知、审批（允许、拒绝）、回答提问（均需打开开关） |
 | Kimi Code（桌面版、CLI） | `%USERPROFILE%\.kimi-code\config.toml`（或 `KIMI_CODE_HOME`） | 显示状态、完成通知；待审批、待回答时提醒 |
 | TRAE（含 TRAE SOLO） | `%USERPROFILE%\.trae\hooks.json` | 显示状态、完成通知；待审批、待回答时提醒 |

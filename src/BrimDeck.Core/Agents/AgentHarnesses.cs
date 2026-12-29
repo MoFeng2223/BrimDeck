@@ -462,6 +462,11 @@ public static class AgentHarnesses
             p => Path.Combine(p.Home, ".zcode", "cli", "config.json"),
             p => [Path.Combine(p.Home, ".zcode", "cli", "config.json"), Path.Combine(p.Home, ".zcode", "cli")],
             HookFileShape.Events, HookCommandStyle.Process, ZCodeHooks, Approvals: true, Questions: true, Async: false),
+        // Pi's extension reports the same notice-only events as TRAE. It never answers on behalf of another extension.
+        new("pi", "Pi", AgentHookFormats.Trae, () => Loc.T("命令行", "CLI"),
+            PiExtension.File, PiExtension.Evidence, HookFileShape.PluginFile, HookCommandStyle.Exec, [],
+            Approvals: false, Questions: false, Tells: true, Plugin: PiExtension.Plugin,
+            AfterInstall: [() => Loc.T("在 Pi 中执行 /reload 或重新启动 Pi。", "Run /reload in Pi or restart Pi.")]),
         // Its plugin is loaded by a row of its home patch layer, which its desktop app, web and headless runs all read when they
         // start. Its own card shows only once the plugin hands an approval or a question over (DshPlugin).
         new("dsh", "DeepSeek Harness", AgentHookFormats.Claude, () => Loc.T("桌面版、Web、Headless", "Desktop app, web, headless"),
@@ -926,6 +931,7 @@ public static class AgentHookFiles
         try
         {
             string file = harness.SettingsFile(paths);
+            if (file.Length == 0) return HookState.Unreadable;
             var state = AgentHarnesses.State(harness, Read(file), Program(harness, brim));
             if (harness.Cli is { } cli && cli.Evidence(paths).Any(File.Exists))
             {
@@ -986,6 +992,7 @@ public static class AgentHookFiles
     // BrimDeck's lines alone), as the tool would not start with it empty.
     private static string? Change(string file, Func<string?, string?> change, bool missingIsDone = false, bool plugin = false, bool emptyGoes = false)
     {
+        if (file.Length == 0) return Loc.T("请检查配置目录的路径。", "Check the configuration directory path.");
         try
         {
             string? text = Read(file);
@@ -999,9 +1006,14 @@ public static class AgentHookFiles
             if ((plugin || emptyGoes) && changed.Length == 0) { if (text is not null) File.Delete(file); return null; }
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             if (text is not null && !plugin && !File.Exists(file + BackupSuffix)) File.Copy(file, file + BackupSuffix);
-            string temporary = file + ".brimdeck-tmp";
-            File.WriteAllText(temporary, changed, new System.Text.UTF8Encoding(false));
-            File.Move(temporary, file, overwrite: true);
+            string temporary = file + "." + Guid.NewGuid().ToString("N") + ".brimdeck-tmp";
+            try
+            {
+                File.WriteAllText(temporary, changed, new System.Text.UTF8Encoding(false));
+                // If a file appeared after the initial read, leave it for the next ownership check.
+                File.Move(temporary, file, overwrite: text is not null);
+            }
+            finally { if (File.Exists(temporary)) File.Delete(temporary); }
             return null;
         }
         // A file another program holds open (ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION) says what to do about it.

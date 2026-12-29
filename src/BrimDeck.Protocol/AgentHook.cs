@@ -466,11 +466,13 @@ public static partial class AgentHook
             case "userpromptsubmit": return new() { Report = scope.State(AgentSessionStates.Working, OneLine(Words(input, "prompt"), 200)) };
             // Kimi Code: the approval was answered in its window.
             case "permissionresult": return new() { Report = scope.State(AgentSessionStates.Working) };
+            case "posttooluse" or "posttoolusefailure" when scope.Id == "pi":
+                return new() { Report = scope.State(AgentSessionStates.Working, call: Stamp(tool, args), activeTool: tool, toolSummary: ToolPreview(tool, args)) };
             // The result of the call the session waited on is the first word of its answer (TRAE says nothing else).
             case "posttooluse" or "posttoolusefailure": return new() { Report = scope.State(AgentSessionStates.Working, call: Stamp(tool, args)) };
             case "stop": return scope.Finished(false, Text(input, "last_assistant_message"));
             case "stopfailure": return scope.Finished(true, Text(input, "error_message"));
-            case "interrupt": return new() { Report = scope.State(AgentSessionStates.Idle) };
+            case "interrupt": return new() { Report = scope.State(scope.Id == "pi" ? AgentSessionStates.Interrupted : AgentSessionStates.Idle) };
             case "permissionrequest" when scope.Format == AgentHookFormats.Kimi:
             {
                 var (title, code) = Wanted(tool ?? "", args, T);

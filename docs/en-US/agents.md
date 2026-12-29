@@ -17,6 +17,17 @@ Everything stays on this PC: the hooks hand the session state to BrimDeck over a
 
 The table's "Approvals" and "Questions" columns say what the island can do: "On the island" means that both the island and the tool can answer, and the first answer counts; "Notice only" means that the island only tells you and you answer in the tool; "No notice" means that the tool does not report it. An item with an arrow can be changed to "Island only"; see "Approvals and questions" below.
 
+### Pi CLI
+
+Turn on Pi under “Tools on this PC”, then run `/reload` in existing sessions or restart Pi. BrimDeck registers session hooks through Pi's extension API. It manages only `extensions/brimdeck.ts`, preserves other extensions and settings, and stops if another file already uses that name. Reload or restart Pi after turning it off as well.
+
+- The default agent directory is `%USERPROFILE%\.pi\agent`. To change it, give Pi and BrimDeck the same `PI_CODING_AGENT_DIR`. Use an absolute path. The installer also understands `~`, local `file://` URLs and Windows drive paths. It skips relative paths because the working directories can differ.
+- For a one-off `--agent-dir`, use `-e` to load the installed extension. For example, run `pi --agent-dir D:\PiWork -e "$HOME\.pi\agent\extensions\brimdeck.ts"` in PowerShell. Pi skips automatic loading with `--no-extensions` or when settings exclude the file.
+- `--session-dir`, `PI_CODING_AGENT_SESSION_DIR`, `sessionDir` and `--no-session` do not affect status reporting. The extension sends the session ID, workspace, prompt preview, tool names, dialog titles, final reply and turn usage to BrimDeck on this PC.
+- Tested with Pi 1.12.0. The extension relies on `agent_settled` to detect when a turn finishes. Older versions without this event cannot report completion.
+- Subagents appear as separate sessions. Child processes in Pi's official example use their own session IDs. For foreground runs in `pi-subagents` 0.91.0, BrimDeck uses the run ID from `task:subagent:lifecycle` and shows the agent name and status. Children that neither load the hook nor emit this event cannot appear separately.
+- When other extensions use Pi’s `ctx.ui` for confirmations, selections or input, the island shows a reminder. Respond in Pi. Prompts that use the terminal directly may go undetected.
+
 ### Cline, Roo Code, Kilo Code and Continue
 
 Use “Find installed tools” and turn on the extensions you want individually. All four are off by default. BrimDeck reads each enabled extension's local records every 15 seconds and stops when you turn it off.
@@ -113,6 +124,7 @@ The table lists default locations. For TRAE and Grok Build, `--user-data-dir` ch
 | OpenCode (CLI, desktop app) | Plugin `%USERPROFILE%\.config\opencode\plugins\brimdeck.js` | State, finished notices, approvals (once, always, reject); answering questions in 1.x, a reminder for a question in 2.x |
 | MiMo Code (CLI) | Plugin `%USERPROFILE%\.config\mimocode\plugins\brimdeck.js` | State, finished notices, approvals, answering questions |
 | Command Code (CLI, desktop app) | Mod `%USERPROFILE%\.commandcode\mods\brimdeck.ts` | State, finished notices, approvals (allow, deny), answering questions (both need their switch) |
+| [Pi CLI](#pi-cli) | Extension `%USERPROFILE%\.pi\agent\extensions\brimdeck.ts` or `extensions\brimdeck.ts` under `PI_CODING_AGENT_DIR` | State, turn usage, completion and error notices, reminders for confirmations and questions |
 | DeepSeek Harness (desktop app, web, headless) | Plugin `%USERPROFILE%\.dsh\brimdeck.mjs` (or `DSH_HOME`), plus a row in `cordis.patch.yml` beside it | State, finished notices, approvals (allow, deny), answering questions (both need their switch) |
 | Kimi Code (desktop app, CLI) | `%USERPROFILE%\.kimi-code\config.toml` (or `KIMI_CODE_HOME`) | State, finished notices; a reminder when it waits for approval or an answer |
 | TRAE (with TRAE SOLO) | `%USERPROFILE%\.trae\hooks.json` | State, finished notices; a reminder when it waits for approval or an answer |

@@ -109,9 +109,12 @@ public sealed record DataLocations(string ClaudeHome, string CodexHome, string C
     // Resolve only the selected override: a session override takes precedence even if the agent override is invalid.
     private static string PiSessionDirectory(string home, string? agent, string? sessions) =>
         !string.IsNullOrEmpty(sessions) ? PiDirectory(sessions, home) :
-        Path.Combine(!string.IsNullOrEmpty(agent) ? PiDirectory(agent, home) : Path.Combine(home, ".pi", "agent"), "sessions");
+        Path.Combine(PiAgentDirectory(home, agent), "sessions");
 
-    private static string PiDirectory(string value, string home)
+    internal static string PiAgentDirectory(string home, string? agent, bool requireAbsolute = false) =>
+        !string.IsNullOrEmpty(agent) ? PiDirectory(agent, home, requireAbsolute) : Path.Combine(home, ".pi", "agent");
+
+    private static string PiDirectory(string value, string home, bool requireAbsolute = false)
     {
         // Match Pi's Windows normalization for Git Bash/MSYS/Cygwin/WSL drive paths.
         if (OperatingSystem.IsWindows() && value.StartsWith('/') && !value.StartsWith("//", StringComparison.Ordinal) && !value.Contains('\\'))
@@ -124,6 +127,7 @@ public sealed record DataLocations(string ClaudeHome, string CodexHome, string C
         else if (value.StartsWith("~/", StringComparison.Ordinal) || (OperatingSystem.IsWindows() && value.StartsWith(@"~\", StringComparison.Ordinal)))
             value = Path.Join(home, value[2..]);
         else if (value.StartsWith("file://", StringComparison.Ordinal)) value = new Uri(value).LocalPath;
+        if (requireAbsolute && !Path.IsPathFullyQualified(value)) return "";
         // Do not trim meaningful spaces, expand %variables%, or silently substitute the default for an explicit path.
         return Path.GetFullPath(value);
     }

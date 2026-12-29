@@ -50,6 +50,8 @@ internal static class AgentIcons
         ["commandcode"] = () => [.. Aumids("commandcode"), Brand("commandcode")],
         // Its CLI is run by Node, which carries no icon of its own.
         ["dsh"] = () => [.. Aumids("dsh"), Brand("dsh")],
+        // Pi CLI's four-by-four terminal mark and palette (pi-logo.js, 1.12.0).
+        ["pi"] = () => [Brand("pi")],
         ["copilot"] = () => [.. Aumids("copilot")],
         ["windsurf"] = () => [.. Aumids("windsurf")],
         ["kiro"] = () => [.. Aumids("kiro")],
@@ -62,7 +64,7 @@ internal static class AgentIcons
     };
 
     // The tools whose icon is built in (Assets\Agents\<id>.png).
-    private static readonly HashSet<string> s_brands = new(StringComparer.Ordinal) { "claude", "codex", "cursor", "antigravity", "kimi", "opencode", "commandcode", "dsh" };
+    private static readonly HashSet<string> s_brands = new(StringComparer.Ordinal) { "claude", "codex", "cursor", "antigravity", "kimi", "opencode", "commandcode", "dsh", "pi" };
 
     private static IEnumerable<string> Aumids(string harness) => AgentApps.Ids(harness).Select(id => "aumid:" + id);
 
@@ -84,7 +86,7 @@ internal static class AgentIcons
     {
         ProviderId.Claude => Ref("claude"), ProviderId.Codex => Ref("codex"), ProviderId.Antigravity => Ref("antigravity"), ProviderId.Cursor => Ref("cursor"), ProviderId.GrokBot => Ref("grokbot"),
         ProviderId.ZCode => Ref("zcode"), ProviderId.Dsh => Ref("dsh"), ProviderId.Copilot => Ref("copilot"), ProviderId.Kimi or ProviderId.KimiApi or ProviderId.KimiPlatform => Ref("kimi"),
-        ProviderId.OpenCode or ProviderId.OpenCodeGo => Ref("opencode"), ProviderId.CodeAgent => Ref("codeagent"), ProviderId.CommandCode or ProviderId.CommandCodeApi => Ref("commandcode"),
+        ProviderId.OpenCode or ProviderId.OpenCodeGo => Ref("opencode"), ProviderId.Pi => Ref("pi"), ProviderId.CodeAgent => Ref("codeagent"), ProviderId.CommandCode or ProviderId.CommandCodeApi => Ref("commandcode"),
         ProviderId.WorkBuddy => Ref("workbuddy"), ProviderId.WorkBuddyAi => Ref("workbuddy-ai"), ProviderId.CodeBuddy or ProviderId.CodeBuddyCn => Ref("codebuddy"),
         ProviderId.MiMo or ProviderId.MiMoLinked or ProviderId.MiMoApi or ProviderId.MiMoTokenPlan => Ref("mimo"), ProviderId.Qoder => Ref("qoder"), ProviderId.QoderCn => Ref("qoder-cn"),
         ProviderId.QwenWorkCn => Ref("qwenworkcn"), ProviderId.Trae => Ref("trae"), ProviderId.TraeCn => Ref("trae-cn"), ProviderId.Doubao => Ref("doubao"), ProviderId.Dola => Ref("dola"), _ => null

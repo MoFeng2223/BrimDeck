@@ -118,6 +118,7 @@ public static class WslAgentHarnesses
         "opencode" => [P(uncHome, ".config", "opencode"), P(uncHome, ".local", "share", "opencode", "opencode.db"), P(uncHome, ".local", "bin", "opencode"), P(uncHome, ".opencode", "bin", "opencode")],
         "kimi" => [P(uncHome, ".kimi-code", "config.toml"), P(uncHome, ".kimi-code", "sessions"), P(uncHome, ".local", "bin", "kimi")],
         "commandcode" => [P(uncHome, ".commandcode", "auth.json"), P(uncHome, ".commandcode", "projects")],
+        "pi" => [P(uncHome, ".pi", "agent"), P(uncHome, ".local", "bin", "pi")],
         "mimo" => [P(uncHome, ".mimocode", "bin", "mimo"), P(uncHome, ".config", "mimocode")],
         "workbuddy" => [P(uncHome, ".workbuddy", "settings.json"), P(uncHome, ".workbuddy", "projects")],
         "codebuddy" => [P(uncHome, ".codebuddy", "settings.json"), P(uncHome, ".local", "bin", "codebuddy")],
