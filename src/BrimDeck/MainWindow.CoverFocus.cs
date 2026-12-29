@@ -5,9 +5,9 @@ using BrimDeck.Native;
 
 namespace BrimDeck;
 
-// Clicking the album cover brings the playing application's window to the front, restoring it when minimized or hidden
-// in the tray, and launching the application when only a tray icon is left. Pressing shrinks the cover slightly, as the
-// transport buttons do.
+// Clicking the album cover brings the playing application's window to the front, restoring it when minimized. The players
+// known to open correctly from the tray (MediaAppTarget.OpensFromTray) are opened from there too; for any other player in
+// the tray the cover does not react at all. Pressing shrinks the cover slightly, as the transport buttons do.
 public partial class MainWindow
 {
     private void AttachCoverFocus(FrameworkElement art)
@@ -24,7 +24,7 @@ public partial class MainWindow
         }
         art.MouseLeftButtonDown += (_, e) =>
         {
-            if (_media?.CurrentOwner is null) return;
+            if (_media?.CurrentOwner is not { } owner || !MediaAppWindows.CanBringToFront(owner)) return;
             Press(true); e.Handled = true;
         };
         art.MouseLeave += (_, _) => { if (pressed) Press(false); };

@@ -12,14 +12,19 @@ internal static class MediaAppWindows
 {
     public static nint Find(MediaAppOwner owner) => MediaAppTarget.Choose(owner, Enumerate())?.Handle ?? 0;
 
+    // Whether a click brings a window forward: a player outside the known ones has none while it sits in the tray.
+    public static bool CanBringToFront(MediaAppOwner owner) => MediaAppTarget.OpensFromTray(owner) || Find(owner) != 0;
+
     // Three steps, in order: bring the visible window forward; restore a hidden main window if the player hid itself to
-    // the tray; launch the application as a last resort when no window of it is left at all. Restoring a hidden window
+    // the tray; launch the application as a last resort when no window of it is left at all. The last two are only for the
+    // players known to open correctly that way (MediaAppTarget.OpensFromTray). Restoring a hidden window
     // directly keeps the click's foreground permission and does not block the UI thread on process startup (which
     // stalled the cover's press animation).
     public static bool BringToFront(MediaAppOwner owner)
     {
         nint visible = Find(owner);
         if (visible != 0) return Activate(visible);
+        if (!MediaAppTarget.OpensFromTray(owner)) return false;
         nint hidden = FindHidden(owner);
         return hidden != 0 ? Activate(hidden) : Launch(owner);
     }

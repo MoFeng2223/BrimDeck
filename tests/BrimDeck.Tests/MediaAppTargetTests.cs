@@ -32,6 +32,12 @@ internal static class MediaAppTargetTests
             && !MediaAppTarget.SessionOf(@"C:\Tools\NetEase\foobar2000.exe", "cloudmusic")
             && !MediaAppTarget.SessionOf(@"D:\Tools\QQMusic\foobar2000.exe", "QQMusic"));
 
+        // By the id each player's session or connection gives; Folia keeps a second hidden window, so it is not one of them.
+        bool Tray(string id) => MediaAppTarget.OpensFromTray(new(null, MediaAppTarget.ProcessName(id), id));
+        check("OpensFromTray admits only the players known to open from the tray",
+            new[] { "cloudmusic.exe", "Tencent.QQMusic", "kugou", "kwmusic.exe", "bodian_pc", "汽水音乐", "SodaMusic.exe", "Cloudy" }.All(Tray)
+            && !new[] { "top.izuna.foliamajor", "Folia.exe", "Chrome", "foobar2000.exe", "AppleInc.AppleMusicWin_nzyj5cx40ttqa!App", "" }.Any(Tray));
+
         MediaAppProcess P(int pid, string name, string appId = "", string? family = null) => new(pid, name, family, appId);
         var queMusic = new MediaAppOwner(null, MediaAppTarget.ProcessName("BroNekoX.QueMusic"), "BroNekoX.QueMusic");
         var browser = new MediaAppOwner(null, "chrome", "Chrome");

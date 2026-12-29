@@ -100,6 +100,13 @@ public static class MediaAppTarget
         appId.Length > 0 && string.Equals(kept, appId, StringComparison.OrdinalIgnoreCase)
         || processName.Length > 0 && ProcessName(kept) is { Length: > 0 } named && string.Equals(named, processName, StringComparison.OrdinalIgnoreCase);
 
+    // The players known to open correctly from the tray, by process name; Soda Music's session is named "汽水音乐" instead.
+    // Another player may keep a hidden window that is not its main one: Folia has a second one with the same title, which
+    // was the one found (measured). Such a player is left alone in the tray until it has been tried.
+    private static readonly HashSet<string> TrayPlayers = new(StringComparer.OrdinalIgnoreCase)
+        { "cloudmusic", "QQMusic", "kugou", "kwmusic", "bodian_pc", "SodaMusic", "汽水音乐", "Cloudy" };
+    public static bool OpensFromTray(MediaAppOwner owner) => TrayPlayers.Contains(owner.ProcessName);
+
     public static bool Belongs(MediaAppOwner owner, MediaAppWindow window)
     {
         if (owner.ProcessId is { } pid) return window.ProcessId == pid;
