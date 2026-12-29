@@ -39,6 +39,9 @@ internal sealed partial class Renderer
         await DemoFresh();
         await DemoPage(DeckPage.Weather); await DemoWeather(); await DemoFace("i-weather", 2);
         await DemoFresh();
+        // The notch at a height of 40 for the whole desktop: along the top, and on a side edge, where its content stands in a column, the same on both sides.
+        _settings.NotchHeight = 40; Refresh(); await DemoFace("i-notch-high", 4); _settings.NotchEdge = ScreenEdge.Left; Refresh(); await DemoFace("i-side-high", 4);
+        await DemoFresh();
         await DemoSizes();
     }
 

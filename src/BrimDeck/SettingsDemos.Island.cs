@@ -164,35 +164,53 @@ public sealed partial class SettingsWindow
             }
         });
 
+    // Moving goes around the desktop: along the top, to the right side, onto the taskbar and to the left side. Letting go ends move mode
+    // (MainWindow.FinishMove), so each place takes a double click of its own; from the second on it is told in short.
     private Demo GripDemo(RowSpec row) => Compare(row, new[] { GripDoubleClick.AutoWidth, GripDoubleClick.Move, GripDoubleClick.Off },
         grip => grip switch
         {
             GripDoubleClick.AutoWidth => Loc.T("双击后，在自适应宽度与固定宽度之间切换。指示条恢复为默认长度。", "A double-click switches between a width that fits the content and a fixed one. The indicator goes back to its usual length."),
-            GripDoubleClick.Move => Loc.T("双击后进入移动状态，按住并拖到新位置，松开即可。", "A double-click starts moving it: drag it to its new place and let go."),
+            GripDoubleClick.Move => Loc.T("双击后进入移动状态，按住并拖到新位置，松开即可。刘海和指示条可以放在屏幕四边或任务栏上。", "A double-click starts moving it: drag it to its new place and let go. The notch and the indicator go to any edge or onto the taskbar."),
             _ => Loc.T("两端不出现把手，也不能拖动两端调整宽度。", "No handles at the ends, and the ends cannot be dragged to change the width.")
         },
         grip =>
         {
-            bool moves = grip == GripDoubleClick.Move; var view = BrimDeck.DemoView.Top(moves ? 1.8 : 2.4); var aside = new Point(690, 150);
-            // The handle stands just outside the end; the pointer is on it, below its middle.
-            static Point End(DemoIsland island) => new(island.Box.Right + 7, 25);
-            var rest = DemoIsland.Rest(CompactStyle.Notch, grip == GripDoubleClick.AutoWidth ? DemoFace.Picture("i-notch-music") : Usual); var held = rest with { Grip = DemoGrip.End };
-            DemoStep At(string caption, DemoIsland island, Point pointer) => new(caption, island) { View = view, Pointer = pointer, Cursor = island.Grip == DemoGrip.End ? DemoCursor.SizeAcross : island.Moving ? DemoCursor.Move : DemoCursor.Arrow };
-            var first = At(Loc.T("收起时", "Collapsed"), rest, aside);
-            if (grip == GripDoubleClick.Off) return [first, At(Loc.T("鼠标移到一端，不出现把手", "At an end, no handle appears"), rest, End(rest)) with { Seconds = 1.6 }];
-            var shows = At(Loc.T("鼠标移到一端，出现把手", "At an end, a handle appears"), held, End(rest)) with { Seconds = 1.2 };
+            bool moves = grip == GripDoubleClick.Move; var view = moves ? BrimDeck.DemoView.Whole : BrimDeck.DemoView.Top(2.4); var aside = new Point(690, 150);
+            // The handle stands just outside the end; the pointer is on it, away from its middle.
+            static Point End(DemoIsland island) => island.Off(island.Length / 2 + 5, island.Depth * .78);
+            // Where the whole desktop shows, the notch is set to a height of 40, so that it looks about as large as the usual one on a real screen.
+            const double high = 40; var across = DemoFace.Picture("i-notch-high");
+            var rest = moves ? DemoIsland.Rest(CompactStyle.Notch, across, high: high) : DemoIsland.Rest(CompactStyle.Notch, grip == GripDoubleClick.AutoWidth ? DemoFace.Picture("i-notch-music") : Usual); var held = rest with { Grip = DemoGrip.End };
+            DemoStep At(string caption, DemoIsland island, Point pointer, (string, string?)? headline = null) => new(caption, island) { View = view, Pointer = pointer, Headline = headline, Cursor = island.Grip == DemoGrip.End ? island.Across ? DemoCursor.SizeDown : DemoCursor.SizeAcross : island.Moving ? DemoCursor.Move : DemoCursor.Arrow };
+            var first = At(Loc.T("收起时", "Collapsed"), rest, aside); (string, string?) twice = (Loc.T("双击把手", "Double-click the handle"), null);
+            if (grip == GripDoubleClick.Off) return [first, At(Loc.T("鼠标移到一端，不出现把手", "At an end, no handle appears"), rest, End(rest), (Loc.T("不显示把手", "No handle"), null)) with { Seconds = 1.6 }];
+            var shows = At(Loc.T("鼠标移到一端，出现把手", "At an end, a handle appears"), held, End(rest), twice) with { Seconds = 1.2 };
             if (moves)
             {
-                var moving = rest with { Moving = true }; var there = moving with { Box = Rect.Offset(rest.Box, 150, 0) }; var at = rest.On(30, 8); var to = at + new Vector(150, 0);
-                return [first, shows, At(Loc.T("双击把手", "Double-click it"), held, End(rest)) with { Act = DemoAct.DoubleClick, Leads = true, Seconds = .7 }, At(Loc.T("进入移动状态，显示描边和移动图标", "It can be moved now, with an outline and the move icon"), moving, End(rest)) with { Seconds = 1.3 },
-                    At(Loc.T("在刘海上按住左键", "Press the left button on the notch"), moving, at) with { Act = DemoAct.Press }, At(Loc.T("拖到新位置", "Drag it to its new place"), there, to) with { Drags = true }, At(Loc.T("松开，停在新位置", "Let go: it stays there"), there with { Moving = false }, to) with { Seconds = 1.2 }];
+                // While it is dragged it shows the move icon alone. The pointer holds it at its middle and beside it, so that it covers nothing.
+                var moving = rest with { Moving = true }; var top = rest.Along(150); var at = rest.On(30, 8); (string, string?) drags = (Loc.T("按住并拖动", "Press and drag"), null);
+                var side = DemoFace.Picture("i-side-high"); string stands = Loc.T("内容竖排显示", "Its content stands in a column");
+                List<DemoStep> steps = [first, shows, At(Loc.T("双击把手", "Double-click it"), held, End(rest), twice) with { Act = DemoAct.DoubleClick, Leads = true, Seconds = .7 }, At(Loc.T("进入移动状态，显示描边和移动图标", "Ready to move, with an outline and the move icon"), moving, End(rest), drags) with { Seconds = 1.3 },
+                    At(Loc.T("在刘海上按住左键", "Press the left button on the notch"), moving, at, drags) with { Act = DemoAct.Press }, At(Loc.T("沿屏幕顶部拖动", "Drag it along the top"), top with { Moving = true, Face = null }, at + new Vector(150, 0), drags) with { Drags = true },
+                    At(Loc.T("松开，停在新位置", "Let go: it stays there"), top, at + new Vector(150, 0), (Loc.T("屏幕顶部", "Top of the screen"), null)) with { Seconds = 1.1 }];
+                void Next(DemoIsland to, string drag, string dropped, (string, string?) place, double away)
+                {
+                    var last = steps[^1]; var here = last.Island; var pointer = to.Off(0, away);
+                    steps.Add(At(Loc.T("再次双击把手，进入移动状态", "Double-click the handle again to move it"), here with { Grip = DemoGrip.End }, End(here), last.Headline) with { Act = DemoAct.DoubleClick, Leads = true, Seconds = 1.5 });
+                    steps.Add(At(drag, to with { Moving = true, Face = null }, pointer) with { Drags = true, DragEnds = 1.15 }); steps.Add(At(dropped, to, pointer, place) with { Seconds = 1.3 });
+                }
+                Next(DemoIsland.Rest(CompactStyle.Notch, side, ScreenEdge.Right, high: high).Along(-40), Loc.T("按住并拖到屏幕右侧", "Press and drag it to the right side"), Loc.T("松开，停在屏幕右侧", "Let go: it stays at the right side"), (Loc.T("屏幕右侧", "Right side"), stands), 92);
+                // Where the taskbar is free. Over the taskbar, the pointer puts it on the taskbar rather than above it.
+                Next(DemoIsland.Rest(CompactStyle.Notch, across, ScreenEdge.Bottom, overTaskbar: true, high: high).Along(-360), Loc.T("按住并拖到任务栏上", "Press and drag it onto the taskbar"), Loc.T("松开，停在任务栏上", "Let go: it stays on the taskbar"), (Loc.T("任务栏上", "On the taskbar"), null), 46);
+                Next(DemoIsland.Rest(CompactStyle.Notch, side, ScreenEdge.Left, high: high).Along(40), Loc.T("按住并拖到屏幕左侧", "Press and drag it to the left side"), Loc.T("松开，停在屏幕左侧", "Let go: it stays at the left side"), (Loc.T("屏幕左侧", "Left side"), stands), 92);
+                return steps;
             }
             // With a width of its own the row spreads over it; fitting again, it is the usual one.
-            var loose = rest with { Face = DemoFace.Picture("i-notch-loose") }; var fits = DemoIsland.Rest(CompactStyle.Notch, Usual);
-            return [first with { Caption = Loc.T("收起时，正在播放音乐", "Collapsed, with music playing") }, shows, At(Loc.T("双击把手，固定为当前宽度", "Double-click it: the width is now fixed"), held, End(rest)) with { Act = DemoAct.DoubleClick, Seconds = 1.4 },
-                At(Loc.T("停止播放后，内容减少，宽度不变", "The music stops, less is shown; the width stays"), loose with { Grip = DemoGrip.End }, End(rest)) with { Seconds = 1.6 },
-                At(Loc.T("再次双击把手", "Double-click the handle again"), loose with { Grip = DemoGrip.End }, End(rest)) with { Act = DemoAct.DoubleClick, Leads = true, Seconds = .7 }, At(Loc.T("恢复自适应宽度，随内容变窄", "The width fits the content again"), fits, End(rest)) with { Seconds = 1.4 }];
-        }) with { Tall = .64 };
+            var loose = rest with { Face = DemoFace.Picture("i-notch-loose"), Grip = DemoGrip.End }; var fits = DemoIsland.Rest(CompactStyle.Notch, Usual); (string, string?) stays = (Loc.T("宽度已固定", "Fixed width"), Loc.T("内容减少，宽度不变", "Less content, the same width"));
+            return [first with { Caption = Loc.T("收起时，正在播放音乐", "Collapsed, with music playing") }, shows, At(Loc.T("双击把手，固定为当前宽度", "Double-click it: the width is now fixed"), held, End(rest), twice) with { Act = DemoAct.DoubleClick, Seconds = 1.4 },
+                At(Loc.T("停止播放后，内容减少，宽度不变", "The music stops, less is shown; the width stays"), loose, End(rest), stays) with { Seconds = 1.6 },
+                At(Loc.T("再次双击把手", "Double-click the handle again"), loose, End(rest), stays) with { Act = DemoAct.DoubleClick, Leads = true, Seconds = .7 }, At(Loc.T("恢复自适应宽度，随内容变窄", "The width fits the content again"), fits, End(rest), (Loc.T("恢复自适应宽度", "Auto width again"), Loc.T("宽度随内容变化", "The width follows the content"))) with { Seconds = 1.4 }];
+        });
 
     private Demo HandlesDemo(RowSpec row) => OnOff(row, Loc.T("鼠标靠近两侧或底部时出现把手，按住拖动可以调整大小。", "Handles appear near the sides and the bottom; drag one to change the size."), Loc.T("不会出现把手，可以在设置中调整尺寸；设置“调整大小”快捷键后，也可以用快捷键调整。", "No handles; the size can be changed in the settings, or with the resize shortcut once one is set."),
         on =>

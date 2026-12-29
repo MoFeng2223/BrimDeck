@@ -113,7 +113,7 @@ internal sealed class DemoStage : Border
         Index = index;
         var step = _steps[index]; var from = index > 0 ? _steps[index - 1] : step;
         // Until a shortcut has been pressed the desktop stands as the last step left it; done: how long what this step does has gone on.
-        var now = t < step.Waits ? from : step; double done = Math.Max(0, t - step.Waits), way = step.Drags ? Dragged(t) : Soft.Out.Ease(Math.Clamp(done / .28, 0, 1));
+        var now = t < step.Waits ? from : step; double done = Math.Max(0, t - step.Waits), way = step.Drags ? step.Dragged(t) : Soft.Out.Ease(Math.Clamp(done / .28, 0, 1));
         var view = step.View; double k = Width / view.Width;
         _scene.RenderTransform = new MatrixTransform(k, 0, 0, k, -view.X * k, -view.Y * k);
         _taskbar.Show(now.Window, now.Second); _window.Show(from.Window, now.Window, way, done);
@@ -122,8 +122,8 @@ internal sealed class DemoStage : Border
         // What moves in the content goes on over the steps that show it.
         double age = t; for (int i = index - 1; i >= 0 && now.Island.Face is { } face && _steps[i].Island.Face?.Key == face.Key; i--) age += _steps[i].Length;
         // The island follows a drag that holds it, but takes its own time once a dragged window has come to it or left it.
-        double? met = step.Drags && from.Window is { } held && step.Window is { } put && held.Box != put.Box ? Met(held.Box, put.Box, from.Island.Box) : null;
-        _island.Show(from.Island, t < met ? from.Island : now.Island, step.Drags && met is null ? way : null, met is { } since ? Math.Max(0, t - since) : done, age, step.Drags && from.Pointer is { } start && step.Pointer is { } end ? (start, end) : null);
+        double? met = step.Drags && from.Window is { } held && step.Window is { } put && held.Box != put.Box ? Met(step, held.Box, put.Box, from.Island.Box) : null;
+        _island.Show(from.Island, t < met ? from.Island : now.Island, step.Drags && met is null ? way : null, met is { } since ? Math.Max(0, t - since) : done, age, step.Drags && from.Pointer is { } start && step.Pointer is { } end ? at => start + (end - start) * step.Dragged(at) : null);
         _volume.Show(from.Volume, now.Volume, done);
         // The ring of a click just before this step goes on over it.
         double pressed = t - DemoPointer.Presses(from, step), before = index > 0 ? t + from.Length - DemoPointer.Presses(index > 1 ? _steps[index - 2] : from, from) : double.MaxValue;
@@ -143,16 +143,13 @@ internal sealed class DemoStage : Border
         _island.RenderTransform = grows == 1 ? Transform.Identity : new ScaleTransform(grows, grows, W / 2, 0);
     }
 
-    // How far a drag has come t seconds into its step.
-    private const double DragEnds = .85;
-    internal static double Dragged(double t) => Soft.InOut.Ease(Math.Clamp((t - .1) / (DragEnds - .1), 0, 1));
     // When a dragged window first covers part of the island, or no longer covers any of it; the end of the drag where neither happens.
-    private static double Met(Rect from, Rect to, Rect island)
+    private static double Met(DemoStep step, Rect from, Rect to, Rect island)
     {
-        bool Covers(double t) { var both = Rect.Intersect(Mix(from, to, Dragged(t)), island); return !both.IsEmpty && both.Width > 0 && both.Height > 0; }
+        bool Covers(double t) { var both = Rect.Intersect(Mix(from, to, step.Dragged(t)), island); return !both.IsEmpty && both.Width > 0 && both.Height > 0; }
         bool before = Covers(0);
-        for (double at = 0; at < DragEnds; at += 1 / 120d) if (Covers(at) != before) return at;
-        return DragEnds;
+        for (double at = 0; at < step.DragEnds; at += 1 / 120d) if (Covers(at) != before) return at;
+        return step.DragEnds;
     }
     internal static double Mix(double from, double to, double share) => from + (to - from) * share;
     internal static Rect Mix(Rect from, Rect to, double share) => new(Mix(from.X, to.X, share), Mix(from.Y, to.Y, share), Math.Max(0, Mix(from.Width, to.Width, share)), Math.Max(0, Mix(from.Height, to.Height, share)));
@@ -166,7 +163,8 @@ internal sealed class DemoIslandView : Canvas
     // BrimDeck's default theme, whatever theme is chosen.
     public static readonly PanelLook Look = PanelLook.Of(PanelThemes.Resolve(PanelThemes.BuiltIn(PanelThemes.Dark)!));
 
-    private readonly Canvas _shadow = new(), _faces = new();
+    // All of it but what sinks into the edge it leaves (DemoLeaving), which stays in full while this rises out of the other one.
+    private readonly Canvas _here = new(), _shadow = new(), _faces = new();
     private readonly IslandBorder _cast = new() { Inset = 1, MaterialOpacity = 1 }, _body = new() { MaterialOpacity = 1 };
     private readonly DemoNoticeLight _light = new();
     private readonly DemoNoticeLiquid _liquid = new();
@@ -179,19 +177,20 @@ internal sealed class DemoIslandView : Canvas
         IsHitTestVisible = false; PanelLook.Set(this, Look);
         var glow = new DropShadowEffect { Direction = 270 }; Look.Dress(glow); glow.Freeze(); _shadow.Effect = glow; _shadow.Children.Add(_cast);
         Look.Dress(_cast); Look.Dress(_body);
-        foreach (UIElement layer in new UIElement[] { _leaving, _shadow, _light, _body, _liquid, _faces, _grips }) Children.Add(layer);
+        foreach (UIElement layer in new UIElement[] { _shadow, _light, _body, _liquid, _faces, _grips }) _here.Children.Add(layer);
+        Children.Add(_leaving); Children.Add(_here);
     }
 
     // The faces of another choice, whose keys may stand for other content.
     public void Forget() { _faces.Children.Clear(); _made.Clear(); _leaving.Show(null); }
 
     // The default opening, one asked for by a shortcut, and the shares of it that closing and turning into another form take.
-    private const double Opening = .36, Morphing = Opening * 1.3;
+    private const double Opening = .36, Morphing = Opening * 1.3, DropFade = .17;
     private static readonly double Closing = PanelMotion.Length(360, closing: true, keyboard: false) / 1000d, ByKeys = PanelMotion.Length(360, closing: false, keyboard: true) / 1000d;
 
     // dragged: how far a drag has come, which the island then follows. age: how long the content has been showing. pointer: where the
-    // drag takes the pointer from and to.
-    public void Show(DemoIsland from, DemoIsland to, double? dragged, double t, double age, (Point From, Point To)? pointer = null)
+    // drag has the pointer so many seconds into its step.
+    public void Show(DemoIsland from, DemoIsland to, double? dragged, double t, double age, Func<double, Point>? pointer = null)
     {
         bool opens = to.Open && !from.Open, closes = from.Open && !to.Open, reshapes = from.Open && to.Open, morphs = !from.Open && !to.Open && from.Style != to.Style;
         double length = opens && to.ByKeys ? ByKeys : opens || reshapes ? Opening : closes ? Closing : morphs ? Morphing : Opening;
@@ -199,27 +198,19 @@ internal sealed class DemoIslandView : Canvas
 
         double way = opens ? On(0, 1, to.ByKeys ? Soft.Out : Soft.Bounce) : closes ? On(PanelMotion.CloseSurfaceDelay, to.IsLine ? .92 : 1, Soft.Drawer) : morphs ? On(0, 1, Soft.Follow) : On(0, 1, Soft.InOut);
         var box = DemoStage.Mix(from.Box, to.Box, way);
-        // Dragged to another edge it does not cross the screen, as the notch and the line do not while they are moved (MoveGhost): it
-        // follows the pointer along its edge until the pointer is nearer the other one (CollapsedMove.NearestEdge), then sinks into
-        // its edge where it is while it rises out of the other one under the pointer. Each does so as the panel's own does: its fill
-        // moves from rest over that time (an Eased, which is Soft.Follow) and is drawn eased once more.
-        var on = to; DemoIsland? left = null; double leftAt = 0, sunk = 0, risen = 1;
-        if (dragged is not null && pointer is (var start, var end) && !from.Open && !to.Open && from.Edge != to.Edge)
+        // Dragged to another edge it does not cross the screen, as the notch and the line do not while they are moved (DemoMove).
+        var on = to; DemoMove.Docked? left = null; double sunk = 0, risen = 1;
+        if (dragged is not null && pointer is not null && !from.Open && !to.Open && from.Edge != to.Edge)
         {
-            Point At(double seconds) => start + (end - start) * DemoStage.Dragged(seconds);
-            // When the pointer came nearer the other edge, looked for along its way up to now.
-            double? hopped = null;
-            for (double at = 0; at <= t && hopped is null; at += 1 / 120d) if (CollapsedMove.NearestEdge(At(at).X, At(at).Y, DemoStage.W, DemoStage.H, from.Edge) != from.Edge) hopped = at;
-            if (hopped is not { } then) { on = from; box = Rect.Offset(from.Box, At(t).X - start.X, 0); }
-            else
+            (var here, left) = DemoMove.At(from, to, pointer, t);
+            if (left is not null)
             {
-                double moved = Soft.Follow.Ease(Math.Clamp((t - then) / MoveGhost.FillSeconds, 0, 1));
-                risen = Soft.Out.Ease(moved);
-                box = Risen(to, to.Box.X + to.Box.Width / 2 + At(t).X - end.X, risen);
-                left = from; leftAt = from.Box.X + from.Box.Width / 2 + At(then).X - start.X; sunk = Soft.Out.Ease(1 - moved);
+                double moved = Soft.Follow.Ease(Math.Clamp((t - here.Since) / MoveGhost.FillSeconds, 0, 1));
+                (risen, sunk) = (Soft.Out.Ease(moved), Soft.Out.Ease(1 - moved));
             }
+            on = to with { Edge = here.Edge }; box = here.Box(risen, to.IsLine);
         }
-        _leaving.Show(left, leftAt, sunk);
+        _leaving.Show(to, left, sunk);
         bool rebounds = from.Notice == NoticeShapeMotion.Rebound && to.Notice is null && !to.Open;
         if (to.Springs || rebounds)
         {
@@ -239,17 +230,17 @@ internal sealed class DemoIslandView : Canvas
         bool pops = to.Forms || from.Notice is not null && !from.IsLine && to.IsLine;
         if (pops) { (box, shoulder, near, far, line) = DemoNoticeMotion.Between(from, to, t); rim = 1 - line; }
         // Rising out of an edge it is faint at first, as the one that sinks is at last (MoveGhost.DrawDocked).
-        Opacity = DemoStage.Mix(from.Opacity, to.Opacity, Math.Clamp(t / .22, 0, 1)) * Math.Clamp(risen * 1.5, 0, 1);
+        Opacity = DemoStage.Mix(from.Opacity, to.Opacity, Math.Clamp(t / .22, 0, 1)); _here.Opacity = Math.Clamp(risen * 1.5, 0, 1);
         Visibility = Opacity > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         var color = Blend(Look.ColorOf("surface"), Look.ColorOf("indicator"), line);
         if (to.IsLine && to.Light is { } lit) color = Blend(color, DemoNoticeLight.OnLine(lit), IslandLiquid.BreathAt(t - to.EffectsAt) * .85);
         var frame = Frame(on.Edge, box);
         // In a frame whose top is the edge the island hangs from.
-        var corners = new CornerRadius(near, near, far, far);
+        var corners = new CornerRadius(near, near, far, far); var laid = on.Across ? new Size(box.Height, box.Width) : box.Size;
         foreach (var shape in new[] { _cast, _body })
         {
-            shape.Width = box.Width; shape.Height = box.Height; shape.ShoulderRadius = shoulder; shape.CornerRadius = corners; shape.RenderTransform = frame;
+            shape.Width = laid.Width; shape.Height = laid.Height; shape.ShoulderRadius = shoulder; shape.CornerRadius = corners; shape.RenderTransform = frame;
             shape.MaterialOpacity = rim; shape.Background = Solid(color);
         }
         // Only the collapsed notch and capsule cast a shadow.
@@ -259,23 +250,19 @@ internal sealed class DemoIslandView : Canvas
         if (pops) _shadow.Opacity = to.Forms ? Math.Clamp((t - DemoNoticeMotion.Popup) / .1, 0, 1) : 0;
 
         double since = t - to.EffectsAt; _light.Show(to, box, since); _liquid.Show(to, box, since);
-        var outline = IslandBorder.BuildOutline(box.Width, box.Height, shoulder, corners).Clone(); var here = outline.Clone(); outline.Transform = frame; outline.Freeze();
+        var outline = IslandBorder.BuildOutline(laid.Width, laid.Height, shoulder, corners).Clone(); var own = outline.Clone(); outline.Transform = frame; outline.Freeze();
         _faces.Clip = outline;
         Faces(from, to, box, On, t, age);
-        Grips(from, to, on.Edge, here, box, t, risen);
-    }
-    // The notch or the line this far out of its edge (MoveGhost.DrawDocked): this much of its depth, and from three quarters of its
-    // length to all of it; the line keeps its distance from the edge and grows thicker. middle: where its middle is along the edge.
-    internal static Rect Risen(DemoIsland island, double middle, double fill)
-    {
-        double length = island.Box.Width * (.75 + .25 * fill), depth = Math.Max(.5, island.Box.Height * fill);
-        return new Rect(middle - length / 2, island.IsLine ? island.Box.Y + (island.Box.Height - depth) / 2 : island.Edge == ScreenEdge.Bottom ? island.Box.Bottom - depth : island.Box.Y, length, depth);
+        Grips(from, to, on, own, box, t, risen);
     }
 
-    // From a frame whose top edge is the screen's edge to where the island is.
+    // From a frame whose top edge is the edge the island is on, as EdgeFrame has it, to where the island is.
     internal static MatrixTransform Frame(ScreenEdge edge, Rect box)
     {
-        var frame = new MatrixTransform(edge == ScreenEdge.Bottom ? new Matrix(1, 0, 0, -1, box.X, box.Bottom) : new Matrix(1, 0, 0, 1, box.X, box.Y));
+        var frame = new MatrixTransform(edge switch
+        {
+            ScreenEdge.Bottom => new Matrix(1, 0, 0, -1, box.X, box.Bottom), ScreenEdge.Left => new Matrix(0, 1, 1, 0, box.X, box.Y), ScreenEdge.Right => new Matrix(0, 1, -1, 0, box.Right, box.Y), _ => new Matrix(1, 0, 0, 1, box.X, box.Y)
+        });
         frame.Freeze(); return frame;
     }
 
@@ -330,12 +317,15 @@ internal sealed class DemoIslandView : Canvas
         foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>()) foreach (var below in Within(child)) yield return below;
     }
 
-    // risen: how far a moved island is out of the edge it came to, which its icon waits for as on the panel (MoveGhost.DrawDocked).
-    private void Grips(DemoIsland from, DemoIsland to, ScreenEdge edge, Geometry outline, Rect box, double t, double risen = 1)
+    // on: the island on the edge it is on at this moment. risen: how far a moved island is out of the edge it came to, which its icon waits for as on the panel (MoveGhost.DrawDocked).
+    private void Grips(DemoIsland from, DemoIsland to, DemoIsland on, Geometry outline, Rect box, double t, double risen = 1)
     {
-        var place = new DipRect(box.X, box.Y, box.Width, box.Height);
         // The layer draws in the frame of the edge the island hangs from, as on the panel: at the bottom, upside down about the island's middle.
-        _grips.RenderTransform = to.Moving && edge == ScreenEdge.Bottom ? new MatrixTransform(1, 0, 0, -1, 0, box.Y + box.Bottom) : Transform.Identity;
+        var place = on.Across ? new DipRect(0, 0, box.Height, box.Width) : new DipRect(box.X, box.Y, box.Width, box.Height);
+        // Let go, the look of being moved fades over the island's own content, as the overlay does (MoveOverlay.FadeOut).
+        double fades = from.Moving && !to.Moving && !to.Open ? 1 - Soft.Out.Ease(Math.Clamp(t / DropFade, 0, 1)) : 0;
+        _grips.RenderTransform = on.Across ? Frame(on.Edge, box) : (to.Moving || fades > 0) && on.Edge == ScreenEdge.Bottom ? new MatrixTransform(1, 0, 0, -1, 0, box.Y + box.Bottom) : Transform.Identity;
+        if (fades > 0) { _grips.PoseMove(place, outline, to.Hangs, fades, to.IsLine); return; }
         if (to.Moving) { _grips.PoseMove(place, outline, to.Hangs, from.Moving ? 1 : Math.Clamp(t / Eased.Hover, 0, 1), to.IsLine, to.IsLine ? risen : Math.Clamp(risen * 2 - 1, 0, 1)); return; }
         // Once the pointer has come to them.
         double shown = to.Grip == DemoGrip.None ? 0 : from.Grip != DemoGrip.None ? 1 : Math.Clamp((t - DemoPointer.Travel * .7) / Eased.Hover, 0, 1);
@@ -352,28 +342,85 @@ internal sealed class DemoIslandView : Canvas
     internal static SolidColorBrush Solid(Color color) { var brush = new SolidColorBrush(color); brush.Freeze(); return brush; }
 }
 
+// The notch or the line while it is dragged from one edge to another, worked out as MoveGhost has it: it follows the pointer along its
+// edge until the pointer is nearer another one (CollapsedMove.NearestEdge), then sinks into its edge where it is while it rises out of
+// the other one under the pointer, and takes the size it has there. By the taskbar it hangs from the screen's edge while the pointer is
+// over the taskbar, else from the taskbar's inner edge. The fills move from rest over MoveGhost.FillSeconds (an Eased, which is
+// Soft.Follow) and are drawn eased once more. Two things are left out, which a demonstration should keep clear of: the edge's middle does
+// not hold it, and it leaves only one edge at a time.
+internal static class DemoMove
+{
+    // Along: where its middle is along the edge; Line: the line it hangs from; Gap: how far it stands off that; Since: when it came to this edge.
+    internal readonly record struct Docked(ScreenEdge Edge, double Along, double Line, double Gap, double Length, double Depth, double Since)
+    {
+        public bool Across => Edge is ScreenEdge.Left or ScreenEdge.Right;
+        // This far out of its edge (MoveGhost.DrawDocked): this much of its depth, and from three quarters of its length to all of it; the
+        // line keeps its distance from the edge and grows thicker.
+        public Rect Box(double fill, bool line)
+        {
+            double length = Length * (.75 + .25 * fill), depth = Math.Max(.5, Depth * fill), near = Gap + (line ? (Depth - depth) / 2 : 0);
+            var box = new EdgeFrame(Edge, DemoStage.W, DemoStage.H, Line).ToScreen(new DipRect(Along - length / 2, near, length, depth));
+            return new(box.X, box.Y, box.Width, box.Height);
+        }
+    }
+
+    // Where it is t seconds into a drag, and how it left its last edge; null while it is on its first one.
+    public static (Docked Now, Docked? Left) At(DemoIsland from, DemoIsland to, Func<double, Point> pointer, double t)
+    {
+        var work = new DipRect(0, 0, DemoStage.W, DemoStage.Desktop); double Line(ScreenEdge edge, bool over) => CollapsedMove.Line(edge, over, DemoStage.W, DemoStage.H, work);
+        double Gap(DemoIsland island) { var box = new EdgeFrame(island.Edge, DemoStage.W, DemoStage.H, Line(island.Edge, island.OverTaskbar)).FromScreen(new DipRect(island.Box.X, island.Box.Y, island.Box.Width, island.Box.Height)); return box.Y; }
+        double gap = Gap(from), held = from.Middle - CollapsedMove.Along(from.Edge, pointer(0).X, pointer(0).Y);
+        var home = new Docked(from.Edge, from.Middle, Line(from.Edge, from.OverTaskbar), gap, from.Length, from.Depth, 0); Docked? left = null;
+        // In steps of the same length however far it goes, so that a moment is the same however it is reached.
+        const double step = 1 / 240d; int steps = (int)Math.Round(t / step);
+        for (int i = 1; i <= steps; i++)
+        {
+            double at = i * step; var (x, y) = (pointer(at).X, pointer(at).Y); var edge = CollapsedMove.NearestEdge(x, y, DemoStage.W, DemoStage.H, home.Edge);
+            bool over = CollapsedMove.AnchorAt(edge, x, y, DemoStage.W, DemoStage.H, work) == EdgeAnchor.Screen; double line = Line(edge, over), along = CollapsedMove.Along(edge, x, y);
+            // It comes at the length it had, on an edge that runs the other way with the depth of its height setting, and takes the size it has there (MoveGhost.SizeOn).
+            if (edge != home.Edge)
+            {
+                left = home; held = 0; home = home with { Edge = edge, Along = along, Line = line, Length = from.Length, Since = at };
+                home = home with { Depth = from.IsLine || home.Across == from.Across ? from.Depth : from.NotchHeight };
+            }
+            var island = edge == to.Edge ? to : from; double half = home.Length / 2, span = CollapsedMove.Span(edge, DemoStage.W, DemoStage.H);
+            // How much of what is left it makes up in a step (MoveGhost.Follow, Resize).
+            double follows = 1 - Math.Exp(-step / MoveGhost.Follow), sizes = 1 - Math.Exp(-step / MoveGhost.Resize);
+            home = home with
+            {
+                Along = DemoStage.Mix(home.Along, Math.Clamp(along + held, half, span - half), follows), Line = DemoStage.Mix(home.Line, line, follows),
+                Length = DemoStage.Mix(home.Length, island.Length, sizes), Depth = DemoStage.Mix(home.Depth, island.Depth, sizes)
+            };
+        }
+        return (home, left);
+    }
+}
+
 // The notch or the line on the edge it has been dragged away from, sinking into it as it is drawn while it is moved (MoveGhost).
 internal sealed class DemoLeaving : FrameworkElement
 {
     private DemoIsland? _island;
-    private double _middle, _fill;
+    private DemoMove.Docked? _left;
+    private double _fill;
 
     public DemoLeaving() => IsHitTestVisible = false;
 
-    // fill: how much of it is still out of the edge.
-    public void Show(DemoIsland? island, double middle = 0, double fill = 0)
+    // island: what is moved; left: how it was on the edge it leaves; fill: how much of it is still out of that edge.
+    public void Show(DemoIsland? island, DemoMove.Docked? left = null, double fill = 0)
     {
-        if (fill < .01) island = null;
-        if (island is null && _island is null) return;
-        (_island, _middle, _fill) = (island, middle, fill); InvalidateVisual();
+        if (fill < .01) left = null;
+        if (left is null && _left is null) return;
+        (_island, _left, _fill) = (island, left, fill); InvalidateVisual();
     }
 
     protected override void OnRender(DrawingContext drawing)
     {
-        if (_island is not { } island) return;
-        var look = PanelLook.Of(this); var box = DemoIslandView.Risen(island, _middle, _fill); double size = MoveLook.IconSize(island.IsLine ? 28 : Math.Min(island.Box.Width, island.Box.Height));
-        Geometry outline = island.IsLine ? new RectangleGeometry(new Rect(box.Size), box.Height / 2, box.Height / 2) : IslandBorder.BuildOutline(box.Width, box.Height, island.Shoulder, new CornerRadius(island.Near, island.Near, island.Far, island.Far), 0);
-        drawing.PushTransform(DemoIslandView.Frame(island.Edge, box)); drawing.PushOpacity(Math.Clamp(_fill * 1.5, 0, 1));
+        if (_island is not { } island || _left is not { } left) return;
+        var look = PanelLook.Of(this); var place = left.Box(_fill, island.IsLine); double size = MoveLook.IconSize(island.IsLine ? 28 : Math.Min(left.Length, left.Depth));
+        // In the frame of the edge.
+        var box = left.Across ? new Size(place.Height, place.Width) : place.Size;
+        Geometry outline = island.IsLine ? new RectangleGeometry(new Rect(box), box.Height / 2, box.Height / 2) : IslandBorder.BuildOutline(box.Width, box.Height, island.Shoulder, new CornerRadius(island.Near, island.Near, island.Far, island.Far), 0);
+        drawing.PushTransform(DemoIslandView.Frame(left.Edge, place)); drawing.PushOpacity(Math.Clamp(_fill * 1.5, 0, 1));
         MoveLook.Surface(drawing, outline, 1, veil: false, look: look); MoveLook.Outline(drawing, outline, 1, island.Hangs, look: look);
         // The line is too thin to hold the icon, which shows just past it.
         if (island.IsLine) MoveLook.Icon(drawing, new Point(box.Width / 2, box.Height + 4 + size / 2), size, _fill, look: look);
