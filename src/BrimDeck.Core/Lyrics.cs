@@ -18,10 +18,7 @@ public sealed record LyricWord(double Time, int Count, double Duration = 0);
 public readonly record struct LyricSweep(double Sung, double Rate, double Rest);
 // Lines without per-word times carry no Words (null): they are shown whole, with no Karaoke highlighting.
 // Translation is the line in the listener's language (a Chinese translation of a foreign song), empty when there is none.
-public sealed record LyricLine(double Seconds, string Text, IReadOnlyList<LyricWord>? Words = null, string Translation = "")
-{
-    public string Roman { get; init; } = "";
-}
+public sealed record LyricLine(double Seconds, string Text, IReadOnlyList<LyricWord>? Words = null, string Translation = "");
 // The lines shown around the one being sung: Before ends with the line just sung, After starts with the next one.
 // Translation is the current line's translation, empty when it has none.
 public sealed record LyricWindow(IReadOnlyList<string> Before, string Current, IReadOnlyList<string> After, string Translation = "")

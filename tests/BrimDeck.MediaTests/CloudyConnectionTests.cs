@@ -459,10 +459,10 @@ internal static class CloudyConnectionTests
             {
                 lines = new object[]
                 {
-                    new { start_ms = 1200, text = "🌧️ 好！", translation = "Test", roman = "hao", timed = true,
-                        words = new[] { new { text = " 🌧️ ", start_ms = 1200, end_ms = 1600 }, new { text = "好！ ", start_ms = 1750, end_ms = 2500 } } },
                     new { start_ms = 2600, text = "Mismatch", translation = "Keep", timed = true,
                         words = new[] { new { text = "Other", start_ms = 2600, end_ms = 2800 } } },
+                    new { start_ms = 1200, text = "🌧️ 好！", translation = "Test", timed = true,
+                        words = new[] { new { text = " 🌧️ ", start_ms = 1200, end_ms = 1600 }, new { text = "好！ ", start_ms = 1750, end_ms = 2500 } } },
                     new { start_ms = 3100, text = "Line", timed = false, words = new[] { new { text = "Line", start_ms = 3100, end_ms = 3300 } } },
                     new { start_ms = 4000, text = "Invalid", timed = true, words = new[] { new { text = "Invalid", start_ms = 4000, end_ms = 3500 } } },
                     new { start_ms = 5100, text = "Broken", timed = true, words = "bad" }
@@ -471,9 +471,9 @@ internal static class CloudyConnectionTests
             _onRead = () => _info = new("ready", 3, 150);
             var newer = await Change(new("ready", 2));
             var supplied = await newer.ReadAsync(default);
-            check("Late Cloudy word timing retains UTF-16 text, punctuation, gaps, translation and romanization",
+            check("Late Cloudy word timing retains UTF-16 text, punctuation, gaps and translation, and lines out of order are sorted by time",
                 supplied is { Source: "Cloudy", HasTranslations: true, Lines.Count: 5 } &&
-                supplied.Lines[0] is { Text: "🌧️ 好！", Translation: "Test", Roman: "hao",
+                supplied.Lines[0] is { Text: "🌧️ 好！", Translation: "Test",
                     Words: [{ Time: 1.2, Duration: .4, Count: 4 }, { Time: 1.75, Duration: .75, Count: 2 }] } &&
                 supplied.Karaoke(1.7).Sweep is { Sung: 4, Rate: 0 });
             check("Invalid, mismatching or invented words leave each line and its translation intact",

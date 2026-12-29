@@ -12,7 +12,7 @@ internal sealed partial class CloudyMediaConnection
     private sealed record LyricsTarget(string Source, string Id, string? EpisodeId, string Status, ulong Revision);
     private sealed record LyricsInfo(string Status, [property: JsonRequired] ulong Revision, long OffsetMs);
     private sealed record LyricData(bool Plain, LyricRow[]? Lines);
-    private sealed record LyricRow(long? StartMs, string? Text, string? Translation, string? Roman, bool Timed, JsonElement Words);
+    private sealed record LyricRow(long? StartMs, string? Text, string? Translation, bool Timed, JsonElement Words);
     private sealed record Word(string? Text, long? StartMs, long? EndMs);
 
     // A broken socket can still be followed by a perfectly healthy state poll. Keep only the
@@ -145,14 +145,14 @@ internal sealed partial class CloudyMediaConnection
         catch (JsonException) { return null; }
         if (data?.Lines is not { Length: > 0 } rows) return null;
         var lines = new List<LyricLine>(rows.Length);
-        long previous = 0;
         foreach (var row in rows)
         {
-            if (row?.Text is not { } text || !data.Plain && (row.StartMs == null || row.StartMs < previous)) return null;
-            previous = data.Plain ? 0 : row.StartMs!.Value;
+            if (row?.Text is not { } text || !data.Plain && row.StartMs is not >= 0) return null;
             var words = !data.Plain && row.Timed ? ConvertWords(text, row.Words) : null;
-            lines.Add(new(previous / 1000.0, text, words, row.Translation ?? "") { Roman = row.Roman ?? "" });
+            lines.Add(new(data.Plain ? 0 : row.StartMs!.Value / 1000.0, text, words, row.Translation ?? ""));
         }
+        // Cloudy keeps the order of a TTML or KRC file, which need not be that of the times. Plain lines keep theirs.
+        if (!data.Plain) lines = [.. lines.OrderBy(line => line.Seconds)];
         return lines.Any(line => !string.IsNullOrWhiteSpace(line.Text)) ? new(lines, !data.Plain, LyricsService.CloudySource) : null;
     }
 
