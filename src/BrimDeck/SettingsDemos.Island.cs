@@ -61,7 +61,7 @@ public sealed partial class SettingsWindow
             var first = new DemoStep(Loc.T("收起时", "Collapsed"), rest) { View = view, Pointer = aside };
             var opened = new DemoStep(Loc.T("展开", "It opens"), rest.Opened(UsualPanel)) { View = view, Pointer = at };
             return click
-                ? [first, new(Loc.T("鼠标移到上面，不会展开", "The pointer moves onto it; it stays collapsed"), rest) { View = view, Pointer = at, Seconds = 1.4 }, new(Loc.T("单击", "Click"), rest) { View = view, Pointer = at, Act = DemoAct.Click, Seconds = .6 }, opened]
+                ? [first, new(Loc.T("鼠标移到上面，不会展开", "The pointer moves onto it; it stays collapsed"), rest) { View = view, Pointer = at, Seconds = 1 }, new(Loc.T("单击", "Click"), rest) { View = view, Pointer = at, Act = DemoAct.Click, Seconds = .4 }, opened]
                 : [first, new(Loc.T("鼠标移到上面", "The pointer moves onto it"), rest) { View = view, Pointer = at, Seconds = .6 }, opened];
         });
 
