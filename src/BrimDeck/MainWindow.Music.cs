@@ -139,8 +139,7 @@ public partial class MainWindow
     private (MediaCommand Id, long At)? _musicPointerClick;
     // The player's own volume: the speaker at the right end of the transport row, the wheel over it, and the lever resting on
     // it opens.
-    private MusicControlButton? _musicVolume, _musicTranslation, _musicQueue;
-    private string _musicQueueIconKey = "";
+    private MusicControlButton? _musicVolume, _musicTranslation;
     private float? _volumeLevel;
     private string _volumeIconKey = "";
     // The volume icon's size, and that of the icons beside it, whose lines it matches.
@@ -523,12 +522,12 @@ public partial class MainWindow
         if (_mediaTrack is null) return;
         ShowToolbarMenu(MediaSourceButton, BuildSourceMenu());
     }
-    private void OpenMusicQueue()
+    private void MusicQueue_Click(object sender, RoutedEventArgs e)
     {
-        if (_musicQueue is null) return;
-        if (_musicQueue.ContextMenu?.IsOpen == true) { CloseSourceMenu(); return; }
+        if (MusicQueueButton.ContextMenu?.IsOpen == true) { CloseSourceMenu(); return; }
         if (_mediaTrack is not { } track || _mediaQueue is not { Items.Count: > 0 } queue) return;
-        ShowToolbarMenu(_musicQueue, BuildQueueMenu(track.Id, queue));
+        HideMusicSkipHint();
+        ShowToolbarMenu(MusicQueueButton, BuildQueueMenu(track.Id, queue));
     }
     // The menu is a snapshot of Cloudy's queue. The connection checks the chosen identity again before dispatching, so a
     // reshuffle while the menu is open refuses the click instead of applying its old index to a different song.
@@ -547,7 +546,7 @@ public partial class MainWindow
         for (int order = 0; order < entries.Count; order++)
         {
             var item = entries[order];
-            var cover = new ContentControl { Width = 34, Height = 34, Content = MusicVisuals.Cover(item.Current ? _mediaCover : null, 34, 7, look: Look),
+            var cover = new ContentControl { Width = 34, Height = 34, Content = MusicVisuals.Cover(item.Current ? _mediaCover : null, 34, QueueMenu.CoverCorner, look: Look),
                 IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center };
             var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 7, 0) };
             words.Children.Add(new BrowserLabel { Text = item.Title, FontFamily = UI.PanelFont, FontSize = 13, FontWeight = FontWeights.SemiBold,
@@ -567,7 +566,7 @@ public partial class MainWindow
             var choice = new MenuItem { Style = (Style)FindResource("QueueMenuItem"), Header = row, Tag = item.Current ? "current" : null };
             AutomationProperties.SetName(choice, (item.Current ? Loc.T("正在播放：", "Now playing: ") : "") + caption);
             choice.Click += async (_, _) => await PlayQueueChoice(routeId, item);
-            if (!item.Current) menu.RegisterCover(order, cover, item, 34);
+            if (item.Current) menu.CurrentRow = order; else menu.RegisterCover(order, cover, item, 34);
             menu.Items.Add(choice);
         }
         if (queue.Count > entries.Count)
@@ -965,7 +964,7 @@ public partial class MainWindow
         if (track is null)
         {
             MusicContent.Children.Clear(); _musicControls = null; _musicFullControl = null; _musicSmtcHint = null; _musicControlButtons.Clear();
-            _musicVolume = null; _musicTranslation = null; _musicQueue = null; _musicQueueIconKey = ""; CloseVolumeLever(); _volumeLeverBuilt = default;
+            _musicVolume = null; _musicTranslation = null; CloseVolumeLever(); _volumeLeverBuilt = default;
             _ = RefreshMusicLaunchersAsync();
             var empty = EmptyMusicPage(layout, Look, _musicLaunchers ?? [], (Style)FindResource("MusicLauncherTile"), _media?.Error);
             MusicContent.Children.Add(empty); _handover.Release(empty, motion); return;
@@ -1186,8 +1185,7 @@ public partial class MainWindow
         // The wheel over it turns the player's sessions down or up, and resting on it opens a lever.
         bool translationAvailable = !showSmtcHint && hasLyrics && _lyrics.HasTranslations;
         bool rightSlot = !showSmtcHint && (track.CanLike || (track.SeparateModes && track.CanRepeat));
-        MediaQueue? queueShown = !showSmtcHint && _mediaQueue is { Items.Count: > 0 } ? _mediaQueue : null;
-        var (volumeX, volumeSize, translationX, modeX, sideIconSize, queueX) = layout.SideButtons(rightSlot, translationAvailable, queueShown is not null);
+        var (volumeX, volumeSize, translationX, modeX, sideIconSize) = layout.SideButtons(rightSlot, translationAvailable);
         if (_musicVolume is null)
         {
             var created = new MusicControlButton { Style = (Style)FindResource("MusicControl") };
@@ -1198,12 +1196,6 @@ public partial class MainWindow
             AutomationProperties.SetName(created, Loc.T("音量", "Volume"));
             _musicVolume = created; controls.Children.Add(created);
         }
-        if (_musicQueue is null)
-        {
-            var created = new MusicControlButton { Style = (Style)FindResource("MusicControl") };
-            created.Click += (_, _) => OpenMusicQueue();
-            _musicQueue = created; controls.Children.Add(created);
-        }
         bool showVolume = !showSmtcHint && volumeX >= 0;
         if (showVolume) StartVolumeWatch(); else StopVolumeWatch();
         _volumeSize = sideIconSize; _volumeBeside = c.Mode; _volumeLook = Look;
@@ -1211,20 +1203,6 @@ public partial class MainWindow
         _musicVolume.Visibility = showVolume ? Visibility.Visible : Visibility.Collapsed;
         _musicVolume.IsEnabled = _volumeLevel is not null;
         _musicVolume.Place(volumeX, volumeSize, c.Play, glide);
-        bool showQueue = queueShown is not null && queueX >= 0;
-        _musicQueue.Visibility = showQueue ? Visibility.Visible : Visibility.Collapsed;
-        if (showQueue && queueShown is not null)
-        {
-            string queueIcon = $"{volumeSize}|{Look.Generation}";
-            if (_musicQueueIconKey != queueIcon)
-            {
-                _musicQueue.Content = MusicVisuals.Icon("queue", volumeSize, UI.Brush(Look.Secondary), Look);
-                _musicQueueIconKey = queueIcon;
-            }
-            _musicQueue.AnimationsEnabled = animate;
-            _musicQueue.Place(queueX, volumeSize, c.Play, glide);
-            AutomationProperties.SetName(_musicQueue, Loc.T($"播放队列，共 {queueShown.Count} 首", $"Play queue, {queueShown.Count} tracks"));
-        }
         if (showVolume && translationAvailable)
         {
             if (_musicTranslation is null)
@@ -2046,10 +2024,12 @@ public partial class MainWindow
             _musicSkipPopup = new Popup { Placement = PlacementMode.Custom, PlacementTarget = slot.Button, StaysOpen = true,
                 AllowsTransparency = true, Focusable = false, Child = _musicSkipNotice };
             _musicSkipPopup.CustomPopupPlacementCallback = (popup, target, _) =>
-                [new CustomPopupPlacement(new Point(target.Width - 2, -popup.Height - 6), PopupPrimaryAxis.Vertical)];
+                [new CustomPopupPlacement(new Point((target.Width - popup.Width) / 2, -popup.Height - 6 * _scale * VisualTreeHelper.GetDpi(this).DpiScaleY), PopupPrimaryAxis.Vertical)];
             _musicSkipNoticeTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromSeconds(8) };
             _musicSkipNoticeTimer.Tick += (_, _) => HideMusicSkipHint();
         }
+        // A pop-up is not part of the panel's visual tree, so it takes the panel's scale itself.
+        UI.Scale(_musicSkipNotice, _scale);
         _musicSkipNotice.Background = UI.Brush(Look.Hex("bubble")); _musicSkipNotice.BorderBrush = UI.Brush(Look.Hex("bubbleBorder"));
         _musicSkipNoticeLabel!.Text = text; _musicSkipNoticeLabel.Foreground = UI.Brush(Look.Primary);
         AutomationProperties.SetLiveSetting(_musicSkipNotice, AutomationLiveSetting.Polite);

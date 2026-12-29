@@ -20,11 +20,14 @@ internal sealed class QueueMenu : ContextMenu
     }
     // 44 DIP item + 1 DIP Margin above and below. The scroll offsets include both margins, so the visible range must too.
     private const double RowHeight = 46;
+    public const double CoverCorner = 8;
     private readonly List<CoverSlot> _slots = [];
     private ScrollViewer? _scroll;
     private Func<MediaQueueItem, Task<BitmapSource?>>? _loadCover;
     private PanelLook _look = PanelTheme.Main;
     public FrameworkElement? HeaderView { get; set; }
+    // The playing song's row. The list opens there, with the song before it above.
+    public int CurrentRow { get; set; }
     // Standard brushes drawn as rounded Border backgrounds inside the menu template. A custom FrameworkElement here did
     // not receive a usable arrange size from the template's ContentPresenter, so the theme showed alone.
     public Brush? BackdropBrush { get; private set; }
@@ -53,6 +56,9 @@ internal sealed class QueueMenu : ContextMenu
     protected override void OnOpened(RoutedEventArgs e)
     {
         base.OnOpened(e);
+        UpdateLayout();
+        // The song before it stays above only where two whole rows fit (a panel at its lowest shows little more than one).
+        if (_scroll is not null) _scroll.ScrollToVerticalOffset(Math.Max(0, _scroll.ViewportHeight >= 2 * RowHeight ? CurrentRow - 1 : CurrentRow) * RowHeight);
         // Let the template measure the viewport first; ScrollChanged also brings new rows in as the list moves.
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(LoadVisibleCovers));
     }
@@ -74,8 +80,15 @@ internal sealed class QueueMenu : ContextMenu
     {
         try
         {
-            var image = await loadCover(slot.Item).ConfigureAwait(true);
-            if (image is not null && IsOpen) slot.Host.Content = MusicVisuals.Cover(image, slot.Size, 8, look: _look);
+            var loading = loadCover(slot.Item);
+            bool late = !loading.IsCompleted;
+            var image = await loading.ConfigureAwait(true);
+            if (image is null || !IsOpen) return;
+            slot.Host.Content = MusicVisuals.Cover(image, slot.Size, CoverCorner, look: _look);
+            // One that comes once the list is on screen fades in; those kept from an earlier opening are there at once.
+            if (!late || !Soft.At(this)) return;
+            var fade = Soft.FadeOpacity(0, 1, Soft.Short); fade.FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop;
+            slot.Host.BeginAnimation(OpacityProperty, fade);
         }
         catch { /* A row keeps its music-note placeholder when a cover cannot be loaded. */ }
     }

@@ -140,6 +140,11 @@
                 <Grid x:Name="ToolbarActions" Margin="0,0,20,0">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                   <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <!-- The player's queue (MainWindow.Music.cs), only for a player that offers one. Left of the source's name, so that the
+                         name and the gear stay in place when it goes. Lucide's list-music, lowered 1 of 24 to look centred beside the name. -->
+                    <Button x:Name="MusicQueueButton" Style="{StaticResource PanelGlyphButton}" Width="28" Height="24" Margin="0,0,4,0" VerticalAlignment="Center" Click="MusicQueue_Click" Visibility="Collapsed">
+                      <Viewbox Width="16" Height="16"><Canvas Width="24" Height="24"><Path Data="M 16,6 H 3 M 11,13 H 3 M 11,20 H 3 M 21,17 V 6 M 21,17 A 3,3 0 1 1 15,17 A 3,3 0 1 1 21,17" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.65" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox>
+                    </Button>
                     <Button x:Name="MediaSourceButton" Style="{StaticResource PanelSourceButton}" Width="Auto" MaxWidth="150" Padding="8,0" Margin="0,0,2,0" Click="MediaSource_Click" Visibility="Collapsed">
                       <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>

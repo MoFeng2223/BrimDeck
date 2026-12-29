@@ -19,7 +19,6 @@ public partial class MainWindow
     // 当前打开的那一个浮层与它的按钮：打开新的先关旧的，任何时刻最多只有一个在屏幕上。
     private ContextMenu? _toolbarMenu;
     private Button? _toolbarMenuAnchor;
-    private const double QueuePopupGap = 6;
     internal bool ToolbarMenuOpen => _toolbarMenu is { IsOpen: true };
 
     private void ResizeSourceMenu(Button anchor, ContextMenu menu)
@@ -35,11 +34,13 @@ public partial class MainWindow
         // The Cloudy queue uses wider song rows and the same hover boundary as the other toolbar menus.
         if (menu.Tag is "queue")
         {
-            // Stay inside the expanded page: grow upward from the bottom transport row and let the song list scroll.
+            // Below its button, right edges together as the source menu's, but no nearer than 8 to the panel's left edge. The
+            // list scrolls within the room down to the panel's foot.
             menu.Width = Math.Clamp(ContentCanvas.Width - 48, 240, 320);
-            double above = anchor.TranslatePoint(new Point(0, 0), ExpandedContent).Y;
-            menu.MaxHeight = Math.Clamp(above - QueuePopupGap - 8, 160, 480);
-            menu.HorizontalOffset = menu.VerticalOffset = 0;
+            var foot = anchor.TranslatePoint(new Point(0, anchor.ActualHeight), ExpandedContent);
+            menu.MaxHeight = Math.Clamp(ContentCanvas.Height - foot.Y - menu.VerticalOffset - 8, 100, 480);
+            double aligned = anchor.ActualWidth - menu.Width, left = Math.Max(aligned, 8 - foot.X);
+            menu.HorizontalOffset = SystemParameters.MenuDropAlignment ? left - aligned : left;
             return;
         }
         var compact = MusicSizes.For(PanelSize.Compact);
@@ -102,23 +103,10 @@ public partial class MainWindow
         }
         WatchMenu(anchor, menu);
         _toolbarMenu = menu; _toolbarMenuAnchor = anchor;
-        bool queue = menu.Tag is "queue";
-        anchor.ContextMenu = menu; menu.PlacementTarget = anchor;
-        if (queue)
-        {
-            // WPF's Top placement flips below the control when the page is shorter than the menu. The queue always
-            // opens above its button, left edges together, in the button's own scaled screen coordinates.
-            menu.Placement = PlacementMode.Custom; menu.HorizontalOffset = menu.VerticalOffset = 0;
-            menu.CustomPopupPlacementCallback = (popup, button, _) =>
-            {
-                double k = anchor.ActualWidth > 0 ? button.Width / anchor.ActualWidth : 1;
-                return [new CustomPopupPlacement(new Point(0, -popup.Height - QueuePopupGap * k), PopupPrimaryAxis.Vertical)];
-            };
-        }
-        else menu.Placement = PlacementMode.Bottom;
+        anchor.ContextMenu = menu; menu.PlacementTarget = anchor; menu.Placement = PlacementMode.Bottom;
         // A pop-up is not part of the panel's visual tree, so it takes the panel's scale itself.
         // 偏移量不乘 _scale：它按按钮的坐标计算，WPF 换算到屏幕时会连同面板的缩放一起换算。
-        UI.Scale(menu, _scale); if (!queue) menu.VerticalOffset = 6; ResizeSourceMenu(anchor, menu); menu.IsOpen = true;
+        UI.Scale(menu, _scale); menu.VerticalOffset = 6; ResizeSourceMenu(anchor, menu); menu.IsOpen = true;
     }
 
     private void WatchMenu(Button anchor, ContextMenu menu)

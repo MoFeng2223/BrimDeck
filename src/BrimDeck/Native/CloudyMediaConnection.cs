@@ -567,7 +567,8 @@ internal sealed partial class CloudyMediaConnection(string? socketPath = null,
             if (!wire.CanPlayQueueItem) return DesktopCommandResult.Unavailable;
             var state = await wire.StateAsync(token).ConfigureAwait(false);
             var queue = QueueFor(wire, state);
-            if (queue is null || target.Index >= queue.Items.Count || queue.Items[target.Index].Identity != target.Identity)
+            // By the row's own index: an entry Cloudy sent empty is left out of Items.
+            if (queue is null || !queue.Items.Any(item => item.Index == target.Index && item.Identity == target.Identity))
             {
                 Wake();
                 return DesktopCommandResult.Unavailable;
