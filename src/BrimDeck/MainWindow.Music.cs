@@ -2871,19 +2871,26 @@ public partial class MainWindow
         var now = DateTimeOffset.UtcNow; double seconds = Math.Min(.5, (now - _lastMusicTick).TotalSeconds); _lastMusicTick = now;
         bool animations = Animates;
         bool playerVisible = PlayerLevelsVisible, systemVisible = SystemLevelsVisible;
-        bool playing = animations && MusicAudioActive, compactPlaying = playing || animations && systemVisible;
-        bool levels = playerVisible || systemVisible;
-        float peak = levels ? _media?.Peak() ?? 0 : 0;
+        bool playing = animations && MusicAudioActive;
         // Captured audio drives the bars, as many values as the equalizer on show has bars (at whatever length it is set to), flowing
         // along them or one frequency band for each bar, as the equalizer setting chooses; the session peak is the fallback.
         var shown = _expanded ? IsMusicPage ? _musicEqualizer : null : _compactEqualizer;
-        var bandLevels = shown is null ? default : _flowLevels.AsSpan(0, Math.Clamp(shown.Bars, 1, _flowLevels.Length));
-        bool flowing = levels && shown is not null && _media?.FlowLevels(bandLevels, Settings.EqualizerMode) == true;
 #if MEM_BENCH
-        if ((MemBench.Hold & 1) == 0)
+        if (_expanded && (MemBench.Hold & 1) != 0) shown = null;
 #endif
-        if (_expanded && IsMusicPage) { if (_musicFrames && playing) _pageFrameTick = Environment.TickCount64; if (flowing) _musicEqualizer?.Show(bandLevels, playing); else _musicEqualizer?.Tick(peak, playing, seconds); }
-        if (!_expanded) { if (flowing) _compactEqualizer?.Show(bandLevels, compactPlaying); else _compactEqualizer?.Tick(peak, compactPlaying, seconds); }
+        if (shown is not null)
+        {
+            if (_expanded && _musicFrames && playing) _pageFrameTick = Environment.TickCount64;
+            bool moving = playing || animations && systemVisible;
+            var levels = playerVisible || systemVisible ? _media?.Levels ?? default : default;
+            if (levels.Signal is { } signal)
+            {
+                var bands = _flowLevels.AsSpan(0, Math.Clamp(shown.Bars, 1, _flowLevels.Length));
+                signal.Fill(bands, AudioLevelMeter.Now, Settings.EqualizerMode);
+                shown.Show(bands, moving);
+            }
+            else shown.Tick(levels.Peak, moving, seconds, levels.Revision);
+        }
         if (systemVisible && !MusicAudioActive && _media?.AudioIdle == true && _compactEqualizer is { IsAtRest: true }) { StopMusicTicks(); return; }
 #if MEM_BENCH
         if (_expanded && (MemBench.Hold & 4) != 0) return;

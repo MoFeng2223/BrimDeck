@@ -21,18 +21,16 @@ internal sealed class ProcessLoopbackCapture : IDisposable
     private double _analysed = double.NegativeInfinity;
     public const double AnalysisInterval = 1 / 15d;
     public AutoResetEvent Ready { get; } = new(false);
-    public EqualizerSignal Signal { get; } = new(Format.SampleRate);
+    private readonly EqualizerSignal _signal = new(Format.SampleRate);
+    // The first audible packet can arrive between analyses. Publish only once Advance has consumed it.
+    public EqualizerSignal? Analysed { get; private set; }
     public uint ProcessId { get; }
     public double StartedAt { get; } = AudioLevelMeter.Now;
-    // When a sample last stood above silence (AudioLevelMeter.Now); read on the UI thread too (Heard).
-    private double _lastSound = double.NegativeInfinity;
+    public double LastSound { get; private set; } = double.NegativeInfinity;
     private int _silentFrames;
     private bool _settledSilent;
-    public double LastSound => Volatile.Read(ref _lastSound);
-    // Whether anything has been heard since the capture started; until then the session peaks drive the bars (AudioLevelMeter).
-    public bool Heard => LastSound > double.NegativeInfinity;
     // True once a full analysis window of silence has been pushed and nothing has been heard for half a second.
-    public bool IsSilent(double now) => Volatile.Read(ref _silentFrames) >= EqualizerSignal.WindowSize && now - Math.Max(StartedAt, LastSound) > .5;
+    public bool IsSilent(double now) => _silentFrames >= EqualizerSignal.WindowSize && now - Math.Max(StartedAt, LastSound) > .5;
 
     private ProcessLoopbackCapture(uint processId, AudioClient client)
     {
@@ -98,7 +96,7 @@ internal sealed class ProcessLoopbackCapture : IDisposable
                     _silentFrames = Math.Min(EqualizerSignal.WindowSize, _silentFrames + frames);
                     if (_buffer.Length < count) _buffer = new float[count];
                     Array.Clear(_buffer, 0, count);
-                    Signal.Push(_buffer.AsSpan(0, count), Format.Channels, now);
+                    _signal.Push(_buffer.AsSpan(0, count), Format.Channels, now);
                     _settledSilent = false;
                     continue;
                 }
@@ -119,29 +117,27 @@ internal sealed class ProcessLoopbackCapture : IDisposable
                 if (audible)
                 {
                     _silentFrames = 0; _settledSilent = false;
-                    Volatile.Write(ref _lastSound, now);
-                    Signal.Push(_buffer.AsSpan(0, count), Format.Channels, now);
+                    LastSound = now;
+                    _signal.Push(_buffer.AsSpan(0, count), Format.Channels, now);
                 }
                 else
                 {
                     if (_silentFrames >= EqualizerSignal.WindowSize) continue;
                     _silentFrames = Math.Min(EqualizerSignal.WindowSize, _silentFrames + frames);
-                    Signal.Push(_buffer.AsSpan(0, count), Format.Channels, now);
+                    _signal.Push(_buffer.AsSpan(0, count), Format.Channels, now);
                     _settledSilent = false;
                 }
             }
-            // The bars move 30 times a second (MainWindow.TickMusic) and read the analyses in between, so 30 analyses serve them.
-            // Packets arrive about every 10 ms and are drained as each arrives (AudioLevelMeter): the stream keeps only a few
-            // tens of ms whatever buffer is asked for, and draining once per analysis lost about 2 % of the audio unflagged. An
-            // analysis is due a few ms early, so it lands every third packet rather than every fourth.
+            // Drain every packet but analyse at the lower analysis rate.
             if (now - _analysed >= AnalysisInterval - .005)
             {
                 _analysed = now;
                 if (_silentFrames >= EqualizerSignal.WindowSize && now - Math.Max(StartedAt, LastSound) > 2.5)
                 {
-                    if (!_settledSilent) { _settledSilent = true; Signal.Advance(now); }
+                    if (!_settledSilent) { _settledSilent = true; _signal.Advance(now); }
                 }
-                else Signal.Advance(now);
+                else _signal.Advance(now);
+                if (LastSound > double.NegativeInfinity) Analysed = _signal;
             }
             return true;
         }

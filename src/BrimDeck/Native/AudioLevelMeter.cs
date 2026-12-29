@@ -5,6 +5,15 @@ using NAudio.CoreAudioApi.Interfaces;
 
 namespace BrimDeck.Native;
 
+// The UI reads one source at a time, including while the worker is opening the next capture.
+internal readonly record struct AudioLevels(int Revision, float Peak, EqualizerSignal? Signal)
+{
+    // A capture waiting for its first analysis already owns this source. A session peak shown
+    // in that gap would animate the onset twice, once here and once in the captured samples.
+    public static AudioLevels Read(int revision, ProcessLoopbackCapture? capture, float peak) =>
+        capture is null ? new(revision, peak, null) : new(revision, 0, capture.Analysed);
+}
+
 // Audio is a visualization input, never a discoverable media source. Every COM
 // object is created, read, and released on this single worker thread.
 // The level bars prefer the player's captured audio; when process capture is not
@@ -25,12 +34,18 @@ internal sealed class AudioLevelMeter : IDisposable
     private bool _standIn;
     private int _revision;
     private bool _disposed;
-    private float _peak;
-    private volatile ProcessLoopbackCapture? _capture;
+    private AudioLevels _levels;
+    private ProcessLoopbackCapture? _capture;
     private volatile bool _idle = true;
     // The target that stands for the whole system; no application has this id or process name.
     private static readonly MediaAppOwner Everything = new(null, "\0", "\0");
-    public float Peak => Volatile.Read(ref _peak);
+    public AudioLevels Levels
+    {
+        get
+        {
+            lock (_gate) return _levels.Revision == _revision ? _levels : new(_revision, 0, null);
+        }
+    }
     // True while no audio is arriving (so always-on collapsed equalizers can pause 30 Hz UI ticks until sound resumes).
     public bool IsIdle => _idle;
     // Raised on the meter's thread when sound resumes after an idle stretch.
@@ -78,15 +93,6 @@ internal sealed class AudioLevelMeter : IDisposable
             _requested = null; _revision++; _wake.Set();
         }
     }
-    // Fills the bars' levels from the captured audio, in the given way: flowing along the bars, or one band of pitch for each of
-    // the levels.Length bars. A capture that has heard nothing yet leaves the bars to the session peaks, so trying a process
-    // shows no still bars.
-    public bool TryFill(Span<double> levels, EqualizerMode mode)
-    {
-        if (_capture is not { Heard: true } capture) return false;
-        capture.Signal.Fill(levels, Now, mode);
-        return true;
-    }
     private void Run()
     {
         int revision = -1;
@@ -95,6 +101,7 @@ internal sealed class AudioLevelMeter : IDisposable
         // systemIdle: whole-system loopback was paused during extended silence and watches MasterPeakValue at low rate.
         bool retried = false, allowed = false, standsIn = false, systemIdle = false;
         double nextPeak = 0, nextSearch = 0, nextCheck = 0, nextRelist = 0;
+        float peak = 0;
         // A player may create its audio session after it reports playback; look again with growing pauses. While the capture hears
         // nothing, the player's sessions are listed again with the same kind of pauses.
         int searchDelay = 1000, relistDelay = CheckDelay;
@@ -104,7 +111,7 @@ internal sealed class AudioLevelMeter : IDisposable
         WaitHandle[]? waits = null;
         void Look()
         {
-            Clear(); standsIn = false;
+            Clear(); standsIn = false; peak = 0; nextPeak = 0;
             if (target is null) return;
             Enumerate(target);
             if (allowed && target != Everything && _sessions.Count == 0) { Clear(); EnumerateEverything(); standsIn = true; }
@@ -127,7 +134,6 @@ internal sealed class AudioLevelMeter : IDisposable
                     {
                         systemIdle = false; Look(); retried = false; searchDelay = 1000; nextSearch = Now + 1;
                         unreadable.Clear(); relistDelay = CheckDelay; nextCheck = nextRelist = Now + CheckDelay / 1000d;
-                        _idle = target is null;
                     }
                     double now = Now;
                     // While the system's sound stands in, the player is looked for with the same growing pauses; the capture
@@ -155,12 +161,11 @@ internal sealed class AudioLevelMeter : IDisposable
                         if (relist) { relistDelay = Math.Min(relistDelay * 2, 30_000); nextRelist = now + relistDelay / 1000d; }
                         capture = Recover(target, capture, relist, unreadable);
                     }
-                    // Captured audio drives the bars once the capture has heard sound; until then, and without a capture, the
-                    // session peaks do.
-                    if ((capture is null || !capture.Heard) && now >= nextPeak)
+                    // Recover drops an unreadable player capture before falling back to session peaks.
+                    if (capture is null && now >= nextPeak)
                     {
                         nextPeak = now + (systemIdle ? .20 : .033);
-                        float peak = 0;
+                        peak = 0;
                         try
                         {
                             if (target == Everything || standsIn) foreach (var device in _devices) peak = Math.Max(peak, device.AudioMeterInformation.MasterPeakValue);
@@ -168,19 +173,26 @@ internal sealed class AudioLevelMeter : IDisposable
                         }
                         catch
                         {
+                            peak = 0;
                             if (!retried && target is not null) { systemIdle = false; Look(); retried = true; } else { Clear(); standsIn = false; systemIdle = false; }
-                        }
-                        Volatile.Write(ref _peak, peak);
-                        if (systemIdle && peak > 0.0005f)
-                        {
-                            systemIdle = false;
-                            _idle = false;
-                            SoundResumed?.Invoke();
-                            capture = _capture = ProcessLoopbackCapture.TryStart((uint)Environment.ProcessId, exclude: true);
+                            continue;
                         }
                     }
-                    bool idleNow = target is null || systemIdle
-                        || (capture is not null ? capture.IsSilent(now) && (!capture.Heard ? Volatile.Read(ref _peak) <= 0.0005f : true) : Volatile.Read(ref _peak) <= 0.0005f);
+                    // While asleep the endpoint peak only wakes loopback. It includes BrimDeck's
+                    // own sounds and can still report the player just after it paused.
+                    if (systemIdle && peak > 0.0005f)
+                    {
+                        systemIdle = false;
+                        capture = _capture = ProcessLoopbackCapture.TryStart((uint)Environment.ProcessId, exclude: true);
+                        nextPeak = 0; // If this capture fails, sample the device again before using its peak.
+                    }
+                    var levels = AudioLevels.Read(revision, capture, systemIdle ? 0 : peak);
+                    lock (_gate)
+                    {
+                        if (revision != _revision) continue;
+                        _levels = levels;
+                    }
+                    bool idleNow = target is null || systemIdle || (capture is null ? levels.Peak <= 0.0005f : capture.IsSilent(now));
                     if (_idle && !idleNow) { _idle = false; SoundResumed?.Invoke(); }
                     else _idle = idleNow;
                     if (capture is not null)
@@ -199,10 +211,10 @@ internal sealed class AudioLevelMeter : IDisposable
                 }
                 // Whatever else an audio device that has just gone throws: nothing may leave this thread, where it would end the
                 // process. The meter lets go of everything; holding nothing, it waits the growing pause and looks again.
-                catch { Clear(); standsIn = false; }
+                catch { Clear(); standsIn = false; peak = 0; }
             }
         }
-        finally { Clear(); Volatile.Write(ref _peak, 0); _wake.Dispose(); }
+        finally { Clear(); _wake.Dispose(); }
     }
     // Internal for the checks (AudioMeterChecks); called on the meter's thread only.
     internal void Enumerate(MediaAppOwner target)
@@ -320,6 +332,7 @@ internal sealed class AudioLevelMeter : IDisposable
     }
     private void StopCapture()
     {
+        lock (_gate) _levels = default;
         var capture = _capture; _capture = null;
         // Clear runs in the thread's own catch, so stopping a capture of a device that has gone must not throw.
         try { capture?.Dispose(); } catch { }

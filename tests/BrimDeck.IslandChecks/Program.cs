@@ -72,6 +72,7 @@ internal static class Checks
         {
             CheckMoveContext();
             CheckOwnArea();
+            CheckEqualizer();
             if (MainWindow.CompactHostWidth(1000, 1920, 1920, false, 0) != 1120 ||
                 MainWindow.CompactHostWidth(1056, 1920, 1120, true, 0) != 1120 ||
                 MainWindow.CompactHostWidth(1056.1, 1920, 1120, true, 0) != 1177 ||
@@ -188,6 +189,25 @@ internal static class Checks
             return 0;
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+    }
+
+    private static void CheckEqualizer()
+    {
+        var bars = new MusicEqualizer { Color = Brushes.Green, Bars = 4 };
+        const double delay = EqualizerSignal.BarDelay;
+        bars.Tick(.25f, true, delay, 1);
+        bars.Tick(0, true, delay, 2);
+        if (bars.IsAtRest) throw new InvalidOperationException("A source change cut the current heights to zero.");
+        bars.Tick(0, true, .4, 2);
+        if (!bars.IsAtRest) throw new InvalidOperationException("A peak crossed into the next source.");
+
+        bars.Tick(.25f, true, delay, 2);
+        bars.Show([0, 0, 0, 0], true);
+        bars.Tick(0, true, delay, 2);
+        if (!bars.IsAtRest) throw new InvalidOperationException("Falling back after capture replayed an earlier peak.");
+        bars.Tick(.25f, true, delay, 2);
+        if (bars.IsAtRest) throw new InvalidOperationException("The next real peak was lost.");
+        Console.WriteLine("PASS: equalizer source changes and fallback after capture");
     }
 
     private static void CheckMoveContext()

@@ -37,7 +37,7 @@ internal sealed partial class Renderer
         bool Drawn()
         {
             var bars = Program.Field(_deck, "_compactEqualizer")!;
-            Program.Call(bars, "Tick", [typeof(float), typeof(bool), typeof(double)], .5f, true, .033);
+            Program.Call(bars, "Tick", [typeof(float), typeof(bool), typeof(double), typeof(int)], .5f, true, .033, 0);
             Commit();
             return Layer() is not null && Program.Field(bars, "_piece") is { } piece && (bool)Program.GetProperty(piece, "On")!;
         }

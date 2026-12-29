@@ -974,13 +974,11 @@ internal sealed class MediaSessions : IDisposable
     }
     private static MediaDispatchResult DispatchResult(DesktopCommandResult result) => result switch
     { DesktopCommandResult.Unavailable => MediaDispatchResult.Unavailable, DesktopCommandResult.Sent => MediaDispatchResult.Sent, _ => MediaDispatchResult.Uncertain };
-    public float Peak() => _meter.Peak;
+    public AudioLevels Levels => _meter.Levels;
     public bool AudioIdle => _meter.IsIdle;
     public event Action? AudioResumed;
     // How long the bars' capture keeps running after nothing shows them (MemoryPlan.MediaLinger).
     public TimeSpan MeterLinger { set => _meter.Linger = value; }
-    // The bars' levels from the player's captured audio, flowing along the bars or as the spectrum, one band for each of the levels.Length bars; false when only the peak meter is available.
-    public bool FlowLevels(Span<double> levels, EqualizerMode mode) => _meter.TryFill(levels, mode);
     // Bars shown at all times are chosen (DeckSettings.EqualizerAlwaysShown): they are to move with whatever sounds, so the
     // whole system's sound stands in for a playing player whose own sound is not found.
     public bool SystemStandIn { set { if (_standIn == value) return; _standIn = value; UpdateMeter(); } }
