@@ -118,6 +118,10 @@ internal static partial class SettingsSwitchChecks
         Check(List() is not null && box.Text == usage && Found().Count == lines + 5 && Found().Count(hit => hit.Inside) == 5, "The result did not open into its applications.");
         Click(Line(name => name.StartsWith(usage, StringComparison.Ordinal) && name.EndsWith(opened, StringComparison.Ordinal))); Pump(120);
         Check(List() is not null && Found().Count == lines, "The opened result did not close again.");
+        // Clicked while the search for words since shortened waits, it opens among what those find; other words close it.
+        box.Text = usage[..^1]; Click(Line(name => name.StartsWith(usage, StringComparison.Ordinal) && name.EndsWith(closed, StringComparison.Ordinal)));
+        Check((string)Get("_searched")! == usage[..^1] && Found().Count(hit => hit.Inside) == 5, "The result did not open while a search was waiting.");
+        box.Text = usage; Pump(120); Check(Found().Count == lines && !Found().Any(hit => hit.Inside), "What was opened for other words stayed open.");
         Click(Line(name => name.StartsWith(usage, StringComparison.Ordinal) && name.EndsWith(closed, StringComparison.Ordinal))); Pump(120);
         Click(Line(name => name.StartsWith("Grok Bot", StringComparison.Ordinal))); Settled();
         Check(window.Place is { Page: SettingsPage.Usage, Sub: var sub } && sub == grokId && List() is null, "One of the applications of a result did not lead to its page.");

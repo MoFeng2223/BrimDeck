@@ -105,7 +105,7 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
         // Back from PawnIO's installer or uninstaller: the enhanced sensors page shows what changed.
         Activated += (_, _) => _refreshSensors?.Invoke();
         SensorOperationChanged += RefreshSensorSettings; AgentsChanged += AgentsKnown; _app.AgentSeen += AgentReported; LoginChanged += LoginReported; SettingsSorting.Ended += DragEnded;
-        Closed += (_, _) => { SensorOperationChanged -= RefreshSensorSettings; AgentsChanged -= AgentsKnown; _app.AgentSeen -= AgentReported; LoginChanged -= LoginReported; SettingsSorting.Ended -= DragEnded; };
+        Closed += (_, _) => { CloseHits(); SensorOperationChanged -= RefreshSensorSettings; AgentsChanged -= AgentsKnown; _app.AgentSeen -= AgentReported; LoginChanged -= LoginReported; SettingsSorting.Ended -= DragEnded; };
         // The letters that stand for applications without an icon, on several pages.
         Loaded += (_, _) => Task.Run(NoticeLetter.Warm);
         PreviewMouseDown += (_, e) => DismissPreviewOutsideControl(e.OriginalSource);

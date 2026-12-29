@@ -33,6 +33,11 @@ namespace ReadmeMedia;
 // closed and opened again. The list keeps its lines for the next results (SettingsWindow.HitLine), so each way must give the same
 // results in the same order, the same lines with the same names, switches and states, and the same picture: any difference fails the
 // check. Two builds are compared by the files.
+//
+// settings-search-held: the field while a key is held. The words are typed, and then deleted by Backspace, at the pace of a held key
+// (BRIMDECK_SEARCH_PACE ms, 33 unless set), whether or not the one before is done. For each key: how long it waits for its turn, how
+// long the field and the search hold the thread for it (own: the field after the search has heard of the change), and when, counted from the press, the changed words are laid out; then how
+// often the list was made, and when it was there after the last key.
 internal sealed partial class Renderer
 {
     private sealed class SearchStage(SettingsWindow window, FrameworkElement root, HwndSource source, double width, double height) : IDisposable
@@ -45,6 +50,9 @@ internal sealed partial class Renderer
         public System.Collections.IList Found => (System.Collections.IList)Program.Field(window, "_found")!;
         public int Lines => ((System.Collections.ICollection)Program.Field(window, "_lines")!).Count;
         public void Call(string name) => (typeof(SettingsWindow).GetMethod(name, Program.Any, Type.EmptyTypes) ?? throw new MissingMethodException(nameof(SettingsWindow), name)).Invoke(window, []);
+        // The words in the field and what they find, without the wait between the two (SettingsWindow.SearchSoon).
+        public void Put(string text) { Box.Text = text; SearchNow(); }
+        public void SearchNow() => typeof(SettingsWindow).GetMethod("SearchNow", Program.Any, Type.EmptyTypes)?.Invoke(window, []);
         public void Focus() => Box.RaiseEvent(new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, Environment.TickCount, null, Box) { RoutedEvent = Keyboard.GotKeyboardFocusEvent });
         public void Dispose() { source.RootVisual = null; source.Dispose(); try { window.Close(); } catch (ArgumentOutOfRangeException) { } }
     }
@@ -99,7 +107,8 @@ internal sealed partial class Renderer
         double later = 0; var pieces = new List<double>(); var starts = new Dictionary<DispatcherOperation, long>();
         void Began(object? _, DispatcherHookEventArgs e) { if (e.Operation.Priority > DispatcherPriority.ApplicationIdle) starts[e.Operation] = Stopwatch.GetTimestamp(); }
         void Ended(object? _, DispatcherHookEventArgs e) { if (starts.Remove(e.Operation, out long from)) { double took = Stopwatch.GetElapsedTime(from).TotalMilliseconds; later += took; pieces.Add(took); } }
-        // The search hears of a change before this does: until here it is the search's work, after it the text box's own.
+        // The search hears of a change before this does: until here it is the search's work, after it the text box's own. The search
+        // itself waits for the keys to rest; here it is done at once, and timed with what it did as it heard of the change.
         long began = 0; double searched = 0; box.TextChanged += (_, _) => searched = Stopwatch.GetElapsedTime(began).TotalMilliseconds;
         var steps = new List<(string Name, List<(double Search, double Field, double Layout, double Later, double Made, int Collected, int Full, double Paused)> Rounds, int Found, int Lines)>();
         async Task Step(string name, Action change, int round, bool typed = true)
@@ -107,6 +116,7 @@ internal sealed partial class Renderer
             later = 0; starts.Clear(); pieces.Clear();
             long bytes = GC.GetAllocatedBytesForCurrentThread(); int collections = GC.CollectionCount(0), full = GC.CollectionCount(2); var paused = GC.GetTotalPauseDuration();
             began = Stopwatch.GetTimestamp(); change(); double changed = Stopwatch.GetElapsedTime(began).TotalMilliseconds; if (!typed) searched = changed;
+            long due = Stopwatch.GetTimestamp(); stage.SearchNow(); double waited = Stopwatch.GetElapsedTime(due).TotalMilliseconds;
             int lines = stage.Lines;
             long from = Stopwatch.GetTimestamp(); stage.Lay(); double laid = Stopwatch.GetElapsedTime(from).TotalMilliseconds;
             double made = (GC.GetAllocatedBytesForCurrentThread() - bytes) / 1024d; collections = GC.CollectionCount(0) - collections; full = GC.CollectionCount(2) - full; double pause = (GC.GetTotalPauseDuration() - paused).TotalMilliseconds;
@@ -116,7 +126,7 @@ internal sealed partial class Renderer
             // The rows made later are laid out as well.
             from = Stopwatch.GetTimestamp(); stage.Lay(); later += Stopwatch.GetElapsedTime(from).TotalMilliseconds;
             if (steps.All(step => step.Name != name)) steps.Add((name, [], stage.Found.Count, lines));
-            steps.First(step => step.Name == name).Rounds.Add((searched, changed - searched, laid, later, made, collections, full, pause));
+            steps.First(step => step.Name == name).Rounds.Add((searched + waited, changed - searched, laid, later, made, collections, full, pause));
         }
 
         // The window's first search: the field gets the keyboard empty, as from a click, and the first letter follows.
@@ -166,7 +176,7 @@ internal sealed partial class Renderer
         // (Direct3D9Block): the render thread's work, which the steps above do not have. The longest list of the words, its shadow
         // alone, the whole window with the list open, and nothing, for what a picture costs by itself; at the scale of the screen
         // in BRIMDECK_SEARCH_SCALE (1 unless set).
-        box.Text = text[..1]; stage.Lay(); await Settle(); stage.Lay();
+        stage.Put(text[..1]); stage.Lay(); await Settle(); stage.Lay();
         double scale = double.TryParse(Environment.GetEnvironmentVariable("BRIMDECK_SEARCH_SCALE"), CultureInfo.InvariantCulture, out double larger) ? larger : 1;
         void Drawn(string name, Visual? what) => Timed(name, () => { var picture = new RenderTargetBitmap((int)(1040 * scale), (int)(780 * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32); if (what is not null) picture.Render(what); }, 10);
         Drawn("draw: an empty picture", null); Drawn("draw: the list", stage.List); Drawn("draw: its shadow", Program.Field(window, "_hitShade") as Visual); Drawn("draw: the whole window", stage.Root);
@@ -175,14 +185,64 @@ internal sealed partial class Renderer
         long Held() { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); return GC.GetTotalMemory(true); }
         var forget = typeof(SettingsWindow).GetMethod("ForgetHits", Program.Any, Type.EmptyTypes);
         box.Text = ""; forget?.Invoke(window, []); stage.Lay(); await Settle(); long empty = Held();
-        box.Text = text[..1]; stage.Lay(); await Settle(); stage.Lay(); await Settle(); long open = Held(); int longestList = stage.Found.Count;
+        stage.Put(text[..1]); stage.Lay(); await Settle(); stage.Lay(); await Settle(); long open = Held(); int longestList = stage.Found.Count;
         stage.Call("CloseHits"); stage.Lay(); await Settle(); long closed = Held();
         box.Text = ""; forget?.Invoke(window, []); stage.Lay(); await Settle(); long forgotten = Held();
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"managed memory, against a window with no list: {(open - empty) / 1024d:0} KB more with the longest list open ({longestList} found), {(closed - empty) / 1024d:0} KB more once it closed, {(forgotten - empty) / 1024d:0} KB more with the list let go"));
         if (slow.Count > 0) throw new InvalidOperationException($"The settings' search held its thread for more than {limit} ms: {string.Join(", ", slow)}.");
         // The window closes with a list that was open and closed, which is where a kept one stays.
-        box.Text = text; stage.Lay(); await Settle(); var shown = new WeakReference(stage.List); stage.Call("CloseHits"); stage.Lay(); await Settle();
+        stage.Put(text); stage.Lay(); await Settle(); var shown = new WeakReference(stage.List); stage.Call("CloseHits"); stage.Lay(); await Settle();
         return (new WeakReference(window), shown);
+    }
+
+    private async Task SettingsSearchHeldScene()
+    {
+        int pace = int.TryParse(Environment.GetEnvironmentVariable("BRIMDECK_SEARCH_PACE"), out int asked) ? asked : 33;
+        string[] texts = Environment.GetEnvironmentVariable("BRIMDECK_SEARCH_TEXT") is { Length: > 0 } given ? given.Split(';') : ["notification sound", "天气通知声音设置"];
+        // One letter deleted leaves nothing in the field, so words are two letters at least.
+        texts = [.. texts.Where(text => text.Length > 1)];
+        using var stage = await SearchStageAsync(); var window = stage.Window; var box = stage.Box;
+        int Made() => (int)Program.Field(window, "_showing")!;
+        static string Four(List<double> all) { var sorted = all.Order().ToList(); return string.Create(CultureInfo.InvariantCulture, $"{sorted[sorted.Count / 2],6:0.0} /{sorted[(int)(sorted.Count * .95)],6:0.0} /{sorted[^1],6:0.0}"); }
+        Console.WriteLine($"settings-search-held: a key every {pace} ms, data {Environment.GetEnvironmentVariable("BRIMDECK_SEARCH_DATA") ?? "light"}; ms as middle / 95 % / most");
+        long heard = 0; box.TextChanged += (_, _) => heard = Stopwatch.GetTimestamp();
+        stage.Focus(); await Settle();
+        foreach (string text in texts)
+            foreach (bool deleting in new[] { false, true })
+            {
+                List<double> waited = [], took = [], own = [], laid = []; int made = 0; double last = 0;
+                for (int round = 0; round < 5; round++)
+                {
+                    // The first is not counted: it runs code for the first time.
+                    if (round == 1) { waited.Clear(); took.Clear(); own.Clear(); laid.Clear(); made = 0; last = 0; }
+                    box.Text = deleting ? text : ""; box.CaretIndex = box.Text.Length; stage.Lay(); await Settle(); await Task.Delay(300); await Settle();
+                    // Down to the last letter: with nothing left the list closes.
+                    int keys = deleting ? text.Length - 1 : text.Length, before = Made(), seen = before; long changed = 0; var done = new TaskCompletionSource();
+                    void Watch(object? _, DispatcherHookEventArgs e) { if (Made() != seen) { seen = Made(); changed = Stopwatch.GetTimestamp(); } }
+                    window.Dispatcher.Hooks.OperationCompleted += Watch;
+                    long start = Stopwatch.GetTimestamp() + Stopwatch.Frequency / 20; long Due(int key) => start + key * pace * Stopwatch.Frequency / 1000;
+                    var presser = new Thread(() =>
+                    {
+                        for (int i = 0; i < keys; i++)
+                        {
+                            int key = i; while (Stopwatch.GetTimestamp() < Due(key)) Thread.Sleep(1);
+                            long pressed = Stopwatch.GetTimestamp();
+                            window.Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+                            {
+                                long from = Stopwatch.GetTimestamp(); waited.Add(Stopwatch.GetElapsedTime(pressed, from).TotalMilliseconds);
+                                if (deleting) System.Windows.Documents.EditingCommands.Backspace.Execute(null, box); else { box.AppendText(text[key].ToString()); box.CaretIndex = box.Text.Length; }
+                                took.Add(Stopwatch.GetElapsedTime(from).TotalMilliseconds); own.Add(Stopwatch.GetElapsedTime(heard).TotalMilliseconds);
+                                window.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => { stage.Lay(); laid.Add(Stopwatch.GetElapsedTime(pressed).TotalMilliseconds); if (key == keys - 1) done.TrySetResult(); });
+                            });
+                        }
+                    }) { IsBackground = true };
+                    presser.Start(); await done.Task; await Task.Delay(400); await Settle();
+                    window.Dispatcher.Hooks.OperationCompleted -= Watch;
+                    string left = deleting ? text[..1] : text; if (box.Text != left) throw new InvalidOperationException($"The field has \"{box.Text}\" and not \"{left}\".");
+                    made += seen - before; last = Math.Max(last, Stopwatch.GetElapsedTime(Due(keys - 1), changed).TotalMilliseconds);
+                }
+                Console.WriteLine($"{(deleting ? "delete" : "type  ")} \"{text}\": waited {Four(waited)}, held {Four(took)} (own {Four(own)}), laid out after {Four(laid)}; {made / 4d:0.#} lists for {(deleting ? text.Length - 1 : text.Length)} keys, the last at most {last:0} ms after the last key");
+            }
     }
 
     private async Task SettingsSearchFoundScene()
@@ -251,12 +311,12 @@ internal sealed partial class Renderer
         for (int same = 0, tries = 0; same < 5 && tries < 150; tries++) { string before = States(); await Task.Delay(200); await Settle(); same = States() == before ? same + 1 : 0; }
         // Into an empty field, the list made for these words alone: nothing is kept of the one before.
         var forget = typeof(SettingsWindow).GetMethod("ForgetHits", Program.Any, Type.EmptyTypes);
-        foreach (string word in words) { box.Text = ""; forget?.Invoke(window, []); stage.Lay(); box.Text = word; await Shown("alone", word); }
+        foreach (string word in words) { box.Text = ""; forget?.Invoke(window, []); stage.Lay(); stage.Put(word); await Shown("alone", word); }
         // One after another, as when typing on: the list stays open and changes.
         box.Text = ""; stage.Lay();
-        foreach (string word in words) { box.Text = word; await Shown("after another", word); }
+        foreach (string word in words) { stage.Put(word); await Shown("after another", word); }
         // Closed with the words in the field and opened again, as after a click beside it and one in the field.
-        foreach (string word in words.Take(6)) { box.Text = word; stage.Lay(); await Settle(); stage.Call("CloseHits"); stage.Lay(); await Settle(); stage.Focus(); await Shown("opened again", word); }
+        foreach (string word in words.Take(6)) { stage.Put(word); stage.Lay(); await Settle(); stage.Call("CloseHits"); stage.Lay(); await Settle(); stage.Focus(); await Shown("opened again", word); }
         File.WriteAllText(Path.Combine(output, "search-found.txt"), text.ToString(), new UTF8Encoding(false));
         Console.WriteLine($"settings-search-found: {words.Length} words, {pictures} lists written to {output}");
         foreach (string one in other) Console.WriteLine("OTHER " + one);

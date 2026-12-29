@@ -148,9 +148,14 @@ public sealed partial class SettingsWindow
     private void OpenFound(SearchHit hit)
     {
         if (hit.Members is null || _hits is not { } hits) return;
-        if (!_openFound.Remove(hit.Same)) _openFound.Add(hit.Same);
-        int at = _found.FindIndex(one => one.Same.Equals(hit.Same));
-        _searchBox.Focus(); ShowHits(Math.Max(0, at), ((System.Windows.Controls.ScrollViewer)hits.Child).VerticalOffset);
+        // Clicked in the list of the words before the last change: it opens in the list of the words as they are now.
+        bool open = !_openFound.Contains(hit.Same), waited = SearchWaits; SearchNow();
+        int at = _found.FindIndex(one => one.Same.Equals(hit.Same)); _searchBox.Focus();
+        // Not among what those find.
+        if (at < 0) return;
+        if (open) _openFound.Add(hit.Same); else _openFound.Remove(hit.Same);
+        ShowHits(at, ((System.Windows.Controls.ScrollViewer)hits.Child).VerticalOffset);
+        if (waited) PickHit(_hit, show: true);
     }
 
     // What a row lists that the user added, each a result of its own under the row's name.

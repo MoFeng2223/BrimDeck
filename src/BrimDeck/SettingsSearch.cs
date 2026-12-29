@@ -87,12 +87,49 @@ public sealed partial class SettingsWindow
         ForgetHits();
         var field = SearchField(Loc.T("搜索设置", "Search settings"), out _searchBox); field.Height = 32; _searchBox.Height = 32;
         AutomationProperties.SetAutomationId(_searchBox, "settings-search");
-        var box = _searchBox;
-        box.TextChanged += (_, _) => { _openFound.Clear(); ShowHits(); };
+        var box = _searchBox; string before = "";
+        box.TextChanged += (_, _) => { string was = before; before = box.Text; SearchSoon(Shortened(was, before)); };
         box.GotKeyboardFocus += (_, _) => { ReadUnreadAgents(); ReadSignedIn(); ForgetFound(); if (_hits is null) ShowHits(); if (_hits is null) ListAhead(); };
         box.LostKeyboardFocus += (_, _) => LeftSearch();
         box.PreviewKeyDown += (_, e) => SearchKey(e);
         return field;
+    }
+    // The field shows the changed words first, and the search follows once no key is waiting: at once after typing, and after deleting
+    // only when nothing more was deleted for a moment, as each search of a held Backspace would keep the next one waiting. A later
+    // change takes the place of a search that has not begun, and the list stays as it is until then. While this waits, the list is
+    // that of the words before: what is asked of the results by the keyboard has the search done first (SearchNow), and closing the
+    // list drops it.
+    private const int DeletedWait = 150;
+    private DispatcherTimer? _searchWait;
+    private bool SearchWaits => _searchWait?.IsEnabled == true;
+    private void SearchSoon(bool deleted)
+    {
+        if (_searchWait is null)
+        {
+            _searchWait = new(DispatcherPriority.Background, Dispatcher);
+            _searchWait.Tick += (_, _) =>
+            {
+                // A press held on the list is on what stands there: that stays until the press is over.
+                if (_hits is { } hits && Mouse.Captured is System.Windows.Media.Visual held && hits.IsAncestorOf(held)) _searchWait.Interval = TimeSpan.FromMilliseconds(DeletedWait);
+                else ShowHits();
+            };
+        }
+        _searchWait.Stop(); _searchWait.Interval = TimeSpan.FromMilliseconds(deleted ? DeletedWait : 0); _searchWait.Start();
+        // Without words there is nothing to wait for.
+        if (_searchBox.Text.Trim().Length == 0) ShowHits();
+    }
+    private void SearchNow() { if (SearchWaits) ShowHits(); }
+    // The search is being done, or is not due any more. What was opened in the list was opened for the words before.
+    private void EndSearchWait() { if (!SearchWaits) return; _searchWait!.Stop(); _openFound.Clear(); }
+    // Whether the words are those before with some taken out. An input method that puts its word in place of the letters typed for it
+    // makes the text shorter too, and is typing.
+    private static bool Shortened(string before, string now)
+    {
+        if (now.Length >= before.Length) return false;
+        int start = 0, end = 0;
+        while (start < now.Length && now[start] == before[start]) start++;
+        while (end < now.Length - start && now[^(end + 1)] == before[^(end + 1)]) end++;
+        return start + end == now.Length;
     }
     private void FocusSearch() { _searchBox.Focus(); _searchBox.SelectAll(); }
     // The first search of a window describes the pages of everything the user added (DescribeMade) and asks every page what it has
@@ -136,6 +173,7 @@ public sealed partial class SettingsWindow
     private void SearchKey(KeyEventArgs e)
     {
         bool typing = _searchBox.IsKeyboardFocused; var modifiers = Keyboard.Modifiers;
+        if (e.Key is Key.Down or Key.Up or Key.Enter or Key.Tab) SearchNow();
         if (e.Key == Key.Escape && _searchBox.Text.Length > 0) { _searchBox.Clear(); _searchBox.Focus(); }
         else if (e.Key is Key.Down or Key.Up && _found.Count > 0) { _searchBox.Focus(); PickHit((_hit + (e.Key == Key.Down ? 1 : -1) + _found.Count) % _found.Count, show: true); }
         else if (e.Key == Key.Enter && typing && _hit >= 0 && _hit < _lines.Count) _lines[_hit].Open.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
@@ -197,6 +235,7 @@ public sealed partial class SettingsWindow
     // that reads the window, so the lines kept are not called by their results, and nothing in a closed list acts (MakeLine).
     private void CloseHits()
     {
+        EndSearchWait();
         if (_hits is not { } hits) return;
         hits.Visibility = _hitShade!.Visibility = Visibility.Collapsed;
         _hits = null; _found = []; _lines.Clear(); int showing = ++_showing; AutomationProperties.SetItemStatus(_searchBox, "");
@@ -230,6 +269,7 @@ public sealed partial class SettingsWindow
     {
         string text = _searchBox.Text.Trim();
         if (text.Length == 0) { CloseHits(); return; }
+        EndSearchWait();
         using var fonts = OwnFonts();
         var found = Laid(Find(text)); _searched = text; string? near = null;
         if (found.Count == 0 && Meant(text) is { } meant) { near = meant; found = Laid(Find(meant)); }
@@ -262,9 +302,10 @@ public sealed partial class SettingsWindow
         if (Unfinished()) Dispatcher.BeginInvoke(DispatcherPriority.Background, Rest);
         bool Unfinished() => _lines.Count < _found.Count || _made.Count > Math.Max(_found.Count, HitsKept);
         // The rest of a long list, a few at a time, so that it does not hold up the typing; then the lines a longer list left behind go.
+        // Not for words that have changed since: their search brings a list of its own.
         void Rest()
         {
-            if (_hits is null || showing != _showing) return;
+            if (_hits is null || showing != _showing || SearchWaits) return;
             long began = Stopwatch.GetTimestamp(); bool Spent() => Stopwatch.GetElapsedTime(began).TotalMilliseconds >= 6;
             using (OwnFonts()) while (_lines.Count < _found.Count) { MakeHits(_lines.Count + 1); if (Spent()) break; }
             for (int left = Math.Max(_found.Count, HitsKept); _lines.Count == _found.Count && _made.Count > left && !Spent();) DropLines(Math.Max(left, _made.Count - 8));
@@ -299,7 +340,8 @@ public sealed partial class SettingsWindow
     private void RefreshHits()
     {
         ForgetFound();
-        if (_hits is not { } hits || _searchBox.Text.Trim().Length == 0) return;
+        // A search that waits brings the list up to date itself.
+        if (_hits is not { } hits || SearchWaits || _searchBox.Text.Trim().Length == 0) return;
         var now = Laid(Find(_searched));
         if (now.Select(hit => hit.Shape).SequenceEqual(_found.Select(hit => hit.Shape))) { _found = now; for (int i = 0; i < _lines.Count; i++) _lines[i].Fill(now[i]); TellHit(); return; }
         bool focused = hits.IsKeyboardFocusWithin; if (focused) _searchBox.Focus();

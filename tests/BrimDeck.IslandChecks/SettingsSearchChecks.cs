@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using BrimDeck;
 using BrimDeck.Core;
@@ -31,8 +32,47 @@ internal static partial class SettingsSwitchChecks
         string add = Loc.T("添加", "Add") + " WorkBuddy", show = Loc.T("显示 ", "Show ") + "WorkBuddy";
         // Another window that becomes active meanwhile takes the keyboard, and the list closes; the field brings it back.
         void Held() { Until(box.Focus); window.UpdateLayout(); }
+        void Call(string name) => typeof(SettingsWindow).GetMethod(name, Fields, System.Type.EmptyTypes)!.Invoke(window, null);
+        bool Waits() => (bool)typeof(SettingsWindow).GetProperty("SearchWaits", Fields)!.GetValue(window)!;
         void Type(string text) { box.Focus(); box.Text = ""; box.Text = text; Pump(60); Held(); }
         CheckBox Shown() { Held(); return Tree(List()!).OfType<CheckBox>().First(one => AutomationProperties.GetName(one) == show); }
+
+        // The search waits for the keys to rest, and is done or dropped where the results are asked for or the list closes.
+        void CheckWaiting()
+        {
+            string weather = Loc.T("天气", "weather"); string Searched() => (string)Get("_searched")!; int Lists() => (int)Get("_showing")!;
+            // A Backspace held: the field follows each, the list only the last. Another window that takes the keyboard closes the list, and it is done again.
+            for (int tries = 0; ; tries++)
+            {
+                Type("workbuddy"); var stays = List(); int lists = Lists(); bool left = false, early = false; void Left(object s, KeyboardFocusChangedEventArgs e) => left = true;
+                box.LostKeyboardFocus += Left; box.CaretIndex = box.Text.Length;
+                while (box.Text.Length > 4) { EditingCommands.Backspace.Execute(null, box); early |= Lists() != lists || Searched() != "workbuddy" || List() != stays; Pump(20); }
+                early |= Lists() != lists; if (!left) Until(() => !Waits()); Pump(200); box.LostKeyboardFocus -= Left;
+                if (left && tries < 5) continue;
+                Check(!left && !early && box.Text == "work" && Searched() == "work" && List() == stays && Lists() == lists + 1, $"Deleting did not search once, for the words left: {Lists() - lists} lists, the last for {Searched()}{(early ? ", early" : "")}{(left ? ", without the keyboard" : "")}.");
+                Check(((List<SettingsWindow.SearchHit>)Get("_found")!).Select(hit => hit.Same).SequenceEqual(window.Find("work").Select(hit => hit.Same)), "The list is not that of the words left.");
+                break;
+            }
+            // Nothing left: closed at once, with nothing to come.
+            box.Text = "wor"; Check(Waits(), "A deletion did not wait."); box.Text = ""; Check(List() is null && !Waits(), "The list stayed without words, or a search was still to come.");
+            Pump(200); Check(List() is null, "A list came up without words.");
+            // Closed, or left, while a search waits: none comes up.
+            Type("workbuddy"); box.Text = "workbudd"; Call("CloseHits"); Pump(250); Check(List() is null, "A closed list came up again.");
+            Type("workbuddy"); box.Text = "workbudd"; window.RootVisual.Focus(); Pump(250); Check(List() is null, "A list came up in a field that was left.");
+            // An input method's word for the letters typed is no deletion.
+            bool Shorter(string from, string to) => (bool)typeof(SettingsWindow).GetMethod("Shortened", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [from, to])!;
+            Check(Shorter("aab", "ab") && Shorter("abc", "") && !Shorter("shubiao", "鼠标") && !Shorter("ab", "ab") && !Shorter("ab", "abc"), "Typing and deleting are not told apart.");
+            // The list still shows the words before: what is clicked there is what opens, and Enter opens what the words in the field find.
+            Type("workbuddy"); box.Text = weather; var first = ((List<SettingsWindow.SearchHit>)Get("_found")!)[0].Thing; Check(Waits() && first.Page == SettingsPage.Usage, "The search did not wait, or the list was not that of before.");
+            Click(Tree(List()!).OfType<Button>().First(one => AutomationProperties.GetName(one).StartsWith("WorkBuddy", StringComparison.Ordinal))); Settled(); Pump(200);
+            Check(window.Place.Page == SettingsPage.Usage && List() is null, "A click in the list of the words before opened something else.");
+            if (Free())
+            {
+                Type("workbuddy"); box.Text = weather; Key_(box, Key.Enter); Settled();
+                Check(window.Place.Page == SettingsPage.Weather && List() is null && !Waits(), "Enter opened a result of the words before.");
+            }
+            window.Go(new(SettingsPage.General)); Settled(); Type("workbuddy");
+        }
 
         var hits = window.Find("workbuddy");
         Check(hits[0].Thing is { Page: SettingsPage.Usage, Title: "WorkBuddy", Button: not null } && hits.Any(hit => hit.Thing is { Page: SettingsPage.Agents, Title: "WorkBuddy", Switch: not null }), "WorkBuddy was not found where it is and where it is not yet.");
@@ -65,7 +105,10 @@ internal static partial class SettingsSwitchChecks
         Type(Loc.T("天气", "weather")); Switches("for words typed into an empty field"); list = List()!;
         // A press held on a line is on what stands there: once the line stands for something else, it has let go of the pointer.
         var held = Tree(list).OfType<Button>().First(one => one.IsVisible); bool pressed = held.CaptureMouse();
-        box.Text = "workbuddy"; Pump(60); Held(); Switches("after other words"); Check(List() == list, "The list was made anew as the words changed.");
+        box.Text = "workbuddy"; Pump(60);
+        // The search for other words waits for the press to be over, so that a click opens what it was made on; asked for at once, it does not.
+        Check(!held.IsMouseCaptured || Waits() && Tree(list).OfType<Button>().First(one => one.IsVisible) == held, "The list changed under a press.");
+        Call("SearchNow"); Held(); Switches("after other words"); Check(List() == list, "The list was made anew as the words changed.");
         if (!pressed) Console.WriteLine("A press held on a line not checked: the pointer could not be taken.");
         Check(!held.IsMouseCaptured && Tree(list).Contains(held), "A line that stands for something else still holds the press on what it stood for.");
         toggle = Shown(); toggle.IsChecked = !was; Pump(60); Check(app.Settings.Apps[^1].Enabled == !was, "A line kept from other results switched nothing, or something else.");
@@ -79,6 +122,7 @@ internal static partial class SettingsSwitchChecks
         // Opened again while something else is open in its layer (a menu), the list is over it, as the later of the two.
         var layer = (Canvas)Get("_sourceLayer")!; var other = new Border(); layer.Children.Add(other);
         box.Text = "workbuddy"; Pump(60); Held(); Check(List() is { } again && layer.Children[^1] == again, "The list opened under what was open before it."); layer.Children.Remove(other);
+        CheckWaiting();
         // Tab goes to the switch of the result chosen, Shift+Tab back.
         if (Free())
         {

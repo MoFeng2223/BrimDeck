@@ -22,7 +22,8 @@ using BrimDeck.Core.Notices;
 // but hardly drawn (the drawing thread worked 47 ms in a run of 3 s): the drawing is in these times only for a window on a screen,
 // which nobody may be using meanwhile. It is never activated, and nothing is typed or clicked.
 // The words of BRIMDECK_SEARCH_TEXT ("鼠标穿透" unless set) are put into the field a letter at a time, the list is closed and the
-// field is told it has the keyboard again, and the words are taken away a letter at a time; BRIMDECK_SEARCH_ROUNDS times (5 unless
+// field is told it has the keyboard again, and the words are taken away a letter at a time, each searched without the wait the
+// field gives the keys (SettingsWindow.SearchSoon); BRIMDECK_SEARCH_ROUNDS times (5 unless
 // set). For each step: the search's own work as the text changes (search), the layout after it (layout), handing the picture over
 // and waiting for the drawing thread to have taken it (drawn), these three together (first), and all of it until the rest of a
 // long list is made and drawn as well (all), with the pictures made meanwhile; then what each thread worked over all the steps.
@@ -106,10 +107,10 @@ internal static partial class SettingsSwitchChecks
         Step("focus  (empty)", Focus);
         for (int round = 0; round < rounds; round++)
         {
-            for (int i = 1; i <= text.Length; i++) { string typed = text[..i]; Step("type   " + typed, () => box.Text = typed); }
+            for (int i = 1; i <= text.Length; i++) { string typed = text[..i]; Step("type   " + typed, () => { box.Text = typed; Call("SearchNow"); }); }
             Call("CloseHits"); Drawn(); window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle); Drawn();
             Step("focus  " + text, Focus);
-            for (int i = text.Length - 1; i >= 0; i--) { string left = text[..i]; Step("delete " + (left.Length > 0 ? left : "(empty)"), () => box.Text = left); }
+            for (int i = text.Length - 1; i >= 0; i--) { string left = text[..i]; Step("delete " + (left.Length > 0 ? left : "(empty)"), () => { box.Text = left; Call("SearchNow"); }); }
         }
         var scale = PresentationSource.FromVisual(window)!.CompositionTarget.TransformToDevice;
         double lasted = Since(started); var after = Worked();
