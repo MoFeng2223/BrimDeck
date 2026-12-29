@@ -11,19 +11,18 @@ internal static class AudioMeterChecks
     private const int DeviceInvalidated = unchecked((int)0x88890004); // AUDCLNT_E_DEVICE_INVALIDATED
     public static void Run(Action<string, bool> check)
     {
-        // No COM device is needed to represent a capture awaiting its first analysis. These are
+        // No COM device is needed to represent a capture that has heard nothing yet. These are
         // the peaks seen on resume and on the return to system audio after pausing.
         var opening = (ProcessLoopbackCapture)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(ProcessLoopbackCapture));
-        check("audio meter: no session pulse before the first player analysis",
-            AudioLevels.Read(2, opening, .2097f) == new AudioLevels(2, 0, null));
         var signal = new EqualizerSignal(44100);
-        typeof(ProcessLoopbackCapture).GetProperty(nameof(ProcessLoopbackCapture.Analysed))!.SetValue(opening, signal);
-        check("audio meter: a device peak cannot override the first system analysis",
-            AudioLevels.Read(3, opening, .1322f) == new AudioLevels(3, 0, signal));
+        typeof(ProcessLoopbackCapture).GetProperty(nameof(ProcessLoopbackCapture.Signal))!.SetValue(opening, signal);
+        check("audio meter: a capture's signal drives the bars from the start, without the session's or the device's peak",
+            AudioLevels.Read(2, opening, .2097f) == new AudioLevels(2, 0, signal));
         check("audio meter: without a capture the session peak still drives the bars",
             AudioLevels.Read(2, null, .2097f) == new AudioLevels(2, .2097f, null));
         // Hold the worker at the request boundary, as when opening the next capture takes a while.
-        // Neither the last peak nor a captured signal from the old revision may reach the row.
+        // The last peak belongs to the old source; what was captured flows on until the next capture carries the signal on.
+        // Once nothing is asked for, neither is left.
         using (var meter = new AudioLevelMeter())
         {
             const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
@@ -34,7 +33,9 @@ internal static class AudioMeterChecks
                 check("audio meter: the current reading is visible", meter.Levels == old);
                 meter.SetSource(new MediaAppOwner(null, "\u0001", "\u0001"), true);
                 var next = meter.Levels;
-                check("audio meter: a pending source starts silent", next.Revision != old.Revision && next.Peak == 0 && next.Signal is null);
+                check("audio meter: a pending source drops the old peak and keeps the flow", next.Revision != old.Revision && next.Peak == 0 && next.Signal == old.Signal);
+                meter.SetSource(null, false);
+                check("audio meter: without a source nothing is left of the last one", meter.Levels is { Peak: 0, Signal: null });
             }
         }
         var gone = new GoneSession(); bool listed = false; int left = -1; Exception? escaped = null;

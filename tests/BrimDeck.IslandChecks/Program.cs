@@ -207,7 +207,18 @@ internal static class Checks
         if (!bars.IsAtRest) throw new InvalidOperationException("Falling back after capture replayed an earlier peak.");
         bars.Tick(.25f, true, delay, 2);
         if (bars.IsAtRest) throw new InvalidOperationException("The next real peak was lost.");
-        Console.WriteLine("PASS: equalizer source changes and fallback after capture");
+
+        // The song stops half-way through a wave: it passes on to the right, through a page built anew, and ends at rest.
+        double[] Levels(MusicEqualizer of) => (double[])typeof(MusicEqualizer).GetField("_levels", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(of)!;
+        bars.Show([0, .8, .4, 0], true);
+        bars.Settle(delay, EqualizerMode.Flow);
+        var rebuilt = new MusicEqualizer { Color = Brushes.Green, Bars = 4 };
+        rebuilt.ContinueFrom(bars);
+        rebuilt.Settle(delay, EqualizerMode.Flow);
+        if (Levels(rebuilt)[..4].Zip([0, 0, 0, .8]).Any(pair => Math.Abs(pair.First - pair.Second) > 1e-6)) throw new InvalidOperationException("The wave did not pass on after the song stopped.");
+        for (int i = 0; i < 40 && !rebuilt.IsAtRest; i++) rebuilt.Settle(delay, EqualizerMode.Flow);
+        if (!rebuilt.IsAtRest) throw new InvalidOperationException("The bars did not come to rest after the song stopped.");
+        Console.WriteLine("PASS: equalizer source changes, fallback after capture, and the wave passing out when the song stops");
     }
 
     private static void CheckMoveContext()

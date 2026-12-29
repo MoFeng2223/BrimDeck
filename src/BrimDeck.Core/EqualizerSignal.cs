@@ -63,6 +63,24 @@ public sealed partial class EqualizerSignal
         if (mode == EqualizerMode.Spectrum) FillSpectrum(levels, now); else FillFlow(levels, now);
     }
 
+    // The bars some time (seconds) after the sound stopped, from where they stood: the flow passes along them and out at the end,
+    // the spectrum's bars fall where they are. It needs no signal, so bars come to rest the same way however the sound was read.
+    public static void Settle(ReadOnlySpan<double> from, Span<double> to, double elapsed, EqualizerMode mode)
+    {
+        for (int i = 0; i < to.Length; i++)
+        {
+            double at = mode == EqualizerMode.Flow ? i - elapsed / BarDelay : i, level = 0;
+            if (at < 0) level = from.Length == 0 ? 0 : from[0] * Math.Exp(at * BarDelay / Release);
+            else if (at < from.Length)
+            {
+                int left = (int)at, right = Math.Min(left + 1, from.Length - 1);
+                level = from[left] + (from[right] - from[left]) * (at - left);
+                if (mode == EqualizerMode.Spectrum) level *= Math.Exp(-elapsed / Release);
+            }
+            to[i] = level < .002 ? 0 : level;
+        }
+    }
+
     public void Reset()
     {
         Array.Clear(_samples); _write = 0; _last = _lastInput = double.NaN;

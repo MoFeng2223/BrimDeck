@@ -14,27 +14,30 @@ internal sealed class ProcessLoopbackCapture : IDisposable
 {
     private const string ProcessLoopbackDevice = "VAD\\Process_Loopback";
     private static readonly Guid AudioClientId = new("1CB9AD4C-DBFA-4c32-B178-C2F568A703B2");
-    private static readonly WaveFormat Format = new(44100, 16, 1);
+    public const int SampleRate = 44100;
+    private static readonly WaveFormat Format = new(SampleRate, 16, 1);
     private readonly AudioClient _client;
     private readonly AudioCaptureClient _capture;
     private float[] _buffer = new float[4096];
     private double _analysed = double.NegativeInfinity;
     public const double AnalysisInterval = 1 / 15d;
     public AutoResetEvent Ready { get; } = new(false);
-    private readonly EqualizerSignal _signal = new(Format.SampleRate);
-    // The first audible packet can arrive between analyses. Publish only once Advance has consumed it.
-    public EqualizerSignal? Analysed { get; private set; }
+    // Fed by one capture after another (AudioLevelMeter.Open).
+    public EqualizerSignal Signal { get; private init; }
     public uint ProcessId { get; }
+    // Hears every process but ProcessId.
+    public bool Excludes { get; }
     public double StartedAt { get; } = AudioLevelMeter.Now;
     public double LastSound { get; private set; } = double.NegativeInfinity;
+    public bool Heard => LastSound > double.NegativeInfinity;
     private int _silentFrames;
     private bool _settledSilent;
     // True once a full analysis window of silence has been pushed and nothing has been heard for half a second.
     public bool IsSilent(double now) => _silentFrames >= EqualizerSignal.WindowSize && now - Math.Max(StartedAt, LastSound) > .5;
 
-    private ProcessLoopbackCapture(uint processId, AudioClient client)
+    private ProcessLoopbackCapture(uint processId, bool exclude, AudioClient client, EqualizerSignal signal)
     {
-        ProcessId = processId; _client = client;
+        ProcessId = processId; Excludes = exclude; _client = client; Signal = signal;
         // The documented process loopback flags; the engine converts to the requested PCM format.
         _client.Initialize(AudioClientShareMode.Shared, AudioClientStreamFlags.Loopback | AudioClientStreamFlags.EventCallback | AudioClientStreamFlags.AutoConvertPcm, 0, 0, Format, Guid.Empty);
         _client.SetEventHandle(Ready.SafeWaitHandle.DangerousGetHandle());
@@ -42,7 +45,7 @@ internal sealed class ProcessLoopbackCapture : IDisposable
         _client.Start();
     }
 
-    public static ProcessLoopbackCapture? TryStart(uint processId, bool exclude = false)
+    public static ProcessLoopbackCapture? TryStart(uint processId, EqualizerSignal signal, bool exclude = false)
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 20348)) return null;
         IntPtr parameters = IntPtr.Zero, variant = IntPtr.Zero;
@@ -61,7 +64,7 @@ internal sealed class ProcessLoopbackCapture : IDisposable
             ActivateAudioInterfaceAsync(ProcessLoopbackDevice, AudioClientId, variant, completion, out _);
             if (!completion.Done.Wait(TimeSpan.FromSeconds(2)) || completion.Result < 0 || completion.Interface is not IAudioClient audio) return null;
             client = new AudioClient(audio);
-            return new ProcessLoopbackCapture(processId, client);
+            return new ProcessLoopbackCapture(processId, exclude, client, signal);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -96,7 +99,7 @@ internal sealed class ProcessLoopbackCapture : IDisposable
                     _silentFrames = Math.Min(EqualizerSignal.WindowSize, _silentFrames + frames);
                     if (_buffer.Length < count) _buffer = new float[count];
                     Array.Clear(_buffer, 0, count);
-                    _signal.Push(_buffer.AsSpan(0, count), Format.Channels, now);
+                    Signal.Push(_buffer.AsSpan(0, count), Format.Channels, now);
                     _settledSilent = false;
                     continue;
                 }
@@ -118,13 +121,13 @@ internal sealed class ProcessLoopbackCapture : IDisposable
                 {
                     _silentFrames = 0; _settledSilent = false;
                     LastSound = now;
-                    _signal.Push(_buffer.AsSpan(0, count), Format.Channels, now);
+                    Signal.Push(_buffer.AsSpan(0, count), Format.Channels, now);
                 }
                 else
                 {
                     if (_silentFrames >= EqualizerSignal.WindowSize) continue;
                     _silentFrames = Math.Min(EqualizerSignal.WindowSize, _silentFrames + frames);
-                    _signal.Push(_buffer.AsSpan(0, count), Format.Channels, now);
+                    Signal.Push(_buffer.AsSpan(0, count), Format.Channels, now);
                     _settledSilent = false;
                 }
             }
@@ -134,10 +137,9 @@ internal sealed class ProcessLoopbackCapture : IDisposable
                 _analysed = now;
                 if (_silentFrames >= EqualizerSignal.WindowSize && now - Math.Max(StartedAt, LastSound) > 2.5)
                 {
-                    if (!_settledSilent) { _settledSilent = true; _signal.Advance(now); }
+                    if (!_settledSilent) { _settledSilent = true; Signal.Advance(now); }
                 }
-                else _signal.Advance(now);
-                if (LastSound > double.NegativeInfinity) Analysed = _signal;
+                else Signal.Advance(now);
             }
             return true;
         }

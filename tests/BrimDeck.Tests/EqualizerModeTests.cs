@@ -64,6 +64,24 @@ internal static class EqualizerModeTests
         bool inOrder = peaks.Zip(peaks.Skip(1), (left, right) => right >= left).All(x => x);
         check("Flow: a burst travels from the leftmost bar to the rightmost bar", inOrder && peaks[^1] > peaks[0]);
 
+        // Another capture taking over, or none coming: the flow falls instead of standing at its last value.
+        var cut = new EqualizerSignal(Rate);
+        var before = Play(cut, t => Sine(t, 220, .3) + Hit(t, 60, .5, .7, .08), 2, 1, EqualizerMode.Flow)[^1];
+        double held = cut.Sample(before.Time + .1), later = cut.Sample(before.Time + .3), gone = cut.Sample(before.Time + 2);
+        check("Flow: the last value stands until the next analysis is due and then falls", held > 0 && Math.Abs(held - cut.Head) < 1e-9 && later < held * .5 && gone < .001);
+
+        // The song stopped: Flow passes out to the right, Spectrum falls in place, both end at zero.
+        double[] stood = [.6, .2, .9], settled = new double[3];
+        EqualizerSignal.Settle(stood, settled, 0, EqualizerMode.Flow); bool start = settled.SequenceEqual(stood);
+        EqualizerSignal.Settle(stood, settled, EqualizerSignal.BarDelay, EqualizerMode.Flow);
+        bool passed = settled[0] < .6 && settled[0] > 0 && Math.Abs(settled[1] - .6) < 1e-9 && Math.Abs(settled[2] - .2) < 1e-9;
+        EqualizerSignal.Settle(stood, settled, .2, EqualizerMode.Spectrum);
+        bool fell = settled.Zip(stood).All(pair => Math.Abs(pair.First - pair.Second / Math.E) < 1e-9);
+        EqualizerSignal.Settle(stood, settled, 2, EqualizerMode.Flow); bool rest = settled.All(level => level == 0);
+        EqualizerSignal.Settle(stood, settled, 2, EqualizerMode.Spectrum); rest &= settled.All(level => level == 0);
+        EqualizerSignal.Settle([], settled, .1, EqualizerMode.Flow); rest &= settled.All(level => level == 0);
+        check("Equalizer mode: bars settle from where they stood when the song stops", start && passed && fell && rest);
+
         // Spectrum mode: frequency separation, bar-count resizing, and stalled capture expiry.
         const int spectrumBars = 8;
         double[] Tone(double hz) => Play(new EqualizerSignal(Rate), t => Sine(t, hz, .5), 1, spectrumBars, EqualizerMode.Spectrum)[^1].Levels;

@@ -787,7 +787,9 @@ public partial class MainWindow
         var motion = shown && !resizing && form != _musicForm && sinceSong >= 2 * Soft.Move ? Handover.Morph : Handover.None;
         _musicSong = track; _musicForm = form;
         bool glide = shown && animate && !resizing;
-        var previousBars = resizing && !newSong && track?.State == MediaState.Playing ? _musicEqualizer : null;
+        // Bars that move on the open page go on from where they stand: they follow the sound, not the page, and come to rest on
+        // their own once the song stops (MusicBarsSettling). Bars left from an earlier look at the page do not.
+        var previousBars = _musicFrames && _musicFramesPage ? _musicEqualizer : null;
         // Keep the transport layer attached: replacing a hovered button restarts
         // hit testing and its fade-in on every metadata, artwork or lyric update.
         _handover.Hold(MusicContent, keep: _musicControls);
@@ -2811,9 +2813,10 @@ public partial class MainWindow
         UpdateQuotaCarousel();
         // When always-on system bars are silent and settled at rest, pause their frames; AudioLevelMeter.SoundResumed wakes them.
         bool systemActive = systemVisible && (_media?.AudioIdle != true || _compactEqualizer?.IsAtRest != true);
-        bool needed = SurfaceOnScreen && (MusicAudioActive && (musicVisible || progressVisible) || animations && systemActive);
+        bool settling = MusicBarsSettling;
+        bool needed = SurfaceOnScreen && (MusicAudioActive && (musicVisible || progressVisible) || animations && systemActive || settling);
         // Frame-rate ticks only drive visible equalizer bars; the line indicator's progress moves a pixel every few seconds.
-        bool bars = animations && (MusicAudioActive && PlayerLevelsVisible || systemActive);
+        bool bars = animations && (MusicAudioActive && PlayerLevelsVisible || systemActive) || settling;
         if (needed && bars)
         {
             _musicTick.Stop();
@@ -2866,6 +2869,8 @@ public partial class MainWindow
     private void UpdateVisibleClocks() { ApplySecondClock(); ResumeAgentClock(); }
     private void DisplayPowerChanged() { UpdateMusicTimer(); UpdateMonitorDemand(); UpdateVisibleClocks(); }
     private bool MusicAudioActive => _mediaTrack is { State: MediaState.Playing };
+    // The open page's bars still move after the song stopped.
+    private bool MusicBarsSettling => Animates && MusicPageShown && !MusicAudioActive && _musicEqualizer is { IsAtRest: false };
     private void TickMusic()
     {
         var now = DateTimeOffset.UtcNow; double seconds = Math.Min(.5, (now - _lastMusicTick).TotalSeconds); _lastMusicTick = now;
@@ -2878,7 +2883,8 @@ public partial class MainWindow
 #if MEM_BENCH
         if (_expanded && (MemBench.Hold & 1) != 0) shown = null;
 #endif
-        if (shown is not null)
+        if (MusicBarsSettling) shown?.Settle(seconds, Settings.EqualizerMode);
+        else if (shown is not null)
         {
             if (_expanded && _musicFrames && playing) _pageFrameTick = Environment.TickCount64;
             bool moving = playing || animations && systemVisible;
@@ -2892,6 +2898,7 @@ public partial class MainWindow
             else shown.Tick(levels.Peak, moving, seconds, levels.Revision);
         }
         if (systemVisible && !MusicAudioActive && _media?.AudioIdle == true && _compactEqualizer is { IsAtRest: true }) { StopMusicTicks(); return; }
+        if (MusicPageShown && !MusicAudioActive && !MusicBarsSettling) { StopMusicTicks(); return; }
 #if MEM_BENCH
         if (_expanded && (MemBench.Hold & 4) != 0) return;
 #endif

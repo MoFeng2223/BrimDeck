@@ -387,11 +387,26 @@ internal sealed class MusicEqualizer : FrameworkElement
         previous._history.CopyTo(_history, 0);
         (_next, _count, _time) = (previous._next, previous._count, previous._time);
         _peakRevision = previous._peakRevision;
+        previous._stopped.CopyTo(_stopped, 0); _settled = previous._settled;
         (Peak, Playing) = (previous.Peak, previous.Playing);
     }
 
+    // The levels when the sound stopped and the time since (Settle); NaN while the bars follow a sound.
+    private readonly double[] _stopped = new double[CompactMusicLayout.MaximumBars];
+    private double _settled = double.NaN;
+    // The song stopped: the bars come to rest from where they stand (EqualizerSignal.Settle).
+    public void Settle(double seconds, EqualizerMode mode)
+    {
+        if (double.IsNaN(_settled)) { _levels.CopyTo(_stopped, 0); _settled = 0; }
+        _settled += double.IsFinite(seconds) ? Math.Clamp(seconds, .001, .5) : 1d / 30;
+        _next = _count = 0; _time = 0; Peak = 0; Playing = false;
+        int count = Math.Min(Bars, _levels.Length);
+        EqualizerSignal.Settle(_stopped.AsSpan(0, count), _levels.AsSpan(0, count), _settled, mode);
+        Redraw();
+    }
     public void Tick(float peak, bool playing, double seconds = 1d / 30, int revision = 0)
     {
+        _settled = double.NaN;
         Peak = float.IsFinite(peak) ? Math.Clamp(peak, 0, 1) : 0; Playing = playing;
         // Keep the heights for the release, but never feed a previous source's peaks into this one.
         if (_peakRevision != revision || !playing)
@@ -432,7 +447,7 @@ internal sealed class MusicEqualizer : FrameworkElement
     public void Show(ReadOnlySpan<double> levels, bool playing)
     {
         // Captured audio replaces the fallback meter. Its old timeline must not resume on a later fallback.
-        _next = _count = 0; _time = 0;
+        _next = _count = 0; _time = 0; _settled = double.NaN;
         Playing = playing;
         for (int i = 0; i < _levels.Length; i++) _levels[i] = playing && i < levels.Length ? Math.Clamp(levels[i], 0, 1) : 0;
         Redraw();

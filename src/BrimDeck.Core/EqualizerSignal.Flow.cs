@@ -10,7 +10,7 @@ public sealed partial class EqualizerSignal
     // The newest this many samples of the window are analysed.
     private const int FlowWindow = 2048;
     public const double BarDelay = .075;
-    private const double HistorySeconds = 2;
+    private const double HistorySeconds = 2, HeldSeconds = .1;
     // A full-scale sine concentrates about 54 dB in its band with this window; anything 60 dB
     // below that is treated as silence, so a paused player's dither never gets scaled up.
     private const double FlowSilenceDb = -6;
@@ -91,7 +91,8 @@ public sealed partial class EqualizerSignal
             for (int i = _history.Count - 1; i >= 0; i--)
             {
                 if (_history[i].Time > at) continue;
-                if (i + 1 == _history.Count) return _history[i].Value;
+                // The last analysis stands until the next is due. When none comes (another capture is being opened), the flow falls.
+                if (i + 1 == _history.Count) return _history[i].Value * Math.Exp(-Math.Max(0, at - _history[i].Time - HeldSeconds) / Release);
                 var (t0, v0) = _history[i]; var (t1, v1) = _history[i + 1];
                 return t1 == t0 ? v0 : v0 + (v1 - v0) * (at - t0) / (t1 - t0);
             }

@@ -8,10 +8,10 @@ namespace BrimDeck.Native;
 // The UI reads one source at a time, including while the worker is opening the next capture.
 internal readonly record struct AudioLevels(int Revision, float Peak, EqualizerSignal? Signal)
 {
-    // A capture waiting for its first analysis already owns this source. A session peak shown
-    // in that gap would animate the onset twice, once here and once in the captured samples.
+    // A capture owns its source from the start. A session peak shown until it hears sound would
+    // animate the onset twice, once here and once in the captured samples.
     public static AudioLevels Read(int revision, ProcessLoopbackCapture? capture, float peak) =>
-        capture is null ? new(revision, peak, null) : new(revision, 0, capture.Analysed);
+        capture is null ? new(revision, peak, null) : new(revision, 0, capture.Signal);
 }
 
 // Audio is a visualization input, never a discoverable media source. Every COM
@@ -36,6 +36,10 @@ internal sealed class AudioLevelMeter : IDisposable
     private bool _disposed;
     private AudioLevels _levels;
     private ProcessLoopbackCapture? _capture;
+    // What the captures feed, one after another: the bars' flow goes on when another capture takes over. Meter's thread only.
+    private EqualizerSignal? _signal;
+    // The names of the processes of the sessions held.
+    private readonly Dictionary<uint, string> _names = [];
     private volatile bool _idle = true;
     // The target that stands for the whole system; no application has this id or process name.
     private static readonly MediaAppOwner Everything = new(null, "\0", "\0");
@@ -43,7 +47,8 @@ internal sealed class AudioLevelMeter : IDisposable
     {
         get
         {
-            lock (_gate) return _levels.Revision == _revision ? _levels : new(_revision, 0, null);
+            // Until the next source is read, what was heard flows on; the last peak belongs to the source before.
+            lock (_gate) return _levels.Revision == _revision ? _levels : new(_revision, 0, _requested is null ? null : _levels.Signal);
         }
     }
     // True while no audio is arriving (so always-on collapsed equalizers can pause 30 Hz UI ticks until sound resumes).
@@ -53,6 +58,12 @@ internal sealed class AudioLevelMeter : IDisposable
     public static double Now => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
     // How long (ms) the capture hears nothing before the meter looks where the player's sound is, and how often it looks again.
     private const int CheckDelay = 1500;
+    // A player reports playback before its sound begins, and may only then open its audio session: the first look for it again
+    // comes this soon (ms), the next ones after growing pauses.
+    private const int FirstLook = 125;
+    // How long (seconds) the captured process's own session must sound, unheard by the capture, before the capture is given up:
+    // the session's meter shows a sound some 50 ms before the capture receives it.
+    private const double UnheardFor = .5;
     // How long a capture keeps running after nothing asks for it (MemoryPlan.MediaLinger): a song paused and played again, or bars
     // hidden and shown again, within it find the capture running instead of starting it again, which waits up to two seconds for
     // the system and shows flat bars meanwhile.
@@ -104,17 +115,23 @@ internal sealed class AudioLevelMeter : IDisposable
         float peak = 0;
         // A player may create its audio session after it reports playback; look again with growing pauses. While the capture hears
         // nothing, the player's sessions are listed again with the same kind of pauses.
-        int searchDelay = 1000, relistDelay = CheckDelay;
+        int searchDelay = FirstLook, relistDelay = FirstLook;
+        // Since when the captured process's own session sounds without the capture hearing it; NaN when it does not.
+        double unheardSince = double.NaN;
         // The player's processes whose own session sounded while their capture heard nothing, or whose capture did not start:
         // they are not captured again for this player.
         var unreadable = new HashSet<uint>();
         WaitHandle[]? waits = null;
         void Look()
         {
-            Clear(); standsIn = false; peak = 0; nextPeak = 0;
-            if (target is null) return;
+            // The capture that runs is stopped only once the next one is open (Open), so the bars keep their sound meanwhile.
+            var before = _capture;
+            ReleaseSessions(); standsIn = false; peak = 0; nextPeak = 0; unheardSince = double.NaN;
+            if (target is null) { StopCapture(); _signal = null; return; }
             Enumerate(target);
-            if (allowed && target != Everything && _sessions.Count == 0) { Clear(); EnumerateEverything(); standsIn = true; }
+            if (allowed && target != Everything && _sessions.Count == 0) { ReleaseSessions(); EnumerateEverything(); standsIn = true; }
+            // Nothing took its place, and it is not the system's sound asked for again.
+            if (before is not null && _capture == before && !(before.Excludes && (target == Everything || standsIn))) StopCapture();
         }
         try
         {
@@ -132,8 +149,8 @@ internal sealed class AudioLevelMeter : IDisposable
                     // Starting a capture waits for the system; do it outside the lock SetSource takes on the UI thread.
                     if (changed)
                     {
-                        systemIdle = false; Look(); retried = false; searchDelay = 1000; nextSearch = Now + 1;
-                        unreadable.Clear(); relistDelay = CheckDelay; nextCheck = nextRelist = Now + CheckDelay / 1000d;
+                        systemIdle = false; Look(); retried = false; searchDelay = relistDelay = FirstLook;
+                        unreadable.Clear(); nextCheck = 0; nextSearch = nextRelist = Now + FirstLook / 1000d;
                     }
                     double now = Now;
                     // While the system's sound stands in, the player is looked for with the same growing pauses; the capture
@@ -152,14 +169,17 @@ internal sealed class AudioLevelMeter : IDisposable
                         StopCapture(); capture = null; systemIdle = true; nextPeak = now;
                     }
                     // While the capture hears the player, its sessions are left alone. Once it has heard nothing for a check's
-                    // pause, or none runs while the player has sessions, the meter looks where the player's sound is.
-                    if (capture is not null && now - Math.Max(capture.StartedAt, capture.LastSound) < CheckDelay / 1000d) { relistDelay = CheckDelay; nextRelist = 0; }
+                    // pause, or none runs while the player has sessions, the meter looks where the player's sound is. A capture
+                    // that has heard nothing yet may be of the wrong process, chosen before any of them sounded: the sessions'
+                    // peaks are followed closely until it hears something.
+                    if (capture is { Heard: true } && now - capture.LastSound < CheckDelay / 1000d) { relistDelay = CheckDelay; nextRelist = 0; unheardSince = double.NaN; }
                     else if (target is not null && target != Everything && !standsIn && (capture is not null || _sessions.Count > 0) && now >= nextCheck)
                     {
-                        nextCheck = now + CheckDelay / 1000d;
+                        nextCheck = now + (capture is { Heard: false } ? .033 : CheckDelay / 1000d);
                         bool relist = now >= nextRelist;
                         if (relist) { relistDelay = Math.Min(relistDelay * 2, 30_000); nextRelist = now + relistDelay / 1000d; }
-                        capture = Recover(target, capture, relist, unreadable);
+                        capture = Recover(target, capture, relist, unreadable, now, ref unheardSince);
+                        if (!double.IsNaN(unheardSince)) nextCheck = now + .033;
                     }
                     // Recover drops an unreadable player capture before falling back to session peaks.
                     if (capture is null && now >= nextPeak)
@@ -183,7 +203,7 @@ internal sealed class AudioLevelMeter : IDisposable
                     if (systemIdle && peak > 0.0005f)
                     {
                         systemIdle = false;
-                        capture = _capture = ProcessLoopbackCapture.TryStart((uint)Environment.ProcessId, exclude: true);
+                        capture = Open((uint)Environment.ProcessId, exclude: true);
                         nextPeak = 0; // If this capture fails, sample the device again before using its peak.
                     }
                     var levels = AudioLevels.Read(revision, capture, systemIdle ? 0 : peak);
@@ -226,8 +246,7 @@ internal sealed class AudioLevelMeter : IDisposable
         // while the player is looked for again.
         try
         {
-            if (MediaRouting.PickAudioSession(Candidates(), target.ProcessName) is { } chosen)
-                _capture = ProcessLoopbackCapture.TryStart(chosen);
+            if (MediaRouting.PickAudioSession(Candidates(), target.ProcessName) is { } chosen) Open(chosen);
         }
         catch { Clear(); }
     }
@@ -239,6 +258,8 @@ internal sealed class AudioLevelMeter : IDisposable
         {
             using var enumerator = new MMDeviceEnumerator();
             var devices = enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active);
+            // A process often has a session on several devices; it is described once.
+            var plays = new Dictionary<uint, bool>();
             for (int d = 0; d < devices.Count; d++)
             {
                 var device = devices[d]; _devices.Add(device);
@@ -248,7 +269,13 @@ internal sealed class AudioLevelMeter : IDisposable
                     var session = sessions[i]; bool keep = false;
                     try
                     {
-                        if (AppIdentity.Plays(target, (int)session.GetProcessID)) { _sessions.Add(session); keep = true; }
+                        uint pid = session.GetProcessID;
+                        if (!plays.TryGetValue(pid, out bool own))
+                        {
+                            plays[pid] = own = Plays(target, pid);
+                            if (own) _names[pid] = AppIdentity.Describe((int)pid).ProcessName;
+                        }
+                        if (own) { _sessions.Add(session); keep = true; }
                     }
                     catch { }
                     finally { if (!keep) session.Dispose(); }
@@ -258,6 +285,8 @@ internal sealed class AudioLevelMeter : IDisposable
         }
         catch { ReleaseSessions(); return false; }
     }
+    // A capture is listed as a session of this process, sounding with what it hears: it is never the player.
+    private static bool Plays(MediaAppOwner target, uint pid) => pid != Environment.ProcessId && AppIdentity.Plays(target, (int)pid);
     // The sessions held as the choice of the captured process reads them. Throws when a session's device has gone.
     private List<MediaRouting.AudioSessionCandidate> Candidates()
     {
@@ -267,15 +296,15 @@ internal sealed class AudioLevelMeter : IDisposable
             // The state first: a session whose device has gone answers it with an error (AudioMeterChecks).
             bool active = s.State == AudioSessionState.AudioSessionStateActive;
             uint pid = s.GetProcessID;
-            candidates.Add(new(pid, AppIdentity.Describe((int)pid).ProcessName, active, s.AudioMeterInformation.MasterPeakValue));
+            candidates.Add(new(pid, _names.GetValueOrDefault(pid, ""), active, s.AudioMeterInformation.MasterPeakValue));
         }
         return candidates;
     }
     // The capture hears nothing, or none runs while the player has sessions (MediaRouting.EvaluateSilentCapture): the sessions are
     // listed again when relist is due, leaving the capture running (a player may open the session its sound comes from after
-    // another), and the capture moves to a process that sounds, or stops so that the session peaks drive the bars. Returns the
-    // capture that runs afterwards.
-    private ProcessLoopbackCapture? Recover(MediaAppOwner target, ProcessLoopbackCapture? capture, bool relist, HashSet<uint> unreadable)
+    // another), and the capture moves to a process that sounds, or stops so that the session peaks drive the bars. A capture
+    // whose own process sounds is given time to receive it (UnheardFor, from unheardSince). Returns the capture that runs afterwards.
+    private ProcessLoopbackCapture? Recover(MediaAppOwner target, ProcessLoopbackCapture? capture, bool relist, HashSet<uint> unreadable, double now, ref double unheardSince)
     {
         List<MediaRouting.AudioSessionCandidate> sessions;
         try
@@ -286,14 +315,19 @@ internal sealed class AudioLevelMeter : IDisposable
         // A session whose device has gone: reading the session peaks finds it and looks again.
         catch { return capture; }
         var decision = MediaRouting.EvaluateSilentCapture(sessions, capture?.ProcessId, unreadable, target.ProcessName);
-        if (decision.Unreadable && capture is not null) unreadable.Add(capture.ProcessId);
+        if (decision.Unreadable && capture is not null)
+        {
+            if (double.IsNaN(unheardSince)) unheardSince = now;
+            if (now - unheardSince < UnheardFor) return capture;
+            unreadable.Add(capture.ProcessId);
+        }
+        unheardSince = double.NaN;
         if (decision.Action == MediaRouting.AudioCaptureAction.Keep) return capture;
-        StopCapture();
         if (decision is { Action: MediaRouting.AudioCaptureAction.Switch, ProcessId: { } next })
         {
-            _capture = ProcessLoopbackCapture.TryStart(next);
-            if (_capture is null) unreadable.Add(next);
+            if (Open(next) is null) unreadable.Add(next);
         }
+        else StopCapture();
         return _capture;
     }
     // Every render device, for their peak meters, and a capture of every process but this one.
@@ -306,7 +340,14 @@ internal sealed class AudioLevelMeter : IDisposable
             for (int d = 0; d < devices.Count; d++) _devices.Add(devices[d]);
         }
         catch { Clear(); return; }
-        _capture = ProcessLoopbackCapture.TryStart((uint)Environment.ProcessId, exclude: true);
+        if (_capture is not { Excludes: true }) Open((uint)Environment.ProcessId, exclude: true);
+    }
+    // Starts the next capture, which goes on with what the bars show, and then stops the one that ran. Null when it cannot start.
+    private ProcessLoopbackCapture? Open(uint processId, bool exclude = false)
+    {
+        var next = ProcessLoopbackCapture.TryStart(processId, _signal ??= new(ProcessLoopbackCapture.SampleRate), exclude);
+        StopCapture();
+        return _capture = next;
     }
     // Whether the player has an audio session on one of the devices held (those of the system's sound standing in for it).
     private bool Sounds(MediaAppOwner target)
@@ -321,7 +362,7 @@ internal sealed class AudioLevelMeter : IDisposable
                 for (int i = 0; i < sessions.Count; i++)
                 {
                     var session = sessions[i];
-                    try { found = found || AppIdentity.Plays(target, (int)session.GetProcessID); }
+                    try { found = found || Plays(target, session.GetProcessID); }
                     catch { }
                     finally { session.Dispose(); }
                 }
@@ -332,7 +373,6 @@ internal sealed class AudioLevelMeter : IDisposable
     }
     private void StopCapture()
     {
-        lock (_gate) _levels = default;
         var capture = _capture; _capture = null;
         // Clear runs in the thread's own catch, so stopping a capture of a device that has gone must not throw.
         try { capture?.Dispose(); } catch { }
@@ -345,7 +385,7 @@ internal sealed class AudioLevelMeter : IDisposable
     private void ReleaseSessions()
     {
         foreach (var session in _sessions) { try { session.Dispose(); } catch { } }
-        _sessions.Clear();
+        _sessions.Clear(); _names.Clear();
         foreach (var device in _devices) { try { device.AudioSessionManager.Dispose(); device.Dispose(); } catch { } }
         _devices.Clear();
     }

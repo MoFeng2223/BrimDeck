@@ -114,5 +114,28 @@ internal sealed partial class Renderer
         await Until("the layer takes the bars again", Drawn);
         if (Pixels() == 0) throw new InvalidOperationException("The layer shows no bars after the notice.");
         Console.WriteLine("PASS: the bars are drawn again after a long notice emptied the row's layer");
+
+        // The open page is built anew when the song stops. Its bars come to rest from where they stood, and then their frames end.
+        _settings.Animations = true;
+        _deck.SetExpanded(true, true); SelectPage(DeckPage.Music);
+        foreach (var stop in new[] { MediaState.Paused, MediaState.Stopped })
+        {
+            Playback(MediaState.Playing);
+            await Until("the page's bars run", () => (bool)Program.Field(_deck, "_musicFrames")! && (bool)Program.Field(_deck, "_musicFramesPage")!);
+            object PageBars() => Program.Field(_deck, "_musicEqualizer")!;
+            double[] PageLevels() => ((double[])Program.Field(PageBars(), "_levels")!).ToArray();
+            var playing = PageBars(); var stood = PageLevels();
+            Array.Fill(stood, .8, 0, 3);
+            ((MusicEqualizer)playing).Show(stood, true);
+            Playback(stop);
+            if (PageBars() == playing) throw new InvalidOperationException("The page was not built anew when the song stopped.");
+            if (PageLevels()[2] < .7) throw new InvalidOperationException($"{stop}: the page's bars fell at once: {string.Join(' ', PageLevels())}");
+            // The wave reaches bars that were at rest when the song stopped.
+            bool passed = false;
+            await Until("the page's bars come to rest", () => { passed |= PageLevels()[4] > .2; return ((MusicEqualizer)PageBars()).IsAtRest; });
+            if (!passed) throw new InvalidOperationException($"{stop}: the wave did not pass along the page's bars.");
+            await Until("the page's frames end", () => !(bool)Program.Field(_deck, "_musicFrames")!);
+        }
+        Console.WriteLine("PASS: the wave passes out of the page's bars when the song stops, and their frames end");
     }
 }

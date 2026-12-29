@@ -45,8 +45,9 @@ internal static class AppIdentity
     // process only, and the process it starts to play its sound has the id Windows derives from the executable's path.
     // Soda Music 3.7.0 (Electron) reports the id "汽水音乐", which is the id of its main process, while its sound comes from a
     // SodaMusic.exe audio process whose id is that path (measured): neither the id nor a process name finds that one.
-    public static bool Plays(MediaAppOwner owner, int pid) =>
-        MediaAppTarget.Plays(owner, Describe(pid)) || Parent(pid) is { } parent && MediaAppTarget.Plays(owner, Describe(parent));
+    // Process 0 is the system's own sounds, which no player makes; looking its name up takes 12 ms (Describe).
+    public static bool Plays(MediaAppOwner owner, int pid) => pid > 0 &&
+        (MediaAppTarget.Plays(owner, Describe(pid)) || Parent(pid) is { } parent && MediaAppTarget.Plays(owner, Describe(parent)));
 
     // The process that started this one, null when it has ended or cannot be read. Windows keeps only the starter's
     // number, which another process may have taken since: one that started later than this process is not its starter.
