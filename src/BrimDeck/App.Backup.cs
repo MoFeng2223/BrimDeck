@@ -212,6 +212,7 @@ public partial class App
                     signIns.Add(AppPresets.Name(edition.Id));
             if (shown.Any(a => a.QuotaSource == ProviderId.MiMo && !MiMo.SignedIn(a.LoginKey))) signIns.Add(AppPresets.Name(ProviderId.MiMo));
             if (shown.Any(a => a.QuotaSource == ProviderId.Muse && !Muse.SignedIn(a.LoginKey))) signIns.Add(AppPresets.Name(ProviderId.Muse));
+            signIns.AddRange(shown.Where(a => a.OwnLogin && !AccountLogins.SignedIn(a.QuotaSource, a.LoginKey)).Select(a => a.Name));
             var keys = ConfigBackup.KeysToEnter(package, prepared, keysLost).Select(a => prepared.Entry(a.InstanceId)?.Name ?? a.Name).Distinct().ToList();
             var mailboxes = prepared.MailAccounts.Where(account => account.Enabled && (keysLost && package.Keys.ContainsKey(account.Id) || ReadKey(account.Id) is not { Length: > 0 })).Select(account => account.Address).Distinct().ToList();
             var readContent = ConfigBackup.ReadContentKeptHere.Select(key => package.Settings.NoticeRule(key)).OfType<NoticeAppRule>()

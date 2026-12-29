@@ -37,7 +37,9 @@ internal static partial class SettingsSwitchChecks
         var grok = new AppEntry { QuotaSource = ProviderId.GrokBot, UsageSource = ProviderId.Claude };
         var own = new AppEntry { QuotaSource = ProviderId.Custom, UsageSource = ProviderId.Codex, Script = "return zzscriptbody", DisplayName = "Gateway" };
         var ark = new AppEntry { QuotaSource = ProviderId.VolcengineArk, UsageSource = ProviderId.Codex };
-        Write(s => { s.UsagePage = true; s.Apps = [claude, codex, grok, own, ark]; s.WeatherCities = [new City("Zzcity · Somewhere", 30, 120)]; });
+        Write(s => { s.UsagePage = true; s.Apps = [claude, codex, grok, own, ark]; s.UsageColumns = [.. s.Apps.Select(one => new UsageColumn { Accounts = [one.InstanceId] })]; s.WeatherCities = [new City("Zzcity · Somewhere", 30, 120)]; });
+        // The page of the column that shows an account.
+        string PageOf(AppEntry one) => app.Settings.ColumnsOf(one.InstanceId)[0].Id.ToString("N");
         string usage = Loc.T("用量来源", "Usage source"), grokId = grok.InstanceId.ToString("N"), claudeId = claude.InstanceId.ToString("N"), ownId = own.InstanceId.ToString("N"), arkId = ark.InstanceId.ToString("N");
         List<SettingsWindow.Findable> Things() => [.. ((System.Collections.IEnumerable)typeof(SettingsWindow).GetMethod("Findables", Fields)!.Invoke(window, null)!).Cast<SettingsWindow.Findable>()];
         var things = Things(); var found = things.Where(one => one.Kind == SettingsWindow.FoundKind.Row && one.Id is not null).ToDictionary(one => one.Id!);
@@ -45,16 +47,16 @@ internal static partial class SettingsSwitchChecks
         // No row is left out without a reason, those of the applications' pages among them. The rows of an Agent style that is
         // not shown are not pages to open.
         var rows = ((System.Collections.IDictionary)Get("_rows")!).Values.Cast<RowSpec>().ToList();
-        var left = rows.Where(row => !row.Searched && row.Title.Length > 0 && !(row.Sub is not null && row.Id.StartsWith("mo.", StringComparison.Ordinal))).Select(row => row.Id).Except(s_notSearched).ToList();
+        var left = rows.Where(row => !row.Searched && row.Title.Length > 0 && !(row.Sub is not null && (row.Id.StartsWith("mo.", StringComparison.Ordinal) || row.Id.EndsWith(".from", StringComparison.Ordinal)))).Select(row => row.Id).Except(s_notSearched).ToList();
         Check(left.Count == 0, "Settings rows are left out of the search without being listed in s_notSearched: " + string.Join(", ", left));
-        Check(rows.Count(row => row.Sub == grokId) > 10, "The rows of an application's page were not described.");
-        string[] missing = [.. new[] { $"app.{grokId}.on", $"app.{grokId}.src", $"app.{grokId}.use", $"app.{grokId}.name", $"app.{grokId}.color", $"app.{ownId}.key", $"app.{ownId}.script", $"app.{arkId}.ak", $"app.{arkId}.sk", $"app.{arkId}.login" }.Where(id => !found.ContainsKey(id))];
+        Check(rows.Count(row => row.Sub == PageOf(grok)) > 10, "The rows of an application's page were not described.");
+        string[] missing = [.. new[] { $"column.{PageOf(grok)}.on", $"column.{PageOf(grok)}.page", $"app.{grokId}.src", $"app.{grokId}.use", $"app.{grokId}.name", $"app.{grokId}.color", $"app.{ownId}.key", $"app.{ownId}.script", $"app.{arkId}.ak", $"app.{arkId}.sk", $"app.{arkId}.login" }.Where(id => !found.ContainsKey(id))];
         Check(missing.Length == 0, "Rows of an application's page are not found: " + string.Join(", ", missing));
 
         // The example this was made for: an application whose usage comes from Claude is found by "claude", at its usage source.
         var hits = window.Find("claude");
         var byValue = hits.Where(hit => hit.Thing.Kind == SettingsWindow.FoundKind.Row && hit.Title == usage).ToList();
-        Check(byValue.Count == 1 && byValue[0].Thing.OfId == grokId && byValue[0].Valued == "Claude" && byValue[0].Related && Path(byValue[0]).Contains("Grok Bot") && Path(byValue[0]).Contains(Loc.T("当前为“Claude”", "set to “Claude”")),
+        Check(byValue.Count == 1 && byValue[0].Thing.OfId == PageOf(grok) && byValue[0].Valued == "Claude" && byValue[0].Related && Path(byValue[0]).Contains("Grok Bot") && Path(byValue[0]).Contains(Loc.T("当前为“Claude”", "set to “Claude”")),
             "The usage source that is Claude was not found by its value, or Claude's own was: " + string.Join(" | ", byValue.Select(Path)));
         Check(hits[0].Thing is { Kind: SettingsWindow.FoundKind.Thing, Page: SettingsPage.Usage, Title: "Claude" }, "The application no longer comes first.");
         // An application's color in the theme has the application's name: it follows what is named so.
@@ -64,13 +66,13 @@ internal static partial class SettingsSwitchChecks
         hits = window.Find(usage);
         Check(hits.Count(hit => hit.Title == usage) == 1 && hits[0] is { Members.Count: 5, Related: false } && Path(hits[0]).Contains(Loc.T("Claude 等 5 个", "Claude and 4 more")), "The usage sources are not one result: " + string.Join(" | ", hits.Select(Path)));
         hits = window.Find("grok " + usage);
-        Check(hits[0] is { Alone: true, Members: null, Thing.OfId: var of } && of == grokId, "An application named beside a setting did not lead to its own.");
+        Check(hits[0] is { Alone: true, Members: null, Thing.OfId: var of } && of == PageOf(grok), "An application named beside a setting did not lead to its own.");
         hits = window.Find("grok claude");
-        Check(hits.Any(hit => hit is { Alone: true, Valued: "Claude", Title: var title, Thing.OfId: var its } && title == usage && its == grokId), "An application named beside a value did not lead to its setting.");
+        Check(hits.Any(hit => hit is { Alone: true, Valued: "Claude", Title: var title, Thing.OfId: var its } && title == usage && its == PageOf(grok)), "An application named beside a value did not lead to its setting.");
 
         // What does not apply to an application is not found for it, and what a page keeps from view is never found.
         var keys = window.Find(Loc.T("API 密钥", "API key")).SelectMany(hit => hit.Members ?? [hit]).Where(hit => hit.Thing.Kind == SettingsWindow.FoundKind.Row).ToList();
-        Check(keys.Any(hit => hit.Thing.OfId == ownId) && keys.All(hit => hit.Thing.OfId != claudeId), "A key was found for an application that has none, or not for the one that has.");
+        Check(keys.Any(hit => hit.Thing.OfId == PageOf(own)) && keys.All(hit => hit.Thing.OfId != PageOf(claude)), "A key was found for an application that has none, or not for the one that has: " + string.Join(", ", keys.Select(hit => hit.Thing.Id + " on " + hit.Thing.OfId)));
         Check(window.Find("zzscriptbody").Count == 0, "A script's text was found.");
         foreach (string id in new[] { $"app.{ownId}.key", $"app.{ownId}.script", $"app.{arkId}.ak", $"app.{arkId}.sk", $"app.{arkId}.login" })
             Check(found[id].Now.Count == 0, id + " is searched by what it holds.");
@@ -124,7 +126,7 @@ internal static partial class SettingsSwitchChecks
         box.Text = usage; Pump(120); Check(Found().Count == lines && !Found().Any(hit => hit.Inside), "What was opened for other words stayed open.");
         Click(Line(name => name.StartsWith(usage, StringComparison.Ordinal) && name.EndsWith(closed, StringComparison.Ordinal))); Pump(120);
         Click(Line(name => name.StartsWith("Grok Bot", StringComparison.Ordinal))); Settled();
-        Check(window.Place is { Page: SettingsPage.Usage, Sub: var sub } && sub == grokId && List() is null, "One of the applications of a result did not lead to its page.");
+        Check(window.Place is { Page: SettingsPage.Usage, Sub: var sub } && sub == PageOf(grok) && List() is null, "One of the applications of a result did not lead to its page.");
 
         box.Text = "";
 
@@ -134,7 +136,7 @@ internal static partial class SettingsSwitchChecks
         var counted = window.Find("claude").Where(hit => hit.Thing.Page == SettingsPage.Usage && (hit.Title == "Claude" || hit.Title == usage)).ToList();
         Check(counted is [{ Thing: { Kind: SettingsWindow.FoundKind.Thing, Id: var led, Button: null }, Related: false } only] && led == $"app.{grokId}.use" && Path(only).Contains("Grok Bot") && Path(only).Contains(usage) && !Path(only).Contains(Loc.T("未添加", "Not added")),
             "A source that only counts usage is not found at the usage source it is: " + string.Join(" | ", counted.Select(hit => hit.Thing.Kind + " " + hit.Title + " " + Path(hit))));
-        Write(s => { s.AddColumn(claude); s.UsageColumns = [s.UsageColumns[^1], .. s.UsageColumns.SkipLast(1)]; });
+        Write(s => { s.AddColumn(claude); var column = s.UsageColumns[^1]; s.UsageColumns.Remove(column); s.UsageColumns.Insert(0, column); });
 
         // Two accounts of one name are told apart in the applications' order, as results and as those a result holds.
         var twin = new AppEntry { QuotaSource = ProviderId.Claude, UsageSource = ProviderId.Codex }; string twinId = twin.InstanceId.ToString("N");
@@ -142,10 +144,10 @@ internal static partial class SettingsSwitchChecks
         string First() => window.Find("claude").First(hit => hit.Thing is { Kind: SettingsWindow.FoundKind.Thing, Page: SettingsPage.Usage, Title: "Claude" } && hit.Number == 1).Thing.Id!;
         string FirstHeld() => window.Find(usage).First(hit => hit.Members is not null && hit.Title == usage).Members!.First(member => member.Thing.Of == "Claude" && member.Number == 1).Thing.OfId!;
         // Where only the second one's setting is found, it is still the second.
-        int Alone() => window.Find("codex").SelectMany(hit => hit.Members ?? [hit]).Single(hit => hit.Title == usage && hit.Thing.OfId == twinId).Number;
-        Check(First() == claudeId && FirstHeld() == claudeId && Alone() == 2, "The first of two accounts is not the first application.");
+        int Alone() => window.Find("codex").SelectMany(hit => hit.Members ?? [hit]).Single(hit => hit.Title == usage && hit.Thing.OfId == PageOf(twin)).Number;
+        Check(First() == claudeId && FirstHeld() == PageOf(claude) && Alone() == 2, "The first of two accounts is not the first application.");
         Write(s => { int a = s.UsageColumns.FindIndex(one => one.Accounts[0] == claude.InstanceId), b = s.UsageColumns.FindIndex(one => one.Accounts[0] == twin.InstanceId); (s.UsageColumns[a], s.UsageColumns[b]) = (s.UsageColumns[b], s.UsageColumns[a]); });
-        Check(First() == twinId && FirstHeld() == twinId && Alone() == 1, "Put the other way round, the first of two accounts is not the same in a result and in those it holds.");
+        Check(First() == twinId && FirstHeld() == PageOf(twin) && Alone() == 1, "Put the other way round, the first of two accounts is not the same in a result and in those it holds.");
         typeof(SettingsWindow).GetMethod("Write", Fields, [typeof(DeckSettings), typeof(DeckRefresh)])!.Invoke(window, [before, DeckRefresh.All]); window.SettingsChange = null; Pump(60);
         window.Go(new(SettingsPage.General)); Settled();
     }

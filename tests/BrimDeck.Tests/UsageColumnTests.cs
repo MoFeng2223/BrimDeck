@@ -16,7 +16,7 @@ internal static class UsageColumnTests
     // Applications A, B and C, all shown, in the profile in use and in a copy of it.
     private static DeckSettings Two(out Guid first, out Guid second)
     {
-        var settings = new DeckSettings { Apps = [App(ProviderId.Claude, "A"), App(ProviderId.Codex, "B"), App(ProviderId.DeepSeek, "C")] };
+        var settings = new DeckSettings { Apps = [App(ProviderId.Claude, "A"), App(ProviderId.Codex, "B"), App(ProviderId.ZCode, "C")] };
         settings.Normalize(); Profiles.Keep(settings);
         var copy = Profiles.Duplicate(settings, settings.CurrentProfile, "second"); settings.Profiles.Add(copy); settings.Normalize();
         first = settings.CurrentProfile; second = copy.Id;
@@ -62,13 +62,13 @@ internal static class UsageColumnTests
 
         // Another application hidden, or moved, since: it stands where it stood among the others.
         var plain = Edit(settings, _ => { }); id = Id(plain, "B"); removed = Edit(plain, s => s.RemoveAccount(id));
-        DeckSettings Back(Action<DeckSettings> since) => SettingsUndo.BringBack(Edit(removed, since), plain, removed, id, false);
+        DeckSettings Back(Action<DeckSettings> since) => SettingsUndo.BringBack(Edit(removed, since), plain, removed, false);
         DeckSettings hiddenSince = Back(s => s.Show(Id(s, "A"), false)), movedSince = Back(s => Order(s, "C", "A")), addedSince = Back(s => { s.AddColumn(App(ProviderId.Kimi, "D")); Order(s, "D", "A", "C"); });
         var firstOne = Id(plain, "A"); var withoutFirst = Edit(plain, s => s.RemoveAccount(firstOne));
         check("Taken back after other changes, an application returns to its place and those changes stay",
             Listed(hiddenSince) == "A,B,C" && Shown(hiddenSince) == "B,C" && Listed(movedSince) == "C,A,B" && Listed(addedSince) == "D,A,B,C"
             && Listed(Profiles.For(hiddenSince, second)) == "A,B,C" && Shown(Profiles.For(hiddenSince, second)) == "A,B,C"
-            && Listed(SettingsUndo.BringBack(Edit(withoutFirst, s => s.Show(Id(s, "C"), false)), plain, withoutFirst, firstOne, false)) == "A,B,C");
+            && Listed(SettingsUndo.BringBack(Edit(withoutFirst, s => s.Show(Id(s, "C"), false)), plain, withoutFirst, false)) == "A,B,C");
 
         // The new profiles: a copy shows what its template does, a blank one what a new user sees.
         var many = Edit(edited, s => { s.Apps.Insert(0, App(ProviderId.Codex, "B0")); s.AddColumn(App(ProviderId.Claude, "A2")); });
@@ -83,16 +83,16 @@ internal static class UsageColumnTests
     private static void Lists(string root, Action<string, bool> check)
     {
         // Columns of no application, twice the same, empty ones, and an application without a column.
-        AppEntry a = App(ProviderId.Claude, "A"), b = App(ProviderId.Codex, "B"), c = App(ProviderId.DeepSeek, "C");
+        AppEntry a = App(ProviderId.Claude, "A"), b = App(ProviderId.Codex, "B"), c = App(ProviderId.ZCode, "C");
         var twice = Guid.NewGuid(); var messy = new DeckSettings { Apps = [a, b, c], UsageColumns = [new() { Accounts = [Guid.NewGuid()] }, new() { Id = twice, Accounts = [b.InstanceId] }, null!, new() { Accounts = [b.InstanceId], Enabled = false }, new() { Id = twice, Accounts = [a.InstanceId], Enabled = false }, new() { Accounts = null! }, new()] };
         messy.Normalize();
-        check("Columns of missing applications and second ones are left out, and an application without one is listed last, hidden", Shown(messy) == "B" && Listed(messy) == "B,A,C" && messy.UsageColumns.Count == 3 && messy.UsageColumns.Select(column => column.Id).Distinct().Count() == 3 && messy.UsageColumns[0].Id == twice);
+        check("Columns of missing applications are left out, and an application without one is listed last, hidden", Shown(messy) == "B" && Listed(messy) == "B,A,C" && messy.UsageColumns.Count == 4 && messy.UsageColumns.Select(column => column.Id).Distinct().Count() == 4 && messy.UsageColumns[0].Id == twice);
         var bare = new DeckSettings { Apps = [a, b] }; var empty = new DeckSettings { Apps = [] }; empty.Normalize();
         var hidden = new DeckSettings { Apps = [a, b], UsageColumns = [] }; hidden.Normalize();
         check("Applications without any columns all show, an empty list of columns shows none, and there may be no application at all", Shown(bare) == "A,B" && hidden.ConfiguredApps.Count == 0 && hidden.ListedApps.Count == 2 && empty.UsageColumns.Count == 0 && empty.EnabledApps.Count == 0);
 
         // Each profile has the limit for itself: 7 shown stay, of 8 the last one is hidden.
-        const int most = AppPresets.MaximumShownApps;
+        const int most = AppPresets.MaximumColumns;
         var full = new DeckSettings { Apps = [.. Enumerable.Range(1, most + 1).Select(i => App(ProviderId.Claude, "a" + i))] }; full.Normalize(); Profiles.Keep(full);
         bool capped = full.ConfiguredApps.Count == most && full.ColumnsFull && !full.Shows(full.Apps[^1].InstanceId);
         var copy = Profiles.Duplicate(full, full.CurrentProfile, "copy"); copy.Values![nameof(DeckSettings.UsageColumns)] = JsonSerializer.SerializeToNode(UsageColumn.Each(Enumerable.Reverse(full.Apps))); full.Profiles.Add(copy); full.Normalize();
@@ -105,7 +105,7 @@ internal static class UsageColumnTests
 
         // The second of seven removed, the eighth shown instead, and the removal taken back: the eighth stays, the second is back, hidden.
         var second2 = full.Apps[1].InstanceId; var without = Edit(full, s => s.RemoveAccount(second2)); var instead = Edit(without, s => s.Show(s.Apps[^1].InstanceId, true));
-        var again = SettingsUndo.BringBack(instead, full, without, second2, false); var direct = SettingsUndo.BringBack(without, full, without, second2, false);
+        var again = SettingsUndo.BringBack(instead, full, without, false); var direct = SettingsUndo.BringBack(without, full, without, false);
         check("With seven shown by then, an application taken back is hidden in its place", again.ConfiguredApps.Count == most && again.Shows(again.Apps[^1].InstanceId) && !again.Shows(second2) && again.ListedApps[1].InstanceId == second2
             && direct.Shows(second2) && direct.ConfiguredApps.Count == most && direct.ConfiguredApps[1].InstanceId == second2);
 
@@ -175,12 +175,12 @@ internal static class UsageColumnTests
         }
         check("The file's columns are kept while its list agrees, and take over what a version before moved, hid, showed, added or removed",
             Taken("a+ c- b-") == "ab+ c-" && Taken("c- a+ b-") == "c- ab+" && Taken("a- c+ b-") == "ab- c+" && Taken("a+ c- b- d+") == "ab+ c- d+" && Taken("b- c-") == "b- c-" && Taken("a- c- b+") == "ab+ c-");
-        // An account in two columns, hidden in the first: the list says that it showed.
+        // An account in two columns, hidden in the first: the list says that it shows, and both stay as they are.
         var doubled = JsonNode.Parse("""
             {"Apps":[{"InstanceId":"00000000-0000-0000-0000-00000000000a","Enabled":true}],"UsageColumns":[{"Accounts":["00000000-0000-0000-0000-00000000000a"],"Enabled":false},{"Accounts":["00000000-0000-0000-0000-00000000000a"],"Enabled":true}]}
             """)!.AsObject();
         UsageColumn.FromFile(doubled);
-        check("Of an account's two columns the first stays, shown as the list says", doubled["UsageColumns"].Deserialize<List<UsageColumn>>() is [{ Enabled: true }]);
+        check("An account's two columns stay as they were saved", doubled["UsageColumns"].Deserialize<List<UsageColumn>>() is [{ Enabled: false }, { Enabled: true }]);
     }
 
     private static void Backup(Action<string, bool> check)
@@ -217,7 +217,7 @@ internal static class UsageColumnTests
             UsageScope.Of(quiet, [quiet, other]) is { QuotaWanted: true } one && one.EnabledApps.Count == 2 && UsageScope.Of(quiet, [quietOther]) is { QuotaWanted: false } no && no.EnabledApps.Count == 0 && UsageScope.Reads(no).Count == 0);
 
         // Two full profiles with no application in common: all fourteen are read.
-        const int most = AppPresets.MaximumShownApps;
+        const int most = AppPresets.MaximumColumns;
         var wide = new DeckSettings { Apps = [.. Enumerable.Range(0, 2 * most).Select(i => App(ProviderId.Claude, "a" + i))] }; wide.Normalize(); var rest = wide.Copy();
         for (int i = 0; i < rest.UsageColumns.Count; i++) rest.UsageColumns[i].Enabled = i >= most;
         check("More applications are read than one profile can show", UsageScope.Of(wide, [wide, rest]).EnabledApps.Count == 2 * most);

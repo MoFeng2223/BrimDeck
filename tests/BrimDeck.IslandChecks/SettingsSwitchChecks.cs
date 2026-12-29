@@ -660,8 +660,8 @@ internal static partial class SettingsSwitchChecks
         Open(new(SettingsPage.General)); Open(new(SettingsPage.Window)); Open(new(SettingsPage.Window, Row: "window-capture"));
         Call("Travel", -1); Settled();
         Check(window.Place.Page == SettingsPage.Window && Top() == 0, "Going to a row of the same page left no way back.");
-        settings.Apps = [new AppEntry()]; settings.Normalize(); string gone = settings.Apps[0].InstanceId.ToString("N");
-        Open(new(SettingsPage.General)); Open(new(SettingsPage.Usage)); Open(new(SettingsPage.Usage, Sub: gone)); settings.Apps = []; Open(new(SettingsPage.Usage)); Call("Travel", -1); Settled();
+        settings.Apps = [new AppEntry()]; settings.Normalize(); string gone = settings.UsageColumns[0].Id.ToString("N");
+        Open(new(SettingsPage.General)); Open(new(SettingsPage.Usage)); Open(new(SettingsPage.Usage, Sub: gone)); settings.Apps = []; settings.Normalize(); Open(new(SettingsPage.Usage)); Call("Travel", -1); Settled();
         Check(window.Place.Page == SettingsPage.General, "A removed page stayed on the way back: " + window.Place);
         Call("Travel", 1); Settled();
         Check(window.Place is { Page: SettingsPage.Usage, Sub: null }, "The way forward was lost with a removed page.");

@@ -63,7 +63,7 @@ static class DshUsageTests
         check("DSH service authenticates with platform token or API key fallback and reports expired/invalid/disconnected states",
             account.LiveQuota && account.Metrics[0] is { Currency: "USD", Amount: 2.5m }
             && acctCall == ("https://platform.deepseek.com/api/v0/users/get_user_summary", "fixture-token", null)
-            && code40003 is { LiveQuota: false, StatusLabel: "登录已失效" } && http401 is { LiveQuota: false, StatusLabel: "登录已失效" }
+            && code40003 is { LiveQuota: false, StatusLabel: "登录已过期" } && http401 is { LiveQuota: false, StatusLabel: "登录已过期" }
             && keySnap.LiveQuota && keySnap.Metrics[0].Amount == 45.77m && keyCall == ("https://api.deepseek.com/user/balance", null, "Bearer sk-fixture-key")
             && badKey is { LiveQuota: false, StatusLabel: "密钥无效" } && noAccount.StatusLabel == "未连接");
     }

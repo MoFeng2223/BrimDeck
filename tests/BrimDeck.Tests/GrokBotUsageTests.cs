@@ -42,7 +42,7 @@ static class GrokBotUsageTests
         var clock = now;
         using var service = new UsageService(desktop, locations, http, () => clock);
         DeckSettings Rows(params bool[] online) { var s = new DeckSettings { Apps = online.Select(o => new AppEntry { QuotaSource = ProviderId.GrokBot, QuotaOnline = o }).ToList() }; s.Normalize(); return s; }
-        async Task<IReadOnlyList<DashboardColumn>> Columns(DeckSettings s) => DashboardUsage.Columns(s, await service.RefreshAsync(s));
+        async Task<IReadOnlyList<DashboardAccount>> Columns(DeckSettings s) => Shown.Accounts(s, await service.RefreshAsync(s));
 
         var one = Rows(true);
         var liveCol = (await Columns(one)).Single().Quota;

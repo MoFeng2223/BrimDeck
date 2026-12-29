@@ -32,6 +32,13 @@ public interface IDesktopSources
     // Runs CodeAgent CLI's `auth status` to renew an expired CodeAgent sign-in kept in home (CodeAgentUsage); true when the file
     // then holds a later expiry than before.
     Task<bool> RenewCodeAgentAsync(string home, CancellationToken cancellation) => Task.FromResult(false);
+    // Asks the maker's own program for the quota of an account with a sign-in of its own (UsageService.Accounts).
+    Task<ProgramReport> ReadProgramAccountAsync(AppEntry account, CancellationToken cancellation) => Task.FromResult(new ProgramReport(ProgramStatus.NotInstalled));
+    // A browser sign-in BrimDeck keeps for such an account (AccountSession.Write); null when there is none.
+    string? ReadAccountSession(ProviderId source, Guid login) => null;
+    void SaveAccountSession(ProviderId source, Guid login, string session) { }
+    // Replaces it with a renewed one, unless it was deleted meanwhile.
+    void RenewAccountSession(ProviderId source, Guid login, string session) { }
     // The Xiaomi account signed in to in BrimDeck for Xiaomi MiMo (MiMoUsage.MiMoSession, serialized); null when none is.
     string? ReadMiMoSession(Guid login) => null;
     // Replaces it with a renewed one.
@@ -234,20 +241,21 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             _backgroundCompletion = backgroundCompletion;
             var required = settings.RequiredProviders;
             // Discard readings left by a refresh that finished after its row was removed or signed out.
-            var loginsInUse = settings.Apps.Where(a => ProviderCatalog.HasLogin(a.QuotaSource)).Select(a => (a.QuotaSource, a.LoginKey)).ToHashSet();
+            var loginsInUse = settings.Apps.Where(a => a.HasLogin || a.LoginFrom.Length > 0).Select(a => (a.QuotaSource, a.LoginKey)).ToHashSet();
             foreach (var key in _lastReadings.Keys.Concat(_qianwenParts.Keys))
-                if (ProviderCatalog.HasLogin(key.Item1) && !loginsInUse.Contains(key)) ForgetReading(key);
+                if ((ProviderCatalog.HasLogin(key.Item1) || key.Item2 != Guid.Empty) && !loginsInUse.Contains(key)) ForgetReading(key);
+            foreach (var key in _programs.Keys) if (!loginsInUse.Contains(key)) _programs.TryRemove(key, out _);
             foreach (var login in _mimoRenewFailed.Keys)
                 if (!loginsInUse.Contains((ProviderId.MiMo, login))) _mimoRenewFailed.TryRemove(login, out _);
             foreach (var login in _museLookups.Keys)
                 if (!loginsInUse.Contains((ProviderId.Muse, login))) _museLookups.TryRemove(login, out _);
             _includeWsl = settings.IncludeWsl;
             // The Claude and Grok Bot account APIs are asked only for rows that read online; rows that do not share one local snapshot.
-            bool claudeOnline = settings.EnabledApps.Any(app => app.QuotaSource == ProviderId.Claude && app.QuotaOnline);
+            bool claudeOnline = settings.EnabledApps.Any(app => app.QuotaSource == ProviderId.Claude && app.LoginFrom.Length == 0 && app.QuotaOnline);
             bool claudeLocal = settings.EnabledApps.Any(app => app.QuotaSource == ProviderId.Claude && ProviderCatalog.ReadsLocalQuota(app));
-            bool grokBotOnline = settings.EnabledApps.Any(app => app.QuotaSource == ProviderId.GrokBot && app.QuotaOnline);
+            bool grokBotOnline = settings.EnabledApps.Any(app => app.QuotaSource == ProviderId.GrokBot && app.LoginFrom.Length == 0 && app.QuotaOnline);
             bool grokBotLocal = settings.EnabledApps.Any(app => app.QuotaSource == ProviderId.GrokBot && ProviderCatalog.ReadsLocalQuota(app));
-            var antigravityCli = settings.EnabledApps.Any(app => app.QuotaSource == ProviderId.Antigravity && app.AntigravityCli);
+            var antigravityCli = settings.EnabledApps.Any(app => app.QuotaSource == ProviderId.Antigravity && app.LoginFrom.Length == 0 && app.AntigravityCli);
             CancellationTokenSource? cancelAntigravityCli = null;
             lock (_antigravityState)
             {
@@ -287,14 +295,20 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             {
                 var logins = ProviderCatalog.HasLogin(id)
                     ? settings.EnabledApps.Where(app => app.QuotaSource == id).DistinctBy(app => app.LoginKey).ToList() : [];
+                // An application read only for accounts of their own is not asked for the quota of the one it is signed in to.
+                // Grok Build's token records come from that account too, so it is asked when they are shown.
+                bool quota = !settings.EnabledApps.Any(app => app.QuotaSource == id && app.LoginFrom.Length > 0) || settings.EnabledApps.Any(app => app.QuotaSource == id && app.LoginFrom.Length == 0)
+                    || id == ProviderId.Cursor && settings.EnabledApps.Any(app => app.UsageSource == id);
                 // The first snapshot carries the local usage even if this is only a statistics source.
                 for (int i = 0; i < Math.Max(1, logins.Count); i++)
                 {
                     var row = logins.ElementAtOrDefault(i);
-                    tasks.Add(FetchAsync(id, usageStart, claudeOnline, deadline.Token, cancellation, row, i == 0,
+                    tasks.Add(FetchAsync(id, usageStart, claudeOnline, deadline.Token, cancellation, row, i == 0, quota,
                         snapshot => Finished($"source:{id}:{snapshot.LoginKey:N}", snapshot)));
                 }
             }
+            foreach (var account in settings.EnabledApps.Where(app => app.LoginFrom.Length > 0 && !ProviderCatalog.HasLogin(app.QuotaSource)).DistinctBy(app => (app.QuotaSource, app.LoginKey)))
+                tasks.Add(FetchAsync(account.QuotaSource, usageStart, false, deadline.Token, cancellation, account, false, true, snapshot => Finished($"source:{snapshot.Id}:{snapshot.LoginKey:N}", snapshot)));
             // The sign-ins of custom sources are read on the calling thread before their tasks start; none of that holds up the others.
             var configured = Task.Run(async () =>
             {
@@ -328,11 +342,11 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     // Each source runs on a pool thread from its first line, so its local scan (log files, databases) overlaps the network requests
     // of every other source instead of delaying their start. finished gets the snapshot as soon as the source has one.
     private async Task<ProviderSnapshot> FetchAsync(ProviderId id, DateTime? usageStart, bool claudeOnline, CancellationToken ct, CancellationToken lifetime,
-        AppEntry? row, bool readUsage, Action<ProviderSnapshot>? finished = null)
+        AppEntry? row, bool readUsage, bool readQuota, Action<ProviderSnapshot>? finished = null)
     {
         var timer = System.Diagnostics.Stopwatch.StartNew();
         ProviderSnapshot result;
-        try { result = await Task.Run(() => FetchCoreAsync(id, usageStart, claudeOnline, ct, lifetime, row, readUsage, finished), CancellationToken.None); }
+        try { result = await Task.Run(() => FetchCoreAsync(id, usageStart, claudeOnline, ct, lifetime, row, readUsage, readQuota, finished), CancellationToken.None); }
         catch (Exception ex) when (!lifetime.IsCancellationRequested)
         {
             bool timedOut = ex is OperationCanceledException;
@@ -343,7 +357,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                 Status = timedOut ? Loc.T("读取超时，稍后重试", "Reading timed out. Retrying later.") : Loc.T("暂时无法读取数据，稍后重试", "The data cannot be read right now. Retrying later.")
             };
             result.LoginKey = row?.LoginKey ?? default;
-            if (KeepsLastReading(id) && (row is not null || !ProviderCatalog.HasLogin(id))) ShowLastReading(result, _clock(), retrying: true);
+            if ((KeepsLastReading(id) || result.LoginKey != Guid.Empty) && (row is not null || !ProviderCatalog.HasLogin(id))) ShowLastReading(result, _clock(), retrying: true);
         }
         if (timer.Elapsed >= SlowProviderLog) System.Diagnostics.Trace.WriteLine($"BrimDeck usage: {id} took {(long)timer.Elapsed.TotalMilliseconds} ms");
         finished?.Invoke(result);
@@ -412,10 +426,17 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         snapshot.UsageNote = (read.LocalAvailable ? read.LocalNote + " · " : "") + result.UsageNote + tail;
     }
 
-    private async Task<ProviderSnapshot> FetchCoreAsync(ProviderId id, DateTime? usageStart, bool claudeOnline, CancellationToken ct, CancellationToken lifetime, AppEntry? row, bool readUsage, Action<ProviderSnapshot>? finished)
+    private async Task<ProviderSnapshot> FetchCoreAsync(ProviderId id, DateTime? usageStart, bool claudeOnline, CancellationToken ct, CancellationToken lifetime, AppEntry? row, bool readUsage, bool readQuota, Action<ProviderSnapshot>? finished)
     {
         var now = _clock();
         var start = DeckTime.Moment(usageStart?.Date ?? now.Wall().Date.AddDays(-29));
+        if (row is { LoginFrom.Length: > 0 } && !ProviderCatalog.HasLogin(id))
+        {
+            var account = new ProviderSnapshot(id) { LoginKey = row.LoginKey, UsageStart = start.Wall().Date };
+            var fault = await ReadingAsync(account, now, lifetime, () => FetchAccountAsync(account, row, now, ct, lifetime));
+            if (fault.Failed) ShowLastReading(account, now, fault.Retrying);
+            return account;
+        }
         // Only one task per source reads the shared local history. Additional logins fetch just their quota.
         var snapshot = readUsage && id is ProviderId.Claude or ProviderId.Codex or ProviderId.Pi or ProviderId.CodeAgent or ProviderId.CommandCode or ProviderId.WorkBuddy or ProviderId.WorkBuddyAi or ProviderId.Qoder or ProviderId.QoderCn
             ? _logs.GetOrAdd(id, _ => new()).Read(id, id switch { ProviderId.Pi => _locations.PiSessions, ProviderId.Codex => _locations.CodexHome, ProviderId.CodeAgent => _locations.CodeAgentHome,
@@ -424,7 +445,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                 now, start.Wall()) : new ProviderSnapshot(id) { UsageStart = start.Wall().Date };
         if (readUsage && id == ProviderId.CodeBuddy)
             snapshot = _logs.GetOrAdd(id, _ => new()).ReadCodeBuddy(_locations.CodeBuddyHome, _locations.Local, now, start.Wall());
-        var claudeAccount = id == ProviderId.Claude ? ReadClaudeProfile(snapshot) : ("", "");
+        var claudeAccount = id == ProviderId.Claude ? ReadClaudeProfile(snapshot, _locations.ClaudeHome) : ("", "");
         var wslRead = _includeWsl && id is ProviderId.Claude or ProviderId.Codex ? StartWsl(snapshot, now, start.Wall()) : null;
         if (id == ProviderId.ZCode) ZCodeUsage.Read(snapshot, desktop, _locations.ZCodeHome, start, now, _sqliteCache, _locations.ZCodeSessionDatabase);
         if (id == ProviderId.Antigravity) _antigravity.Read(snapshot, desktop, _locations.AntigravityConversations, start, now);
@@ -455,9 +476,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         }
         if (row is null && ProviderCatalog.HasLogin(id)) return snapshot;
         snapshot.LoginKey = row?.LoginKey ?? default;
-        // Whether reading the quota failed, and whether trying again later can mend it (unlike a refused sign-in).
-        bool failed = false, retrying = true;
-        try
+        var (failed, retrying) = !readQuota ? (false, true) : await ReadingAsync(snapshot, now, lifetime, async () =>
         {
             switch (id)
             {
@@ -481,26 +500,8 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                     snapshot.Status = Loc.T("Hermes 仅统计本机会话的 Token 与费用，无在线额度", "Hermes tracks local session tokens and costs; no online quota.");
                     break;
                 case ProviderId.Codex:
-                {
-                    using var auth = ReadJson(Path.Combine(_locations.CodexHome, "auth.json"));
-                    var tokens = auth?.RootElement.Get("tokens") ?? default;
-                    var token = tokens.Get("access_token").Text();
-                    if (token.Length == 0) { snapshot.StatusLabel = Loc.T("未连接", "Not connected"); snapshot.Status = Loc.T("请先登录 Codex", "Sign in to Codex first"); break; }
-                    using var request = Bearer(HttpMethod.Get, "https://chatgpt.com/backend-api/wham/usage", token);
-                    var account = tokens.Get("account_id").Text();
-                    if (account.Length > 0) request.Headers.TryAddWithoutValidation("ChatGPT-Account-Id", account);
-                    using var doc = await SendAsync(_http, request, ct);
-                    var quotas = QuotaParser.Codex(doc.RootElement, now, true);
-                    var personalLimit = QuotaParser.CodexPersonalLimit(doc.RootElement, now);
-                    if (quotas.Count == 0 && personalLimit is null) throw new InvalidDataException();
-                    snapshot.Quotas = quotas;
-                    if (personalLimit is not null)
-                        snapshot.Metrics = [.. quotas.Select(UsageMetric.FromQuota), personalLimit];
-                    snapshot.Plan = doc.RootElement.Get("plan_type").Text();
-                    snapshot.PlanSource = Loc.T("Codex 账户", "Codex account");
-                    Connected(snapshot, Loc.T("Codex 账户", "Codex account"), now);
+                    await ReadCodexAsync(snapshot, _locations.CodexHome, now, ct);
                     break;
-                }
                 case ProviderId.Claude:
                     // Without an online Claude row this snapshot only serves token statistics, so no sign-in is read. Its plan is
                     // the local account record's, which a Claude row switched on shows until its first online reading: the best
@@ -556,12 +557,53 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                     await ReadMuseAsync(snapshot, now, ct);
                     break;
             }
+        });
+        if (failed && KeepsLastReading(id)) ShowLastReading(snapshot, now, retrying);
+        else if (failed && id == ProviderId.Antigravity) TryShowRetainedAntigravity(snapshot, now, snapshot.StatusLabel, snapshot.Status);
+        if (wslRead is not null)
+        {
+            // This PC's statistics reach the panel before the WSL ones, which can take seconds over the network share.
+            if (!wslRead.Task.IsCompleted) finished?.Invoke(snapshot.Copy());
+            try { await MergeWslAsync(snapshot, wslRead, ct); }
+            catch (OperationCanceledException) when (!lifetime.IsCancellationRequested)
+            { snapshot.UsageNote += Loc.T(" · WSL 读取超时，本轮仅显示本机数据", " · Reading WSL timed out; this round shows this PC only"); snapshot.UsageComplete = false; }
         }
+        if (!snapshot.LiveQuota && snapshot.Quotas.Count > 0) snapshot.Source = Loc.T("本地配额快照 · 可能已过时", "Local quota snapshot · may be outdated");
+        return snapshot;
+    }
+
+    private async Task ReadCodexAsync(ProviderSnapshot snapshot, string home, DateTimeOffset now, CancellationToken ct)
+    {
+        using var auth = ReadJson(Path.Combine(home, "auth.json"));
+        var tokens = auth?.RootElement.Get("tokens") ?? default;
+        var token = tokens.Get("access_token").Text();
+        if (token.Length == 0) { snapshot.StatusLabel = Loc.T("未连接", "Not connected"); snapshot.Status = Loc.T("请先登录 Codex", "Sign in to Codex first"); return; }
+        using var request = Bearer(HttpMethod.Get, "https://chatgpt.com/backend-api/wham/usage", token);
+        var account = tokens.Get("account_id").Text();
+        if (account.Length > 0) request.Headers.TryAddWithoutValidation("ChatGPT-Account-Id", account);
+        using var doc = await SendAsync(_http, request, ct);
+        var quotas = QuotaParser.Codex(doc.RootElement, now, true);
+        var personalLimit = QuotaParser.CodexPersonalLimit(doc.RootElement, now);
+        if (quotas.Count == 0 && personalLimit is null) throw new InvalidDataException();
+        snapshot.Quotas = quotas;
+        if (personalLimit is not null)
+            snapshot.Metrics = [.. quotas.Select(UsageMetric.FromQuota), personalLimit];
+        snapshot.Plan = doc.RootElement.Get("plan_type").Text();
+        snapshot.PlanSource = Loc.T("Codex 账户", "Codex account");
+        Connected(snapshot, Loc.T("Codex 账户", "Codex account"), now);
+    }
+
+    // Reads a quota into the snapshot, or puts into it why that failed. Retrying: whether trying again later can mend it (unlike a refused
+    // sign-in).
+    private static async Task<(bool Failed, bool Retrying)> ReadingAsync(ProviderSnapshot snapshot, DateTimeOffset now, CancellationToken lifetime, Func<Task> read)
+    {
+        bool failed = false, retrying = true;
+        try { await read(); }
         catch (HttpRequestException ex)
         {
             failed = true; retrying = ex.StatusCode is not (HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden);
             snapshot.StatusLabel = ex.StatusCode switch
-            { HttpStatusCode.Unauthorized => Loc.T("登录已失效", "Sign-in expired"), HttpStatusCode.Forbidden => Loc.T("访问受限", "Access denied"), _ => Loc.T("暂不可用", "Unavailable") };
+            { HttpStatusCode.Unauthorized => ProviderSnapshot.Expired, HttpStatusCode.Forbidden => Loc.T("访问受限", "Access denied"), _ => Loc.T("暂不可用", "Unavailable") };
             snapshot.Status = ex.StatusCode switch
             {
                 HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => Loc.T("登录已失效或账户接口拒绝访问，请在原应用重新登录",
@@ -581,32 +623,17 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         { failed = true; snapshot.StatusLabel = Loc.T("检测失败", "Detection failed"); snapshot.Status = Loc.T("本地服务检测失败，稍后重试", "Detecting the local service failed. Retrying later."); }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException or FormatException)
         { failed = true; snapshot.StatusLabel = Loc.T("读取失败", "Read failed"); snapshot.Status = Loc.T("暂时无法读取数据，稍后重试", "The data cannot be read right now. Retrying later."); }
-        if (failed && KeepsLastReading(id)) ShowLastReading(snapshot, now, retrying);
-        else if (failed && id == ProviderId.Antigravity) TryShowRetainedAntigravity(snapshot, now, snapshot.StatusLabel, snapshot.Status);
-        if (wslRead is not null)
-        {
-            // This PC's statistics reach the panel before the WSL ones, which can take seconds over the network share.
-            if (!wslRead.Task.IsCompleted) finished?.Invoke(snapshot.Copy());
-            try { await MergeWslAsync(snapshot, wslRead, ct); }
-            catch (OperationCanceledException) when (!lifetime.IsCancellationRequested)
-            { snapshot.UsageNote += Loc.T(" · WSL 读取超时，本轮仅显示本机数据", " · Reading WSL timed out; this round shows this PC only"); snapshot.UsageComplete = false; }
-        }
-        if (!snapshot.LiveQuota && snapshot.Quotas.Count > 0) snapshot.Source = Loc.T("本地配额快照 · 可能已过时", "Local quota snapshot · may be outdated");
-        return snapshot;
+        return (failed, retrying);
     }
 
     // Returns the account Claude Code is signed in to and the organization it uses (oauthAccount.accountUuid and organizationUuid,
-    // written by Claude Code at sign-in), each "" when the record is missing or names none. They tie a kept quota to its account
+    // written by Claude Code at sign-in, beside its folder or in it), each "" when the record is missing or names none. They tie a kept quota to its account
     // and organization without a request.
-    private (string Account, string Organization) ReadClaudeProfile(ProviderSnapshot snapshot)
+    private static (string Account, string Organization) ReadClaudeProfile(ProviderSnapshot snapshot, string folder)
     {
         try
         {
-            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            var profile = Path.Combine(_locations.ClaudeHome, ".claude.json");
-            if (!File.Exists(profile) && Path.GetFullPath(_locations.ClaudeHome).TrimEnd(Path.DirectorySeparatorChar)
-                .Equals(Path.Combine(home, ".claude"), StringComparison.OrdinalIgnoreCase)) profile = Path.Combine(home, ".claude.json");
-            using var doc = ReadJson(profile);
+            using var doc = LocalAccounts.ClaudeRecord(folder);
             snapshot.Plan = PlanParser.ClaudeProfile(doc?.RootElement ?? default);
             if (snapshot.Plan.Length > 0) snapshot.PlanSource = ClaudeSources.Plan(ClaudePlanOrigin.LocalRecord, ClaudeSignIn.Code);
             var account = doc?.RootElement.Get("oauthAccount") ?? default;
@@ -643,15 +670,24 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     // their own. The organization Claude Code uses is read first, as when only one organization was read: from Claude Code's
     // own sign-in, then from the desktop app's. Once that organization is known, every other organization the desktop app holds a
     // sign-in for is read as well, so an account with a personal subscription and a Team seat shows the quotas of both.
-    private async Task ReadClaudeAsync(ProviderSnapshot snapshot, (string Account, string Organization) code, DateTimeOffset now, CancellationToken ct)
+    // from: only the sign-in of that client is read, and nothing else kept is given up (AppEntry.LoginFrom); empty reads them all. home:
+    // Claude Code's folder where it is not this PC's own.
+    private ClaudeDesktopState ReadClaudeDesktopState()
+    {
+        try { return desktop.ReadClaudeDesktop(_locations); }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException or FormatException or
+            ArgumentException or System.Security.Cryptography.CryptographicException or System.Runtime.InteropServices.COMException)
+        { return new(true, [], true); }
+    }
+    private async Task ReadClaudeAsync(ProviderSnapshot snapshot, (string Account, string Organization) code, DateTimeOffset now, CancellationToken ct, string from = "", string? home = null, ClaudeDesktopState? desktopState = null)
     {
         var pristine = snapshot.Copy();
         var attempted = new HashSet<string>(StringComparer.Ordinal);
         bool codeReadFailed = false;
         ClaudeCredential? codeCredential = null;
-        try
+        if (from != LocalLogin.App) try
         {
-            using var auth = ReadJson(Path.Combine(_locations.ClaudeHome, ".credentials.json"));
+            using var auth = ReadJson(Path.Combine(home ?? _locations.ClaudeHome, ".credentials.json"));
             var oauth = auth?.RootElement.Get("claudeAiOauth") ?? default;
             var token = oauth.Get("accessToken").Text();
             var plan = PlanParser.ClaudeTier(oauth.Get("rateLimitTier").Text(), oauth.Get("subscriptionType").Text());
@@ -661,15 +697,12 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { codeReadFailed = true; }
 
         // The desktop app's sign-ins are read only when needed: a user cancellation during Claude Code's request reads none.
-        ClaudeDesktopState? desktopState = null;
         ClaudeDesktopState Desktop()
         {
             if (desktopState is not null) return desktopState;
+            if (from.Length > 0 && from != LocalLogin.App) return desktopState = new(false, []);
             ct.ThrowIfCancellationRequested();
-            try { return desktopState = desktop.ReadClaudeDesktop(_locations); }
-            catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException or FormatException or
-                ArgumentException or System.Security.Cryptography.CryptographicException or System.Runtime.InteropServices.COMException)
-            { return desktopState = new(true, [], true); }
+            return desktopState = ReadClaudeDesktopState();
         }
         static bool Same(string a, string b) => a.Equals(b, StringComparison.OrdinalIgnoreCase);
         // Claude Code's sign-in, then the desktop app's for the same organization; when that organization is not known, or the
@@ -683,7 +716,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         }
         // The first part's readings are kept under Claude Code's organization, or else the one of the desktop app's first sign-in.
         var firstKey = codeCredential is not null || code.Organization.Length > 0 ? code.Organization : Desktop().Credentials.FirstOrDefault()?.Organization ?? "";
-        var units = new List<ClaudeUnit> { await ReadClaudeUnitAsync(snapshot, First(), firstKey, primary: true, attempted, now, ct) };
+        var units = new List<ClaudeUnit> { await ReadClaudeUnitAsync(snapshot, First(), firstKey, primary: from.Length == 0, attempted, now, ct) };
         // The others are read only once the first organization is known; otherwise one of them could be the first again.
         var first = units[0];
         if (first.Organization.Length > 0)
@@ -710,11 +743,12 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         if (first.Failure is { } failure) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
         if (first.Attempted) return;
         var desktopRead = Desktop();
-        ForgetClaude(null, signedOut: !desktopRead.ReadFailed && !codeReadFailed);
+        if (from.Length == 0) ForgetClaude(null, signedOut: !desktopRead.ReadFailed && !codeReadFailed);
         snapshot.StatusLabel = desktopRead.ReadFailed || codeReadFailed ? Loc.T("读取失败", "Read failed")
             : desktopRead.Detected ? Loc.T("等待登录", "Waiting for sign-in") : Loc.T("未连接", "Not connected");
         snapshot.Status = desktopRead.ReadFailed ? Loc.T("已发现 Claude 桌面版，暂时无法读取登录信息", "The Claude desktop app was found, but its sign-in cannot be read right now.")
             : codeReadFailed ? Loc.T("暂时无法读取 Claude Code 登录信息", "The Claude Code sign-in cannot be read right now.")
+            : from.Length > 0 ? Loc.T($"请先登录 {LocalLogin.Client(ProviderId.Claude, from)}，然后刷新配额", $"Sign in to {LocalLogin.Client(ProviderId.Claude, from)}, then refresh the quota.")
             : Loc.T("请先登录 Claude Code 或 Claude 桌面版，然后刷新配额", "Sign in to Claude Code or the Claude desktop app, then refresh the quota.");
     }
 
@@ -858,7 +892,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     {
         var now = _clock();
         var snapshot = new ProviderSnapshot(ProviderId.Claude) { Configurations = [ProviderCatalog.LocalQuota], UsageStart = usageStart?.Date ?? now.Wall().Date.AddDays(-29) };
-        ReadClaudeProfile(snapshot);
+        ReadClaudeProfile(snapshot, _locations.ClaudeHome);
         if (ClaudeUsageHistory.Latest(_locations) is not { } sample || sample.Time > now.AddMinutes(5))
         {
             snapshot.StatusLabel = Loc.T("无本地记录", "No local record");
@@ -1000,7 +1034,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         (snapshot.StatusLabel, snapshot.Status) = failure switch
         {
             null => (Loc.T("读取失败", "Read failed"), Loc.T($"暂时无法读取 Grok Bot 桌面版的登录信息，{shown}", $"The Grok Bot desktop app sign-in cannot be read right now; {shown}.")),
-            HttpRequestException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden } => (Loc.T("登录已失效", "Sign-in expired"),
+            HttpRequestException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden } => (ProviderSnapshot.Expired,
                 Loc.T($"Grok Bot 桌面版的登录已失效，请打开 Grok Bot 桌面版；{shown}", $"The Grok Bot desktop app sign-in has expired. Open the Grok Bot desktop app; {shown}.")),
             HttpRequestException { StatusCode: HttpStatusCode.TooManyRequests } => (Loc.T("稍后重试", "Retrying later"), Loc.T($"请求频繁，{shown}，稍后自动重试", $"Too many requests; {shown}. Retrying automatically later.")),
             OperationCanceledException => (Loc.T("稍后重试", "Retrying later"), Loc.T($"读取超时，{shown}，稍后自动重试", $"Reading timed out; {shown}. Retrying automatically later.")),
@@ -1042,6 +1076,12 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         snapshot.UsageNote = Loc.T("Grok Build Token 明细来自账户用量接口，包含其他设备上的用量。", "Grok Build token details come from the account usage API and include usage on other devices.");
         if (string.IsNullOrWhiteSpace(token))
         { snapshot.StatusLabel = Loc.T("未连接", "Not connected"); snapshot.Status = Loc.T("请打开 Grok Build 桌面版并确认已登录", "Open Grok Build desktop and make sure you are signed in."); return; }
+        await ReadCursorAsync(snapshot, token, start, now, ct);
+    }
+
+    // The quota of the account a token is for; start: its token records since then too.
+    private async Task ReadCursorAsync(ProviderSnapshot snapshot, string token, DateTimeOffset? start, DateTimeOffset now, CancellationToken ct)
+    {
         // The Grok Bot weekly allowance tells a plan merged with Grok from an older Cursor plan. On a merged plan it is the
         // same allowance as the Cursor quota; on an older plan it is a separate figure, added below as one more row. A
         // failure here must not drop the Cursor quota.
@@ -1088,6 +1128,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         if (!unified && grokBot is not null) snapshot.Quotas.Add(grokBot);
         if (unified) snapshot.UsageNote = Loc.T("Grok Build Token 明细来自账户账单记录，包含 Grok Bot 与其他设备上的用量。", "Grok Build token details come from the account billing records and include Grok Bot usage and usage on other devices.");
         Connected(snapshot, unified ? Loc.T("Grok Build 账户 · 每周额度", "Grok Build account · weekly allowance") : Loc.T("Grok Build 当前账期", "Grok Build current billing period"), now);
+        if (start is not { } since) return;
         // The week's included usage in whole cents, which prices a merged plan's records (CursorPrices).
         (DateTimeOffset Start, long Cents)? spend = null;
         if (unified)
@@ -1100,7 +1141,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                 if (weekly.Get("usedCents").Number() is { } cents && cents >= 0 && weekly.Get("periodStart").Date() is { } begin) spend = (begin, (long)Math.Round(cents));
             }
             catch (Exception ex) when (ex is HttpRequestException or JsonException or InvalidDataException or TaskCanceledException && !ct.IsCancellationRequested) { }
-        await ReadCursorEvents(snapshot, token, unified, spend, now, start, ct);
+        await ReadCursorEvents(snapshot, token, unified, spend, now, since, ct);
     }
 
     // The account's records can run to thousands a day, more than one refresh can read, so they are read newest first and
@@ -1686,7 +1727,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         }
         (string Label, string Status)? codingFailure = failure is null || session is null ? null : session.FailureStatus switch
         {
-            401 => (Loc.T("登录已失效", "Sign-in expired"), Loc.T("ZCode 的 Coding Plan 凭据已失效，请在 ZCode 中重新登录", "The Coding Plan credentials of ZCode have expired. Sign in again in ZCode.")),
+            401 => (ProviderSnapshot.Expired, Loc.T("ZCode 的 Coding Plan 凭据已失效，请在 ZCode 中重新登录", "The Coding Plan credentials of ZCode have expired. Sign in again in ZCode.")),
             403 => (Loc.T("访问受限", "Access denied"), Loc.T("账户接口拒绝访问", "The account API refused access.")),
             429 => (Loc.T("请求频繁", "Too many requests"), Loc.T("请求频繁，稍后自动重试", "Too many requests. Retrying automatically later.")),
             _ => deadline.IsCancellationRequested ? (Loc.T("读取超时", "Timed out"), Loc.T("读取超时，稍后重试", "Reading timed out. Retrying later."))
@@ -1704,7 +1745,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             (snapshot.StatusLabel, snapshot.Status) = codingFailure ?? (startRequested && startRoot is null ? _zcodeStart.Error switch
             {
                 HttpRequestException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden }
-                    => (Loc.T("登录已失效", "Sign-in expired"), Loc.T("ZCode 的登录已失效，请在 ZCode 中重新登录", "The ZCode sign-in has expired. Sign in again in ZCode.")),
+                    => (ProviderSnapshot.Expired, Loc.T("ZCode 的登录已失效，请在 ZCode 中重新登录", "The ZCode sign-in has expired. Sign in again in ZCode.")),
                 null or OperationCanceledException
                     => (Loc.T("读取超时", "Timed out"), Loc.T("ZCode 服务响应较慢，稍后自动重试", "The ZCode service is responding slowly. Retrying automatically later.")),
                 _ => (Loc.T("暂不可用", "Unavailable"), Loc.T("ZCode 服务暂时不可用，稍后自动重试", "The ZCode service is temporarily unavailable. Retrying automatically later."))
@@ -1772,7 +1813,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         // As in DeepSeek Harness, HTTP 401 or code 40003 means the stored sign-in is no longer accepted.
         void Expired()
         {
-            snapshot.StatusLabel = Loc.T("登录已失效", "Sign-in expired");
+            snapshot.StatusLabel = ProviderSnapshot.Expired;
             snapshot.Status = Loc.T("DeepSeek Harness 的登录已失效，请在 DeepSeek Harness 中重新登录", "The DeepSeek Harness sign-in has expired. Sign in again in DeepSeek Harness.");
         }
         if (response.StatusCode == HttpStatusCode.Unauthorized) { Expired(); return; }
@@ -1805,7 +1846,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         try { reading = await CommandCodeUsage.ReadAsync(Get); }
         catch (CommandCodeUsage.RejectedException)
         {
-            snapshot.StatusLabel = Loc.T("登录已失效", "Sign-in expired");
+            snapshot.StatusLabel = ProviderSnapshot.Expired;
             snapshot.Status = Loc.T("Command Code 拒绝了本机保存的登录，请在 Command Code 中重新登录", "Command Code refused the sign-in saved on this PC. Sign in to Command Code again.");
             return;
         }
@@ -1827,7 +1868,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             " · Desktop membership requests are estimated at public prices; other costs are as MiMo recorded them");
         void SignedOut()
         {
-            snapshot.StatusLabel = Loc.T("登录已失效", "Sign-in expired");
+            snapshot.StatusLabel = ProviderSnapshot.Expired;
             snapshot.Status = Loc.T("小米账号的登录已失效，请在设置中重新登录", "The Xiaomi account sign-in has expired. Sign in again in Settings.");
             ShowLastReading(snapshot, now, retrying: false);
         }
@@ -1902,7 +1943,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         try { reading = await QianwenUsage.ReadAsync(_http, edition, session, now, ct); }
         catch (QianwenUsage.RejectedException)
         {
-            snapshot.StatusLabel = Loc.T("登录已失效", "Sign-in expired");
+            snapshot.StatusLabel = ProviderSnapshot.Expired;
             snapshot.Status = Loc.T($"{name} 登录已失效，请在设置中重新登录", $"The {name} sign-in has expired. Sign in again in settings.");
             ShowLastReading(snapshot, now, retrying: false);
             return;
@@ -1948,7 +1989,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         var name = ProviderCatalog.Name(edition.Id);
         void Expired()
         {
-            snapshot.StatusLabel = Loc.T("登录已失效", "Sign-in expired");
+            snapshot.StatusLabel = ProviderSnapshot.Expired;
             snapshot.Status = Loc.T(Loc.Joined($"{name} 的登录已过期，打开 {name} 后会自动续期；如仍失效，请在 {name} 中重新登录"),
                 $"The {name} sign-in has expired. Opening {name} renews it; if it stays expired, sign in again in {name}.");
             ShowLastReading(snapshot, now, retrying: false);
@@ -1968,13 +2009,21 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             return;
         }
         if (signIn.Expired(now)) { Expired(); return; }
+        try { await ReadQwenWorkAsync(snapshot, edition, signIn, now, ct); }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized) { Expired(); return; }
+        // The sign-in names no account; the reading is kept for whichever account the desktop app is signed in to.
+        KeepReading(snapshot, null, now);
+    }
+
+    // The credits of the account a sign-in is for.
+    private async Task ReadQwenWorkAsync(ProviderSnapshot snapshot, QwenWorkUsage.Edition edition, QwenWorkUsage.SignIn signIn, DateTimeOffset now, CancellationToken ct)
+    {
         async Task<JsonDocument> Get(string path)
         {
             using var request = Bearer(HttpMethod.Get, signIn.Api + path, signIn.Token);
             return await SendAsync(_http, request, ct);
         }
         QwenWorkUsage.Reading reading;
-        try
         {
             using var context = await Get(QwenWorkUsage.ContextPath);
             if (QwenWorkUsage.IsTeam(context.RootElement))
@@ -1995,14 +2044,11 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                 using (wallets) reading = QwenWorkUsage.ParsePersonal(context.RootElement, kinds);
             }
         }
-        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized) { Expired(); return; }
         snapshot.Metrics = reading.Metrics;
         snapshot.Plan = reading.Plan;
         snapshot.Scope = "account";
-        snapshot.PlanSource = name + Loc.T(" 账户", " account");
+        snapshot.PlanSource = ProviderCatalog.Name(edition.Id) + Loc.T(" 账户", " account");
         Connected(snapshot, snapshot.PlanSource, now);
-        // The sign-in names no account; the reading is kept for whichever account the desktop app is signed in to.
-        KeepReading(snapshot, null, now);
     }
 
     private void UseQuotaProfile(ProviderId id, string folder)
@@ -2019,7 +2065,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         var name = ProviderCatalog.Name(edition.Id);
         void Expired()
         {
-            snapshot.StatusLabel = Loc.T("登录已失效", "Sign-in expired");
+            snapshot.StatusLabel = ProviderSnapshot.Expired;
             snapshot.Status = Loc.T($"{name} 的登录已过期，打开 {name} 后会自动续期；如仍失效，请在 {name} 中重新登录",
                 $"The {name} sign-in has expired. Opening {name} renews it; if it stays expired, sign in again in {name}.");
             ShowLastReading(snapshot, now, retrying: false);
@@ -2081,7 +2127,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         try { reading = await DoubaoQuotaUsage.ReadAsync(_http, edition, session, ct); }
         catch (DoubaoQuotaUsage.RejectedException)
         {
-            snapshot.StatusLabel = Loc.T("登录已失效", "Sign-in expired");
+            snapshot.StatusLabel = ProviderSnapshot.Expired;
             snapshot.Status = Loc.T($"{name} 登录已失效，请在设置中重新登录", $"The {name} sign-in has expired. Sign in again in settings.");
             ShowLastReading(snapshot, now, retrying: false);
             return;
@@ -2149,7 +2195,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         {
             // A lookup made with this sign-in is of no use to the next one.
             _museLookups.TryRemove(login, out _);
-            snapshot.StatusLabel = Loc.T("登录已失效", "Sign-in expired");
+            snapshot.StatusLabel = ProviderSnapshot.Expired;
             snapshot.Status = Loc.T("Muse 登录已失效，请在设置中重新登录", "The Muse sign-in has expired. Sign in again in settings.");
             ShowLastReading(snapshot, now, retrying: false);
             return;
@@ -2306,7 +2352,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         }
         if (credential.Expired(now))
         {
-            snapshot.StatusLabel = Loc.T("登录已过期", "Sign-in expired");
+            snapshot.StatusLabel = ProviderSnapshot.Expired;
             snapshot.Status = Loc.T("OpenCode 的登录已过期，在 OpenCode 中使用一次即可续期", "The OpenCode sign-in has expired. Using OpenCode once renews it.");
             return;
         }
@@ -2341,7 +2387,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         if (credential is null) { snapshot.StatusLabel = Loc.T("未连接", "Not connected"); snapshot.Status = Loc.T("请先登录 CodeAgent", "Sign in to CodeAgent first"); return; }
         void Expired()
         {
-            snapshot.StatusLabel = Loc.T("登录已过期", "Sign-in expired");
+            snapshot.StatusLabel = ProviderSnapshot.Expired;
             snapshot.Status = Loc.T("CodeAgent 登录已过期且未能自动续期，请在 CodeAgent 中重新登录", "The CodeAgent sign-in has expired and could not be renewed. Sign in to CodeAgent again.");
         }
         async Task<CodeAgentCredential?> Renew()
@@ -2408,7 +2454,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     public TimeSpan QoderTimeout { get; init; } = TimeSpan.FromSeconds(40);
     public TimeSpan QoderWait { get; init; } = TimeSpan.FromSeconds(3);
     public TimeSpan QoderGap { get; init; } = TimeSpan.FromSeconds(30);
-    // Raised on a pool thread when a read in the background ended after its round did; true when it brought the first reading.
+    // Raised on a pool thread when a read in the background ended after its round did; true when it brought the first reading or was asked for by hand.
     public event Action<bool>? BackgroundReadFinished;
     // Stand-ins for starting the CLI's daemon (command, arguments) and asking the IDE (port); tests set them.
     internal Func<string, IReadOnlyList<string>, CancellationToken, Task<QoderUsage.Reading>>? QoderDaemon { get; init; }
@@ -2456,7 +2502,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                 return;
             }
             snapshot.StatusLabel = !kept.Found ? Loc.T("未连接", "Not connected")
-                : kept.Expired.Count > 0 && !kept.OtherFailure && !kept.Unsupported ? Loc.T("登录已过期", "Sign-in expired")
+                : kept.Expired.Count > 0 && !kept.OtherFailure && !kept.Unsupported ? ProviderSnapshot.Expired
                 : kept.Unsupported && !kept.OtherFailure ? Loc.T("暂不支持", "Not supported") : Loc.T("暂不可用", "Unavailable");
             snapshot.Status = QoderReason(edition, kept) ?? "";
         }
@@ -2486,21 +2532,6 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         var route = QoderUsage.Route.Cli;
         Task<QoderUsage.Reading> Daemon(string command, IReadOnlyList<string> arguments) =>
             QoderDaemon?.Invoke(command, arguments, lifetime) ?? QoderUsage.ReadDaemonAsync(command, arguments, QoderTimeout, lifetime);
-        async Task<QoderUsage.Reading> Api(QoderUsage.DesktopSignIn signIn)
-        {
-            async Task<JsonDocument> Get(string path)
-            {
-                using var request = Bearer(HttpMethod.Get, signIn.Api + path, signIn.Token);
-                return await SendAsync(_http, request, lifetime);
-            }
-            using var usage = await Get(QoderUsage.UsagePath);
-            // The plan only names the column; without it the credits still show.
-            var plan = "";
-            try { using var answer = await Get(QoderUsage.PlanPath); plan = QoderUsage.PlanName(answer.RootElement); }
-            catch (Exception ex) when (ex is HttpRequestException { StatusCode: not HttpStatusCode.Unauthorized } or JsonException
-                or OperationCanceledException && !lifetime.IsCancellationRequested) { }
-            return QoderUsage.ParsePresentation(usage.RootElement, plan) ?? throw new NotSupportedException();
-        }
         // remember: a failure keeps the source from being asked again for QoderRetry.
         async Task<bool> Try(QoderUsage.Route at, Func<Task<QoderUsage.Reading>> read, bool remember = true)
         {
@@ -2532,7 +2563,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             {
                 found = true;
                 if (signIn.Expired(now)) expired.Add(QoderUsage.RouteName(edition, QoderUsage.Route.Desktop));
-                else read = await Try(QoderUsage.Route.Desktop, () => Api(signIn), remember: false);
+                else read = await Try(QoderUsage.Route.Desktop, () => ReadQoderApiAsync(signIn, lifetime), remember: false);
             }
             var cli = QoderUsage.CliPath(home, edition);
             if (!read && File.Exists(cli) && File.Exists(QoderUsage.CliSignIn(home)))
@@ -2563,6 +2594,23 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             notify = kept.Unshown;
         }
         if (notify) BackgroundReadFinished?.Invoke(first && result is not null);
+    }
+
+    // The credits of the account a sign-in is for; NotSupportedException for an enterprise account.
+    private async Task<QoderUsage.Reading> ReadQoderApiAsync(QoderUsage.DesktopSignIn signIn, CancellationToken ct)
+    {
+        async Task<JsonDocument> Get(string path)
+        {
+            using var request = Bearer(HttpMethod.Get, signIn.Api + path, signIn.Token);
+            return await SendAsync(_http, request, ct);
+        }
+        using var usage = await Get(QoderUsage.UsagePath);
+        // The plan only names the column; without it the credits still show.
+        var plan = "";
+        try { using var answer = await Get(QoderUsage.PlanPath); plan = QoderUsage.PlanName(answer.RootElement); }
+        catch (Exception ex) when (ex is HttpRequestException { StatusCode: not HttpStatusCode.Unauthorized } or JsonException
+            or OperationCanceledException && !ct.IsCancellationRequested) { }
+        return QoderUsage.ParsePresentation(usage.RootElement, plan) ?? throw new NotSupportedException();
     }
 
     // Shows the edition's last reading; reason, when given, says why it was not read again just now.

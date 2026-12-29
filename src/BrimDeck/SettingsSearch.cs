@@ -153,10 +153,12 @@ public sealed partial class SettingsWindow
                 {
                     if (page.MakeSub is not { } make || page.MadeSubs is not { } list) continue;
                     var known = _rows.Values.Where(row => row.Page == page.Id && row.Sub is not null).Select(row => row.Sub!).ToHashSet(StringComparer.Ordinal);
+                    var earlier = new HashSet<string>(StringComparer.Ordinal);
                     foreach (var (id, _) in list().ToList())
                     {
+                        earlier.Add(id);
                         if (known.Contains(id) || _sub?.Id == id && _at.Page == page.Id || !described.Add((page.Id, id))) continue;
-                        if (make(id) is { } sub) Index(page, sub);
+                        if (make(id) is { } sub) Index(page, sub, earlier);
                         if (Spent()) { Dispatcher.BeginInvoke(DispatcherPriority.Background, Some); return; }
                     }
                 }

@@ -38,7 +38,7 @@ public sealed class SaveQueue(IProviderSecrets secrets, Func<DeckSettings> setti
         var next = settings().Copy(); var held = written.Where(key => wanted(next, key.Key)).ToList();
         foreach (var (id, key) in held)
         {
-            if (next.Entry(id) is { } row) row.SecretRevision = key.Length == 0 ? Guid.Empty : Guid.NewGuid();
+            if (next.Entry(id) is { } row) { row.SecretRevision = key.Length == 0 ? Guid.Empty : Guid.NewGuid(); row.AccountUser = AppEntry.KeyEnd(row.QuotaSource, key); }
             else if (next.MailAccounts.Find(account => account.Id == id) is { } account) account.Secret = Guid.NewGuid();
         }
         if (held.Count > 0) use(next);

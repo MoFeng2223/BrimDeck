@@ -170,7 +170,7 @@ public sealed partial class UsageService
         catch (Exception ex) when (ex is RejectedException or HttpRequestException or InvalidDataException or JsonException or OperationCanceledException)
         {
             bool denied = ex is RejectedException or HttpRequestException { StatusCode: HttpStatusCode.Forbidden };
-            column.StatusLabel = denied ? Loc.T("登录已失效", "Sign-in expired") : Loc.T("读取失败", "Read failed");
+            column.StatusLabel = denied ? ProviderSnapshot.Expired : Loc.T("读取失败", "Read failed");
             column.Status = denied || ex is HttpRequestException { StatusCode: HttpStatusCode.BadRequest } && account.Enterprise
                 ? Loc.T("请在设置中重新登录", "Sign in again in Settings.")
                 : Loc.T("暂时无法读取积分，稍后重试", "Credits unavailable. Retrying later.");

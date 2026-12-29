@@ -55,6 +55,7 @@ public partial class MainWindow
     {
         Lead._syncAsked = true;
         foreach (var deck in _app.Decks) deck.RenderSyncButton();
+        _app.Usage.ReadAccountsNow();
         _ = RefreshAsync(queueIfBusy: false);
     }
 

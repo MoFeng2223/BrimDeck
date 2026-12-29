@@ -83,7 +83,7 @@ internal sealed partial class Renderer
                 }
                 var pages = (Dictionary<Guid, int>)Program.Field(_deck, "_quotaPages")!;
                 pages.Clear();
-                foreach (var (index, flip) in c.Pages ?? []) pages[_settings.Apps[index].InstanceId] = flip;
+                foreach (var (index, flip) in c.Pages ?? []) pages[_settings.UsageColumns[index].Id] = flip;
                 Refresh();
                 SelectPage(DeckPage.Usage);
                 _deck.SetSnapshots(data);

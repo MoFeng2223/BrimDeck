@@ -118,7 +118,7 @@ static class CopilotUsageTests
             }))
         };
         var separate = await accounts.RefreshAsync(independent);
-        var columns = DashboardUsage.Columns(independent, separate);
+        var columns = Shown.Accounts(independent, separate);
         check("Copilot two account selectors produce separate quotas with one shared local usage history",
             columns.Count == 2 && columns[0].Quota.Metrics.Single().Used == 17 && columns[1].Quota.Metrics.Single().Used == 63
             && ReferenceEquals(columns[0].Usage, columns[1].Usage) && DashboardUsage.Statistics(independent, separate).Count == 1);

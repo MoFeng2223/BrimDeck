@@ -42,7 +42,7 @@ public sealed class DoubaoQuotaAccount(string folder)
     public void SignOut(ProviderId id, Guid login)
     {
         var path = FilePath(id, login);
-        lock (_gate) { try { File.Delete(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
+        lock (_gate) ProtectedFile.Delete(path);
         Changed?.Invoke(id);
     }
 

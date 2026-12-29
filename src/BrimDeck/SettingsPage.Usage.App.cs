@@ -9,8 +9,8 @@ using BrimDeck.Core;
 
 namespace BrimDeck;
 
-// The page of one application of the AI usage: its sources and name, its connection (SettingsProviders.cs, SettingsBrowserSignIn.cs,
-// SettingsQoder.cs), what its rings and the panel show, its colors and its off-peak time.
+// The settings of one account of the AI usage that its column's page and its own have in common (SettingsAccounts.Pages.cs): what its
+// rings and the panel show, its colors, its targets and its off-peak time.
 public sealed partial class SettingsWindow
 {
     // The defaults of an application's own settings.
@@ -23,75 +23,6 @@ public sealed partial class SettingsWindow
         Set = (s, value) => { if (s.Entry(id) is { } app) set(app, (T)value!); }, Default = _ => get(s_newApp)
     };
     private static Func<DeckSettings, bool> WithApp(Guid id, Func<AppEntry, bool> met) => s => s.Entry(id) is { } app && met(app);
-
-    private SubSpec AppPage(AppEntry app)
-    {
-        var id = app.InstanceId; var (connection, sourceChanged, commit) = ConnectionRows(app);
-        return new()
-        {
-            Id = id.ToString("N"), Title = app.Name, TitleNow = () => S.Entry(id)?.Name ?? app.Name, Section = "apps", SourceChanged = sourceChanged, Commit = commit,
-            Sections =
-            [
-                new() { Id = "source", Rows = SourceRows(app) },
-                new() { Id = "connect", Title = Loc.T("连接", "Connection"), Rows = connection, Shown = s => connection.Any(row => row.Shown?.Invoke(s) != false) },
-                new() { Id = "display", Title = Loc.T("显示方式", "Display"), Rows = DisplayRows(id) },
-                new() { Id = "offpeak", Title = Loc.T("低峰时间", "Off-peak time"), Rows = OffPeakRows(id) },
-                new()
-                {
-                    Id = "remove", Top = () =>
-                    {
-                        var remove = OutlineButton(Loc.T("移除这个应用", "Remove this app"), () => RemoveUsageApp(id)); remove.HorizontalAlignment = HorizontalAlignment.Left;
-                        AutomationProperties.SetAutomationId(remove, "remove-" + id.ToString("N")); return remove;
-                    }
-                }
-            ]
-        };
-    }
-
-    // ---- Its sources and name ----
-    private List<RowSpec> SourceRows(AppEntry app)
-    {
-        var id = app.InstanceId;
-        // The selector keeps the choice, so the row says for the search what is chosen, as the selector words it.
-        RowSpec Source(string name, string title, bool quota) => new RowSpec(AppRowId(id, name), title) { Control = _ => { var (button, update) = SourceSelector(app, quota); return new(button, update); } }
-            .FoundBy(() => S.Entry(id) is { } now ? [quota ? AppPresets.Name(now.QuotaSource) : ProviderCatalog.UsageName(now.UsageSource)] : []);
-        // Which applications there are, what they read and whether they show is the user's own list: it has no default to go back to.
-        var shown = SwitchRow(AppRowId(id, "on"), Loc.T("在面板中显示", "Show in the panel"), s => s.Shows(id), (s, v) => s.Show(id, v)).Default(s => s.Shows(id))
-            .Need(s => s.Shows(id) || !s.ColumnsFull, null, TooManyApps);
-        return
-        [
-            shown,
-            Source("src", Loc.T("额度来源", "Quota source"), true).Words("配额来源")
-                .Help(Loc.T("额度、余额和重置时间从哪里读取。更换来源后，原来填写的密钥和登录会一并清除。", "Where the quota, the balance and the reset time come from. Changing it also clears the key and the sign-in of the source before.")),
-            Source("use", Loc.T("用量来源", "Usage source"), false).Words("统计应用", "usage app")
-                .Help(Loc.T("Token 用量、费用和模型明细统计哪个应用。更换额度来源时，这一项不会随之改变。", "The app whose token usage, cost and model details are shown. It does not change with the quota source.")),
-            ButtonRow(AppRowId(id, "mismatch"), Loc.T("两个来源不同", "The two sources differ"), new RowButton(Loc.T("改为相同", "Make them the same"), () => Change(s => { if (s.Entry(id) is { } now) now.UsageSource = now.QuotaSource; })))
-                .ShowIf(WithApp(id, a => ProviderCatalog.IsUsageSource(a.QuotaSource) && a.QuotaSource != a.UsageSource))
-                .Note(Loc.T("额度和用量来自两个应用，请确认这是你想要的。", "The quota and the usage come from two apps. Check that this is what you want.")),
-            TextRow(AppRowId(id, "name"), Loc.T("显示名称", "Display name"), OfApp(id, a => a.DisplayName, (a, v) => a.DisplayName = v), Loc.T("与额度来源相同", "Same as the quota source"), 64)
-                .DefaultText(Loc.T("与额度来源相同", "Same as the quota source"))
-        ];
-    }
-    private static LinkedText TooManyApps => Loc.T($"最多同时显示 {AppPresets.MaximumShownApps} 个[应用|usageApps]，请先关闭一个", $"Up to {AppPresets.MaximumShownApps} [apps|usageApps] can be shown. Switch one off first.");
-
-    private void RemoveUsageApp(Guid id)
-    {
-        if (S.Entry(id) is not { } app) return;
-        // Removing drops the app's colors and sources with it, so it asks first.
-        if (!Confirm(Loc.T("移除应用", "Remove app"), Loc.T($"将从面板移除“{app.Name}”，连同它的颜色和来源设置。", $"This removes {app.Name} from the panel, with its colors and sources."), Loc.T("移除", "Remove"))) return;
-        CancelSignIn(id);
-        if (S.Entry(id) is null) return;
-        Go(new(SettingsPage.Usage, "apps"));
-        var was = S; Change(s => s.RemoveAccount(id)); var after = S.Copy();
-        // Every profile shows it again where it did. Its key stays while this can be taken back (App.DropLater). A sign-in is ended for good.
-        Toast(Loc.T("已移除", "Removed"), ProviderCatalog.HasLogin(app.QuotaSource) ? null : () =>
-        {
-            if (S.Entry(id) is not null) return;
-            var back = SettingsUndo.BringBack(S, was, after, id, _app.HoldingRule?.ClickThrough == true);
-            if (!S.DroppedKeys.Contains(id) && back.Entry(id) is { } kept) kept.SecretRevision = Guid.Empty;
-            Write(back, DeckRefresh.All);
-        });
-    }
 
     // ---- What its rings and the panel show ----
     private static string MetricName(UsageMetric metric) => metric.Kind == MetricKind.Text ? metric.Label : UI.QuotaLabel(new Quota(metric.Label, 0, null, metric.Window));

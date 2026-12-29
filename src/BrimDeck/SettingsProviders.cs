@@ -25,7 +25,7 @@ public sealed partial class SettingsWindow
         _unsavedKey = null;
     }
 
-    private (List<RowSpec> Rows, Action SourceChanged, Func<Task> Commit) ConnectionRows(AppEntry app)
+    private (List<RowSpec> Rows, Func<Task> Commit) ConnectionRows(AppEntry app)
     {
         var id = app.InstanceId;
         // What was typed counts as saved before a test; a change of it takes the result of the test before away.
@@ -39,26 +39,26 @@ public sealed partial class SettingsWindow
         bool Custom() => S.Entry(id)?.QuotaSource == ProviderId.Custom;
 
         var online = SwitchRow(AppRowId(id, "net"), Loc.T("联网获取额度", "Fetch the quota online"), OfApp(id, a => a.QuotaOnline, (a, on) => a.QuotaOnline = on, a => ProviderCatalog.HasOnlineSwitch(a.QuotaSource)))
-            .ShowIf(WithApp(id, a => ProviderCatalog.HasOnlineSwitch(a.QuotaSource)))
+            .ShowIf(WithApp(id, a => ProviderCatalog.HasOnlineSwitch(a.QuotaSource) && a.LoginFrom.Length == 0))
             .Help(() => S.Entry(id)?.QuotaSource == ProviderId.GrokBot
                 ? Loc.T("开启：使用 Grok Bot 桌面版的登录，联网获取每周额度。\n关闭：不联网，只显示 Grok Bot 桌面版在本机缓存的最新每周额度。",
                     "On: fetches the weekly allowance online with the Grok Bot desktop app sign-in.\nOff: no network access; shows the latest weekly allowance the Grok Bot desktop app cached on this PC.")
                 : Loc.T("开启：使用 Claude Code 或桌面版的登录，联网获取额度。\n关闭：不联网，只显示 Claude 桌面版在本机记录的最新额度。",
                     "On: fetches the quota online with the Claude Code or desktop app sign-in.\nOff: no network access; shows the latest quota the Claude desktop app recorded on this PC."));
         var cli = SwitchRow(AppRowId(id, "cli"), Loc.T("应用未打开时，通过命令行读取", "Read by command line while the app is closed"), OfApp(id, a => a.AntigravityCli, (a, on) => a.AntigravityCli = on, a => a.QuotaSource == ProviderId.Antigravity))
-            .ShowIf(WithApp(id, a => a.QuotaSource == ProviderId.Antigravity))
+            .ShowIf(WithApp(id, a => a.QuotaSource == ProviderId.Antigravity && !a.OwnLogin))
             .Help(Loc.T("开启：Antigravity 应用和 IDE 都未运行时，每次同步运行 agy -p /usage 读取额度。\n关闭：只从应用或 IDE 读取。",
                 "On: while neither the Antigravity app nor the IDE runs, runs agy -p /usage on each sync to read the quota.\nOff: reads only from the app or IDE."));
 
-        string siteFault = ""; string typedSite = ""; Action dropSite = () => { };
+        string siteFault = ""; string typedSite = "";
         bool Insecure(string site) => Uri.TryCreate(site.Trim(), UriKind.Absolute, out var typed) && ProviderCatalog.NeedsHttps(typed, S.Entry(id)?.AllowHttp == true);
         var site = new RowSpec(AppRowId(id, "site"), Loc.T("站点地址", "Site address"))
         {
             Value = OfApp(id, a => a.Site, (a, address) => a.Site = address, Site),
             Control = row =>
             {
-                var (field, box, show, drop) = TextField(row.Title, () => Custom() ? Loc.T("可选", "Optional") : "https://", () => ValueOf(row) as string ?? "", Save, 2000);
-                AutomationProperties.SetAutomationId(box, "site-" + id.ToString("N")); dropSite = drop;
+                var (field, box, show, _) = TextField(row.Title, () => Custom() ? Loc.T("可选", "Optional") : "https://", () => ValueOf(row) as string ?? "", Save, 2000);
+                AutomationProperties.SetAutomationId(box, "site-" + id.ToString("N"));
                 bool Save(string text)
                 {
                     if (S.Entry(id) is not { } now) return false;
@@ -110,8 +110,6 @@ public sealed partial class SettingsWindow
         // The source a key being typed is for, from its first character until it is saved: an import can give the application another
         // while the page is open, and the key goes to none but its own.
         ProviderId? typedFor = null;
-        // With another source, the fields hold nothing of the one before: no key, shown or typed, no address refused, no fault and no test.
-        void SourceChanged() { saving = Task.FromResult(true); keyFault = pairFault = siteFault = ""; typedFor = null; only?.Reset(); ClearPair(); dropSite(); forget(); }
         void Typed() { typedFor ??= S.Entry(id)?.QuotaSource; Edited(); }
         key = new RowSpec(AppRowId(id, "key"), Loc.T("API 密钥", "API key"))
         {
@@ -241,7 +239,7 @@ public sealed partial class SettingsWindow
             .Body(() => result).ShowIf(WithApp(id, a => !ProviderCatalog.IsBuiltIn(a.QuotaSource)));
 
         async Task Commit() { saveScript(); saveSite(); await saveKey(); await savePair(); }
-        return ([online, cli, SignInRow(app), site, http, accessId, accessKey, key, script, test, .. TargetRows(id), QoderRow(id)], SourceChanged, Commit);
+        return ([online, cli, SignInRow(app), site, http, accessId, accessKey, key, script, test, .. TargetRows(id), QoderRow(id)], Commit);
     }
 
     // Which key a source takes, where its name alone does not say.

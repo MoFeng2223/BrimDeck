@@ -37,12 +37,12 @@ internal static class DashboardUsageTests
         var now = DateTimeOffset.Now;
         var quota = new ProviderSnapshot(ProviderId.Claude) { Plan = "Quota plan", LiveQuota = true, Quotas = [new("每周", 71, now.AddDays(1))], UsageAvailable = true, Entries = [new("wrong", now, "wrong", 9999, 0, 0, 0, 0)] };
         var usage = new ProviderSnapshot(ProviderId.Codex) { UsageAvailable = true, Entries = [new("stats", now, "test-model", 80, 5, 0, 0, 15, .25m)] };
-        var columns = DashboardUsage.Columns(settings, [quota, usage]);
-        var missingQuota = DashboardUsage.Columns(settings, [usage])[0];
-        var missingUsage = DashboardUsage.Columns(settings, [quota])[0];
+        var columns = Shown.Accounts(settings, [quota, usage]);
+        var missingQuota = Shown.Accounts(settings, [usage])[0];
+        var missingUsage = Shown.Accounts(settings, [quota])[0];
         var total = ModelUsage.Filter(DashboardUsage.Statistics(settings, [quota, usage]), settings.StatisticsProviders.ToHashSet(), UsageDateRange.Recent(1, DateTime.Today));
         settings.UsagePage = false; bool ringsKeep = settings.RequiredProviders.Count > 0;
-        settings.NotchSummary = false; bool noneWanted = settings.RequiredProviders.Count == 0 && DashboardUsage.Columns(settings, [quota, usage]).Count == 0;
+        settings.NotchSummary = false; bool noneWanted = settings.RequiredProviders.Count == 0 && Shown.Accounts(settings, [quota, usage]).Count == 0;
         settings.UsagePage = true; settings.NotchSummary = true;
         var copied = settings.Copy(); copied.Apps.RemoveAt(0); copied.Apps.Add(copied.Apps[0].Copy()); copied.Normalize();
         check("Mixed/duplicate columns isolate quota vs statistics, deduplicate totals, repair copied IDs, and honor visibility switches",
@@ -70,16 +70,15 @@ internal static class DashboardUsageTests
             && DashboardUsage.Quota(new AppEntry { QuotaSource = ProviderId.OpenRouter, BalanceTarget = 100 }, [limited]).Metrics[0] is { Total: 10, TotalIsTarget: false }
             && normalized.SequenceEqual([null, null, null, 12.35m, null]));
 
-        // Max 7 enabled apps cap.
+        // Max 7 shown columns.
         var oversized = new DeckSettings { Apps = Enumerable.Range(1, 9).Select(i => new AppEntry { QuotaSource = ProviderId.Claude, UsageSource = ProviderId.Claude, DisplayName = "应用 " + i }).ToList() };
-        oversized.Show(oversized.Apps[0].InstanceId, false); oversized.Normalize();
-        bool capped = oversized.Apps.Count == 9 && oversized.EnabledApps.Count == 7 && !oversized.Shows(oversized.Apps[8].InstanceId) && oversized.ColumnsFull;
-        oversized.Show(oversized.Apps[3].InstanceId, false); oversized.Normalize();
-        oversized.SetEnabled(ProviderId.Cursor, true); oversized.Normalize();
-        oversized.SetEnabled(ProviderId.Antigravity, true);
-        check("Any number of apps can be configured while at most seven are enabled simultaneously",
-            capped && oversized.Apps[^2].QuotaSource == ProviderId.Cursor && oversized.Shows(oversized.Apps[^2].InstanceId)
-            && oversized.Apps[^1].QuotaSource == ProviderId.Antigravity && !oversized.Shows(oversized.Apps[^1].InstanceId) && oversized.EnabledApps.Count == 7);
+        oversized.UsageColumns[0].Enabled = false; oversized.Normalize();
+        bool capped = oversized.Apps.Count == 9 && oversized.EnabledApps.Count == 7 && !oversized.UsageColumns[8].Enabled && oversized.ColumnsFull;
+        oversized.UsageColumns[3].Enabled = false; oversized.Normalize();
+        oversized.SetEnabled(ProviderId.Cursor, true); oversized.SetEnabled(ProviderId.Antigravity, true); oversized.Normalize();
+        check("Any number of columns can be configured while at most seven are shown",
+            capped && oversized.Apps[^2].QuotaSource == ProviderId.Cursor && oversized.UsageColumns[^2].Enabled
+            && oversized.Apps[^1].QuotaSource == ProviderId.Antigravity && !oversized.UsageColumns[^1].Enabled && oversized.EnabledApps.Count == 7);
 
         // Source request deduplication and Codex Enterprise personal budget.
         var directory = Path.Combine(root, "source-requests");
@@ -101,7 +100,7 @@ internal static class DashboardUsageTests
         {
             var enterpriseSettings = new DeckSettings { Apps = [new AppEntry { QuotaSource = ProviderId.Codex, UsageSource = ProviderId.Codex }] };
             var enterprise = (await enterpriseService.RefreshAsync(enterpriseSettings)).Single();
-            var card = DashboardUsage.Columns(enterpriseSettings, [enterprise]).Single();
+            var card = Shown.Accounts(enterpriseSettings, [enterprise]).Single();
             check("Codex Enterprise displays personal spend_control budget when timed windows are absent",
                 enterprise.LiveQuota && enterprise.Plan == "ent26" && card.Quota.Metrics.SingleOrDefault() is
                 { Kind: MetricKind.Balance, Currency: "USD", Amount: 12.75m, Total: 100m, UsedPercent: 87.25 } b && b.ResetAt == DateTimeOffset.FromUnixTimeSeconds(1796083200));

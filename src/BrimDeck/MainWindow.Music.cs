@@ -2573,7 +2573,7 @@ public partial class MainWindow
             return;
         var (_, media, showCover, steadyText, equalizer) = CompactPlaybackParts;
         string text = steadyText ? CompactMusicLine(_mediaTrack!) : "";
-        var apps = Settings.ShowsSummary(EffectiveStyle) ? Settings.EnabledApps : [];
+        var apps = Settings.ShowsSummary(EffectiveStyle) ? Settings.RingApps : [];
         var previousClock = _compactClock;
         var previousTransfer = _compactTransfer;
         var previousDevices = _compactDevices;
@@ -2949,7 +2949,7 @@ public partial class MainWindow
     {
         if (!Settings.ShowsSummary(EffectiveStyle) || !Settings.ShowsQuotaDetails || !Settings.QuotaRingResets || EffectiveStyle == CompactStyle.Line)
             return false;
-        string state = CompactResetSignature(Settings.EnabledApps, DateTimeOffset.Now);
+        string state = CompactResetSignature(Settings.RingApps, DateTimeOffset.Now);
         if (state == _compactResetState) return false;
         _compactResetState = state;
         return true;

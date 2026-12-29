@@ -10,8 +10,8 @@ public static class ProviderCatalog
     public static readonly ProviderId[] BuiltIns = [ProviderId.Claude, ProviderId.Codex, ProviderId.Antigravity, ProviderId.Cursor];
     // Sources read automatically from local applications; only the first four are added to new settings by default.
     public static readonly ProviderId[] AutomaticSources = [.. BuiltIns, ProviderId.GrokBot, ProviderId.ZCode, ProviderId.Dsh, ProviderId.Copilot, ProviderId.Kimi, ProviderId.OpenCode, ProviderId.CodeAgent, ProviderId.CommandCode, ProviderId.WorkBuddy, ProviderId.WorkBuddyAi, ProviderId.CodeBuddy, ProviderId.CodeBuddyCn, ProviderId.MiMo, ProviderId.MiMoLinked, ProviderId.Qoder, ProviderId.QoderCn, ProviderId.QwenWorkCn, ProviderId.QwenWork, ProviderId.Trae, ProviderId.TraeCn, ProviderId.Qianwen, ProviderId.QwenCloud, ProviderId.Doubao, ProviderId.Dola, ProviderId.Muse];
-    // Sources that need a browser sign-in in settings are read automatically after it, so the menu lists them with the automatic sources.
-    public static readonly ProviderId[] Sources = [.. AutomaticSources, ProviderId.GlmChina, ProviderId.GlmGlobal, ProviderId.MiMoApi, ProviderId.MiMoTokenPlan, ProviderId.DeepSeek, ProviderId.KimiApi, ProviderId.KimiPlatform, ProviderId.OpenCodeGo, ProviderId.CommandCodeApi, ProviderId.OpenRouter, ProviderId.NewApi, ProviderId.Sub2Api, ProviderId.VolcengineArk, ProviderId.BytePlusArk, ProviderId.Custom];
+    // Listed under what each asks of the user (Access).
+    public static readonly ProviderId[] Sources = [.. AutomaticSources.Where(id => Access(id) == QuotaAccess.Automatic), .. AutomaticSources.Where(id => Access(id) == QuotaAccess.SignIn), ProviderId.GlmChina, ProviderId.GlmGlobal, ProviderId.MiMoApi, ProviderId.MiMoTokenPlan, ProviderId.DeepSeek, ProviderId.KimiApi, ProviderId.KimiPlatform, ProviderId.OpenCodeGo, ProviderId.CommandCodeApi, ProviderId.OpenRouter, ProviderId.NewApi, ProviderId.Sub2Api, ProviderId.VolcengineArk, ProviderId.BytePlusArk, ProviderId.Custom];
     // Grok Bot is quota-only; Pi and Hermes are usage-only and must never appear in the quota-source menu. Qoder's statistics are its IDE's.
     public static readonly ProviderId[] UsageSources = [.. BuiltIns, ProviderId.ZCode, ProviderId.Dsh, ProviderId.Copilot, ProviderId.Kimi, ProviderId.OpenCode, ProviderId.Pi, ProviderId.Hermes, ProviderId.CodeAgent, ProviderId.CommandCode, ProviderId.WorkBuddy, ProviderId.WorkBuddyAi, ProviderId.CodeBuddy, ProviderId.MiMo, ProviderId.Qoder, ProviderId.QoderCn, ProviderId.QwenWorkCn, ProviderId.QwenWork, ProviderId.Trae, ProviderId.TraeCn];
     public static bool IsBuiltIn(ProviderId id) => AutomaticSources.Contains(id);
@@ -108,8 +108,28 @@ public static class ProviderCatalog
     // The statistics-app menu names Xiaomi MiMo without "Desktop subscription": its records are MiMo Code's and the desktop app's.
     public static string UsageName(ProviderId id) => id == ProviderId.MiMo ? "Xiaomi MiMo" : Name(id);
     public static string QuotaTip(ProviderId id) => Loc.T("配额来源：", "Quota source: ") + Name(id) + (QuotaDescription(id) is { Length: > 0 } text ? "\n" + text : "");
-    // The quota-source menu groups sources by whether the user has to fill anything in.
-    public static string Group(ProviderId id) => IsBuiltIn(id) ?Loc.T("自动读取", "Read automatically") : Loc.T("手动填写", "Entered by hand");
+    // Copilot is read without signing in, though it can be signed in to.
+    public static QuotaAccess Access(ProviderId id) => !IsBuiltIn(id) ? QuotaAccess.Details : HasLogin(id) && id != ProviderId.Copilot ? QuotaAccess.SignIn : QuotaAccess.Automatic;
+    public static string Group(ProviderId id) => Access(id) switch
+    {
+        QuotaAccess.Automatic => Loc.T("自动读取", "Read automatically"), QuotaAccess.SignIn => Loc.T("需要登录", "Sign-in needed"), _ => Loc.T("需要填写信息", "Details needed")
+    };
+    // Another account beside the one the application is signed in to. The rest of the automatic sources follow this PC's sign-in alone.
+    public static SignInWay SignInWay(ProviderId id) => id switch
+    {
+        ProviderId.Claude or ProviderId.Codex or ProviderId.Antigravity => Core.SignInWay.Program,
+        ProviderId.Cursor or ProviderId.Qoder or ProviderId.QoderCn or ProviderId.QwenWork or ProviderId.QwenWorkCn => Core.SignInWay.Browser,
+        _ => Core.SignInWay.None
+    };
+    // The source that reads the same quota with an API key, for another account of an application whose own sign-in cannot be kept twice.
+    public static ProviderId? ByKey(ProviderId id) => id switch
+    {
+        ProviderId.Kimi => ProviderId.KimiApi, ProviderId.Dsh => ProviderId.DeepSeek, ProviderId.OpenCode => ProviderId.OpenCodeGo, ProviderId.CommandCode => ProviderId.CommandCodeApi,
+        // ZCode's Coding Plan is the one the GLM sources read; which of the two follows the language.
+        ProviderId.ZCode => Loc.IsEnglish ? ProviderId.GlmGlobal : ProviderId.GlmChina, _ => null
+    };
+    // Whether a second account of the source can be added at all.
+    public static bool TakesMore(ProviderId id) => Access(id) != QuotaAccess.Automatic || id == ProviderId.Copilot || SignInWay(id) != Core.SignInWay.None || ByKey(id) is not null;
     public static string Name(ProviderId id) => id switch
     {
         ProviderId.Cursor => "Grok Build",
@@ -126,7 +146,7 @@ public static class ProviderCatalog
     public static bool HasOnlineSwitch(ProviderId id) => id is ProviderId.Claude or ProviderId.GrokBot;
     // Marks the snapshot of such a source built only from this PC's records, shown by its rows that do not read online.
     public const string LocalQuota = "local";
-    public static bool ReadsLocalQuota(AppEntry entry) => HasOnlineSwitch(entry.QuotaSource) && !entry.QuotaOnline;
+    public static bool ReadsLocalQuota(AppEntry entry) => HasOnlineSwitch(entry.QuotaSource) && entry.LoginFrom.Length == 0 && !entry.QuotaOnline;
     // Sources billed per API call whose account balance comes without a total; their rows can set a target balance
     // (AppEntry.BalanceTarget) that gives the balance a used share.
     public static bool HasAccountBalance(ProviderId id) => id is ProviderId.Dsh or ProviderId.DeepSeek or ProviderId.KimiPlatform or ProviderId.MiMoApi or ProviderId.MiMoLinked or ProviderId.Qianwen or ProviderId.VolcengineArk or ProviderId.BytePlusArk or ProviderId.OpenRouter or ProviderId.NewApi or ProviderId.Sub2Api;
@@ -137,7 +157,7 @@ public static class ProviderCatalog
     public static bool IsAccountBalance(UsageMetric metric) => metric is { Kind: MetricKind.Balance, Label: "账户余额", Total: null };
     // Rows that allow HTTP are read apart from otherwise identical rows that do not; the keys of other rows stay as they were.
     public static string ConfigurationKey(AppEntry entry) => Hash(JsonSerializer.Serialize(new { entry.QuotaSource, entry.Site, entry.Script, entry.SecretRevision }))
-        + (ReadsLocalQuota(entry) ? ":" + LocalQuota : "") + (entry.AllowHttp ? ":" + HttpAllowed : "") + (HasLogin(entry.QuotaSource) ? ":" + entry.LoginKey.ToString("N") : "");
+        + (ReadsLocalQuota(entry) ? ":" + LocalQuota : "") + (entry.AllowHttp ? ":" + HttpAllowed : "") + (HasLogin(entry.QuotaSource) || entry.LoginFrom.Length > 0 ? ":" + entry.LoginKey.ToString("N") : "");
     public static string RequestKey(AppEntry entry, string secret) => Hash(JsonSerializer.Serialize(new { entry.QuotaSource, entry.Site, entry.Script, secret }))
         + (entry.AllowHttp ? ":" + HttpAllowed : "") + (HasLogin(entry.QuotaSource) ? ":" + entry.LoginKey.ToString("N") : "");
     private const string HttpAllowed = "http";

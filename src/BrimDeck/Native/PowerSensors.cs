@@ -134,7 +134,7 @@ internal sealed class PowerProvider(PdhQuery? pdh, Action stuck) : IDisposable
 internal sealed class NvidiaSmi : IDisposable
 {
     private readonly Process? _process;
-    private readonly IntPtr _job;
+    private readonly ProcessJob _job = new();
     private readonly object _lock = new();
     private List<(uint? Bus, string Name, double? Watts)> _ready = [], _batch = [];
     private long _lastLine, _readyAt;
@@ -153,20 +153,7 @@ internal sealed class NvidiaSmi : IDisposable
             };
             _process = Process.Start(start);
             if (_process is null) { _failure = Loc.T("无法启动", "did not start"); return; }
-            _job = CreateJobObjectW(IntPtr.Zero, null);
-            if (_job != IntPtr.Zero)
-            {
-                // JOBOBJECT_EXTENDED_LIMIT_INFORMATION: LimitFlags (KILL_ON_JOB_CLOSE, 0x2000) at offset 16 of the basic information.
-                int size = IntPtr.Size == 8 ? 144 : 112;
-                var info = Marshal.AllocHGlobal(size);
-                try
-                {
-                    for (int i = 0; i < size; i += 8) Marshal.WriteInt64(info, i, 0);
-                    Marshal.WriteInt32(info, 16, 0x2000);
-                    if (SetInformationJobObject(_job, 9, info, (uint)size)) AssignProcessToJobObject(_job, _process.Handle);
-                }
-                finally { Marshal.FreeHGlobal(info); }
-            }
+            _job.Add(_process);
             _process.OutputDataReceived += (_, e) => { if (e.Data is { Length: > 0 } line) Line(line); };
             _process.BeginOutputReadLine();
         }
@@ -227,13 +214,8 @@ internal sealed class NvidiaSmi : IDisposable
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { MonitorLog.Note("nvidia power", ex); }
         _process?.Dispose();
-        if (_job != IntPtr.Zero) CloseHandle(_job);
+        _job.Dispose();
     }
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr CreateJobObjectW(IntPtr attributes, string? name);
-    [DllImport("kernel32.dll")] private static extern bool SetInformationJobObject(IntPtr job, int informationClass, IntPtr information, uint length);
-    [DllImport("kernel32.dll")] private static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
-    [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
 }
 
 // The machine's own batteries: each one's report, the mains connection, Battery saver and the power mode (BatteryInputs). The

@@ -6,7 +6,37 @@ Each column of the AI usage page can be set up separately; click its app under S
 - **Usage source**: the tokens and estimated cost for Today and Week (the last 7 days) at the bottom of the column, and its model details. "Share" in the model details is the row's part of all tokens in the selected apps and period.
 - **Display name and colors**: a custom name, a color, and the colors at 70% and 90% used.
 
-The same tool can appear in several columns. It is read only once, and totals are never counted twice.
+Each profile keeps its own columns and their order; the accounts are shared by all profiles.
+
+The same account can appear in several columns. It is read only once, and totals are never counted twice.
+
+- **Quotas on a page**: 2 to 6 for each column, 2 by default. When there are more, click the column in the panel to turn to the next page.
+
+## Several accounts
+
+There are three kinds of quota sources:
+
+- **Read automatically**: the account the app is signed in to on this PC. It follows the app when you switch accounts there, needs no setup and is not listed under Accounts.
+- **Sign-in needed** and **details needed**: once done, the account is added to Settings › AI usage › Accounts.
+
+Accounts can also be added, renamed, signed in to again and deleted under Accounts. An account is added once and can then be chosen for any column, or for several.
+
+Apps that are read automatically can be signed in to once more with another account. Both show at the same time, and the app's own sign-in stays as it is:
+
+| App | Sign-in | Reading |
+| --- | --- | --- |
+| Claude, Codex, Antigravity | In the browser, through the maker's command line program (Claude Code, Codex CLI, Antigravity CLI). When it is missing it can be installed from the sign-in window | Asked of that program in the background, at most once every 5 minutes for the automatic sync |
+| Grok Build, Qoder, Qoder CN, QwenWork CN, QwenWork | In the browser | By BrimDeck |
+| GitHub Copilot | In the browser with a device code | By Copilot |
+| ZCode | No further sign-in; use an API key of Zhipu GLM or Z.ai GLM, which has the same quota | By BrimDeck |
+
+Other apps that are read automatically show only the account they are signed in to on this PC. For Claude and Codex you can also choose which sign-in to read: Claude Code, the Claude desktop app, one inside WSL, or another configuration folder.
+
+If the browser is already signed in to another account, switch accounts on the website first, or the same account is signed in to again; BrimDeck then says so and does not add it twice. The sign-ins of Volcengine Ark, BytePlus, Doubao, Dola and Muse do not say whose they are, so with these it cannot tell.
+
+A column shows one account by default. With "Show several accounts in this column…" at the bottom of the column's settings, accounts of different apps can share a column; click it to go from one to the next. While collapsed, each account has one quota ring, which can be turned off for an account that shares its column.
+
+Today and Week come from local records and are counted by app, not by account.
 
 | Tool | Quota | Tokens and cost | What you need |
 | --- | :---: | :---: | --- |

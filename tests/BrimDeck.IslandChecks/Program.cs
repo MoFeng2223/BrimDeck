@@ -74,6 +74,7 @@ internal static class Checks
             CheckMoveContext();
             CheckOwnArea();
             CheckEqualizer();
+            if (AccountLoginChecks.Run() is { } fault) return Fail(fault);
             if (MainWindow.CompactHostWidth(1000, 1920, 1920, false, 0) != 1120 ||
                 MainWindow.CompactHostWidth(1056, 1920, 1120, true, 0) != 1120 ||
                 MainWindow.CompactHostWidth(1056.1, 1920, 1120, true, 0) != 1177 ||

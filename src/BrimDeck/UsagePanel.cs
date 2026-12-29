@@ -33,8 +33,19 @@ public partial class MainWindow
     // empty above and below the quotas.
     internal enum Tier { Grand, Roomy, Default, Dense, Compact, Tiny }
     internal sealed record SegmentItem(string Text, string Name, bool Active, Action Select, string? Tip = null);
-    // Slots is the most quotas any page of this app shows, so switching pages keeps the same layout.
-    private sealed record QuotaView(List<UsageMetric> Quotas, int Pages, int Page, int Slots);
+    // One page of a column: a part of one account's quotas. Level is the highest its quotas reached (AppPresets.Level).
+    private sealed record QuotaPage(DashboardAccount Account, List<UsageMetric> Quotas)
+    {
+        public int Level => Quotas.Select(quota => quota.UsedPercent is { } used ? AppPresets.Level(used) : 0).DefaultIfEmpty().Max();
+    }
+    // The pages of a column, all of an account's before the next account's, and the one it stands at. Slots is the most quotas any of
+    // them shows, so switching pages keeps the same layout.
+    private sealed record QuotaView(DashboardColumn Column, List<QuotaPage> Pages, int Page, int Slots)
+    {
+        public DashboardAccount Account => Pages[Page].Account;
+        public List<UsageMetric> Quotas => Pages[Page].Quotas;
+        public bool Shared => Column.Accounts.Count > 1;
+    }
 
     // Every size is a whole DIP so text stays crisp; the panel steps between tiers instead of scaling continuously.
     internal sealed record Layout(Tier Tier, double Name, double Number, double Label, double Reset, double Foot, double Plan, double Segment,
@@ -79,8 +90,8 @@ public partial class MainWindow
     }
 
     // The layout is fitted to everything the panel can show, not to the page on screen, so switching application pages or
-    // quota pages never changes column widths, sizes or spacing. Each page contains at most two quotas, regardless of the
-    // panel's height.
+    // quota pages never changes column widths, sizes or spacing. A page holds as many quotas as its column is set to
+    // (UsageColumn.PageSize), or fewer where the height has no room for them (Room).
     private sealed record ColumnFit(IReadOnlyList<DashboardColumn> Columns, Layout Layout, bool Inline, bool Wide, int Count,
         int PageSize, double ColumnWidth, List<QuotaView> Views, double Top)
     {
@@ -96,13 +107,31 @@ public partial class MainWindow
         int pageSize = Math.Max(1, (int)((width - 40) / AppPresets.MinimumColumnWidth));
         int count = Math.Min(columns.Count, pageSize);
         double columnWidth = (width - EdgeInset * 2) / count;
-        var views = columns.Select(x => Quotas(x.Entry, x.Quota)).ToList();
         double top = ColumnsTop(height);
-        var (layout, inline, wide) = Fit(count, views.Max(view => view.Slots), columnWidth, height, top);
+        int room = columns.Max(column => column.PageSize) > UsageColumn.LeastPageSize ? Room(count, columnWidth, height, top) : UsageColumn.LeastPageSize;
+        var views = columns.Select(column => Quotas(column, room)).ToList();
+        var (layout, inline, wide) = Fit(count, views.Max(view => view.Slots), columnWidth, height, top) ?? (Layout.For(Tier.Tiny), false, count == 1 && columnWidth >= 480 && views.Max(view => view.Slots) <= 2);
         return new ColumnFit(columns, layout, inline, wide, count, pageSize, columnWidth, views, top);
     }
 
-    private static (Layout Layout, bool Inline, bool Wide) Fit(int count, int slots, double columnWidth, double panelHeight, double top)
+    // How many quotas a page can show at a panel height, for the settings of this panel.
+    internal int PageRoom(DeckSettings settings, double panelHeight)
+    {
+        int count = Math.Clamp(settings.ShownColumns.Count, 1, Math.Max(1, (int)((settings.Width - 40) / AppPresets.MinimumColumnWidth)));
+        return Room(count, (settings.Width - EdgeInset * 2) / count, panelHeight, ColumnsTop(panelHeight));
+    }
+
+    // More than two quotas on a page take no totals away: where two leave room for them, so must three.
+    private static int Room(int count, double columnWidth, double panelHeight, double top)
+    {
+        int room = UsageColumn.LeastPageSize;
+        bool totals = Fit(count, room, columnWidth, panelHeight, top)?.Layout.Footer == true;
+        while (room < UsageColumn.MostPageSize && Fit(count, room + 1, columnWidth, panelHeight, top) is { } more && (more.Layout.Footer || !totals)) room++;
+        return room;
+    }
+
+    // Null when not even the smallest tier has room for the quotas.
+    private static (Layout Layout, bool Inline, bool Wide)? Fit(int count, int slots, double columnWidth, double panelHeight, double top)
     {
         bool wide = count == 1 && columnWidth >= 480 && slots <= 2;
         // Width limits the tier first; extra height only enlarges columns that are wide enough for it.
@@ -122,7 +151,7 @@ public partial class MainWindow
             foreach (var candidate in candidates)
                 if (candidate.Required(wide ? 1 : slots, inline) <= available) return (candidate, inline, wide);
         }
-        return (Layout.For(Tier.Tiny), false, wide);
+        return null;
     }
 
     // A snapshot is read-only once published, so what a filter selects from it is kept with it: a render that finds the same snapshot,
@@ -360,29 +389,28 @@ public partial class MainWindow
     // Where each gliding strip's fill was last, by its key.
     private static readonly Dictionary<string, (double X, double Width, long At)> SegmentFills = [];
 
-    private QuotaView Quotas(AppEntry entry, ProviderSnapshot snapshot)
+    // room: the most quotas the panel's height shows on a page.
+    private QuotaView Quotas(DashboardColumn column, int room)
     {
-        const int capacity = 2;
-        // Antigravity labels its quotas "Gemini · 5 小时", "Claude · 每周" and so on. Each group starts its own page, Gemini first,
+        int capacity = Math.Clamp(Math.Min(column.PageSize, room), UsageColumn.LeastPageSize, UsageColumn.MostPageSize);
+        // Antigravity labels its quotas "Gemini · 5 小时", "Claude · 每周" and so on. Each group stays on a page of its own, Gemini first,
         // so the first page shows rows 1 and 2 (Gemini) and a click on the column shows rows 3 and 4 (Claude), the same rows and
-        // click-to-page as any other app with more than two quotas. Google AI Pro's weekly Argon quota follows Gemini; labels
-        // without a group come last.
-        // Claude groups by organization when an account reads several ("Pro · 5 小时额度", "Team · 每周额度"): each organization
-        // starts its own page, in the order the service gave them, so Pro's 5-hour and weekly quotas come first, then its Fable
-        // quota, then Team's.
-        var sets = snapshot.Id switch
+        // click-to-page as any other app with more than two quotas; a longer page takes the next group too where all of it fits
+        // (DashboardUsage.Pages). Google AI Pro's weekly Argon quota follows Gemini; labels without a group come last.
+        // Claude groups by organization when an account reads several ("Pro · 5 小时额度", "Team · 每周额度"), in the order the service
+        // gave them, so Pro's 5-hour and weekly quotas come first, then its Fable quota, then Team's.
+        List<List<UsageMetric>> PagesOf(DashboardAccount account)
         {
-            ProviderId.Antigravity or ProviderId.Claude => QuotaRing.OrderGroups(snapshot.Metrics, m => m.Label, entry.QuotaGroupOrder, snapshot.Id, m => m.Window)
-                .Select(group => group.OrderBy(x => x.Window is > 0 ? x.Window.Value : int.MaxValue).ToList())
-                .ToList(),
-            _ => [snapshot.Metrics.OrderBy(x => x.Window is > 0 ? x.Window.Value : int.MaxValue).ToList()]
-        };
-        var pages = sets.SelectMany(set => set.Chunk(capacity)).Select(x => x.ToList()).ToList();
-        if (pages.Count == 0) pages.Add([]);
+            var snapshot = account.Quota;
+            static List<UsageMetric> Ordered(IEnumerable<UsageMetric> metrics) => [.. metrics.OrderBy(x => x.Window is > 0 ? x.Window.Value : int.MaxValue)];
+            return DashboardUsage.Pages(snapshot.Id is ProviderId.Antigravity or ProviderId.Claude
+                ? QuotaRing.OrderGroups(snapshot.Metrics, m => m.Label, account.Entry.QuotaGroupOrder, snapshot.Id, m => m.Window).Select(Ordered) : [Ordered(snapshot.Metrics)], capacity);
+        }
+        var pages = column.Accounts.SelectMany(account => PagesOf(account).Select(quotas => new QuotaPage(account, quotas))).ToList();
         // Sized for the fullest page the column can switch to.
-        int slots = Awaiting(snapshot) ? capacity : Math.Clamp(pages.Max(x => x.Count), 1, capacity);
-        int page = Math.Clamp(_quotaPages.GetValueOrDefault(entry.InstanceId), 0, pages.Count - 1);
-        return new QuotaView(pages[page], pages.Count, page, slots);
+        int slots = Math.Max(1, pages.Max(page => page.Quotas.Count));
+        if (column.Accounts.Any(account => Awaiting(account.Quota))) slots = Math.Max(slots, UsageColumn.LeastPageSize);
+        return new QuotaView(column, pages, Math.Clamp(_quotaPages.GetValueOrDefault(column.Id), 0, pages.Count - 1), slots);
     }
 
     private void RenderColumns(ColumnFit fit, bool stagger)
@@ -399,10 +427,10 @@ public partial class MainWindow
                 button.IsEnabled = step < 0 ? _applicationPage > 0 : _applicationPage + 1 < pages;
                 button.Padding = new Thickness(6, 0, 6, 0); return button;
             }
-            controls.Children.Add(PageButton("‹", Loc.T("上一页应用", "Previous apps"), -1));
+            controls.Children.Add(PageButton("‹", Loc.T("前面的列", "Previous columns"), -1));
             var page = UI.Centered($"{_applicationPage + 1}/{pages}", 11, Look.Secondary); page.Margin = new Thickness(4, 0, 4, 0);
-            page.ToolTip = Loc.T($"共 {columns.Count} 项应用", $"{columns.Count} apps in total"); controls.Children.Add(page);
-            controls.Children.Add(PageButton("›", Loc.T("下一页应用", "Next apps"), 1));
+            page.ToolTip = Loc.T($"共 {columns.Count} 列", $"{columns.Count} columns in total"); controls.Children.Add(page);
+            controls.Children.Add(PageButton("›", Loc.T("后面的列", "Next columns"), 1));
             ApplicationPages.Children.Add(controls); ApplicationPages.Visibility = Visibility.Visible;
         }
         // See FitColumns. A short last page leaves its remaining columns empty.
@@ -418,8 +446,7 @@ public partial class MainWindow
         int end = Math.Min(first + pageSize, columns.Count);
         void Add(int i)
         {
-            var column = Column(columns[i].Entry, columns[i].Quota, columns[i].Usage, views[i],
-                columns[i].ShowUsage ? layout : layout with { Footer = false }, inline, wide, center,
+            var column = Column(views[i], layout, inline, wide, center,
                 i > first, columnWidth - layout.ColumnPad * 2 - (i > first ? 1 : 0));
             if (stagger) PageFrame.Reveal(column);
             grid.Children.Add(column);
@@ -450,16 +477,19 @@ public partial class MainWindow
     private bool ReadComing => (_lead ?? this)._refreshing || Settings.UsageAutoSync;
     private bool Awaiting(ProviderSnapshot snapshot) => !_firstReadEnded && ReadComing && snapshot.Metrics.Count == 0 && !snapshot.LiveQuota && snapshot.QuotaTime is null && snapshot.Status == snapshot.StatusLabel;
 
-    private FrameworkElement Column(AppEntry entry, ProviderSnapshot snapshot, ProviderSnapshot usage, QuotaView view, Layout layout, bool inline, bool wide, bool center, bool separator, double innerWidth)
+    private FrameworkElement Column(QuotaView view, Layout layout, bool inline, bool wide, bool center, bool separator, double innerWidth)
     {
+        var (entry, snapshot, usage) = view.Account;
+        if (!view.Account.ShowUsage) layout = layout with { Footer = false };
+        var id = view.Column.Id;
         // Waiting for its first reading, the column shows its quotas' places in the same layout (SkeletonBlock), so the readings
         // fill in where they will stay instead of the whole column changing when they arrive.
         bool awaiting = Awaiting(snapshot);
-        int blocks = awaiting ? view.Slots : view.Quotas.Count;
-        FrameworkElement Block(int i) => awaiting ? SkeletonBlock(entry, layout, i) : QuotaBlock(entry, view.Quotas[i], layout, i, Settings.QuotaRingRemaining);
+        int blocks = awaiting ? Math.Min(view.Slots, UsageColumn.LeastPageSize) : view.Quotas.Count;
+        FrameworkElement Block(int i) => awaiting ? SkeletonBlock(id, entry, layout, i) : QuotaBlock(id, entry, view.Quotas[i], layout, i, Settings.QuotaRingRemaining);
         bool off = blocks == 0;
         // Only this column changes: it comes up from faint while the others stay as they are.
-        void NextQuotaPage() { _quotaPages[entry.InstanceId] = (view.Page + 1) % view.Pages; _flippedColumn = entry.InstanceId; RenderUsage(); }
+        void ShowQuotaPage(int page) { _quotaPages[id] = page; _flippedColumn = id; RenderUsage(); }
         var column = new Grid();
         column.RowDefinitions.Add(new RowDefinition { Height = new GridLength(layout.Head) });
         column.RowDefinitions.Add(new RowDefinition());
@@ -470,6 +500,7 @@ public partial class MainWindow
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition());
+        head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var (nameTop, chipTop, chipLift) = TitlePlaces(layout, VisualTreeHelper.GetDpi(this).DpiScaleY, _scale);
         var name = UI.Centered(entry.Name, layout.Name, off ? Look.Secondary : Look.Primary, FontWeights.SemiBold);
         name.HorizontalAlignment = HorizontalAlignment.Left;
@@ -478,19 +509,22 @@ public partial class MainWindow
         name.ToolTip = snapshot.AccountTitle.Length > 0 ? (entry.Name + "\n" + tip).TrimEnd() : tip;
         AutomationProperties.SetAutomationId(name, "quota-title-" + entry.InstanceId.ToString("N"));
         head.Children.Add(name);
-        double occupied = 0;
-        if (snapshot.Plan.Length > 0)
+        double occupied = 0, planWidth = 0; Border? plan = null;
+        // In a narrow column the plan goes before the name is cut short, where the name is what tells accounts apart.
+        double columnWidth = innerWidth + layout.ColumnPad * 2;
+        bool alike = Settings.Apps.Count(app => app.QuotaSource == entry.QuotaSource) > 1;
+        if (snapshot.Plan.Length > 0 && !(columnWidth < 230 && alike) && !(columnWidth < 170 && view.Shared))
         {
-            var chip = PlanChip(snapshot, layout, chipTop, chipLift);
+            var chip = plan = PlanChip(snapshot, layout, chipTop, chipLift);
             Grid.SetColumn(chip, 1); head.Children.Add(chip);
-            chip.Measure(new Size(double.PositiveInfinity, layout.Head)); occupied += chip.DesiredSize.Width;
+            chip.Measure(new Size(double.PositiveInfinity, layout.Head)); occupied += planWidth = chip.DesiredSize.Width;
         }
         // Readings of the previous run (UsageLastSeen) are marked at the right of the title, and dimmed below, until the new ones replace them.
         // A column that shows no readings says so in its own label instead.
         // The title marker belongs to the quotas; restored totals alone are dimmed and say so in their tips.
         if (snapshot.LastSeenAt is { } seenAt && !off)
         {
-            var marker = UI.Text(UsageLastSeen.Label(seenAt, DateTimeOffset.Now), Math.Max(10, layout.Reset), Look.Tertiary);
+            var marker = UI.Text(columnWidth < 260 && view.Pages.Count > 1 ? Loc.T("上次读取", "Last read") : UsageLastSeen.Label(seenAt, DateTimeOffset.Now), Math.Max(10, layout.Reset), Look.Tertiary);
             marker.FontFamily = UI.PanelFont; marker.HorizontalAlignment = HorizontalAlignment.Right; marker.VerticalAlignment = VerticalAlignment.Top;
             // The smaller marker sits on the name's baseline, not at its top.
             double screen = VisualTreeHelper.GetDpi(this).DpiScaleY * _scale;
@@ -499,10 +533,32 @@ public partial class MainWindow
             Grid.SetColumn(marker, 2); head.Children.Add(marker);
             marker.Measure(new Size(double.PositiveInfinity, layout.Head)); occupied += marker.DesiredSize.Width + 8;
         }
-        name.MaxWidth = Math.Max(20, innerWidth - occupied);
-        // The page stretches within its size step instead of being built again (RenderUsage), so the name gives way to the plan
-        // as the column's width changes.
-        head.SizeChanged += (_, e) => name.MaxWidth = Math.Max(20, e.NewSize.Width - occupied);
+        // A sign-in that ran out keeps its last reading and says so in the same place.
+        else if (snapshot is { SignInExpired: true } && !off)
+        {
+            var marker = UI.Text(Loc.T("登录已过期", "Sign-in expired"), Math.Max(10, layout.Reset), Look.Tertiary);
+            marker.FontFamily = UI.PanelFont; marker.HorizontalAlignment = HorizontalAlignment.Right; marker.VerticalAlignment = VerticalAlignment.Top;
+            double screen = VisualTreeHelper.GetDpi(this).DpiScaleY * _scale;
+            marker.Margin = new Thickness(8, Math.Round((nameTop + UI.Baseline(layout.Name) - UI.Baseline(marker.FontSize)) * screen) / screen, 0, 0); marker.ToolTip = snapshot.Status;
+            Grid.SetColumn(marker, 2); head.Children.Add(marker);
+            marker.Measure(new Size(double.PositiveInfinity, layout.Head)); occupied += marker.DesiredSize.Width + 8;
+        }
+        if (view.Pages.Count > 1)
+        {
+            var dots = PageDots(view, layout, columnWidth, nameTop + UI.Baseline(layout.Name) - UI.CapHeight(layout.Name) / 2, ShowQuotaPage);
+            Grid.SetColumn(dots, 3); head.Children.Add(dots);
+            dots.Measure(new Size(double.PositiveInfinity, layout.Head)); occupied += dots.DesiredSize.Width;
+        }
+        name.Measure(new Size(double.PositiveInfinity, layout.Head)); double nameWidth = name.DesiredSize.Width;
+        // The page stretches within its size step instead of being built again (RenderUsage), so the name gives way as the column's width
+        // changes: to the plan where the name is only the application's, and after the plan where it tells accounts apart.
+        void FitName(double width)
+        {
+            bool dropped = plan is not null && alike && nameWidth > width - occupied;
+            if (plan is not null) plan.Visibility = dropped ? Visibility.Collapsed : Visibility.Visible;
+            name.MaxWidth = Math.Max(20, width - occupied + (dropped ? planWidth : 0));
+        }
+        FitName(innerWidth); head.SizeChanged += (_, e) => FitName(e.NewSize.Width);
         column.Children.Add(head);
 
         FrameworkElement body;
@@ -614,16 +670,49 @@ public partial class MainWindow
         var surface = new Border
         {
             Child = column, Padding = new Thickness(layout.ColumnPad, ColumnTopInset, layout.ColumnPad, 0),
-            BorderThickness = new Thickness(separator ? 1 : 0, 0, 0, 0), BorderBrush = UI.Brush(Look.Hairline), Tag = entry.InstanceId
+            BorderThickness = new Thickness(separator ? 1 : 0, 0, 0, 0), BorderBrush = UI.Brush(Look.Hairline), Tag = id
         };
-        if (view.Pages > 1)
+        if (view.Pages.Count > 1)
         {
             surface.Background = Brushes.Transparent; surface.Cursor = Cursors.Hand;
-            AutomationProperties.SetHelpText(surface, Loc.T($"点击此列切换配额，第 {view.Page + 1} 页，共 {view.Pages} 页。", $"Click this column to switch quotas. Page {view.Page + 1} of {view.Pages}."));
+            AutomationProperties.SetHelpText(surface, Loc.T($"单击此列切换配额，第 {view.Page + 1} 页，共 {view.Pages.Count} 页。", $"Click this column to switch quotas. Page {view.Page + 1} of {view.Pages.Count}."));
             // Buttons handle their own mouse events, so statistics links act only once.
-            surface.MouseLeftButtonUp += (_, e) => { e.Handled = true; NextQuotaPage(); };
+            surface.MouseLeftButtonUp += (_, e) => { e.Handled = true; ShowQuotaPage((view.Page + 1) % view.Pages.Count); };
         }
         return surface;
+    }
+
+    // The pages of a column at the right of its title, a dot each, further apart between two accounts. A click on one leads to it. A page
+    // that has reached the warning or critical level is marked in that color, so it is seen without turning to it. Where the dots would
+    // take too much of the column, "2/9" stands for them. middle: the line of the title's letters, which the dots stand on.
+    private FrameworkElement PageDots(QuotaView view, Layout layout, double columnWidth, double middle, Action<int> show)
+    {
+        const double dot = 5, pitch = 11;
+        string Tint(QuotaPage page) => page.Level switch { 2 => Look.AppCritical(page.Account.Entry), 1 => Look.AppWarning(page.Account.Entry), _ => Look.Primary };
+        if (view.Pages.Count * pitch > columnWidth * .24)
+        {
+            var line = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
+            double size = Math.Max(10, layout.Reset), screen = VisualTreeHelper.GetDpi(this).DpiScaleY * _scale;
+            var count = UI.Text($"{view.Page + 1}/{view.Pages.Count}", size, Look.Tertiary); count.FontFamily = UI.PanelFont; count.VerticalAlignment = VerticalAlignment.Top;
+            count.Margin = new Thickness(8, Math.Round((middle + UI.CapHeight(size) / 2 - UI.Baseline(size)) * screen) / screen, 0, 0);
+            count.ToolTip = string.Join("\n", view.Pages.Select((page, i) => $"{i + 1}  {page.Account.Entry.Name}")); line.Children.Add(count);
+            if (view.Pages.Where((_, i) => i != view.Page).MaxBy(page => page.Level) is { Level: > 0 } worst)
+                line.Children.Add(new System.Windows.Shapes.Ellipse { Width = dot, Height = dot, Fill = UI.Brush(Tint(worst)), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(4, middle - dot / 2, 0, 0) });
+            return line;
+        }
+        var dots = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(6, 0, (dot - pitch) / 2, 0) };
+        double height = Math.Min(layout.Head, 2 * middle);
+        for (int i = 0; i < view.Pages.Count; i++)
+        {
+            int at = i; var page = view.Pages[i]; bool here = i == view.Page;
+            // The whole cell takes the click; it stands evenly about the title's line.
+            var cell = new Border { Width = pitch, Height = height, Margin = new Thickness(i > 0 && view.Pages[i - 1].Account != page.Account ? 5 : 0, middle - height / 2, 0, 0), Background = Brushes.Transparent, ToolTip = page.Account.Entry.Name,
+                Child = new System.Windows.Shapes.Ellipse { Width = dot, Height = dot, Fill = UI.Brush(Tint(page)), Opacity = here ? 1 : page.Level > 0 ? .55 : .3, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+            AutomationProperties.SetName(cell, Loc.T($"第 {i + 1} 页，{page.Account.Entry.Name}", $"Page {i + 1}, {page.Account.Entry.Name}")); AutomationProperties.SetAutomationId(cell, $"quota-page-{view.Column.Id:N}-{i}");
+            cell.MouseLeftButtonUp += (_, e) => { e.Handled = true; if (!here) show(at); };
+            dots.Children.Add(cell);
+        }
+        return dots;
     }
 
     // Where the name and the plan chip go in the title row, from its top. Centered on their own line boxes and rounded to pixels
@@ -664,7 +753,7 @@ public partial class MainWindow
     // A quota's place before its first reading, in QuotaBlock's three rows: the first says it is being read and the others hold
     // a neutral bar where the period's name goes, the share is a dash, and the track is empty. The track is the quota's own bar
     // (same key), so the first reading eases it up from nothing.
-    private Grid SkeletonBlock(AppEntry entry, Layout layout, int slot)
+    private Grid SkeletonBlock(Guid column, AppEntry entry, Layout layout, int slot)
     {
         var block = new Grid();
         foreach (double height in new[] { layout.LabelRow, layout.RowGap, layout.NumberRow, layout.RowGap, layout.Track })
@@ -678,7 +767,7 @@ public partial class MainWindow
             TextWrapping = TextWrapping.NoWrap, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
         number.Inlines.Add(new Run("—%") { FontSize = layout.Number, FontWeight = FontWeights.SemiBold, Foreground = UI.Brush(Look.Tertiary) });
         Grid.SetRow(number, 2); block.Children.Add(number);
-        var track = new QuotaBar($"{entry.InstanceId:N}:{slot}", 0, Look.AppTheme(entry), Animates); Grid.SetRow(track, 4);
+        var track = new QuotaBar($"{column:N}:{slot}", 0, Look.AppTheme(entry), Animates); Grid.SetRow(track, 4);
         block.Children.Add(track);
         AutomationProperties.SetName(block, Loc.T("正在读取配额", "Reading the quota"));
         return block;
@@ -691,7 +780,7 @@ public partial class MainWindow
     // number ("58% 剩余") and the share at the label's right; a count (credits, tool calls) counts what is left of its grant
     // ("1,800 / 3,000") rather than what is spent, and the tooltips lead with what is left; an amount (a balance, an amount spent)
     // keeps its figure. The colors still follow the used share, so warning and critical mean the same either way.
-    private Grid QuotaBlock(AppEntry entry, UsageMetric quota, Layout layout, int slot, bool remaining = false)
+    private Grid QuotaBlock(Guid column, AppEntry entry, UsageMetric quota, Layout layout, int slot, bool remaining = false)
     {
         double used = Math.Clamp(quota.UsedPercent ?? 100, 0, 100);
         bool left = remaining && quota.UsedPercent is not null;
@@ -769,7 +858,7 @@ public partial class MainWindow
         block.Children.Add(numbers);
         double? pace = quota.Pace(now);
         double reach = Math.Min(layout.Track / 2, layout.RowGap - 1);
-        var track = new QuotaBar($"{entry.InstanceId:N}:{slot}", (left ? 100 - used : used) / 100, color, Animates, pace is { } p ? left ? 1 - p : p : null, reach); Grid.SetRow(track, 4);
+        var track = new QuotaBar($"{column:N}:{slot}", (left ? 100 - used : used) / 100, color, Animates, pace is { } p ? left ? 1 - p : p : null, reach); Grid.SetRow(track, 4);
         block.Children.Add(track);
         if (pace is { } even)
         {

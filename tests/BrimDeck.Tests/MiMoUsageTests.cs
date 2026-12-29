@@ -82,7 +82,7 @@ static class MiMoUsageTests
         check("MiMo desktop service skips HTTP when unsigned, reads live membership, and reports no membership or 401 expiry",
             h0.Cookies.Count == 0 && !dUnsigned.LiveQuota
             && h1.Cookies.SequenceEqual(["serviceToken=st"]) && dLive is { LiveQuota: true, Quotas.Count: 1 }
-            && dNone.StatusLabel == Loc.T("未订阅会员", "No membership") && d401.StatusLabel == Loc.T("登录已失效", "Sign-in expired"));
+            && dNone.StatusLabel == Loc.T("未订阅会员", "No membership") && d401.StatusLabel == ProviderSnapshot.Expired);
 
         var secondRow = new AppEntry { QuotaSource = ProviderId.MiMo, LoginRevision = Guid.NewGuid() };
         settings.AddColumn(secondRow);

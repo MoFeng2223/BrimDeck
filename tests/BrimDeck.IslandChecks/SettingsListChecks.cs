@@ -49,7 +49,8 @@ internal static partial class SettingsSwitchChecks
         // The search asks every row whether it is shown and what it lists, the sync rows and the shelf's categories among them.
         using (var sync = new ClipboardSyncService(app, folder)) { Set(app, "ClipboardSync", sync); CheckSearchPress(window); CheckSearch(app, window); CheckSearchCoverage(app, window); }
         Set(app, "ClipboardSync", RuntimeHelpers.GetUninitializedObject(typeof(App).GetProperty("ClipboardSync", Fields | BindingFlags.Public)!.PropertyType));
-        app.Settings.Apps = [.. Enumerable.Range(0, 300).Select(at => new AppEntry { Site = $"https://{at}.example" })]; foreach (var column in app.Settings.UsageColumns) column.Enabled = false;
+        app.Settings.Apps = [.. Enumerable.Range(0, 300).Select(at => new AppEntry { Site = $"https://{at}.example" })];
+        app.Settings.UsageColumns = [.. app.Settings.Apps.Select(one => new UsageColumn { Accounts = [one.InstanceId], Enabled = false })];
         app.Settings.ProfileRules = [.. Enumerable.Range(0, Profiles.MaximumRules).Select(at => new ProfileRule { Name = "rule" + at })];
         app.Settings.FullscreenRules = [.. Enumerable.Range(0, AppPresets.MaximumFullscreenExceptions).Select(at => new FullscreenRule("screen" + at, ""))];
         app.Settings.NoticeApps = [.. Enumerable.Range(0, 100).Select(at => new NoticeAppRule { Key = "windows:Test.App" + at, Name = "Test " + at })];
@@ -86,7 +87,7 @@ internal static partial class SettingsSwitchChecks
             => Check(after.SequenceEqual([.. before.Skip(1).Take(made - 1), before[0], .. before.Skip(made)]), $"{what}: {before.Count} became {after.Distinct().Count()}, or those not made yet moved.");
 
         SettingsPlace usage = new(SettingsPage.Usage), clipCats = new(SettingsPage.Shelf, Sub: "clipCats"), fileCats = new(SettingsPage.Shelf, Sub: "fileCats"), rules = new(SettingsPage.Profiles, "auto");
-        Guid[] Apps() => [.. app.Settings.ListedApps.Select(one => one.InstanceId)];
+        Guid[] Apps() => [.. app.Settings.UsageColumns.Select(one => one.Id)];
         var was = app.Settings.Apps.ToDictionary(one => one.InstanceId, one => one.Site); var ids = Apps();
         var (list, made) = Begun(usage, ids);
         Hold(list.Children.OfType<Border>().First());

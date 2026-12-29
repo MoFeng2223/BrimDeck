@@ -102,6 +102,9 @@ static class WorkBuddyUsageTests
             var read = await service.RefreshAsync(cnSettings);
             check("CodeBuddy CN quota is read on refresh though it has no statistics of its own",
                 read.SingleOrDefault(s => s.Id == ProviderId.CodeBuddyCn) is { LiveQuota: true } cn && cn.Metrics[0] is { Total: 500, Used: 80 });
+            var known = service.SignedInAs(ProviderId.CodeBuddyCn, WorkBuddyUsage.CodeBuddyCn.SessionKey);
+            check("A sign-in kept by BrimDeck tells whose it is, and one that is not there nobody's",
+                known.Mark == AccountSignIn.MarkOf(ProviderId.CodeBuddyCn, "user") && known.Mark.Length == 32 && service.SignedInAs(ProviderId.CodeBuddyCn, Guid.NewGuid()) == ("", ""));
         }
 
         // Quota parsing, login URL pinning, Session round-trip, token renewal, reset/expiry computation, and International edition.
@@ -181,7 +184,7 @@ static class WorkBuddyUsageTests
         using var service = new UsageService(new Desktop(), new DataLocations("", "", "", "", "") { WorkBuddyHome = Path.Combine(root, "workbuddy-home") }, http, () => now, store) { SignInPause = (_, _) => Task.CompletedTask };
         async Task<ProviderSnapshot> Read() => (await service.RefreshAsync(settings)).Single(s => s.Id == cn.Id);
         var first = await Read();
-        var columns = DashboardUsage.Columns(settings, [first]);
+        var columns = Shown.Accounts(settings, [first]);
         check("WorkBuddy migrates personal sessions, renews once and shows all unique member quotas beside a single local history",
             renewals == 1 && columns.Count == 3 && columns.Select(c => c.Entry.InstanceId).Distinct().Count() == 3
             && columns.Count(c => c.ShowUsage) == 1 && DashboardUsage.Statistics(settings, [first]).Single().Entries.Count == 3
@@ -327,7 +330,7 @@ static class WorkBuddyUsageTests
         check("WorkBuddy keeps stale reading on 503/401/restart, expires >24h, and clears on account switch or disconnect",
             live is { LiveQuota: true, IsStale: false, Metrics.Count: 2 }
             && down is { LiveQuota: true, IsStale: true, Metrics.Count: 2 } && down.QuotaTime == start
-            && refused is { IsStale: true, Metrics.Count: 2 } && refused.StatusLabel == Loc.T("登录已失效", "Sign-in expired")
+            && refused is { IsStale: true, Metrics.Count: 2 } && refused.StatusLabel == ProviderSnapshot.Expired
             && !tooOld.LiveQuota && tooOld.Metrics.Count == 0
             && !otherAcct.LiveQuota && !afterSignOut.LiveQuota
             && restored is { LiveQuota: true, IsStale: true, LastSeenAt: null, Metrics.Count: 2 } && restored.QuotaTime == start);

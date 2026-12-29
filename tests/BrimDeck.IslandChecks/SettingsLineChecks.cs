@@ -138,7 +138,7 @@ internal static class SettingsLineChecks
         int failures = 0;
         foreach (bool quota in new[] { true, false })
         {
-            var (anchor, _) = ((DropDownButton, Action))selector.Invoke(window, [new AppEntry(), quota])!;
+            var (anchor, _) = ((DropDownButton, Action))selector.Invoke(window, [new AppEntry(), quota, (Action<ProviderId>)(_ => { })])!;
             layer.Children.Add(anchor);
             anchor.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Func<ProviderId, string> label = quota ? AppPresets.Name : ProviderCatalog.UsageName;

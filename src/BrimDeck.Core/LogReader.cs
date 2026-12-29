@@ -474,11 +474,11 @@ public static class QuotaParser
                 (window.Get("window_minutes").Number() is { } mins ? (int)mins : null);
             var reset = window.Get(online ? "reset_at" : "resets_at").Date();
             if (reset is null && window.Get("reset_after_seconds").Number() is { } after && after is >= 0 and < 31536000) reset = now.AddSeconds(after);
-            string label = minutes switch { 300 => "5 小时额度", 10080 => "每周额度", > 0 => $"{minutes} 分钟额度", _ => field.StartsWith("primary") ? "主要额度" : "次要额度" };
-            result.Add(new(label, Math.Clamp(used, 0, 100), reset, minutes));
+            result.Add(new(CodexLabel(minutes, field.StartsWith("primary")), Math.Clamp(used, 0, 100), reset, minutes));
         }
         return result;
     }
+    internal static string CodexLabel(int? minutes, bool primary) => minutes switch { 300 => "5 小时额度", 10080 => "每周额度", > 0 => $"{minutes} 分钟额度", _ => primary ? "主要额度" : "次要额度" };
     internal static UsageMetric? CodexPersonalLimit(JsonElement root, DateTimeOffset now)
     {
         var limit = root.Get("spend_control").Get("individual_limit");
@@ -610,7 +610,7 @@ public static class QuotaParser
             foreach (var bucket in group.Get("buckets").Items())
                 if (bucket.Get("remainingFraction").Number() is { } fraction && bucket.Get("disabled").ValueKind != JsonValueKind.True)
                 {
-                    var (label, minutes) = AntigravityBucket(bucket, group.Get("displayName").Text());
+                    var (label, minutes) = AntigravityBucket(bucket.Get("bucketId").Text(), bucket.Get("window").Text(), bucket.Get("displayName").Text(), group.Get("displayName").Text());
                     result.Add(new(label, (1 - Math.Clamp(fraction, 0, 1)) * 100, bucket.Get("resetTime").Date(), minutes));
                 }
         if (result.Count > 0) return result;
@@ -625,17 +625,16 @@ public static class QuotaParser
     // service ("Gemini Models", "Claude and GPT models"). Google AI Pro adds a weekly-only Gemini 4 Argon quota whose id has not
     // been seen, so the window decides the period and an id naming Argon gets a group of its own. Other unknown buckets are
     // grouped by the service's group name.
-    private static (string Label, int? Minutes) AntigravityBucket(JsonElement bucket, string groupName)
+    internal static (string Label, int? Minutes) AntigravityBucket(string id, string window, string displayName, string groupName)
     {
-        var id = bucket.Get("bucketId").Text();
-        var window = bucket.Get("window").Text().ToLowerInvariant();
+        window = window.ToLowerInvariant();
         if (window.Length == 0) window = id.EndsWith("-5h", StringComparison.OrdinalIgnoreCase) ? "5h" : id.EndsWith("-weekly", StringComparison.OrdinalIgnoreCase) ? "weekly" : "";
         var (period, minutes) = window switch
         {
             "5h" => ("5 小时", (int?)300),
             "daily" or "1d" => ("每日", 1440),
             "weekly" or "7d" => ("每周", 10080),
-            _ => (bucket.Get("displayName").Text() is { Length: > 0 } name ? name : id, (int?)null)
+            _ => (displayName.Length > 0 ? displayName : id, (int?)null)
         };
         var group = id.Contains("argon", StringComparison.OrdinalIgnoreCase) ? "Argon"
             : id.StartsWith("gemini-", StringComparison.OrdinalIgnoreCase) ? "Gemini"

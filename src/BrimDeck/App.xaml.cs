@@ -46,6 +46,7 @@ public partial class App : Application
     public MiMoAccount MiMo { get; private set; } = null!;
     public MuseAccount Muse { get; private set; } = null!;
     public DoubaoQuotaAccount DoubaoQuota { get; private set; } = null!;
+    public AccountLogins AccountLogins { get; private set; } = null!;
     public Pricing Prices { get; private set; } = null!;
     public AppUpdates Updates { get; internal set; } = null!;
     // Dynamic notices (NoticeCenter): created before the panels, which take their turns on the island through it.
@@ -201,13 +202,24 @@ public partial class App : Application
         MiMo = new MiMoAccount(folder);
         Muse = new MuseAccount(folder);
         DoubaoQuota = new DoubaoQuotaAccount(folder);
+        AccountLogins = new AccountLogins(folder);
         Lyrics = new LyricsService(appleLyricsFile: Path.Combine(folder, "apple-music-lyrics.json"), kugouLyricFolder: LyricsService.KugouLyricFolder);
         // The folders are listed again for changes made while BrimDeck was closed once start-up is over.
         LocalLyrics = new LocalLyricsLibrary(Path.Combine(folder, LocalLyricsLibrary.FileName));
         Lyrics.Local = LocalLyrics;
         LocalLyrics.Start(TimeSpan.FromSeconds(15));
-        Usage = new UsageService(new DesktopSources(MiMo, DoubaoQuota, Muse), secrets: Secrets, quotaCache: Path.Combine(folder, ClaudeQuotaCache.FileName),
+        Usage = new UsageService(new DesktopSources(MiMo, DoubaoQuota, Muse, AccountLogins), secrets: Secrets, quotaCache: Path.Combine(folder, ClaudeQuotaCache.FileName),
             kimiQuotaCache: Path.Combine(folder, KimiQuotaCache.FileName), cursorPriceCache: Path.Combine(folder, CursorPrices.FileName));
+        AccountLogins.Browser = Usage.SignInAccountAsync;
+        AccountLogins.Seen += (account, found) =>
+        {
+            if (account.OwnLogin || found.Mark.Length == 0 || found.Mark == account.AccountMark) return;
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (Exiting || Settings.Entry(account.InstanceId) is not { } now || now.LoginKey != account.LoginKey || now.AccountMark == found.Mark) return;
+                var next = Settings.Copy(); var entry = next.Entry(account.InstanceId)!; (entry.AccountUser, entry.AccountMark) = (found.User, found.Mark); UpdateSettings(next, DeckRefresh.None);
+            });
+        };
         Notices = new NoticeCenter(this);
         Agents = new AgentCenter(Notices, Prices);
         Mail = new MailCenter(this);
@@ -413,10 +425,8 @@ public partial class App : Application
         _settingsWindow.FrontDialog();
         _ = notes ? _settingsWindow.ShowReleaseNotesAsync() : update ? _settingsWindow.ShowUpdateNoticeAsync() : _settingsWindow.CheckUpdatesOnOpenAsync();
     }
-    internal void RemoveQuotaLogin(AppEntry row)
+    internal void RemoveQuotaLogin(ProviderId id, Guid key)
     {
-        var id = row.QuotaSource;
-        var key = row.LoginKey;
         switch (id)
         {
             case ProviderId.WorkBuddy or ProviderId.WorkBuddyAi or ProviderId.CodeBuddy or ProviderId.CodeBuddyCn:
@@ -436,6 +446,9 @@ public partial class App : Application
                 break;
             case ProviderId.Doubao or ProviderId.Dola:
                 DoubaoQuota.SignOut(id, key);
+                break;
+            default:
+                AccountLogins.SignOut(id, key);
                 break;
         }
     }
@@ -468,15 +481,10 @@ public partial class App : Application
         if (!ReferenceEquals(readOff, DeviceReadSwitches.OffKeys)) Devices?.Switched();
         // Kept now, off the UI thread: the worker may not run again before the app ends (the page closed).
         if (resumed.Count > 0 || DeviceReadStore.Book.Dirty) ThreadPool.QueueUserWorkItem(_ => DeviceReadStore.Save());
-        // An upgraded session may still serve other rows, including disabled ones.
-        // Nothing reads them any more, so the change does not wait for their files.
-        if (Settings.UnusedLogins(settings).ToList() is { Count: > 0 } ended) _ = Task.Run(() =>
-        {
-            foreach (var unused in ended)
-                try { RemoveQuotaLogin(unused); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
-                { Dispatcher.BeginInvoke(() => _settingsWindow?.SaveStatus(Loc.T("无法删除原登录凭据，请检查本机设置目录。", "Could not remove the previous login. Check the local settings folder."), true)); }
-        });
+        // A sign-in no account uses any more is deleted once the removal can no longer be taken back. An upgraded session may still
+        // serve other accounts, including those no column shows.
+        var ended = Settings.UnusedLogins(settings).ToList();
+        settings.EndedLogins = [.. settings.EndedLogins.Union(ended)];
         Settings = settings;
         // Every other profile's settings are made again from the new ones as panels ask for them.
         _profileSettings.Clear();
@@ -518,7 +526,7 @@ public partial class App : Application
         Agents.ApplyDesktopSettings();
         Mail.ApplySettings();
         if (dropped.Count > 0) Saves.DropKeys(dropped);
-        if (removed.Count > 0) _ = DropLater();
+        if (removed.Count + ended.Count > 0) _ = DropLater();
         QueueSave();
         CollapsedChanged();
         _settingsWindow?.SettingsChanged();
@@ -999,7 +1007,20 @@ public partial class App : Application
     // A later removal puts it off for all of them, so that one removed again keeps its key as long as the first time.
     private int _removals;
     private async Task DropLater() { int removal = ++_removals; await Task.Delay(RemovalStays); if (removal == _removals && !Exiting) DropLeftKeys(); }
-    private void DropLeftKeys() { if (Settings.DroppedKeys.Count > 0) Saves.DropKeys([.. Settings.DroppedKeys]); }
+    private void DropLeftKeys() { if (Settings.DroppedKeys.Count > 0) Saves.DropKeys([.. Settings.DroppedKeys]); _ = EndLogins(); }
+    // Deletes the sign-ins no account uses any more. One that could not be deleted stays listed for the next start.
+    private async Task EndLogins()
+    {
+        var ended = Settings.EndedLogins.ToList(); if (ended.Count == 0) return;
+        var unused = ended.Where(login => !Settings.UsesLogin(login)).ToList();
+        var failed = await Task.Run(() => unused.Where(login =>
+        {
+            try { RemoveQuotaLogin(login.Source, login.Key); return false; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return true; }
+        }).ToList());
+        if (Settings.EndedLogins.RemoveAll(login => ended.Contains(login) && !failed.Contains(login)) > 0) QueueSave();
+        if (failed.Count > 0) _settingsWindow?.SaveStatus(Loc.T("无法删除原登录凭据，下次启动时会重试。请检查本机设置目录。", "The previous sign-in could not be deleted. BrimDeck tries again at its next start. Check the local settings folder."), true);
+    }
 
     // BrimDeck does not exit in the middle of a save (Saves): a key would be in the file without the settings that say so, or an import
     // half done. While there is one, act waits for its end, on the UI thread, and this is true; for ExitPatience at most, after which

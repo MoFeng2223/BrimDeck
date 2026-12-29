@@ -84,15 +84,15 @@ internal static partial class SettingsSwitchChecks
         void Set_(Action<DeckSettings> edit) { var next = app.Settings.Copy(); edit(next); typeof(SettingsWindow).GetMethod("Write", Fields, [typeof(DeckSettings), typeof(DeckRefresh)])!.Invoke(window, [next, DeckRefresh.All]); }
         int apps = app.Settings.Apps.Count; Type("workbuddy");
         Click(Named(List()!, add)); Settled();
-        Check(app.Settings.Apps.Count == apps + 1 && app.Settings.Apps[^1] is { QuotaSource: ProviderId.WorkBuddy, UsageSource: ProviderId.WorkBuddy } made && window.Place.Sub == made.InstanceId.ToString("N") && List() is null, "The application was not added, or its page did not open.");
+        Check(app.Settings.Apps.Count == apps + 1 && app.Settings.Apps[^1] is { QuotaSource: ProviderId.WorkBuddy, UsageSource: ProviderId.WorkBuddy } made && app.Settings.UsageColumns[^1].Accounts.SequenceEqual([made.InstanceId]) && window.Place.Sub == app.Settings.UsageColumns[^1].Id.ToString("N") && List() is null, "The application was not added, or its page did not open.");
         Click(Tree(window).OfType<Button>().First(one => one.Content is "撤销" or "Undo" || AutomationProperties.GetName(one) == Loc.T("撤销", "Undo"))); Settled();
         Check(app.Settings.Apps.Count == apps && window.Place is { Page: SettingsPage.Usage, Sub: null }, "Adding the application was not taken back.");
         Type("workbuddy"); Click(Named(List()!, add)); Settled();
         // A switch in the list acts, and the list and the field stay as they are.
-        Type("workbuddy"); var list = List()!; var toggle = Tree(list).OfType<CheckBox>().First(one => AutomationProperties.GetName(one) == show); bool On() => app.Settings.Shows(app.Settings.Apps[^1].InstanceId); bool was = On();
+        Type("workbuddy"); var list = List()!; var toggle = Tree(list).OfType<CheckBox>().First(one => AutomationProperties.GetName(one) == show); bool was = app.Settings.UsageColumns[^1].Enabled;
         toggle.IsChecked = !was; Pump(60);
-        Check(On() == !was && (List() == list && Tree(list).Contains(toggle) || !box.IsKeyboardFocused), "The switch did nothing, or the list did not stay.");
-        app.Settings.Show(app.Settings.Apps[^1].InstanceId, was); typeof(SettingsWindow).GetMethod("RefreshRows", Fields)!.Invoke(window, null);
+        Check(app.Settings.UsageColumns[^1].Enabled == !was && (List() == list && Tree(list).Contains(toggle) || !box.IsKeyboardFocused), "The switch did nothing, or the list did not stay.");
+        app.Settings.UsageColumns[^1].Enabled = was; typeof(SettingsWindow).GetMethod("RefreshRows", Fields)!.Invoke(window, null);
         Check(toggle.IsChecked == was || List() != list, "The list did not take up a change made elsewhere.");
         // The list stays while the words change, and a line kept from other results stands for what is found now: each switch is that
         // one's, where that one's is, and switches it.
@@ -111,14 +111,14 @@ internal static partial class SettingsSwitchChecks
         Call("SearchNow"); Held(); Switches("after other words"); Check(List() == list, "The list was made anew as the words changed.");
         if (!pressed) Console.WriteLine("A press held on a line not checked: the pointer could not be taken.");
         Check(!held.IsMouseCaptured && Tree(list).Contains(held), "A line that stands for something else still holds the press on what it stood for.");
-        toggle = Shown(); toggle.IsChecked = !was; Pump(60); Check(On() == !was, "A line kept from other results switched nothing, or something else.");
+        toggle = Shown(); toggle.IsChecked = !was; Pump(60); Check(app.Settings.UsageColumns[^1].Enabled == !was, "A line kept from other results switched nothing, or something else.");
         box.Text = Loc.T("天气", "weather"); Pump(60); Held(); Switches("as the words changed back");
         Check(!Tree(List()!).OfType<CheckBox>().Any(one => AutomationProperties.GetName(one) == show), "A switch out of sight is still called by what it was for.");
-        app.Settings.Show(app.Settings.Apps[^1].InstanceId, was); typeof(SettingsWindow).GetMethod("RefreshRows", Fields)!.Invoke(window, null);
+        app.Settings.UsageColumns[^1].Enabled = was; typeof(SettingsWindow).GetMethod("RefreshRows", Fields)!.Invoke(window, null);
         // A closed list is kept, hidden in the window: nothing in it is called by a result any more, and its switches switch nothing.
         Type("workbuddy"); toggle = Shown(); box.Text = ""; Pump(60);
         Check(List() is null && !Tree(window).OfType<CheckBox>().Any(one => !one.IsVisible && AutomationProperties.GetName(one) == show), "A switch of a closed list is still called by what it was for.");
-        toggle.IsChecked = !was; Pump(60); Check(On() == was, "A switch of a closed list still switches.");
+        toggle.IsChecked = !was; Pump(60); Check(app.Settings.UsageColumns[^1].Enabled == was, "A switch of a closed list still switches.");
         // Opened again while something else is open in its layer (a menu), the list is over it, as the later of the two.
         var layer = (Canvas)Get("_sourceLayer")!; var other = new Border(); layer.Children.Add(other);
         box.Text = "workbuddy"; Pump(60); Held(); Check(List() is { } again && layer.Children[^1] == again, "The list opened under what was open before it."); layer.Children.Remove(other);
@@ -133,17 +133,17 @@ internal static partial class SettingsSwitchChecks
         }
         Shown(); list = List()!;
         Click(Tree(list).OfType<Button>().First(one => AutomationProperties.GetName(one).StartsWith("WorkBuddy", StringComparison.Ordinal))); Settled();
-        Check(window.Place.Sub == app.Settings.Apps[^1].InstanceId.ToString("N"), "A result did not lead to the application's page.");
+        Check(window.Place.Sub == app.Settings.UsageColumns[^1].Id.ToString("N"), "A result did not lead to the application's page.");
 
         // The one chosen stays chosen as the results before it change.
         Type("workbuddy"); List<SettingsWindow.SearchHit> Found() => (List<SettingsWindow.SearchHit>)Get("_found")!;
         int agent = Found().FindIndex(hit => hit.Thing is { Page: SettingsPage.Agents, Title: "WorkBuddy" }); typeof(SettingsWindow).GetMethod("PickHit", Fields)!.Invoke(window, [agent, false]);
         var twin = app.Settings.Apps[^1].Copy(); twin.InstanceId = Guid.NewGuid(); Set_(s => s.AddColumn(twin));
         Check(Found().FindIndex(hit => hit.Thing is { Page: SettingsPage.Agents, Title: "WorkBuddy" }) is var moved && moved == agent + 1 && (int)Get("_hit")! == moved, "Another result was chosen as the list changed.");
-        // Two accounts of one name, put the other way round: the one chosen is the same account.
+        // Two accounts of one source, put the other way round: the one chosen is the same account.
         int second = Found().FindIndex(hit => hit.Thing.Id == twin.InstanceId.ToString("N")); typeof(SettingsWindow).GetMethod("PickHit", Fields)!.Invoke(window, [second, false]);
-        void Swap() => Set_(s => s.UsageColumns = [.. s.UsageColumns.SkipLast(2), s.UsageColumns[^1], s.UsageColumns[^2]]);
-        Swap(); Check(second > 0 && Found()[(int)Get("_hit")!].Thing.Id == twin.InstanceId.ToString("N"), "The other account of the same name was chosen.");
+        void Swap() => Set_(s => (s.UsageColumns[^1], s.UsageColumns[^2]) = (s.UsageColumns[^2], s.UsageColumns[^1]));
+        Swap(); Check(second > 0 && Found()[(int)Get("_hit")!].Thing.Id == twin.InstanceId.ToString("N"), "The other account of the same source was chosen.");
         Swap();
         Set_(s => s.Apps.RemoveAt(s.Apps.Count - 1));
 

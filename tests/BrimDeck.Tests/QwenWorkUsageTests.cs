@@ -100,13 +100,13 @@ static class QwenWorkUsageTests
         requests.Clear();
         desktop.SignIns[QwenWorkUsage.DataFolder(svcRoaming, China)] = SignIn.Replace("2026-11-25T07:24:48Z", "2026-11-18T08:00:00Z");
         var expired = (await service.RefreshAsync(cnSettings)).Single(s => s.Id == ProviderId.QwenWorkCn);
-        bool expiredZeroNet = expired.StatusLabel == Loc.T("登录已失效", "Sign-in expired") && requests.Count == 0;
+        bool expiredZeroNet = expired.StatusLabel == ProviderSnapshot.Expired && requests.Count == 0;
         desktop.SignIns[QwenWorkUsage.DataFolder(svcRoaming, China)] = SignIn; rejected = true;
         var refused = (await service.RefreshAsync(cnSettings)).Single(s => s.Id == ProviderId.QwenWorkCn);
         check("QwenWork service handles unsigned/live CN & International gateways, skips HTTP when expired, and retains stale quota on 401",
             unsignedZeroNet && cnLive.LiveQuota && cnLive.Metrics.Select(m => m.Id).SequenceEqual(["credits", "monthly", "longterm"])
             && intlLive.LiveQuota && intlLive.Metrics.Single() is { Id: "credits", Amount: 685.8297m }
-            && expiredZeroNet && refused.StatusLabel == Loc.T("登录已失效", "Sign-in expired") && refused.IsStale && refused.Metrics.Count == 3);
+            && expiredZeroNet && refused.StatusLabel == ProviderSnapshot.Expired && refused.IsStale && refused.Metrics.Count == 3);
     }
 
     private sealed class Site(Func<HttpRequestMessage, (HttpStatusCode Status, string Body)> answer) : HttpMessageHandler

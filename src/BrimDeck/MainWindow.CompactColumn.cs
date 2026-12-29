@@ -36,7 +36,7 @@ public partial class MainWindow
         var (_, media, cover, showText, equalizer) = CompactPlaybackParts;
         var previousEqualizer = _compactEqualizer; _compactEqualizer = null;
         string text = showText ? CompactMusicLine(_mediaTrack!) : "";
-        var apps = Settings.ShowsSummary(EffectiveStyle) ? Settings.EnabledApps : [];
+        var apps = Settings.ShowsSummary(EffectiveStyle) ? Settings.RingApps : [];
         var clock = Settings.ShowsClock(EffectiveStyle) ? new ClockFace(Settings.ClockStyle, Settings.Clock24Hour, Settings.ClockSeconds, ClockFace.Palette(Settings, CoverColor, Look), DeckTime.Clock, scale, Look, ClockDate.Of(Settings)) { Dpi = dpi } : null;
         var transfer = TransferBadge(scale);
         var devices = CompactDevices(scale);

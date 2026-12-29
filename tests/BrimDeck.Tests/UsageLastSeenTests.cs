@@ -196,7 +196,7 @@ static class UsageLastSeenTests
             var codex = Read(ProviderId.Codex, now.AddMinutes(1), 12); codex.Quotas = [];
             var partial = UsageLastSeen.Overlay([codex], restored);
             var failed = new ProviderSnapshot(ProviderId.Claude) { StatusLabel = "读取失败", Status = "x" };
-            var columns = DashboardUsage.Columns(settings, partial);
+            var columns = Shown.Accounts(settings, partial);
             check("Overlay/Display replace restored snapshots provider-by-provider on live or failed reads and separate Claude local-quota",
                 UsageLastSeen.Display([codex], restored, false).Count == 2 && UsageLastSeen.Display([codex], restored, true).Single() == codex
                 && partial.Single(s => s.Id == ProviderId.Codex) is { LastSeenAt: null, IsStale: false }

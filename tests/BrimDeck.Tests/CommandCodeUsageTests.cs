@@ -107,7 +107,7 @@ static class CommandCodeUsageTests
             && live is { LiveQuota: true, Plan: "Go", Scope: "account" } && live.ListedPrices?.ContainsKey("z-ai/glm-5.3-flash") == true
             && h1.Hosts.All(host => host == "api.commandcode.ai") && h1.Paths.Last() == "/alpha/usage/summary?since=2026-11-13T08%3A47%3A14.000Z"
             && hTeam.Paths.Skip(1).All(p => p.Contains("orgId=org_1"))
-            && refused.StatusLabel == Loc.T("登录已失效", "Sign-in expired")
+            && refused.StatusLabel == ProviderSnapshot.Expired
             && noPlan.LiveQuota && noPlan.Plan == "" && noPlan.Metrics.Count == 3);
 
         var entry = new AppEntry { QuotaSource = ProviderId.CommandCodeApi, SecretRevision = Guid.NewGuid() };

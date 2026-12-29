@@ -8,7 +8,15 @@ The table lists default locations. When syncing TRAE, Grok Build, QwenWork CN, Q
 
 TRAE and Grok Build support `VSCODE_APPDATA`. Grok Bot supports `SAND_USER_DATA_DIR`. BrimDeck sees the environment variables it inherits at startup. ZCode can also specify its session database through `ZCODE_SESSION_DB_PATH`, `ZCODE_SESSION_DB` or `storage.sessionDbPath` in `cli\config.json`.
 
-For quota sources you sign in to in BrimDeck, each row can use a different account. Existing rows keep their sign-in after an upgrade. Signing in again or signing out affects only that row. Rows that use the same app for statistics still share its local usage history.
+You can sign in to several accounts of the same app in BrimDeck; each sign-in is kept on its own. Existing accounts keep their sign-in after an upgrade. Signing in again or deleting an account affects only that account. Accounts that use the same app for statistics still share its local usage history.
+
+Further accounts of apps that are read automatically are kept apart from the app's own sign-in, in the `accounts` folder of BrimDeck's data folder:
+
+- Claude, Codex, Antigravity: each account has a configuration folder of its own, in which the maker's command line program keeps the sign-in and is asked for the quota. BrimDeck starts the program and reads the account name and quota it answers with. It does not read the Claude and Antigravity credentials; for Codex it reads only the account ID in the sign-in file, to tell accounts apart. When the program is missing, the maker's own install command is run only after you click “Install and sign in”.
+- Grok Build, Qoder, Qoder CN, QwenWork CN, QwenWork: BrimDeck keeps the sign-in, encrypted by Windows for the current user, and sends it only to the app's own servers, to read the quota and to renew it.
+- With another configuration folder of your choice, the maker's program is asked for the quota in that folder. Deleting the account does not delete the folder.
+
+When an account is deleted, the sign-in BrimDeck kept is deleted once the time to undo has passed. To tell accounts apart, the settings hold the account's e-mail address or user name and a one-way hash of the address and its ID.
 
 | Tool | Quota | Tokens and cost |
 | --- | --- | --- |
@@ -66,6 +74,7 @@ Apart from those two rows, the files below are kept in the data folder (a part k
 | `mimo-session*.dat` | The Xiaomi account sign-in for Xiaomi MiMo, encrypted by Windows for the current user |
 | `doubao-quota-session*.dat`, `dola-quota-session*.dat` | The Doubao and Dola browser sign-ins, encrypted by Windows for the current user |
 | `muse-session*.dat` | The Muse browser sign-in, encrypted by Windows for the current user |
+| `accounts` folder | Further accounts of apps that are read automatically: a configuration folder for each Claude, Codex and Antigravity account, whose sign-in is kept there by the maker's program, and a `.dat` file for each account of the other apps, encrypted by Windows for the current user |
 | `model-prices.json`, `manual-model-prices.json` | Updated model prices, and prices you added |
 | `official-prices.json` | Prices of the model makers' own endpoints from OpenRouter, only for the models your records use and for Kimi K3, K3.1 Pro and K3.1 Pro Highspeed, which Kimi Code costs need. Without this file, the `moonshot-prices.json` saved by earlier versions is read |
 | `claude-quota.json` | The last Claude quota read online (shares, reset times and the plan name), so per-model quotas such as Fable still show after a restart while the account API is rate limited; no sign-in token; the account and organization are recorded only as one-way hashes of their ids (never the ids themselves), one reading per organization, and the file is used only while the same account is signed in; not used once older than 7 days, deleted when the sign-in is rejected or removed |
@@ -91,7 +100,7 @@ Apart from those two rows, the files below are kept in the data folder (a part k
 
 A `.brimbackup` file exported from Settings › General › Backup is an ordinary ZIP archive. It is not encrypted, it is saved where you choose, and BrimDeck never uploads it. It holds all the settings (every profile, the automatic switch rules and the profile each display uses) and, as chosen when exporting, the custom themes, the imported sounds the settings use, the model prices added by hand and the API keys entered by hand. API keys chosen for export are written to the file as plain text; keep the file safe, and encrypt it with an archiver if needed.
 
-Not exported: the CodeBuddy, WorkBuddy and Xiaomi account sign-ins, the mailboxes' codes and Microsoft sign-ins, the clipboard sync's connections and pairings, the clipboard history, the file transfer, the notices and agent sessions, cached quotas and prices, and logs. Events, to-dos and notes are kept in the `agenda` folder and exported on their own in Settings › Planner › Data. The scripts of custom sources are exported as they are, with anything written in them.
+Not exported: the sign-ins of quota sources (the `accounts` folder included), the mailboxes' codes and Microsoft sign-ins, the clipboard sync's connections and pairings, the clipboard history, the file transfer, the notices and agent sessions, cached quotas and prices, and logs. Events, to-dos and notes are kept in the `agenda` folder and exported on their own in Settings › Planner › Data. The scripts of custom sources are exported as they are, with anything written in them.
 
 An import leaves three things as this PC has them: which agent tools are turned on (their hooks are in each tool's own settings file), whether WeChat and DingTalk read message content, and whether the command line can list and remove all notices. Turn them on again on this PC when needed.
 

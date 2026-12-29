@@ -38,8 +38,8 @@ public static class ConfigBackup
     public static string SettingsText(DeckSettings settings, string? version = null)
     {
         var copy = settings.Copy();
-        copy.CopilotAccountId = ""; copy.DroppedKeys = [];
-        foreach (var app in copy.Apps) { app.CopilotAccountId = ""; app.LoginRevision = Guid.Empty; }
+        copy.CopilotAccountId = ""; copy.DroppedKeys = []; copy.EndedLogins = [];
+        foreach (var app in copy.Apps) { app.CopilotAccountId = ""; app.LoginRevision = Guid.Empty; app.AccountUser = ""; app.AccountMark = ""; }
         return new SettingsStore(Path.GetTempPath(), version).Serialize(copy);
     }
 
@@ -364,9 +364,11 @@ public static class ConfigBackup
         foreach (var app in settings.Apps)
         {
             var local = current.Entry(app.InstanceId);
-            if (ProviderCatalog.HasLogin(app.QuotaSource))
+            if (local?.QuotaSource != app.QuotaSource || local.LoginFrom != app.LoginFrom) local = null;
+            // Who an account is goes with its sign-in or key, which stay on the PC they are on.
+            app.AccountUser = local?.AccountUser ?? ""; app.AccountMark = local?.AccountMark ?? "";
+            if (app.HasLogin)
             {
-                if (local?.QuotaSource != app.QuotaSource) local = null;
                 app.LoginRevision = local?.LoginRevision ?? Guid.NewGuid();
                 app.CopilotAccountId = local?.CopilotAccountId ?? "";
             }
@@ -385,7 +387,7 @@ public static class ConfigBackup
         foreach (var key in ReadContentKeptHere)
             if (settings.NoticeRule(key) is { } rule) rule.ReadContent = current.NoticeRule(key)?.ReadContent ?? false;
         settings.NoticeCommandAccess = current.NoticeCommandAccess;
-        settings.DroppedKeys = [.. current.DroppedKeys];
+        settings.DroppedKeys = [.. current.DroppedKeys]; settings.EndedLogins = [.. current.EndedLogins];
         settings.NoticesPausedUntil = null;
         settings.Normalize();
         return settings;

@@ -112,10 +112,16 @@ internal static class ProtectedFile
         try
         {
             if (Path.GetDirectoryName(path) is { Length: > 0 } dir) Directory.CreateDirectory(dir);
-            var temp = path + ".tmp";
-            File.WriteAllBytes(temp, ProtectedData.Protect(plain, null, DataProtectionScope.CurrentUser));
-            File.Move(temp, path, true);
+            File.WriteAllBytes(path + Unfinished, ProtectedData.Protect(plain, null, DataProtectionScope.CurrentUser));
+            File.Move(path + Unfinished, path, true);
         }
         finally { CryptographicOperations.ZeroMemory(plain); }
+    }
+    private const string Unfinished = ".tmp";
+
+    // With what a write that failed left beside it. A file that is not there is no fault.
+    public static void Delete(string path)
+    {
+        foreach (var file in new[] { path + Unfinished, path }) if (File.Exists(file)) File.Delete(file);
     }
 }

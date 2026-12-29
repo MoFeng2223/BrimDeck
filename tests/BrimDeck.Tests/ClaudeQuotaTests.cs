@@ -325,14 +325,14 @@ internal static class ClaudeQuotaTests
         var bothLocal = ClaudeRows(false, false);
         quotaHandler.Requests.Clear(); readCalls = desktopFixture.ReadCalls;
         var localResults = await Refresh(bothLocal);
-        var localColumns = DashboardUsage.Columns(bothLocal, localResults);
+        var localColumns = Shown.Accounts(bothLocal, localResults);
         bool localZeroNet = quotaHandler.Requests.Count == 0 && desktopFixture.ReadCalls == readCalls;
         var mixed = ClaudeRows(true, false);
         quotaHandler.Requests.Clear();
         var mixedSnapshots = await Refresh(mixed);
-        var mixedColumns = DashboardUsage.Columns(mixed, mixedSnapshots);
+        var mixedColumns = Shown.Accounts(mixed, mixedSnapshots);
         File.Delete(historyPath); quotaHandler.Requests.Clear();
-        var emptyColumn = DashboardUsage.Columns(bothLocal, await Refresh(bothLocal))[0].Quota;
+        var emptyColumn = Shown.Accounts(bothLocal, await Refresh(bothLocal))[0].Quota;
         check("Online/offline Claude rows default online, deduplicate per mode, keep stats off local-quota, and stay empty without history",
             new AppEntry().QuotaOnline && SettingsMigrations.Read(savedRow.ToJsonString()).Apps.Single().QuotaOnline
             && twoOnlineShared

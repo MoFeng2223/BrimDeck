@@ -2,8 +2,8 @@ using BrimDeck.Core;
 
 namespace BrimDeck;
 
-// "AI 用量": the applications whose quotas are shown (SettingsQuotas), the quota rings, the reminder and the statistics. Each
-// application has a page below (SettingsPage.Usage.App.cs), and so have the model prices (SettingsPricing.cs).
+// "AI 用量": the columns whose quotas are shown (SettingsQuotas), the accounts, the quota rings, the reminder and the statistics. Each
+// column and each account has a page below (SettingsAccounts.Pages.cs), and so have the model prices (SettingsPricing.cs).
 public sealed partial class SettingsWindow
 {
     // What is written beside each collapsed ring, or in its place without rings.
@@ -25,23 +25,28 @@ public sealed partial class SettingsWindow
         {
             Id = SettingsPage.Usage, Title = usage, Group = FeaturesGroup, Icon = "M8 2A6 6 0 1 1 2 8M8 2V8H14", Feature = SettingsPage.Usage,
             Words = ["配额", "额度", "用量", "Token", "费用", .. sources, "配额与统计", "quota", "quotas and usage", "cost"],
-            Keeps = Loc.T("恢复默认不会移除你添加的应用，也不会退出登录。", "The apps you added stay, and so do their sign-ins."),
+            Keeps = Loc.T("恢复默认不会移除你添加的应用和账户，也不会退出登录。", "The apps and accounts you added stay, and so do their sign-ins."),
             Entered = EnterUsage, Left = LeaveUsage,
-            Subs = [PricesPage()],
-            MakeSub = name => Guid.TryParseExact(name, "N", out var id) && S.Entry(id) is { } app ? AppPage(app) : null,
-            MadeSubs = () => S.ListedApps.Select(app => (app.InstanceId.ToString("N"), app.Name)), SubsListed = true,
+            Subs = [AccountsPage(), PricesPage()],
+            MakeSub = UsageSub, MadeSubs = UsageSubs, SubsListed = true,
             Sections =
             [
                 new()
                 {
                     Id = "apps", Title = Loc.T("应用", "Apps"),
-                    Words = [.. sources, "添加账号", "API 密钥", "低峰颜色", "目标金额", "目标余额", "站点地址", "登录", "添加应用",
+                    Words = [.. sources, "添加账户", "添加账号", "API 密钥", "低峰颜色", "目标金额", "目标余额", "站点地址", "登录", "添加应用",
                         "target", "API key", "sign in", "account", "add app"],
-                    Help = () => Loc.T($"每个应用是面板中的一列，最多同时显示 {AppPresets.MaximumShownApps} 个。单击一行，可以设置它的额度来源、颜色和低峰时间。\n同一来源可以重复添加，各自登录不同的账号。已显示 {AppPresets.MaximumShownApps} 个时，新添加的应用默认不显示。",
-                        $"Each app is a column of the panel; up to {AppPresets.MaximumShownApps} are shown at once. Click one to set its quota source, colors and off-peak time.\nThe same source can be added more than once, each signed in to an account of its own. With {AppPresets.MaximumShownApps} shown, a new app is added switched off."),
+                    Help = () => Loc.T($"每个应用是面板中的一列，最多同时显示 {AppPresets.MaximumColumns} 列。单击一行，可以设置它的额度来源、颜色和低峰时间。\n已显示 {AppPresets.MaximumColumns} 列时，新添加的应用默认不显示。",
+                        $"Each app is a column of the panel; up to {AppPresets.MaximumColumns} are shown at once. Click one to set its quota source, colors and off-peak time.\nWith {AppPresets.MaximumColumns} shown, a new app is added switched off."),
                     // A new app opens its page, whose settings cannot be used while the feature is off.
                     Action = () => WhileOn(SettingsPage.Usage, AddAppButton()),
-                    Rows = [AppListRow()]
+                    Rows =
+                    [
+                        AppListRow(),
+                        OpenRow("accounts", AccountsTitle, () => new(SettingsPage.Usage, "apps", AccountsSub), () => KeptAccounts.Count() is var count and > 0 ? Loc.T($"{count} 个", count.ToString()) : "")
+                            .Words("账号", "登录", "密钥", "多个账户", "重命名", "account", "sign in", "API key", "rename")
+                            .Help(Loc.T("通过登录或填写信息添加的账户。自动读取的应用不需要添加账户。", "The accounts added by signing in or entering details. Apps read automatically need none."))
+                    ]
                 },
                 new()
                 {
@@ -101,7 +106,7 @@ public sealed partial class SettingsWindow
                                 "Reads the Claude Code and Codex CLI session records inside WSL and counts them in token usage and cost. Reading wakes a WSL distribution that is not running."))
                     ]
                 },
-                PanelSize(DeckPage.Usage, Loc.T("推荐尺寸和最小宽度按当前显示的应用数量计算。", "The suggested sizes and the least width follow the number of apps shown."))
+                PanelSize(DeckPage.Usage, Loc.T("推荐尺寸和最小宽度按当前显示的列数计算。", "The suggested sizes and the least width follow the number of columns shown."))
             ]
         };
     }
@@ -111,7 +116,8 @@ public sealed partial class SettingsWindow
 
     private void EnterUsage()
     {
-        LoginChanged -= LoginsMoved; LoginChanged += LoginsMoved; ReadSignedIn();
+        LoginChanged -= LoginsMoved; LoginChanged += LoginsMoved; ReadSignedIn(); ReadKeyEnds();
+        foreach (var source in S.Apps.Select(app => app.QuotaSource).Distinct().Where(HasLocalLogins)) ReadLocalLogins(source);
     }
     private void LeaveUsage()
     {

@@ -66,7 +66,7 @@ public sealed partial class SettingsWindow
             keySwitch.Unchecked += (_, _) => warning.Visibility = Visibility.Collapsed;
             root.Children.Add(warning);
         }
-        var left = BackupText(Loc.T("账号登录状态和剪贴板同步的连接不会导出，导入后需要重新登录和连接。",
+        var left = BackupText(Loc.T("账户登录状态和剪贴板同步的连接不会导出，导入后需要重新登录和连接。",
             "Sign-ins and the clipboard sync's connections are not exported; sign in and connect again after importing."), TextTertiary, 11.5);
         left.Margin = new Thickness(0, 14, 0, 0);
         root.Children.Add(left);

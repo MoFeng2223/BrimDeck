@@ -24,11 +24,15 @@ public static class SettingsUndo
         var settings = back.Deserialize<DeckSettings>() ?? new(); settings.Normalize();
         return Profiles.Switch(settings, now.CurrentProfile);
     }
-    // Takes back the removal of an application (DeckSettings.RemoveAccount). Where as many show by now as a profile can, it comes back
+    // Takes back a change of the columns or accounts. Where as many columns show by now as a profile can, one that was removed comes back
     // hidden rather than in place of one shown since.
-    public static DeckSettings BringBack(DeckSettings now, DeckSettings was, DeckSettings after, Guid account, bool ruled)
+    public static DeckSettings BringBack(DeckSettings now, DeckSettings was, DeckSettings after, bool ruled)
     {
-        if (Profiles.Find(now, was.CurrentProfile) is not null && Profiles.For(now, was.CurrentProfile).ColumnsFull) { was = was.Copy(); was.Show(account, false); }
+        if (Profiles.Find(now, was.CurrentProfile) is not null && Profiles.For(now, was.CurrentProfile) is { ColumnsFull: true } full)
+        { was = was.Copy(); foreach (var column in was.UsageColumns.Where(column => full.Column(column.Id) is null)) column.Enabled = false; }
+        // The key of an account that was added is saved a moment later (SaveQueue.KeepKey), which is still part of adding it.
+        after = after.Copy();
+        foreach (var added in after.Apps.Where(app => was.Entry(app.InstanceId) is null)) if (now.Entry(added.InstanceId) is { } app) (added.SecretRevision, added.AccountUser) = (app.SecretRevision, app.AccountUser);
         return TakeBack(now, was, after, ruled);
     }
     private static JsonObject Written(DeckSettings settings) => JsonSerializer.SerializeToNode(settings)!.AsObject();

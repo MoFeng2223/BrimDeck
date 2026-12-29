@@ -86,7 +86,7 @@ public static class Profiles
         nameof(DeckSettings.NoticeWslDistros), nameof(DeckSettings.NoticeCommandAccess), nameof(DeckSettings.NoticeStyles), nameof(DeckSettings.NoticeStaySeconds), nameof(DeckSettings.NoticeSoundVolume), nameof(DeckSettings.NoticeStripIcons), nameof(DeckSettings.NoticeStripSummary), nameof(DeckSettings.NoticeLineDot), nameof(DeckSettings.NoticeStripAgents), nameof(DeckSettings.NoticeAgentsMerged), nameof(DeckSettings.NoticeHoverStays), nameof(DeckSettings.NoticeOpensPage), nameof(DeckSettings.NoticeListLeft),
         nameof(DeckSettings.NoticeCodeCopy), nameof(DeckSettings.NoticeCodes), nameof(DeckSettings.MailPreferRichText), nameof(DeckSettings.MailLoadImages), nameof(DeckSettings.NoticeRespectFocus), nameof(DeckSettings.NoticesPausedUntil),
         nameof(DeckSettings.NoticeHistory), nameof(DeckSettings.NoticeHistoryHours), nameof(DeckSettings.NoticeHotkey),
-        nameof(DeckSettings.NoticeApps), nameof(DeckSettings.NoticeAppsListed), nameof(DeckSettings.NoticeClockUnlisted), nameof(DeckSettings.NoticeWeComListed), nameof(DeckSettings.AgentDesktopOn), nameof(DeckSettings.AgentHarnessesFound), nameof(DeckSettings.AgentWslFound), nameof(DeckSettings.AgentApprovalsHeld), nameof(DeckSettings.AgentQuestionsHeld), nameof(DeckSettings.AgentHarnessesSeen), nameof(DeckSettings.AgentStyles), nameof(DeckSettings.AgentStyleOf), nameof(DeckSettings.AgentFiguresShown), nameof(DeckSettings.AgentFiguresTable), nameof(DeckSettings.MailAccounts), nameof(DeckSettings.DroppedKeys),
+        nameof(DeckSettings.NoticeApps), nameof(DeckSettings.NoticeAppsListed), nameof(DeckSettings.NoticeClockUnlisted), nameof(DeckSettings.NoticeWeComListed), nameof(DeckSettings.AgentDesktopOn), nameof(DeckSettings.AgentHarnessesFound), nameof(DeckSettings.AgentWslFound), nameof(DeckSettings.AgentApprovalsHeld), nameof(DeckSettings.AgentQuestionsHeld), nameof(DeckSettings.AgentHarnessesSeen), nameof(DeckSettings.AgentStyles), nameof(DeckSettings.AgentStyleOf), nameof(DeckSettings.AgentFiguresShown), nameof(DeckSettings.AgentFiguresTable), nameof(DeckSettings.MailAccounts), nameof(DeckSettings.DroppedKeys), nameof(DeckSettings.EndedLogins),
         nameof(DeckSettings.AgendaStripMode), nameof(DeckSettings.AgendaStripEvents), nameof(DeckSettings.AgendaStripTodos), nameof(DeckSettings.AgendaStripNote), nameof(DeckSettings.AgendaStripEventForm), nameof(DeckSettings.AgendaStripTodoForm),
         nameof(DeckSettings.AgendaWeekStart), nameof(DeckSettings.AgendaMainCalendar), nameof(DeckSettings.AgendaSecondCalendar), nameof(DeckSettings.AgendaHolidays), nameof(DeckSettings.AgendaHolidayRegions), nameof(DeckSettings.AgendaEventMinutes), nameof(DeckSettings.AgendaRemindTimed), nameof(DeckSettings.AgendaRemindAllDay), nameof(DeckSettings.AgendaSnoozeMinutes),
         nameof(DeckSettings.AgendaLeftTodos), nameof(DeckSettings.AgendaDoneTodos), nameof(DeckSettings.AgendaFromNotices), nameof(DeckSettings.AgendaRemindOthers)
@@ -222,6 +222,12 @@ public static class Profiles
         values[nameof(DeckSettings.UsageColumns)] = JsonSerializer.SerializeToNode(UsageColumn.ForNewUser(settings.ListedApps));
         return new() { Name = name, Values = values };
     }
+
+    // Whether a profile other than the current one has a use for an account: it shows it or, for one BrimDeck keeps, has a column with it.
+    // Of the others UsageColumn.Fit lists every one in a hidden column, which is no use of it unless the user has made more of that column.
+    public static bool UsedElsewhere(DeckSettings settings, AppEntry app)
+        => settings.Profiles.Where(profile => profile.Id != settings.CurrentProfile && profile.Values is not null).SelectMany(profile => UsageColumn.Read(profile.Values![nameof(DeckSettings.UsageColumns)]) ?? [])
+            .Any(column => (column.Enabled || app.Kept || column.Accounts?.Count > 1 || column.PageSize != UsageColumn.LeastPageSize) && column.Accounts?.Contains(app.InstanceId) == true);
 
     // The applications any profile shows.
     public static IReadOnlyList<AppEntry> AppsShown(DeckSettings settings)

@@ -98,7 +98,8 @@ BrimDeck sits at the top center of the screen and comes in three styles: Notch (
 
 <img src="docs/en-US/images/details.png" width="100%" alt="Model details page: tokens and cost by app and model">
 
-- One column per tool shows the plan, quota usage and reset countdowns, for up to 7 tools at once.
+- One column per tool shows the plan, quota usage and reset countdowns, in up to 7 columns at once.
+- Several accounts of the same app can show side by side, and an account can show in more than one column.
 - The bottom of each column totals tokens and estimated cost for today and the last 7 days.
 - Token and cost details are available for each model, filtered by tool and date range.
 

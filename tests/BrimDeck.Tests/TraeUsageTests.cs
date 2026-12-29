@@ -150,7 +150,7 @@ internal static class TraeUsageTests
         check("TRAE service reads Global v1 & CN v2 with Cloud-IDE-JWT, preserves stale on 401, and marks SaaS enterprise unsupported",
             unsignedZeroNet && liveGlobal.LiveQuota && globalReq is { Url: "https://growsg-normal.trae.ai/trae/api/v1/pay/ide_user_ent_usage", Auth: "Cloud-IDE-JWT jwt-global-1" }
             && liveCn.LiveQuota && cnReq is { Url: "https://api.trae.cn/trae/api/v2/pay/ide_user_ent_usage", Auth: "Cloud-IDE-JWT jwt-cn-1" } && cnReq.Body.Contains("\"req_source\":1")
-            && refused.StatusLabel == Loc.T("登录已失效", "Sign-in expired") && refused.IsStale && refused.Metrics.Count == 4
+            && refused.StatusLabel == ProviderSnapshot.Expired && refused.IsStale && refused.Metrics.Count == 4
             && enterprise.StatusLabel == Loc.T("暂不支持", "Not supported") && requests.Count == 0);
 
         var moved = Path.Combine(root, "TRAE moved profile");

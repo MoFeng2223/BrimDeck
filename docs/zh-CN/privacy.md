@@ -8,7 +8,15 @@ BrimDeck 仅读取应用已有的登录状态与用量记录，不会修改、�
 
 TRAE 和 Grok Build 支持 `VSCODE_APPDATA`，Grok Bot 支持 `SAND_USER_DATA_DIR`。BrimDeck 只能读取自己启动时继承的环境变量。ZCode 的会话数据库也可由 `ZCODE_SESSION_DB_PATH`、`ZCODE_SESSION_DB` 或 `cli\config.json` 中的 `storage.sessionDbPath` 指定。
 
-在 BrimDeck 设置中登录的配额来源，可以逐行登录不同的账号。升级后，原有各行继续使用原来的登录。重新登录或退出只影响当前行。各行仍共用同一统计应用的本机用量记录。
+在 BrimDeck 设置中可以为同一个应用登录多个账户，每个账户的登录单独保存。升级后，原有账户继续使用原来的登录。重新登录或删除账户只影响该账户。各账户仍共用同一统计应用的本机用量记录。
+
+自动读取的应用另外登录的账户，与应用自己的登录分开保存在 BrimDeck 数据目录的 `accounts` 文件夹中：
+
+- Claude、Codex、Antigravity：每个账户有一个单独的配置文件夹，由官方命令行程序写入登录并在其中查询额度。BrimDeck 启动该程序，读取它返回的账户名称与额度，不读取 Claude 与 Antigravity 的登录凭据；对 Codex，只读取登录文件中的账户 ID，用于区分账户。没有安装该程序时，只有在您单击“安装并登录”后，才会运行官方提供的安装命令。
+- Grok Build、Qoder、Qoder CN、千问办公、QwenWork：登录由 BrimDeck 使用 Windows 的加密功能按当前用户加密保存，只发往该应用自己的服务器，用于查询额度和续期。
+- 选择另一个配置文件夹时，由官方命令行程序在该文件夹中查询额度，删除账户时不会删除这个文件夹。
+
+删除账户后，BrimDeck 保存的登录随撤销时间结束而删除。为区分账户，设置中保存账户的邮箱或用户名，以及由邮箱和账户 ID 计算的单向哈希。
 
 | 工具 | 配额 | Token 用量与费用 |
 | --- | --- | --- |
@@ -66,6 +74,7 @@ TRAE 和 Grok Build 支持 `VSCODE_APPDATA`，Grok Bot 支持 `SAND_USER_DATA_DI
 | `mimo-session*.dat` | Xiaomi MiMo 的小米账号登录信息，使用 Windows 的加密功能按当前用户加密 |
 | `doubao-quota-session*.dat`、`dola-quota-session*.dat` | 豆包与 Dola 的浏览器登录会话，使用 Windows 的加密功能按当前用户加密 |
 | `muse-session*.dat` | Muse 的浏览器登录会话，使用 Windows 的加密功能按当前用户加密 |
+| `accounts` 文件夹 | 自动读取的应用另外登录的账户：Claude、Codex、Antigravity 每个账户一个配置文件夹，其中的登录由各自的官方程序保存；其他应用每个账户一个 `.dat` 文件，使用 Windows 的加密功能按当前用户加密 |
 | `model-prices.json`、`manual-model-prices.json` | 同步的模型单价、手动添加的单价 |
 | `official-prices.json` | 从 OpenRouter 同步的模型厂商官方渠道单价，只包含记录中用到的模型，以及 Kimi Code 计费所需的 Kimi K3、K3.1 Pro 与 K3.1 Pro Highspeed。没有这个文件时，读取旧版本保存的 `moonshot-prices.json` |
 | `claude-quota.json` | 最近一次联网读取的 Claude 额度（各项百分比、重置时间与订阅名称），重启后接口被限流时用来继续显示 Fable 等额度；不含登录令牌；账户与组织仅以其 ID 的单向哈希记录（不保存 ID 本身），每个组织一条，只在同一账户登录时使用；超过 7 天不再使用，登录失效或退出登录时删除 |
@@ -91,7 +100,7 @@ TRAE 和 Grok Build 支持 `VSCODE_APPDATA`，Grok Bot 支持 `SAND_USER_DATA_DI
 
 在“设置 › 常规 › 备份”中导出的 `.brimbackup` 文件是普通的 ZIP 压缩包，不加密，保存在你选择的位置，BrimDeck 不会上传。它包含全部设置（所有配置、自动切换规则、每台显示器使用的配置），以及导出时选择的自定义主题、设置中正在使用的导入提示音、手动添加的模型单价和手动填写的 API 密钥。选择导出 API 密钥时，密钥以明文写入文件，请自行妥善保管，需要时可以用压缩软件加密。
 
-以下内容不会导出：CodeBuddy、WorkBuddy 与小米账号的登录、邮箱的授权码与微软账号登录、剪贴板同步的连接与配对、剪贴板记录、文件中转、通知记录与 Agent 会话记录、缓存的额度与价格、日志。日程、待办和便签保存在 `agenda` 文件夹中，在“设置 › 计划 › 数据”中单独导出。自定义来源的脚本按原样导出，写在脚本里的内容也会一起导出。
+以下内容不会导出：额度来源的各项登录（包括 `accounts` 文件夹）、邮箱的授权码与微软账号登录、剪贴板同步的连接与配对、剪贴板记录、文件中转、通知记录与 Agent 会话记录、缓存的额度与价格、日志。日程、待办和便签保存在 `agenda` 文件夹中，在“设置 › 计划 › 数据”中单独导出。自定义来源的脚本按原样导出，写在脚本里的内容也会一起导出。
 
 导入时，这台电脑上各 Agent 工具是否开启（Hooks 写在各工具自己的设置文件中），微信、钉钉是否读取消息内容，以及命令行能否读取和删除所有通知，保持这台电脑原来的状态，需要时在这台电脑上重新开启。
 

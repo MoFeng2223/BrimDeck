@@ -33,7 +33,7 @@ public sealed class MuseAccount(string folder)
 
     public void SignOut(Guid login)
     {
-        lock (_gate) { try { File.Delete(FilePath(login)); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
+        lock (_gate) ProtectedFile.Delete(FilePath(login));
     }
 
     // A failure the settings page shows as it is.

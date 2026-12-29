@@ -15,7 +15,11 @@ public sealed partial class UsageService
 
     // Account: the account it was read for; null when that is not known (a reading of the previous run, or a sign-in that names no
     // account), which is shown for any account.
-    private sealed record LastReading(DateTimeOffset Time, string? Account, List<UsageMetric> Metrics, string Plan, string PlanSource, string Source, string Scope);
+    private sealed record LastReading(DateTimeOffset Time, string? Account, List<UsageMetric> Metrics, string Plan, string PlanSource, string Source, string Scope)
+    {
+        // Read by the previous run.
+        public bool Restored { get; init; }
+    }
     private readonly ConcurrentDictionary<(ProviderId, Guid), LastReading> _lastReadings = new();
 
     // Keeps a successful reading; a reading without quotas keeps nothing.
@@ -33,10 +37,11 @@ public sealed partial class UsageService
         (metric.ResetAt is not { } reset || reset > now) && (metric.ExpiresAt is not { } end || end > now);
     private static bool Recent(DateTimeOffset time, DateTimeOffset now) => time <= now.AddMinutes(5) && now - time <= UsageLastSeen.MaxAge;
 
-    // Called once the sign-in is read: a reading of another account is set aside.
-    private void ReadingFor((ProviderId, Guid) id, string account)
+    // Called once the sign-in is read: a reading of another account is set aside. known: and one that does not say whose it is, where the
+    // account can change unnoticed.
+    private void ReadingFor((ProviderId, Guid) id, string account, bool known = false)
     {
-        if (account.Length > 0 && _lastReadings.TryGetValue(id, out var kept) && kept.Account is { Length: > 0 } other && other != account) ForgetReading(id);
+        if (account.Length > 0 && _lastReadings.TryGetValue(id, out var kept) && (kept.Account is { Length: > 0 } other ? other != account : known)) ForgetReading(id);
     }
 
     // The previous run's readings (UsageLastSeen.Load) stand in until this run reads its own, so a first read that fails still
@@ -46,7 +51,7 @@ public sealed partial class UsageService
         foreach (var snapshot in restored)
         {
             // Qoder keeps its last reading itself (QoderKept); the previous run's stands in until a read of this run ends.
-            if (snapshot.Id is ProviderId.Qoder or ProviderId.QoderCn && !snapshot.Configurations.Contains(ProviderCatalog.LocalQuota)
+            if (snapshot.LoginKey == Guid.Empty && snapshot.Id is ProviderId.Qoder or ProviderId.QoderCn && !snapshot.Configurations.Contains(ProviderCatalog.LocalQuota)
                 && snapshot.Metrics.Count > 0 && snapshot.QuotaTime is { } readAt)
             {
                 var qoder = _qoder.GetOrAdd(snapshot.Id, _ => new());
@@ -55,7 +60,7 @@ public sealed partial class UsageService
                 continue;
             }
             // Antigravity keeps its last valid reading across desktop closures and restarts until windows reset or expire.
-            if (snapshot.Id == ProviderId.Antigravity && !snapshot.Configurations.Contains(ProviderCatalog.LocalQuota)
+            if (snapshot.LoginKey == Guid.Empty && snapshot.Id == ProviderId.Antigravity && !snapshot.Configurations.Contains(ProviderCatalog.LocalQuota)
                 && snapshot.Metrics.Count > 0 && snapshot.QuotaTime is { } agReadAt)
             {
                 lock (_antigravityState)
@@ -67,10 +72,10 @@ public sealed partial class UsageService
                     }
                 continue;
             }
-            if (KeepsLastReading(snapshot.Id) && !snapshot.Configurations.Contains(ProviderCatalog.LocalQuota) && snapshot.Metrics.Count > 0 && snapshot.QuotaTime is { } time)
+            if ((KeepsLastReading(snapshot.Id) || snapshot.LoginKey != Guid.Empty && !ProviderCatalog.HasLogin(snapshot.Id)) && !snapshot.Configurations.Contains(ProviderCatalog.LocalQuota) && snapshot.Metrics.Count > 0 && snapshot.QuotaTime is { } time)
             {
                 var source = ProviderCatalog.Name(snapshot.Id) + Loc.T(" 账户", " account");
-                _lastReadings.TryAdd(snapshot.ReadingKey, new(time, null, snapshot.Metrics.ToList(), snapshot.Plan, snapshot.Plan.Length > 0 ? source : "", source, "account"));
+                _lastReadings.TryAdd(snapshot.ReadingKey, new(time, null, snapshot.Metrics.ToList(), snapshot.Plan, snapshot.Plan.Length > 0 ? source : "", source, "account") { Restored = true });
                 // The previous run kept no plan names by part, so a part filled in from it shows its figures without its plan's name.
                 if (snapshot.Id is ProviderId.Qianwen or ProviderId.QwenCloud)
                     _qianwenParts.TryAdd(snapshot.ReadingKey, (null, snapshot.Metrics.GroupBy(QianwenUsage.PartOf).ToDictionary(part => part.Key, part => new QianwenPart(time, [.. part], []))));

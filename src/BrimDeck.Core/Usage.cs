@@ -41,6 +41,9 @@ public sealed class ProviderSnapshot(ProviderId id)
     public string Scope { get; set; } = "";
     public Dictionary<string, string> Details { get; set; } = [];
     public bool IsStale { get; set; }
+    // The status of a sign-in that ran out or was refused; quotas beside it are the last ones read, until it is signed in to again.
+    public static string Expired => Loc.T("登录已过期", "Sign-in expired");
+    [System.Text.Json.Serialization.JsonIgnore] public bool SignInExpired => StatusLabel == Expired;
     // Set on a snapshot restored from the previous run (UsageLastSeen): when its data was read. It is never a fresh reading, so it neither
     // raises a level notice nor seeds a level (QuotaLevels).
     public DateTimeOffset? LastSeenAt { get; set; }

@@ -323,7 +323,8 @@ public static class ClockColors
     public static bool Glows(ClockStyle style, bool highContrast) => !highContrast && style is ClockStyle.Neon or ClockStyle.Segment;
 }
 
-// A dashboard column has an identity independent of either data source.
+// One account of the AI usage: where its quota comes from (a sign-in, a key, or what this PC is signed in to), its name and how it
+// is drawn. The panel's columns name the accounts they show (UsageColumn), and one account can stand in several of them.
 public sealed class AppEntry
 {
     private ProviderId? _usageSource;
@@ -339,8 +340,28 @@ public sealed class AppEntry
     // Sharing the original grant avoids renewing the same refresh token twice.
     public Guid LoginRevision { get; set; }
     public string CopilotAccountId { get; set; } = "";
-    [JsonIgnore] public Guid LoginKey => LoginRevision == Guid.Empty ? Guid.Empty : new Guid(
-        System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"quota/{QuotaSource}/{InstanceId:N}/{LoginRevision:N}")).AsSpan(0, 16));
+    // Which sign-in a source that is read automatically takes (LocalLogin): empty the one its application uses now, as BrimDeck finds
+    // it; "cli" or "app" that of one client; "wsl:<distribution>" that inside WSL; "folder:<path>" that of a configuration folder the
+    // user chose; "own" one BrimDeck signed in to and keeps, under LoginKey.
+    public string LoginFrom { get; set; } = "";
+    // Readings are kept and requested once for each source and key. Empty: the sign-in the application itself uses (or, for a source
+    // that is signed in to in BrimDeck, the shared session of earlier versions).
+    [JsonIgnore] public Guid LoginKey => LoginRevision != Guid.Empty ? KeyOf($"quota/{QuotaSource}/{InstanceId:N}/{LoginRevision:N}")
+        : LoginFrom.Length > 0 ? KeyOf($"local/{QuotaSource}/{LoginFrom.ToLowerInvariant()}") : Guid.Empty;
+    private static Guid KeyOf(string text) => new(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)).AsSpan(0, 16));
+    [JsonIgnore] public bool OwnLogin => LoginFrom == LocalLogin.Own;
+    // Signed in to from BrimDeck, in whichever way.
+    [JsonIgnore] public bool HasLogin => ProviderCatalog.HasLogin(QuotaSource) || OwnLogin;
+    // Whether BrimDeck keeps this account: it was signed in to or filled in here, so the accounts page lists it. An account read from
+    // what this PC is signed in to follows that and is not listed.
+    [JsonIgnore] public bool Kept => ProviderCatalog.Access(QuotaSource) != QuotaAccess.Automatic || OwnLogin || LoginFrom.StartsWith(LocalLogin.Folder, StringComparison.Ordinal)
+        || QuotaSource == ProviderId.Copilot && CopilotAccountId.Length > 0;
+    // Who the account is, as the service named it at the sign-in (an e-mail address or a user name), or the end of its key; empty when
+    // it is not known. AccountMark tells two accounts apart: a hash of the service's own account and organization ids.
+    public string AccountUser { get; set; } = "";
+    public string AccountMark { get; set; } = "";
+    // Told apart from the other accounts of its source by this number when nothing better is known ("Doubao 2"); it stays with the account.
+    public int AccountNumber { get; set; }
     // Claude and Grok Bot rows only: read the quota from the account API. When off, the row sends no request and shows the
     // quota the desktop app (Claude or Grok Bot) recorded on this PC. Each row has its own choice.
     public bool QuotaOnline { get; set; } = true;
@@ -361,7 +382,13 @@ public sealed class AppEntry
     [JsonIgnore] public ProviderId Id { get => QuotaSource; set => QuotaSource = value; }
     // Empty means the automatically supplied quota-source name.
     public string DisplayName { get; set; } = "";
-    [JsonIgnore] public string Name => string.IsNullOrWhiteSpace(DisplayName) ? AppPresets.Name(QuotaSource) : DisplayName;
+    [JsonIgnore] public string Name => string.IsNullOrWhiteSpace(DisplayName) ? DefaultName : DisplayName;
+    // The source's name, with what tells the account apart where there are several of that source (DeckSettings.NameAccounts).
+    [JsonIgnore] public string DefaultName => LocalLogin.Client(QuotaSource, LoginFrom) ?? AppPresets.Name(QuotaSource) + _nameTail;
+    private string _nameTail = "";
+    internal void TellApart(string tail) => _nameTail = tail;
+    // While it shares a column with other accounts, whether the collapsed panel shows its quota ring.
+    public bool ShowRing { get; set; } = true;
     public string ThemeColor { get; set; } = "";
     public string WarningColor { get; set; } = "";
     public string CriticalColor { get; set; } = "";
@@ -423,11 +450,11 @@ public sealed class AppEntry
     {
         UsageSource = ProviderCatalog.IsUsageSource(UsageSource) ? UsageSource : ProviderId.Claude;
         Site = ProviderCatalog.NormalizeSite(Site ?? "", QuotaSource != ProviderId.Custom);
-        Script ??= "";
+        Script ??= ""; LoginFrom = LocalLogin.Normalize(QuotaSource, LoginFrom);
+        AccountUser = Line(AccountUser, 128); AccountMark = Line(AccountMark, 64); AccountNumber = Math.Clamp(AccountNumber, 0, 9999);
         // A custom row always starts from the template, which is the only place its return format is described.
         if (QuotaSource == ProviderId.Custom && Script.Trim().Length == 0) Script = ProviderScripts.Example;
-        DisplayName = Regex.Replace(DisplayName ?? "", @"\s+", " ").Trim();
-        if (DisplayName.Length > 64) DisplayName = DisplayName[..64];
+        DisplayName = Line(DisplayName, 64);
         ThemeColor = AppPresets.NormalizeColor(ThemeColor);
         WarningColor = AppPresets.NormalizeColor(WarningColor);
         CriticalColor = AppPresets.NormalizeColor(CriticalColor);
@@ -444,6 +471,13 @@ public sealed class AppEntry
         QuotaTargets = (QuotaTargets ?? []).Where(pair => pair.Key.Length is > 0 and <= 500).Select(pair => (pair.Key, Amount: AppPresets.BalanceTargetOf(pair.Value))).Where(pair => pair.Amount is not null).Take(32)
             .ToDictionary(pair => pair.Key, pair => pair.Amount!.Value);
     }
+    // What of a key tells it apart where it is listed: its last characters, or those of the AccessKey ID of a pair. A short one shows none.
+    public static string KeyEnd(ProviderId source, string key)
+    {
+        if (ProviderCatalog.NeedsAkSk(source)) key = VolcengineArkUsage.ParseStaticSecret(key)?.AccessKeyId ?? "";
+        return key.Trim() is { Length: >= 12 } text ? text[^4..] : "";
+    }
+    private static string Line(string? text, int most) { text = Regex.Replace(text ?? "", @"\s+", " ").Trim(); return text.Length > most ? text[..most] : text; }
 }
 
 // One off-peak period on the days it names: Start and End are minutes after local midnight. An End before Start runs past
@@ -469,8 +503,8 @@ public sealed class OffPeakPeriod
 
 public static class AppPresets
 {
-    // Any number of applications can be configured; at most this many are shown at once, the first ones switched on.
-    public const int MaximumShownApps = 7;
+    // Any number of columns can be set up; at most this many are shown at once, the first ones switched on.
+    public const int MaximumColumns = 7;
     // A long list would be hard to review, and the exceptions are meant for a few shell-level apps.
     public const int MaximumFullscreenExceptions = 32;
     public const int MaximumIgnoredMediaApps = 32;
@@ -1312,6 +1346,9 @@ public sealed class DeckSettings
     // The rows and mailboxes gone from the settings whose keys are still to be deleted from the key file (App.DropKeys). Kept here so that
     // one left by a crash, or by a deletion that failed, is deleted at the next start.
     public List<Guid> DroppedKeys { get; set; } = [];
+    // The sign-ins no account uses any more, still to be deleted, kept here for the same reason (App.EndLogins). They wait as long as
+    // the removal can be taken back.
+    public List<EndedLogin> EndedLogins { get; set; } = [];
     public bool MailPreferRichText { get; set; } = true;
     public bool MailLoadImages { get; set; }
     // The named profiles (DeckProfile, Profiles). The current one's settings are the ordinary members of this class; ReturnProfile is
@@ -1394,32 +1431,34 @@ public sealed class DeckSettings
     // The style an indicator may open into (LineOpens), whose content is then wanted too; null when it opens the panel or cannot show.
     [JsonIgnore] public CompactStyle? IslandFromIndicator => !IndicatorMayShow ? null
         : LineOpens switch { IndicatorOpens.Capsule => CompactStyle.Capsule, IndicatorOpens.Notch => CompactStyle.Notch, _ => null };
-    // The switched-on applications. Their quotas are read for the AI usage page or for the rings of the chosen compact
+    // The switched-on columns. Their accounts' quotas are read for the AI usage page or for the rings of the chosen compact
     // style; the two are shown independently, so either one keeps the data current.
+    // The accounts of a column, in its order.
+    public IReadOnlyList<AppEntry> AccountsOf(UsageColumn column) => [.. column.Accounts.Select(Entry).OfType<AppEntry>()];
+    // The accounts the shown columns name, each once, where it comes first.
     [JsonIgnore] public IReadOnlyList<AppEntry> ConfiguredApps => [.. ShownColumns.SelectMany(AccountsOf).Distinct()];
     // The limit on them is kept by UsageColumn.Fit: what the usage is read with may show more than one profile can (UsageScope).
     [JsonIgnore] public IReadOnlyList<UsageColumn> ShownColumns => [.. UsageColumns.Where(column => column.Enabled)];
-    [JsonIgnore] public bool ColumnsFull => ShownColumns.Count >= AppPresets.MaximumShownApps;
-    public IReadOnlyList<AppEntry> AccountsOf(UsageColumn column) => [.. column.Accounts.Select(Entry).OfType<AppEntry>()];
-    public IReadOnlyList<UsageColumn> ColumnsOf(Guid account) => [.. UsageColumns.Where(column => column.Accounts.Contains(account))];
-    // Every application, the hidden ones too, in this profile's order.
+    [JsonIgnore] public bool ColumnsFull => ShownColumns.Count >= AppPresets.MaximumColumns;
+    // Every account in a column, the hidden ones too, in this profile's order.
     [JsonIgnore] public IReadOnlyList<AppEntry> ListedApps => [.. UsageColumns.SelectMany(AccountsOf).Distinct()];
     public bool Shows(Guid account) => ColumnsOf(account).Any(column => column.Enabled);
     public void Show(Guid account, bool shown) { foreach (var column in ColumnsOf(account)) column.Enabled = shown; }
-    // Adds an account in a column of its own, this profile's last; past the limit the column is hidden. The other profiles list it hidden.
-    public UsageColumn AddColumn(AppEntry account)
-    {
-        var column = new UsageColumn { Id = account.InstanceId, Accounts = [account.InstanceId], Enabled = !ColumnsFull };
-        UsageColumns.Add(column); Apps.Add(account); return column;
-    }
-    // Takes an account away, and with it its columns; the other profiles' go as the settings are normalized.
-    public void RemoveAccount(Guid account)
-    {
-        foreach (var column in ColumnsOf(account)) { column.Accounts.Remove(account); if (column.Accounts.Count == 0) UsageColumns.Remove(column); }
-        Apps.RemoveAll(app => app.InstanceId == account);
-    }
     [JsonIgnore] public bool QuotaWanted => UsagePage || ShowsSummary(Style) || IslandFromIndicator is { } island && ShowsSummary(island);
     [JsonIgnore] public IReadOnlyList<AppEntry> EnabledApps => QuotaWanted ? ConfiguredApps : [];
+    // The accounts with a ring in the collapsed panel: one each, however many columns show it. One that shares every column it stands
+    // in can do without (AppEntry.ShowRing).
+    [JsonIgnore] public IReadOnlyList<AppEntry> RingApps
+    {
+        get
+        {
+            if (!QuotaWanted) return [];
+            var alone = AloneInColumn;
+            return [.. ConfiguredApps.Where(app => app.ShowRing || alone.Contains(app.InstanceId))];
+        }
+    }
+    private HashSet<Guid> AloneInColumn => [.. ShownColumns.Where(column => column.Accounts.Count == 1).Select(column => column.Accounts[0])];
+    public bool CanHideRing(Guid account) => ShownColumns.Any(column => column.Accounts.Contains(account)) && !AloneInColumn.Contains(account);
     [JsonIgnore] public IReadOnlySet<ProviderId> RequiredProviders => EnabledApps.SelectMany(app => new[] { app.QuotaSource, app.UsageSource }).ToHashSet();
     [JsonIgnore] public IReadOnlyList<ProviderId> StatisticsProviders => EnabledApps.Select(app => app.UsageSource).Distinct().ToList();
     [JsonIgnore] public double MinimumWidth => Math.Clamp(Math.Max(440, AppPresets.MinimumColumnWidth * Math.Max(1, ShownColumns.Count) + 40), 440, 1200);
@@ -1430,12 +1469,9 @@ public sealed class DeckSettings
     }
     // The quick size whose width and height equal the current ones, if any.
     [JsonIgnore] public PanelSize? CurrentPreset => Enum.GetValues<PanelSize>().Cast<PanelSize?>().FirstOrDefault(size => PresetSize(size!.Value) == (Width, Height));
-    public IEnumerable<AppEntry> UnusedLogins(DeckSettings next)
-    {
-        var kept = next.Apps.Select(a => (a.QuotaSource, a.LoginKey)).ToHashSet();
-        return Apps.Where(a => ProviderCatalog.HasLogin(a.QuotaSource) && !kept.Contains((a.QuotaSource, a.LoginKey)))
-            .DistinctBy(a => (a.QuotaSource, a.LoginKey));
-    }
+    public IEnumerable<EndedLogin> UnusedLogins(DeckSettings next)
+        => Apps.Where(a => a.HasLogin && !next.UsesLogin(new(a.QuotaSource, a.LoginKey))).Select(a => new EndedLogin(a.QuotaSource, a.LoginKey)).Distinct();
+    public bool UsesLogin(EndedLogin login) => Apps.Any(a => a.HasLogin && a.QuotaSource == login.Source && a.LoginKey == login.Key);
 
     public AppEntry? Entry(ProviderId id) => Apps.FirstOrDefault(app => app.QuotaSource == id);
     public AppEntry? Entry(Guid instanceId) => Apps.FirstOrDefault(app => app.InstanceId == instanceId);
@@ -1446,6 +1482,40 @@ public sealed class DeckSettings
         if (entries.Count == 0) { if (enabled) AddColumn(new AppEntry { QuotaSource = id, UsageSource = id, LoginRevision = ProviderCatalog.HasLogin(id) ? Guid.NewGuid() : Guid.Empty }); }
         else foreach (var entry in entries) Show(entry.InstanceId, enabled);
     }
+    public UsageColumn? Column(Guid id) => UsageColumns.FirstOrDefault(column => column.Id == id);
+    // The columns an account stands in, hidden ones too.
+    public IReadOnlyList<UsageColumn> ColumnsOf(Guid account) => [.. UsageColumns.Where(column => column.Accounts.Contains(account))];
+    // Shows an account in a column of its own, at the end; past the limit the column is added switched off. The account is added to the
+    // list where it is new.
+    public UsageColumn AddColumn(AppEntry account)
+    {
+        var columns = UsageColumns; // Named before the account is listed, so that it gets no other.
+        if (Entry(account.InstanceId) is null) Apps.Add(account);
+        var column = new UsageColumn { Id = Column(account.InstanceId) is null ? account.InstanceId : Guid.NewGuid(), Accounts = [account.InstanceId], Enabled = !ColumnsFull };
+        columns.Add(column); return column;
+    }
+    // Puts another account in the place of one in a column. One read automatically that no profile shows any more goes.
+    public void UseAccount(UsageColumn column, Guid from, AppEntry to)
+    {
+        int at = column.Accounts.IndexOf(from); if (at < 0 || from == to.InstanceId) return;
+        if (Entry(to.InstanceId) is null) Apps.Add(to);
+        if (column.Accounts.Contains(to.InstanceId)) column.Accounts.RemoveAt(at); else column.Accounts[at] = to.InstanceId;
+        DropUnused(from);
+    }
+    // Takes an account out of a column, and the column with it when it was the only one.
+    public void LeaveColumn(UsageColumn column, Guid account)
+    {
+        column.Accounts.Remove(account);
+        if (column.Accounts.Count == 0) UsageColumns.Remove(column);
+        DropUnused(account);
+    }
+    // Takes an account away, and with it its columns; the other profiles' go as the settings are normalized.
+    public void RemoveAccount(Guid account)
+    {
+        foreach (var column in ColumnsOf(account)) { column.Accounts.Remove(account); if (column.Accounts.Count == 0) UsageColumns.Remove(column); }
+        Apps.RemoveAll(app => app.InstanceId == account);
+    }
+    private void DropUnused(Guid account) { if (Entry(account) is { Kept: false } app && ColumnsOf(account).Count == 0 && !BrimDeck.Core.Profiles.UsedElsewhere(this, app)) Apps.RemoveAll(app => app.InstanceId == account); }
     // The behavior a context calls for: the app's own rule first, where it chooses one for that context, and the global
     // rules everywhere else. The app is the one the context was detected for; a null app, as on the desktop, has no rule.
     // A background full screen has no rules of its own: backgroundKind, the way the window behind the foreground one fills
@@ -1466,6 +1536,24 @@ public sealed class DeckSettings
             ScreenContext.Maximized => Maximized, ScreenContext.Borderless => Borderless,
             ScreenContext.Occupied => Occupied, _ => WindowBehavior.Normal
         };
+    }
+    // Several accounts of one source are told apart by who they are, or by a number each keeps.
+    internal void NameAccounts()
+    {
+        foreach (var same in Apps.GroupBy(app => app.QuotaSource).Select(group => group.ToList()))
+        {
+            var taken = new HashSet<int>();
+            foreach (var app in same) if (app.AccountNumber > 0 && !taken.Add(app.AccountNumber)) app.AccountNumber = 0;
+            foreach (var app in same) if (app.AccountNumber == 0) { int next = 1; while (!taken.Add(next)) next++; app.AccountNumber = next; }
+            foreach (var app in same)
+            {
+                string user = app.AccountUser.Contains('@') ? app.AccountUser[..app.AccountUser.IndexOf('@')] : app.AccountUser;
+                if (user.Length > 0 && same.Any(other => other != app && other.AccountUser != app.AccountUser && (other.AccountUser + "@").StartsWith(user + "@", StringComparison.OrdinalIgnoreCase))) user = app.AccountUser;
+                // The end of a key says little in a name; it stands under the name instead (AccountUser).
+                bool named = user.Length > 0 && ProviderCatalog.Access(app.QuotaSource) != QuotaAccess.Details;
+                app.TellApart(same.Count < 2 || !app.Kept ? "" : named ? " · " + user : app.AccountNumber > 1 ? " " + app.AccountNumber : "");
+            }
+        }
     }
     public DeckSettings Copy()
     {
@@ -1493,6 +1581,7 @@ public sealed class DeckSettings
         copy.AgentFiguresShown = [.. AgentFiguresShown ?? []];
         copy.MailAccounts = (MailAccounts ?? []).Select(account => account.Copy()).ToList();
         copy.DroppedKeys = [.. DroppedKeys ?? []];
+        copy.EndedLogins = [.. EndedLogins ?? []];
         copy.ThemeChoices = (ThemeChoices ?? []).ToDictionary(pair => pair.Key, pair => pair.Value.Copy());
         copy.FullscreenRules = FullscreenRules.Select(rule => rule with { }).ToList();
         copy.NoticeWslDistros = [.. NoticeWslDistros ?? []];
@@ -1525,6 +1614,7 @@ public sealed class DeckSettings
             .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
         MailAccounts = BrimDeck.Core.Mail.MailAccount.Normalize(MailAccounts);
         DroppedKeys = [.. (DroppedKeys ?? []).Distinct()];
+        EndedLogins = [.. (EndedLogins ?? []).OfType<EndedLogin>().Distinct()];
         // Saved per-theme choices: one entry per theme id as the panel names it, each with its lists present.
         ThemeChoices = (ThemeChoices ?? []).Where(pair => pair.Value is not null && pair.Key.Length > 0).GroupBy(pair => PanelThemes.NormalizeId(pair.Key))
             .ToDictionary(group => group.Key, group =>
@@ -1552,6 +1642,7 @@ public sealed class DeckSettings
                 copilot.CopilotAccountId = CopilotAccountId;
             CopilotAccountId = "";
         }
+        NameAccounts();
         Width = double.IsFinite(Width) ? Math.Clamp(Width, DeckPages.MinWidth, DeckPages.MaxWidth) : 760;
         Width = Math.Max(Width, MinimumWidth);
         Height = double.IsFinite(Height) ? Math.Clamp(Height, DeckPages.MinHeight, DeckPages.MaxHeight) : 240;

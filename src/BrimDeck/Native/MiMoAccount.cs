@@ -38,7 +38,7 @@ public sealed class MiMoAccount(string folder)
 
     public void SignOut(Guid login)
     {
-        lock (_gate) { try { File.Delete(FilePath(login)); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
+        lock (_gate) ProtectedFile.Delete(FilePath(login));
         Changed?.Invoke();
     }
 

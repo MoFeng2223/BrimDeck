@@ -111,7 +111,7 @@ internal static class MuseUsageTests
 
         site.SignedOut = true;
         var expired = await Refresh();
-        check("Muse shows the last reading of an expired sign-in", expired is { StatusLabel: "登录已失效", IsStale: true, Metrics.Count: 2 });
+        check("Muse shows the last reading of an expired sign-in", expired is { StatusLabel: "登录已过期", IsStale: true, Metrics.Count: 2 });
     }
 
     // muse.ai with one server function, named in a script that only another script names. Id "" is a site without it.

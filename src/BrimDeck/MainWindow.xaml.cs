@@ -1058,7 +1058,7 @@ public partial class MainWindow : Window
         // A sync also updates the detailed usage page, even when nothing in the compact row changed.
         // Keep the existing carousels, text rasters and agents alive across those refreshes.
         if (Settings.ShowsSummary(EffectiveStyle) && EffectiveStyle != CompactStyle.Line
-            && (CompactQuotasChanged(Settings.EnabledApps, previous, snapshots) || OffPeakChanged() || CompactResetsChanged()))
+            && (CompactQuotasChanged(Settings.RingApps, previous, snapshots) || OffPeakChanged() || CompactResetsChanged()))
             RenderCompact();
         RenderUsage();
     }
@@ -1077,7 +1077,7 @@ public partial class MainWindow : Window
     }
 
     private bool _inRenderCompact;
-    // The compact island shows one ring per enabled application: the highest used share among its quotas.
+    // The compact island shows one ring per account the columns show: the highest used share among its quotas.
     internal void RenderCompact()
     {
         // Initial layout, a different shape, a settings preview and a live drag need the row immediately.

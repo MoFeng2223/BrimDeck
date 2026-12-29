@@ -7,6 +7,16 @@ namespace BrimDeck.Native;
 
 internal static class ClaudeDesktopReader
 {
+    // V2 is authoritative, including cleared entries after sign-out.
+    private static string Encrypted(JsonElement config) => (config.TryGetProperty("oauth:tokenCacheV2", out var v2) ? v2 : config.Get("oauth:tokenCache")).Text();
+
+    // Whether the app holds a sign-in, told without decrypting it: a cache with nothing in it is only a few bytes long.
+    public static bool SignedIn(DataLocations locations) => locations.ClaudeDesktopProfiles().Any(profile =>
+    {
+        try { using var config = SharedFile.ReadJson(Path.Combine(profile, "config.json")); return config is not null && Encrypted(config.RootElement).Length > 100; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return false; }
+    });
+
     public static ClaudeDesktopState Read(DataLocations locations)
     {
         var profiles = locations.ClaudeDesktopProfiles();
@@ -18,10 +28,7 @@ internal static class ClaudeDesktopReader
                 var configPath = Path.Combine(profile, "config.json");
                 if (!File.Exists(configPath)) continue;
                 using var config = BrimDeck.Core.SharedFile.Parse(configPath);
-                var root = config.RootElement;
-                // V2 is authoritative, including cleared entries after sign-out.
-                var encrypted = root.TryGetProperty("oauth:tokenCacheV2", out var v2)
-                    ? v2.Text() : root.Get("oauth:tokenCache").Text();
+                var root = config.RootElement; var encrypted = Encrypted(root);
                 if (encrypted.Length == 0) continue;
                 var credentials = ChromiumSecrets.DecryptWith(Path.Combine(profile, "Local State"), Convert.FromBase64String(encrypted), plain =>
                 {

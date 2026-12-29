@@ -111,7 +111,7 @@ static class OpenCodeUsageTests
             unsigned.Entries.Count == 1 && expired.StatusLabel == Loc.T("登录已过期", "Sign-in expired")
             && call is { Uri: "https://opencode.ai/zen/go/v1/usage", Authorization: "Bearer fixture-access", Workspace: "org_fixture" } && call.UserAgent.StartsWith("BrimDeck/", StringComparison.Ordinal)
             && live.LiveQuota && live.Quotas.Count == 3 && !live.Status.Contains("fixture")
-            && noGo.StatusLabel == Loc.T("未订阅 Go", "No Go plan") && cf.StatusLabel == Loc.T("暂不可用", "Unavailable") && rejected.StatusLabel == Loc.T("登录已失效", "Sign-in expired")
+            && noGo.StatusLabel == Loc.T("未订阅 Go", "No Go plan") && cf.StatusLabel == Loc.T("暂不可用", "Unavailable") && rejected.StatusLabel == ProviderSnapshot.Expired
             && !httpRefused.LiveQuota && keyLive.LiveQuota && handler.Calls.Single() is { Authorization: "Bearer oc_sk_fixture", Workspace: null });
     }
 

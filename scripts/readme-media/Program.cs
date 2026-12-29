@@ -375,6 +375,8 @@ internal sealed partial class Renderer(App app, string output, string language, 
             if (scenes.Contains("drives")) await DrivesScene();
             // The even-pace line on each quota bar and its hover tooltip; for checking.
             if (scenes.Contains("pace")) await PaceScene();
+            // Several accounts to a column; for checking.
+            if (scenes.Contains("accounts")) await AccountsScene();
             // The export and import windows in each state; for checking.
             if (scenes.Contains("config-backup")) await ConfigBackupScene();
             // The indicator that opens into the capsule or the notch on each edge: the line, that style in its place, the panel opened from it, and

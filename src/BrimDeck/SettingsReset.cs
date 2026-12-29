@@ -36,7 +36,7 @@ public sealed partial class SettingsWindow
         foreach (var (id, title) in list().ToList())
         {
             made[id] = title;
-            if (!known.Contains(id) && (_sub?.Id != id || _at.Page != page.Id) && make(id) is { } sub) Index(page, sub);
+            if (!known.Contains(id) && (_sub?.Id != id || _at.Page != page.Id) && make(id) is { } sub) Index(page, sub, made.Keys);
         }
         return made;
     }

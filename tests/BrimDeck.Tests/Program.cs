@@ -12,6 +12,7 @@ try
     LocalCopiesTests.Run(Check);
     await WeatherCacheTests.Run(Check);
     WeatherPageTests.Run(Check);
+    await AccountTests.Run(root, Check);
     WeatherDotSkyTests.Run(Check);
     await PlaceSearchTests.Run(Check);
     await PiUsageTests.Run(root, Check);

@@ -189,7 +189,7 @@ public sealed class UsageLastSeen(string path, Func<DateTimeOffset>? clock = nul
     }
 
     private static bool Relevant(DeckSettings settings, StoredProvider stored) => settings.RequiredProviders.Contains(stored.Id)
-        && (!ProviderCatalog.HasLogin(stored.Id) || settings.EnabledApps.Any(a => a.QuotaSource == stored.Id && a.LoginKey == stored.LoginKey)
+        && (!ProviderCatalog.HasLogin(stored.Id) && stored.LoginKey == Guid.Empty || settings.EnabledApps.Any(a => a.QuotaSource == stored.Id && a.LoginKey == stored.LoginKey)
             || (stored.LoginKey == Guid.Empty && !settings.EnabledApps.Any(a => a.QuotaSource == stored.Id) && stored.Metrics is not { Count: > 0 }));
     private static bool ThisZone(StoredProvider stored) => (stored.Zone ?? TimeZoneInfo.Local.Id) == DeckTime.Zone.Id;
     private static bool InRange(DateTimeOffset at, DateTimeOffset now) => at <= now.AddMinutes(5) && now - at <= MaxAge;

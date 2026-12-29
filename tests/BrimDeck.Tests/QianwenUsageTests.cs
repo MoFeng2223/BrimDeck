@@ -144,7 +144,7 @@ static class QianwenUsageTests
             && both.Metrics.Select(m => m.Label).Take(3).SequenceEqual(["个人版 · 每月额度", "个人版 · 套餐额度", "团队版 · 每月额度"])
             && part is { LiveQuota: true, IsStale: false } && part.Metrics[2].Amount == 88.80m
             && allFail is { LiveQuota: true, IsStale: true, StatusLabel: "稍后重试" } && allFail.Metrics.Count == 4
-            && expired.StatusLabel == "登录已失效" && calls.Count == 1 && !service.QianwenConnected(ProviderId.Qianwen));
+            && expired.StatusLabel == "登录已过期" && calls.Count == 1 && !service.QianwenConnected(ProviderId.Qianwen));
     }
 
     private static async Task CheckInternationalAsync(Action<string, bool> check)
@@ -186,7 +186,7 @@ static class QianwenUsageTests
         check("QwenCloud paginates USD consumption in ap-southeast-1, gates seats by gray flag, handles seat errors, and skips HTTP when expired",
             nonSeatOk && seats.Metrics.Any(m => m.Label == "团队版 · 每月额度" && m.Total == 25000)
             && seatErr.LiveQuota && seatErr.Metrics.Any(m => m.Label == "本月扣费")
-            && expired.StatusLabel == "登录已失效" && actions.Count == 0);
+            && expired.StatusLabel == "登录已过期" && actions.Count == 0);
     }
 
     private sealed class Site(Func<HttpRequestMessage, (HttpStatusCode Status, string Body)> answer) : HttpMessageHandler

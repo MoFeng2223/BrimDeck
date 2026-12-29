@@ -33,7 +33,15 @@ public sealed partial class SettingsWindow
             foreach (var sub in page.Subs) Index(page, sub);
         }
     }
-    private void Index(PageSpec page, SubSpec sub) { foreach (var section in sub.Sections) foreach (var row in section.Rows) { Index(page, row, sub.Section, sub.Id, section.Title); row.SectionShown = section.Shown; } }
+    // earlier: the pages listed before this one, for a page that is only described. A row that stands on one of them too is that one's.
+    private void Index(PageSpec page, SubSpec sub, ICollection<string>? earlier = null)
+    {
+        foreach (var section in sub.Sections) foreach (var row in section.Rows)
+        {
+            if (earlier is not null && _rows.TryGetValue(row.Id, out var known) && known.Sub is { } at && at != sub.Id && earlier.Contains(at)) continue;
+            Index(page, row, sub.Section, sub.Id, section.Title); row.SectionShown = section.Shown;
+        }
+    }
     private void Index(PageSpec page, RowSpec row, string section, string? sub, string? of)
     {
         row.Page = page.Id; row.Section = section; row.Sub = sub;

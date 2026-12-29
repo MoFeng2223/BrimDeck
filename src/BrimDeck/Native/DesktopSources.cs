@@ -10,7 +10,7 @@ using BrimDeck.Core;
 
 namespace BrimDeck.Native;
 
-public sealed class DesktopSources(MiMoAccount? mimo = null, DoubaoQuotaAccount? doubaoQuota = null, MuseAccount? muse = null) : IDesktopSources
+public sealed class DesktopSources(MiMoAccount? mimo = null, DoubaoQuotaAccount? doubaoQuota = null, MuseAccount? muse = null, AccountLogins? accounts = null) : IDesktopSources
 {
     private readonly DesktopDataDirectories _directories = new();
     public string? UserDataDirectory(string application) => _directories.Find(application);
@@ -18,6 +18,10 @@ public sealed class DesktopSources(MiMoAccount? mimo = null, DoubaoQuotaAccount?
     public void SaveMiMoSession(Guid login, string session) => mimo?.Renew(login, session);
     public string? ReadMuseSession(Guid login) => muse?.Read(login);
     public void SaveMuseSession(Guid login, string session) => muse?.Renew(login, session);
+    public Task<ProgramReport> ReadProgramAccountAsync(AppEntry account, CancellationToken cancellation) => accounts?.ReadAsync(account, cancellation) ?? Task.FromResult(new ProgramReport(ProgramStatus.NotInstalled));
+    public string? ReadAccountSession(ProviderId source, Guid login) => accounts?.ReadSession(source, login);
+    public void SaveAccountSession(ProviderId source, Guid login, string session) => accounts?.SaveSession(source, login, session);
+    public void RenewAccountSession(ProviderId source, Guid login, string session) => accounts?.RenewSession(source, login, session);
     public string? ReadDoubaoQuotaSession(ProviderId id, Guid login) => doubaoQuota?.Read(id, login);
     public ClaudeDesktopState ReadClaudeDesktop(DataLocations locations) => ClaudeDesktopReader.Read(locations);
     public GrokBotSignIn ReadGrokBotDesktop(DataLocations locations) => GrokBotDesktopReader.Read(locations);

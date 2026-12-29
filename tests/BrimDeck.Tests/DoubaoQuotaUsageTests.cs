@@ -105,7 +105,7 @@ internal static class DoubaoQuotaUsageTests
             var removed = split.Copy();
             removed.Apps.RemoveAt(0);
             check("Only the last user of an upgraded login releases it and the remaining cache is independent",
-                split.UnusedLogins(removed).Single().LoginKey == Guid.Empty && last.Load(removed).Single().LoginKey == row.LoginKey);
+                split.UnusedLogins(removed).Single().Key == Guid.Empty && last.Load(removed).Single().LoginKey == row.LoginKey);
             desktop.Sessions[ProviderId.Dola] = parsed!.Serialize();
             var doubaoLive = (await service.RefreshAsync(settings)).Single(s => s.Id == ProviderId.Doubao);
             status = HttpStatusCode.Unauthorized;
@@ -114,7 +114,7 @@ internal static class DoubaoQuotaUsageTests
             var freeDola = (await service.RefreshAsync(new DeckSettings { Apps = [new AppEntry { Id = ProviderId.Dola }] })).Single(s => s.Id == ProviderId.Dola);
             check("Doubao and Dola service skips unsigned HTTP, reads live quotas, retains stale on 401, and reports free Dola overview",
                 unsignedZeroNet && doubaoLive is { LiveQuota: true, IsStale: false, Metrics.Count: 6 }
-                && stale401 is { StatusLabel: "登录已失效", IsStale: true, Metrics.Count: 6 }
+                && stale401 is { StatusLabel: "登录已过期", IsStale: true, Metrics.Count: 6 }
                 && lastHost == "www.dola.com" && lastPath == DoubaoQuotaUsage.OverviewPath && freeDola.StatusLabel == "无额度");
         }
         finally { Loc.Use(previousLanguage); }
