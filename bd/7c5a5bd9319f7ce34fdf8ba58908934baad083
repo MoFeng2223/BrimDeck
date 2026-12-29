@@ -1,0 +1,47 @@
+src/BrimDeck/Native/ProcessLoopbackCapture.cs
+  s_d4d80d8897098a::t_dd65bc6b233108 24-26,29,33,99,120-121,127,131,137,139-140
+src/BrimDeck/MusicVisuals.cs
+  s_d4d80d8897098a::t_dd65bc6b233108 380,389,393,396-401,404,434-435
+scripts/readme-media/RowLayerCheck.cs
+  h_dc4d9c798f1bc1 40
+tests/BrimDeck.WindowsTests/AudioMeterChecks.cs
+  s_d4d80d8897098a::t_dd65bc6b233108 14-39
+tests/BrimDeck.IslandChecks/Program.cs
+  s_57c7c8b83f8c47::t_dd65bc6b233108 75,194-210
+  s_57c7c8b83f8c47::t_7d8ebf2b843418 211-212
+src/BrimDeck/MainWindow.Music.cs
+  h_dc4d9c798f1bc1 2874,2879,2881-2893
+src/BrimDeck/Native/MediaSessions.cs
+  s_d4d80d8897098a::t_dd65bc6b233108 977
+src/BrimDeck/Native/AudioLevelMeter.cs
+  s_d4d80d8897098a::t_dd65bc6b233108 8-16,37-38,42-48,104,114,164-165,168,176,178,181-195,214,217,335
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.9",
+  "base_commit_sha": "bd7c5a5bd9319f7ce34fdf8ba58908934baad083",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_57c7c8b83f8c47": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "822daf5f-5416-4ada-952d-58db15444588",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": null
+    },
+    "s_d4d80d8897098a": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "822daf5f-5416-4ada-952d-58db15444588",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
