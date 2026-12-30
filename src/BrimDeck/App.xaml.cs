@@ -388,7 +388,7 @@ public partial class App : Application
     private void ApplyTray()
     {
         if (Settings.ShowTrayIcon && _tray is null)
-            _tray = new TrayIcon(Deck, OpenSettings, ExitApplication, ToggleHidden, () => UserHidden, ToggleClickThrough, () => Settings.ClickThrough,
+            _tray = new TrayIcon(Deck, OpenSettings, ExitApplication, ToggleHidden, () => TogglingShows, ToggleClickThrough, () => Settings.ClickThrough,
                 () => Settings.Profiles.Count < 2 ? [] : Settings.Profiles.Select(profile => (Profiles.Name(profile), profile.Id == Settings.CurrentProfile, (Action)(() => ChooseProfile(profile.Id)))).ToList())
             {
                 NoticeEntry = () => !Settings.NoticesEnabled ? null

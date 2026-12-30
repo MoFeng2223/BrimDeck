@@ -581,12 +581,31 @@ public sealed partial class SettingsWindow
         Value = value, OptionText = now => Convert.ToDouble(now, CultureInfo.InvariantCulture).ToString("0.##", CultureInfo.InvariantCulture) + (unit == "%" ? "%" : " " + unit),
         Control = row => { var made = ScaleControl(title, min, max, step, unit, () => Convert.ToDouble(ValueOf(row), CultureInfo.InvariantCulture), now => SetRow(row, now), limits); if (preview) KeepPreview(made.Element); return made; }
     };
-    // words: shown in the number's place when they are not empty ("自定义" where the values it sets differ).
-    private RowControl ScaleControl(string title, double min, double max, double step, string unit, Func<double> get, Action<double> put, Func<(double Min, double Max)>? limits = null, Func<string?>? words = null)
+    // A slider over the times a panel may go unused (IdleTimes): its stops are evenly apart on the track, not in time. The number shows
+    // the time in seconds or in minutes, and takes either.
+    private RowSpec IdleTimeRow(string id, string title, Func<DeckSettings, int> get, Action<DeckSettings, int> set) => new(id, title)
+    {
+        Value = Bind(get, set), OptionText = now => IdleTimeText(Convert.ToInt32(now, CultureInfo.InvariantCulture)),
+        Control = row =>
+        {
+            int Now() => Convert.ToInt32(ValueOf(row), CultureInfo.InvariantCulture);
+            return ScaleControl(title, 0, IdleTimes.Steps.Count - 1, 1, "", () => IdleTimes.IndexOf(Now()), at => SetRow(row, IdleTimes.Steps[(int)Math.Round(at)]), words: () => IdleTimeText(Now()), typed: text =>
+            {
+                if (IdleTimes.Parse(text, IdleTimes.InMinutes(Now())) is not { } seconds) return null;
+                int next = IdleTimes.Nearest(seconds);
+                if (next != seconds) Toast(Loc.T($"“{title}”已设为最接近的 {IdleTimeText(next)}", $"{title} is set to the nearest, {IdleTimeText(next)}"));
+                return IdleTimes.IndexOf(next);
+            });
+        }
+    };
+    private static string IdleTimeText(int seconds) => IdleTimes.InMinutes(seconds) ? Loc.T($"{IdleTimes.Amount(seconds)} 分钟", $"{IdleTimes.Amount(seconds)} min") : Loc.T($"{IdleTimes.Amount(seconds)} 秒", $"{IdleTimes.Amount(seconds)} s");
+    // words: shown in the number's place when they are not empty ("自定义" where the values it sets differ). typed: what a typed text
+    // stands for, null when it is nothing, where it is not a number in the unit.
+    private RowControl ScaleControl(string title, double min, double max, double step, string unit, Func<double> get, Action<double> put, Func<(double Min, double Max)>? limits = null, Func<string?>? words = null, Func<string, double?>? typed = null)
     {
         var slider = new Slider { Style = (Style)FindResource(min < 0 ? "SettingsCenteredSlider" : "SettingsSlider"), Minimum = min, Maximum = max, SmallChange = step, LargeChange = step * 5, TickFrequency = step, IsSnapToTickEnabled = true, IsMoveToPointEnabled = true, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(slider, title);
-        var (number, show) = NumberControl(title, () => (slider.Minimum, slider.Maximum), step, unit, get, put, words, 126);
+        var (number, show) = NumberControl(title, () => (slider.Minimum, slider.Maximum), step, unit, get, put, words, 126, typed);
         bool filling = false;
         slider.ValueChanged += (_, _) => { if (filling) return; double now = Math.Round(slider.Value, 2); if (Math.Abs(now - get()) > step / 100) put(now); };
         // From 0, wherever it stands between the least and the greatest value, to the knob.
@@ -612,7 +631,7 @@ public sealed partial class SettingsWindow
         }, Wide: true);
     }
     // A framed number with its unit and steppers.
-    private (Border Element, Action Show) NumberControl(string title, Func<(double Min, double Max)> limits, double step, string unit, Func<double> get, Action<double> put, Func<string?>? words = null, double width = double.NaN)
+    private (Border Element, Action Show) NumberControl(string title, Func<(double Min, double Max)> limits, double step, string unit, Func<double> get, Action<double> put, Func<string?>? words = null, double width = double.NaN, Func<string, double?>? typedAs = null)
     {
         static string Write(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
         var box = new TextBox { Style = (Style)FindResource("SettingsNumber"), Width = double.IsNaN(width) ? 40 : double.NaN, VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(box, Loc.T(title + "数值", title + " value"));
@@ -630,7 +649,7 @@ public sealed partial class SettingsWindow
         {
             if (!box.IsModified()) return;
             box.MarkClean();
-            if (TypedNumber.Parse(box.Text, unit) is { } typed)
+            if ((typedAs is null ? TypedNumber.Parse(box.Text, unit) : typedAs(box.Text)) is { } typed)
             {
                 var (low, high) = limits(); double next = Math.Clamp(typed, low, high); string its = unit == "%" ? "%" : unit.Length > 0 ? " " + unit : "";
                 if (next != typed) Toast(Loc.T($"“{title}”的范围是 {Write(low)}–{Write(high)}{its}，已设为 {Write(next)}{its}", $"{title} can be {Write(low)}–{Write(high)}{its}. Set to {Write(next)}{its}."));

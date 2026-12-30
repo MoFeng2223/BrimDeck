@@ -21,6 +21,16 @@ public sealed class IslandBorder : Border
     public static readonly DependencyProperty SurfaceOpacityProperty = DependencyProperty.Register(
         nameof(SurfaceOpacity), typeof(double), typeof(IslandBorder),
         new FrameworkPropertyMetadata(1d, FrameworkPropertyMetadataOptions.AffectsRender));
+    // How much of the surface its content hides with a picture that is as see-through as the surface is to be (the music's cover,
+    // MusicWashSurface.Covered). One see-through layer over another is less so than either: the surface is drawn that much fainter, and
+    // the two together let through what SurfaceOpacity says.
+    internal double Covered
+    {
+        get => _covered;
+        set { if (_covered == value) return; _covered = value; if (SurfaceOpacity < 1) InvalidateVisual(); }
+    }
+    private double _covered;
+    private double BeneathCover(double surface) => surface >= 1 || _covered <= 0 ? surface : _covered >= surface ? 0 : (surface - _covered) / (1 - _covered);
     // The rim's own opacity (DeckSettings.CompactRimTransparency, ExpandedRimTransparency), apart from the surface's.
     public static readonly DependencyProperty RimOpacityProperty = DependencyProperty.Register(
         nameof(RimOpacity), typeof(double), typeof(IslandBorder),
@@ -120,7 +130,7 @@ public sealed class IslandBorder : Border
     protected override void OnRender(DrawingContext drawingContext)
     {
         var outline = Outline();
-        double material = Math.Clamp(MaterialOpacity, 0, 1), surface = Math.Clamp(SurfaceOpacity, LeastSurface, 1), rim = Math.Clamp(RimOpacity, 0, 1);
+        double material = Math.Clamp(MaterialOpacity, 0, 1), surface = Math.Clamp(BeneathCover(SurfaceOpacity), LeastSurface, 1), rim = Math.Clamp(RimOpacity, 0, 1);
         // Only a fading material needs the opacity layer; fully shown, the layers draw straight onto the surface.
         bool fading = material < 1;
         if (surface >= 1 && rim >= 1)

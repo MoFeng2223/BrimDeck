@@ -59,7 +59,8 @@ public partial class MainWindow
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
         };
-        _musicWash = new MusicWashSurface { IsHitTestVisible = false };
+        var wash = _musicWash = new MusicWashSurface { IsHitTestVisible = false };
+        wash.CoveredChanged += () => { if (ReferenceEquals(_musicWash, wash)) Island.Covered = wash.Covered; };
         // The cover's colour field (MusicVisuals.CoverField) is blurred and already enlarged smoothly; each of the panel's pixels
         // takes the nearest one of it.
         RenderOptions.SetBitmapScalingMode(_musicWash, BitmapScalingMode.NearestNeighbor);
@@ -143,8 +144,9 @@ public partial class MainWindow
     // Expanded music page uses MusicBackdrop; collapsed notch/capsule uses MusicCompactBackdrop (suppressed on the slim Line bar).
     private MusicBackdrop MusicWashMode => MusicBackdropRules.ActiveMode(
         _preview, Look.HighContrast, _expanded, IsMusicPage, EffectiveStyle, Settings.MusicBackdrop, Settings.MusicCompactBackdrop);
-    // Modulate the wash with the surface transparency so a translucent panel stays transparent on music too.
-    private double MusicWashTargetOpacity(MusicBackdrop mode) => MusicBackdropRules.TargetOpacity(mode, Settings.SurfaceTransparencyOf(_expanded));
+    // As see-through as the surface, by the settings, mouse pass-through or going unused (SeeThroughOf), so that a translucent panel
+    // stays so with music too.
+    private double MusicWashTargetOpacity(MusicBackdrop mode) => MusicBackdropRules.TargetOpacity(mode, SeeThroughOf(_expanded).Surface);
     private bool MusicWashWanted
     {
         get
@@ -292,7 +294,7 @@ public partial class MainWindow
         ++_musicWashGeneration;
         Island.SizeChanged -= OnMusicWashSizeChanged;
         IslandContent.Children.Remove(_musicWashHost);
-        _musicWash = null; _musicWashHost = null; _musicWashFront = -1;
+        _musicWash = null; _musicWashHost = null; _musicWashFront = -1; Island.Covered = 0;
         _musicWashClip = null;
         _musicWashTrack = null; _musicWashCover = null; _musicWashCoverReady = false; _musicWashColor = null; _musicWashScrimColor = null;
         return true;

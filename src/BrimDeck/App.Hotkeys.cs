@@ -80,8 +80,17 @@ public partial class App
             foreach (var deck in Decks.ToList()) ended |= deck.EndNoticePeekForHide();
             if (ended) return;
         }
+        // None shows, for going unused: they show again (MainWindow.Idle.cs). With one on screen, the hotkey hides them all.
+        else if (Decks.All(deck => deck.IsSuppressed))
+        {
+            bool shown = false;
+            foreach (var deck in Decks.ToList()) shown |= deck.ShowFromIdle();
+            if (shown) return;
+        }
         SetUserHidden(!UserHidden);
     }
+    // What the tray menu offers: to show the panels, or to hide them.
+    internal bool TogglingShows => UserHidden || Decks.All(deck => deck.IsSuppressed) && Decks.Any(deck => deck.IsIdleHidden);
     public void SetUserHidden(bool hidden)
     {
         if (UserHidden == hidden) return;

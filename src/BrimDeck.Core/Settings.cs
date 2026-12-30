@@ -934,7 +934,7 @@ public sealed class DeckSettings
     public int ContentTransparencyOf(bool expanded) => expanded ? ExpandedContentTransparency : CompactContentTransparency;
     // Whether text is drawn over or through anything see-through in either form, which changes how it is smoothed (PanelTheme.Use).
     [JsonIgnore] public bool SeeThrough => CompactSurfaceTransparency > 0 || ExpandedSurfaceTransparency > 0
-        || CompactContentTransparency > 0 || ExpandedContentTransparency > 0 || ClickThroughTransparency > 0;
+        || CompactContentTransparency > 0 || ExpandedContentTransparency > 0 || ClickThroughTransparency > 0 || Idle == IdleBehavior.Fade;
     public int OpenDelay { get; set; } = 0;
     // The collapsed panel opens on a click instead of on hover; OpenDelay then does not apply.
     public bool ClickToExpand { get; set; }
@@ -965,6 +965,13 @@ public sealed class DeckSettings
     // The pointer comes onto the collapsed notch or capsule: Normal leaves it as it is, Line turns it into the indicator until the
     // pointer has left its place (PointerDodge). It has no other choices, and the rules above come first.
     public WindowBehavior PointerOver { get; set; } = WindowBehavior.Normal;
+    // What the collapsed panel does once it has not been used for IdleAfter seconds (IdleRest, one of IdleTimes.Steps): the style the
+    // rules above call for becomes more see-through (Fade, by IdleTransparency percent), turns into the indicator or is hidden.
+    public IdleBehavior Idle { get; set; } = IdleBehavior.Normal;
+    public int IdleAfter { get; set; } = IdleTimes.Default;
+    public int IdleTransparency { get; set; } = 60;
+    // Below it the change could not be told; above it the panel could not be found.
+    public const int MinIdleTransparency = 10, MaxIdleTransparency = 80;
     // Applications with rules of their own, which come before the ones above. Empty by default: every app follows those.
     public List<FullscreenRule> FullscreenRules { get; set; } = [];
     // Read only to carry the exceptions of a file saved before app rules existed; Normalize moves them across and the
@@ -1423,9 +1430,10 @@ public sealed class DeckSettings
     // Whether lyrics show: on the music page, or in the collapsed music of the chosen style or of the one an indicator opens into.
     [JsonIgnore] public bool ShowsLyrics => MusicPage && LyricsEnabled || ShowsCompactLyrics;
     [JsonIgnore] public bool ShowsCompactLyrics => MusicText == CompactMusicText.Lyrics && (ShowsMusic(Style) || IslandFromIndicator is { } island && ShowsMusic(island));
-    // Whether the indicator may show: the chosen style, or a window rule, global or an app's, that turns the panel into it.
+    // Whether the indicator may show: the chosen style, or a rule (a window's, global or an app's, the pointer's, the idle panel's) that
+    // turns the panel into it.
     [JsonIgnore] public bool IndicatorMayShow => Style == CompactStyle.Line || Maximized == WindowBehavior.Line || Borderless == WindowBehavior.Line
-        || Occupied == WindowBehavior.Line || PointerOver == WindowBehavior.Line
+        || Occupied == WindowBehavior.Line || PointerOver == WindowBehavior.Line || Idle == IdleBehavior.Line
         || FullscreenRules.Any(rule => rule.Maximized == WindowBehavior.Line || rule.Borderless == WindowBehavior.Line || rule.Occupied == WindowBehavior.Line);
     // Whether any window over the collapsed panel makes it give way: by the global rule, or by an app's own. Without one, the windows are not looked at.
     [JsonIgnore] public bool OverlapMatters => Occupied != WindowBehavior.Normal || FullscreenRules.Any(rule => rule.Occupied is { } own && own != WindowBehavior.Normal);
@@ -1792,6 +1800,9 @@ public sealed class DeckSettings
         if (!Enum.IsDefined(Borderless)) Borderless = WindowBehavior.Hide;
         if (!Enum.IsDefined(Occupied)) Occupied = WindowBehavior.Line;
         if (PointerOver != WindowBehavior.Line) PointerOver = WindowBehavior.Normal;
+        if (!Enum.IsDefined(Idle)) Idle = IdleBehavior.Normal;
+        IdleAfter = IdleTimes.Nearest(IdleAfter);
+        IdleTransparency = Math.Clamp(IdleTransparency, MinIdleTransparency, MaxIdleTransparency);
         if (!Enum.IsDefined(Display)) Display = DisplayPlacement.Primary;
         // A file saved before MouseWheel had the page switch turned off as MouseWheelPages = false.
         if (MouseWheelPages is false) MouseWheel = MouseWheelAction.None;

@@ -58,10 +58,12 @@ public partial class MainWindow
     internal void ClickThroughChanged()
     {
         // Pass-through takes the place of the pointer's rule (MainWindow.PointerDodge.cs): the surface has its own style back.
-        if (_dodge.Active && !DodgeApplies) ApplySettings(true);
+        // Switched on or off, it ends what applies to a panel that has gone unused (MainWindow.Idle.cs).
+        if (FollowIdle() || _dodge.Active && !DodgeApplies) ApplySettings(true);
         ApplyClickThrough();
         FadeForPassThrough();
         PlaceHoverStrip(_expanded, !_expanded && CollapsedNow().Style == CompactStyle.Line);
+        UpdateIdle();
     }
 
     // From TrackPointer: collapsed, the window lets clicks through while the pointer is outside the surface's pointer area. The

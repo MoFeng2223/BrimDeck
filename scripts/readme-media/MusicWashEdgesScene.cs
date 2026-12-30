@@ -21,7 +21,7 @@ internal sealed partial class Renderer
             {
                 _settings.NotchEdge = edge; _settings.MusicCompactBackdrop = backdrop; _settings.MusicBackdrop = backdrop;
                 Refresh();
-                await Settle(); Program.Call(_deck, "SyncMusicWash", []); await Settle();
+                await Settle(); Program.Call(_deck, "SyncMusicWash", [typeof(bool)], false); await Settle();
                 await Save($"{name}-{backdrop.ToString().ToLowerInvariant()}-1-collapsed", scale);
             }
             SelectPage(DeckPage.Music);

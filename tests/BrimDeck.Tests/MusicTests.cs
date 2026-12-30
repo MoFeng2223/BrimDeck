@@ -577,11 +577,11 @@ internal static class MusicTests
             && MusicBackdropRules.ActiveMode(preview: false, highContrast: false, expanded: false, isMusicPage: false, CompactStyle.Notch, MusicBackdrop.Cover, MusicBackdrop.Glow) == MusicBackdrop.Glow
             && MusicBackdropRules.ActiveMode(preview: false, highContrast: false, expanded: false, isMusicPage: false, CompactStyle.Capsule, MusicBackdrop.None, MusicBackdrop.Cover) == MusicBackdrop.Cover);
         check("Music backdrop opacity tracks surface transparency and clamps to [0, 1]",
-            MusicBackdropRules.TargetOpacity(MusicBackdrop.None, 0) == 0
-            && Math.Abs(MusicBackdropRules.TargetOpacity(MusicBackdrop.Cover, 0) - 1) < 1e-9
-            && Math.Abs(MusicBackdropRules.TargetOpacity(MusicBackdrop.Glow, 40) - 0.6) < 1e-9
-            && MusicBackdropRules.TargetOpacity(MusicBackdrop.Cover, 100) == 0
-            && MusicBackdropRules.TargetOpacity(MusicBackdrop.Glow, 150) == 0
-            && Math.Abs(MusicBackdropRules.TargetOpacity(MusicBackdrop.Glow, -20) - 1) < 1e-9);
+            MusicBackdropRules.TargetOpacity(MusicBackdrop.None, 1) == 0
+            && Math.Abs(MusicBackdropRules.TargetOpacity(MusicBackdrop.Cover, 1) - 1) < 1e-9
+            && Math.Abs(MusicBackdropRules.TargetOpacity(MusicBackdrop.Glow, .6) - 0.6) < 1e-9
+            && MusicBackdropRules.TargetOpacity(MusicBackdrop.Cover, 0) == 0
+            && MusicBackdropRules.TargetOpacity(MusicBackdrop.Glow, -.5) == 0
+            && Math.Abs(MusicBackdropRules.TargetOpacity(MusicBackdrop.Glow, 1.2) - 1) < 1e-9);
     }
 }

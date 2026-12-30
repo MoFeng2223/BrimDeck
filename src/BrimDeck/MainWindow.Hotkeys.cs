@@ -32,6 +32,7 @@ public partial class MainWindow
     // A profile rule that hides every panel (App.RuleHidesAll) hides the main one, which then has no other panel to hand over to.
     private PanelHiding Hiding => (_app.UserHidden ? PanelHiding.User : 0)
         | (RuleAnswer == WindowBehavior.Hide ? PanelHiding.Window : 0)
+        | (IdleNow == IdleBehavior.Hide ? PanelHiding.Idle : 0)
         | (_app.RuleHidesAll && _lead is null ? PanelHiding.NoPanel : 0);
     internal IntPtr HotkeyMonitor => MonitorHandle;
     internal bool IsOpenForHotkey => _expanded && !_preview;
@@ -44,6 +45,9 @@ public partial class MainWindow
     internal void OpenFromHotkey(DeckPage? page = null, bool byKey = true, bool pinned = false, bool fromNotice = false)
     {
         if (_expanded) return;
+        // A panel that has gone unused opens from, and later closes to, what the rules call for (MainWindow.Idle.cs).
+        bool keepPage = _keepPageOnOpen;
+        if (!WakeIdle(() => { _keepPageOnOpen = keepPage; try { OpenFromHotkey(page, byKey, pinned, fromNotice); } finally { _keepPageOnOpen = false; } })) return;
         _hotkeyPage = page;
         _expandPinned = pinned;
         try { OpenPanel(byKey, fromNotice); } finally { _hotkeyPage = null; if (!_expanded) _expandPinned = false; }
@@ -59,6 +63,7 @@ public partial class MainWindow
         if (_expanded) return;
         // A collapsed preview of the settings ends as hovering would end it (OpenPanel), and the line under it takes the step.
         if (_preview && !_previewExpanded) _app.EndPreviewFromDeck();
+        if (!WakeIdle(() => StepFromHotkey(pinned))) return;
         if (!BeginPeekFromHotkey(pinned)) OpenFromHotkey(pinned: pinned);
     }
 

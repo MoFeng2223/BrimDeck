@@ -18,7 +18,7 @@ public sealed partial class SettingsWindow
         ["lineOpens"] = (_, row) => LineOpensDemo(row), ["anchor"] = (_, row) => AnchorDemo(row), ["capsuleTop"] = (_, _) => CapsuleTopDemo(),
         ["way"] = (_, row) => WayDemo(row), ["place"] = (_, row) => PlaceDemo(row), ["segment"] = (_, row) => SegmentDemo(row), ["wheel"] = (_, row) => WheelDemo(row),
         ["grip"] = (_, row) => GripDemo(row), ["handles"] = (_, row) => HandlesDemo(row), ["autoWidth"] = AutoWidthDemo, ["fit"] = (_, row) => FitDemo(row),
-        ["avoid"] = AvoidDemo, ["behind"] = (_, row) => BehindDemo(row), ["pointer"] = (_, row) => PointerDemo(row), ["topmost"] = (_, row) => TopmostDemo(row), ["force"] = (_, row) => ForceDemo(row), ["raise"] = (_, _) => RaiseDemo(), ["through"] = (_, row) => ThroughDemo(row),
+        ["avoid"] = AvoidDemo, ["behind"] = (_, row) => BehindDemo(row), ["pointer"] = (_, row) => PointerDemo(row), ["idle"] = (_, row) => IdleDemo(row), ["topmost"] = (_, row) => TopmostDemo(row), ["force"] = (_, row) => ForceDemo(row), ["raise"] = (_, _) => RaiseDemo(), ["through"] = (_, row) => ThroughDemo(row),
         ["ring"] = (_, row) => RingDemo(row), ["left"] = (_, row) => RemainingDemo(row), ["level"] = (_, _) => LevelDemo(), ["eq"] = (_, row) => EqualizerDemo(row), ["karaoke"] = (_, row) => KaraokeDemo(row), ["track"] = (_, row) => TrackDemo(row), ["drag"] = (_, row) => DragOutDemo(row),
         ["levels"] = (_, _) => LevelsDemo(), ["motion"] = (_, row) => MotionDemo(row), ["hover"] = (_, row) => NoticeHoverDemo(row), ["opens"] = (_, row) => NoticeOpensDemo(row), ["popup"] = (_, row) => PopupDemo(row)
     };

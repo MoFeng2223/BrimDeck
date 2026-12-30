@@ -360,6 +360,8 @@ internal sealed partial class NoticeCenter : IDisposable
         // The next copy is the user's own new event: it shows for its whole time (AttentionItem.Restart).
         bool restart = refresh && ClipboardNotices.Owns(notice);
         foreach (var lane in lanes) Apply(Attention.Submit(Item(lane, notice, show, now, refresh, restart), now));
+        // It has come for the panels whose indicator does not show it too: gone unused, they are used again (MainWindow.Idle.cs).
+        if (!Attention.AnyOpen) foreach (var deck in _app.Decks.Where(deck => deck.ShowsNewNotices && !lanes.Contains(deck.NoticeLane)).ToList()) deck.WakeForNotice();
         // A panel on any screen is open and staying open: the notice shows on no island, only on the notices page, and its sound
         // plays once, a loop too (nothing ends it on the page).
         if (!refresh && lanes.Count > 0 && Attention.AnyOpen) PlayOnce(Item(lanes[0], notice, show, now));

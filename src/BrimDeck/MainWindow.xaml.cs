@@ -122,7 +122,7 @@ public partial class MainWindow : Window
     private bool TextScrolls => Soft.Scrolls(Settings);
     public bool IsExpanded => _expanded;
     internal System.Windows.Media.Visual ExpandedHost => ExpandedContent;
-    // Hidden by a window rule or by the user, and not opened over it (HiddenPanel). A notice that breaks through it
+    // Hidden by a window rule, by the user or for going unused (MainWindow.Idle.cs), and not opened over it (HiddenPanel). A notice that breaks through it
     // (MainWindow.Notices: NoticePeeking) shows the panel all the same while it lasts.
     private bool HiddenByRules => _hidden.Hides(Hiding);
     public bool IsSuppressed => !_preview && !NoticePeeking && HiddenByRules;
@@ -260,7 +260,7 @@ public partial class MainWindow : Window
             }
         };
         Closing += (_, e) => { if (!_app.Exiting && !_retiring) { e.Cancel = true; SetExpanded(false); } };
-        Closed += (_, _) => { CancelMove(); _escapeDismissal?.Dispose(); _virtualDesktops?.Dispose(); _host.Dispose(); _taskbarMirror.Dispose(); _hover.Stop(); _leave.Stop(); _pointerTrack.Stop(); _pageSwitchHold.Stop(); _clock.Stop(); _seconds.Stop(); _refresh.Stop(); _clipSettle?.Stop(); };
+        Closed += (_, _) => { CancelMove(); _escapeDismissal?.Dispose(); _virtualDesktops?.Dispose(); _host.Dispose(); _taskbarMirror.Dispose(); _hover.Stop(); _leave.Stop(); _idleTimer?.Stop(); _pointerTrack.Stop(); _pageSwitchHold.Stop(); _clock.Stop(); _seconds.Stop(); _refresh.Stop(); _clipSettle?.Stop(); };
         StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) { WindowState = WindowState.Normal; SetExpanded(false); } };
         // The collapsed island opens on hover, so a right click there does nothing, except leave move mode.
         MouseWheel += PanelWheel;
@@ -479,11 +479,11 @@ public partial class MainWindow : Window
     // A notice can cover this panel while its Window remains visible.
     private bool SurfaceOnScreen => HoverZone.IsVisible && !DisplayPower.Unseen && !IsSuppressed;
     // Hidden, display off or session locked, pass-through without drag relay, or held open by a preview: the surface cannot be hovered,
-    // so pointer polling stops instead of waking up on every monitor.
+    // so pointer polling stops instead of waking up on every monitor. A panel hidden only for going unused waits for the pointer.
     private void UpdatePointerTracking()
     {
         bool passIdle = ClickThrough && !_expanded && _app.DropHelper is null && !_moveArmed;
-        bool run = _trackPointer && !IsSuppressed && !DisplayPower.Unseen && !passIdle && !(_preview && _previewExpanded);
+        bool run = _trackPointer && (!IsSuppressed || IdleHidden && !ClickThrough) && !DisplayPower.Unseen && !passIdle && !(_preview && _previewExpanded);
         if (run && !_pointerTrack.IsEnabled) { _pointerTrack.Interval = TimeSpan.FromMilliseconds(TrackNear); _pointerTrack.Start(); }
         else if (!run && _pointerTrack.IsEnabled) { _pointerTrack.Stop(); _nearRow = false; HideHoverFrame(); _noticeWindow?.TrackHoverGap(null); }
     }
@@ -492,6 +492,7 @@ public partial class MainWindow : Window
     internal void OnDisplayPowerChanged()
     {
         UpdatePointerTracking();
+        UpdateIdle();
         ApplySyncSchedule();
     }
     private void UpdateClock()
@@ -561,6 +562,8 @@ public partial class MainWindow : Window
         // An exception added or removed in settings changes the context before the next poll; read it again so that the
         // panel hides or returns in this pass.
         _context = _host.DetectNow();
+        // Its style may have been another one until now, so the row is built again.
+        if (FollowIdle()) { pageOnly = keepRow = false; FadeForPassThrough(); }
         _hidden.Update(Hiding);
         if (!DodgeApplies || DodgePlaceGone) ResetDodge();
         // A profile or window rule can change during a notice.
@@ -675,6 +678,7 @@ public partial class MainWindow : Window
         NoticesLayoutChanged();
         CheckMoveOvertaken();
         ReportMoveShape();
+        UpdateIdle();
     }
     // Windows keeps a layered window's last picture while it is hidden and puts it on screen the moment the window is shown,
     // before WPF draws again. Hidden straight away, the panel came back showing the frame it was hidden on: after the expand
@@ -973,7 +977,7 @@ public partial class MainWindow : Window
             if (clear) TextOptions.SetTextRenderingMode(Island, TextRenderingMode.Grayscale);
             else Island.ClearValue(TextOptions.TextRenderingModeProperty);
         }
-        IslandShadow.Visibility = Settings.CompactSurfaceTransparency > 0 ? Visibility.Hidden : Visibility.Visible;
+        ShowShadowForSurface();
         UpdateShadowCacheForSurface();
         // Set at once only when the settings changed them: an opening or a closing under way keeps moving to what it was given.
         var wanted = SeeThroughOf(_expanded);
@@ -982,21 +986,27 @@ public partial class MainWindow : Window
         SetImmediate(Island, IslandBorder.SurfaceOpacityProperty, wanted.Surface);
         SetImmediate(Island, IslandBorder.RimOpacityProperty, wanted.Rim);
         SetImmediate(ContentLayer, OpacityProperty, wanted.Content);
+        SyncMusicWash(instant: true);
         if (_weatherView is { IsVisible: true }) _weatherView.Show();
     }
+    // By what applies now, mouse pass-through and going unused too.
+    private void ShowShadowForSurface() => IslandShadow.Visibility = SeeThroughOf(false).Surface < 1 ? Visibility.Hidden : Visibility.Visible;
     // The opacities last set or moved to.
     private (double Surface, double Rim, double Content)? _seeThrough;
     // How opaque the collapsed panel's content is, for a notice drawn over it (IslandNotice).
     internal double CompactContentOpacity => SeeThroughOf(false).Content;
     internal double ExpandedSurfaceOpacity => Look.HighContrast ? 1 : SeeThroughOf(true).Surface;
     internal double CollapsedSurfaceOpacity => Look.HighContrast ? 1 : SeeThroughOf(false).Surface;
-    // While mouse pass-through applies, all three are fainter by the share chosen for it (DeckSettings.ClickThroughTransparency).
+    // While mouse pass-through applies, all three are fainter by the share chosen for it (DeckSettings.ClickThroughTransparency), and so
+    // is a collapsed panel that has gone unused (DeckSettings.IdleTransparency). The two are not added: the greater one applies.
     private (double Surface, double Rim, double Content) SeeThroughOf(bool expanded)
     {
-        double share = ClickThrough ? 1 - Settings.ClickThroughTransparency / 100d : 1;
+        int through = ClickThrough ? Settings.ClickThroughTransparency : 0, idle = !expanded && IdleNow == IdleBehavior.Fade ? Settings.IdleTransparency : 0;
+        double share = 1 - Math.Max(through, idle) / 100d;
         return ((1 - Settings.SurfaceTransparencyOf(expanded) / 100d) * share, (1 - Settings.RimTransparencyOf(expanded) / 100d) * share, (1 - Settings.ContentTransparencyOf(expanded) / 100d) * share);
     }
-    // Pass-through started or ended, or its transparency changed: the panel fades to what applies now.
+    // Pass-through started or ended, or its transparency changed, or the panel has gone unused or is used again (MainWindow.Idle.cs):
+    // the panel fades to what applies now.
     private void FadeForPassThrough()
     {
         var wanted = SeeThroughOf(_expanded);
@@ -1006,6 +1016,9 @@ public partial class MainWindow : Window
         Soft.Glide(Island, IslandBorder.SurfaceOpacityProperty, wanted.Surface, animate);
         Soft.Glide(Island, IslandBorder.RimOpacityProperty, wanted.Rim, animate);
         Soft.Glide(ContentLayer, OpacityProperty, wanted.Content, animate);
+        // The music's backdrop is part of the surface but lies over it.
+        SyncMusicWash(instant: !animate);
+        ShowShadowForSurface();
         if (_weatherView is { IsVisible: true }) _weatherView.Show();
     }
     // Opening or closing: the surface takes the other form's opacity with its size, the rim with its own fade, the content as it
@@ -1316,6 +1329,8 @@ public partial class MainWindow : Window
     public void SetExpanded(bool expanded, bool instant = false, bool keyboard = false)
     {
         if (!expanded) CancelPageTurn();
+        // Opened by something that has not brought it back itself: a file dragged onto it.
+        if (expanded && !_expanded && !_poweringOff) WakeIdle();
         if (expanded && IsSuppressed || _poweringOff) return;
         // Laid out again for it first, as a new screen context is (_host.ContextChanged); instant closings hide or retire the panel.
         if (!expanded && _expanded && !instant) DodgeBeforeClosing(WindowsHost.Cursor());
@@ -1366,7 +1381,7 @@ public partial class MainWindow : Window
         if (!expanded) { CloseSourceMenu(); HideMusicSkipHint(); _popupReturnArea = null; if (wasExpanded || !IslandFromLine) _leave.Stop(); _pageSwitchHold.Stop(); _detailPopup?.Close(); }
         if (wasExpanded && !expanded && PlannerTrace.Watching)
             PlannerTrace.Note($"panel closes: pointer inside {_pointerInside}, active {IsActive}, held {ShelfHolds}, context {_context}, hidden by rules {IsSuppressed}", stack: true);
-        if (wasExpanded && !expanded) PanelClosed();
+        if (wasExpanded && !expanded) { UseEnded(); PanelClosed(); }
         if (!LayoutExpansion(expanded, wasExpanded, instant, keyboard)) return;
         // The panel is rebuilt when data or settings change, never here: a rebuild on the first frame reads as a stall.
         if (expanded) { RefreshStatus(); UpdateMusicPosition(); if (!wasExpanded) OnPageExpanded(); }
@@ -1688,6 +1703,8 @@ public partial class MainWindow : Window
     // the part under the pointer (DefaultDeckPage.Hover), it opens on that part's page (HoverPartAt, MainWindow.Hover.cs).
     private void OpenAtPointer()
     {
+        // Back at another edge, the surface has left the pointer.
+        if (!WakeIdle()) return;
         // The line that opens into the capsule does that first; a click on the capsule opens the panel (MainWindow.Peek.cs).
         if (!_expanded && LineOpensIsland && !_peek.Active) { BeginPeek(); return; }
         if (Settings.ExpandAtPointer && PresentationSource.FromVisual(Stage) is not null) _openCentre = Stage.PointFromScreen(WindowsHost.Cursor()).X + _windowOffset + _shift.X / _pixelsPerDip; // The panel opens without the pixel shift.
@@ -1724,10 +1741,13 @@ public partial class MainWindow : Window
     internal static bool NearRow(bool wasNear, double distanceSquared)
         => distanceSquared <= (wasNear ? 272 * 272 : 240 * 240);
 
+    // Until the next check of a pointer this far from the collapsed surface, in milliseconds.
+    private double TrackWait(double dx, double dy) => Math.Clamp(Math.Floor(Math.Sqrt(dx * dx + dy * dy) / ApproachSpeed / 20) * 20, TrackNear, TrackFar);
     internal void TrackPointer() => TrackPointer(WindowsHost.Cursor());
     private void TrackPointer(Point cursor)
     {
         CheckMoveOvertaken();
+        if (TrackIdleHidden(cursor)) return;
         if (_preview && _previewExpanded || IsSuppressed || !IsVisible || PresentationSource.FromVisual(Stage) is null || Resizing || Lifting || BootHoldsPointer) { HideHoverFrame(); TrackDropHelper(default, tracking: false); return; }
         // While BrimDeck runs as administrator, files dragged in arrive through the drop helper (MainWindow.DropHelper.cs).
         TrackDropHelper(cursor);
@@ -1744,7 +1764,7 @@ public partial class MainWindow : Window
         if (Mouse.Captured is null) PassAroundSurface(!_expanded && (DodgeCrossing || grip == ResizeEdges.None && !area.Contains(cursor)));
         // An ordinary panel under another window is out of the pointer's reach (DeckSettings.AlwaysOnTop); asked only where
         // the pointer would otherwise count as inside.
-        bool Covered() => !KeepsAbove && WindowsHost.CoveredAt(this, cursor);
+        bool Covered() => CoveredThere(cursor);
         bool inCompact = area.Contains(cursor) && grip == ResizeEdges.None && !Covered();
         double dx = Math.Max(0, Math.Max(area.Left - cursor.X, cursor.X - area.Right)), dy = Math.Max(0, Math.Max(area.Top - cursor.Y, cursor.Y - area.Bottom));
         bool near = NearRow(_nearRow, dx * dx + dy * dy);
@@ -1759,7 +1779,7 @@ public partial class MainWindow : Window
             if (dx * dx + dy * dy <= reach * reach && !Covered()) QueueApproachPrebuild();
         }
         // Whole 20 ms steps, so small movements far away do not reschedule the timer on every check.
-        double wait = _expanded ? TrackNear : Math.Clamp(Math.Floor(Math.Sqrt(dx * dx + dy * dy) / ApproachSpeed / 20) * 20, TrackNear, TrackFar);
+        double wait = _expanded ? TrackNear : TrackWait(dx, dy);
         // The capsule of the line is left as quickly as the open panel is. One a hotkey holds is not left: it is checked as any
         // collapsed surface is, by the pointer's distance, however long it stays.
         if (IslandFromLine && _peek.LeavesWithPointer) wait = TrackNear;
@@ -1806,6 +1826,7 @@ public partial class MainWindow : Window
             _noticeWindow?.TrackHoverGap(_app.WindowDrags.Active ? null : cursor);
             return;
         }
+        if (TrackIdle(cursor, area, inCompact || grip != ResizeEdges.None)) return;
         if (TrackDodge(cursor, area, Covered)) return;
         // A window dragged to the top of the screen for Snap Layouts passes the surface. Neither the drag nor the release
         // there counts as an entry: the panel opens only once the pointer has left the area and come back.

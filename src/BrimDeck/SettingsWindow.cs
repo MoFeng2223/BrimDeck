@@ -39,6 +39,8 @@ public sealed partial class SettingsWindow : Window, IKeepsAppFonts
     public static string StyleName(CompactStyle style) => style switch { CompactStyle.Notch => Loc.T("刘海", "Notch"), CompactStyle.Capsule => Loc.T("胶囊", "Capsule"), _ => Loc.T("指示条", "Indicator") };
     public static string BehaviorName(WindowBehavior behavior) => behavior switch { WindowBehavior.Normal => Loc.T("保持原有样式", "Keep style"), WindowBehavior.PassThrough => Loc.T("开启鼠标穿透", "Pass-through"),
         WindowBehavior.Line => Loc.T("显示为指示条", "As indicator"), _ => Loc.T("隐藏", "Hide") };
+    public static string BehaviorName(IdleBehavior behavior) => behavior switch { IdleBehavior.Normal => BehaviorName(WindowBehavior.Normal), IdleBehavior.Fade => Loc.T("变透明", "Fade"),
+        IdleBehavior.Line => BehaviorName(WindowBehavior.Line), _ => BehaviorName(WindowBehavior.Hide) };
 
     private const double DefaultWidth = 1040, DefaultHeight = 780;
     // The minimum size is 840 x 640, reduced where the screen's work area (less a 24 margin) is smaller. Returns the

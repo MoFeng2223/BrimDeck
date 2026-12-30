@@ -115,6 +115,7 @@ internal static class Checks
             var deck = (MainWindow)RuntimeHelpers.GetUninitializedObject(typeof(MainWindow));
             const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
             typeof(MainWindow).GetField("_app", instance)!.SetValue(deck, app);
+            typeof(MainWindow).GetField("_idle", instance)!.SetValue(deck, new IdleRest());
             // The deck asks it which window rule holds; it has read no window, so none does.
             typeof(MainWindow).GetField("_host", instance)!.SetValue(deck, RuntimeHelpers.GetUninitializedObject(typeof(MainWindow).GetField("_host", instance)!.FieldType));
             var window = new IslandNotice(deck, app);
@@ -257,7 +258,7 @@ internal static class Checks
         Set(app, "Settings", settings);
         var deck = (MainWindow)RuntimeHelpers.GetUninitializedObject(typeof(MainWindow));
         void SetField(string name, object? value) => typeof(MainWindow).GetField(name, instance)!.SetValue(deck, value);
-        SetField("_app", app); SetField("_scale", 1d); SetField("_peek", new IndicatorPeek()); SetField("_dodge", new PointerDodge());
+        SetField("_app", app); SetField("_scale", 1d); SetField("_peek", new IndicatorPeek()); SetField("_dodge", new PointerDodge()); SetField("_idle", new IdleRest());
         SetField("_host", RuntimeHelpers.GetUninitializedObject(typeof(WindowsHost)));
         var layOut = typeof(MainWindow).GetMethod("UpdateCollapsedGeometry", instance, [typeof(System.Windows.Rect), typeof(System.Windows.Rect), typeof(double)])!;
         var area = typeof(MainWindow).GetMethod("OccupiedArea", instance)!;

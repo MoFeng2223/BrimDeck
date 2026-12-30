@@ -48,6 +48,10 @@ public sealed class PointerDodge
         return on && mayBegin && Begin(area);
     }
 
+    // The pointer has come to a panel that had gone unused (IdleRest): it shows as the indicator at once, without its own style first.
+    // own: the place the surface takes in its own style.
+    public void Take(DipRect own) => Begin(own);
+
     // Back to the surface's own style, which it keeps until the pointer has left it. Returns whether Active changed.
     public bool Rest() { bool was = End(); Resting = true; return was; }
     // The rule does not apply now (the setting, the style, another rule, mouse pass-through, a preview). Returns whether Active changed.

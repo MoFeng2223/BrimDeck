@@ -112,6 +112,7 @@ public partial class MainWindow
     {
         _hover.Stop(); _leave.Stop();
         _pointerInside = false; _islandPressed = false;
+        UseEnded();
         HideHoverFrame();
         if (_dodge.Active) _dodgePlace = DodgePlace();
         ApplySettings(true);
@@ -160,6 +161,7 @@ public partial class MainWindow
     // has left it. False while it is still on its way to another edge; again then runs once it is there.
     private bool KeepOwnStyle(Action? again = null)
     {
+        if (!WakeIdle(again)) return false;
         if (!DodgeApplies) return true;
         if (_dodge.Rest()) { _hover.Stop(); _leave.Stop(); _cursorInCompact = true; ApplySettings(true); }
         if (_edgeClearing) _edgeArrived += again;

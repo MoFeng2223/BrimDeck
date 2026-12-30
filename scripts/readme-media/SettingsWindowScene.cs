@@ -26,6 +26,8 @@ internal sealed partial class Renderer
         Type.GetType("BrimDeck.WeatherData, BrimDeck")!.GetProperty("Offline", Program.Any)!.SetValue(null, true);
         // The planner's calendars as in China, whatever the time zone of this PC.
         DeckTime.Use("China Standard Time"); BrimDeck.Core.Agenda.AgendaLocale.Use(_settings, "CN");
+        // The rows under it show only while it does something.
+        _settings.Idle = IdleBehavior.Fade;
     }
 
     private async Task SettingsWindowScene()

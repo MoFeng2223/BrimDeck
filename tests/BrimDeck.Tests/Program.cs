@@ -188,6 +188,7 @@ try
     FullscreenRuleTests.Run(Check);
     IndicatorCapsuleTests.Run(Check);
     PointerDodgeTests.Run(Check);
+    IdleRestTests.Run(Check);
     HiddenPanelTests.Run(Check);
     PixelShiftTests.Run(Check);
     LanguageTests.Run(root, Check);

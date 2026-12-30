@@ -56,15 +56,16 @@ public partial class MainWindow
     internal string NoticeLane => _lead is null ? "main" : "display:" + (Display?.Id ?? "");
     private bool NoticeDisplayAvailable => !_preview && !_poweringOff && !DisplayPower.Off;
     private bool IslandShown => NoticeDisplayAvailable && IsVisible && !IsSuppressed;
-    internal bool CanShowNotices => IslandShown || NoticeDisplayAvailable && HiddenByRules && PopupForState is not null;
+    // A panel that has gone unused is used again as a notice comes (WakeForNotice), so what it shows until then does not count here.
+    internal bool CanShowNotices => IslandShown || NoticeDisplayAvailable && (IdleHidden || HiddenByOthers && PopupForState is not null);
     internal bool CanPresentNotice(NoticeLevel level) => CanShowNotices
         && (IslandFromLine || PopupForState is null || Dodging || NoticeBreakthrough.Allows(Settings, level));
 
     // Choose by the underlying state, even when a previous notice is still visible. The settings for notices at the indicator say
     // which shape one takes there; those that keep notices from showing are for an indicator that stays, not for the one the pointer
     // brings for a moment (MainWindow.PointerDodge.cs).
-    private CompactStyle? PopupForState => !_preview && (HiddenByRules || RestStyle == CompactStyle.Line)
-        ? NoticeBreakthrough.Style(Settings, HiddenByRules) ?? (Dodging ? Settings.Style : null) : null;
+    private CompactStyle? PopupForState => !_preview && (HiddenByOthers || AwakeStyle == CompactStyle.Line)
+        ? NoticeBreakthrough.Style(Settings, HiddenByOthers) ?? (Dodging ? Settings.Style : null) : null;
     private CompactStyle? _noticePopup;
     private bool NoticePeeking => _noticePopup.HasValue;
     internal bool TemporaryNotice => NoticePeeking && !IslandFromLine;
@@ -223,6 +224,7 @@ public partial class MainWindow
         {
             case AttentionKind.Notice or AttentionKind.Summary:
                 if (!CanPresentNotice(item.Level)) { _app.Notices.Skip(this); return false; }
+                WakeForNotice();
                 BeginNoticePeek();
                 // The peek can end inside BeginNoticePeek: ApplySettings reads the window again, and a rule that has just started
                 // (or a switch turned off meanwhile) leaves the notice nowhere to show. It stays in the notice history.
@@ -263,6 +265,7 @@ public partial class MainWindow
 
     internal void AttentionEnded(AttentionItem item)
     {
+        if (item.IsNotice) UseEnded();
         switch (item.Kind)
         {
             case AttentionKind.Notice or AttentionKind.Summary:

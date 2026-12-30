@@ -41,7 +41,16 @@ public sealed partial class SettingsWindow
                             [(WindowBehavior.Normal, BehaviorName(WindowBehavior.Normal)), (WindowBehavior.Line, BehaviorName(WindowBehavior.Line))], s => s.PointerOver, (s, v) => s.PointerOver = v).OnNewCard()
                             .Refresh(DeckRefresh.None).Need(s => s.Style != CompactStyle.Line, "style", Loc.T("“[收起样式]”已经是指示条", "[Collapsed style] is the indicator already")).Demo("pointer").Words("挡住标签页", "点不到", "避开鼠标", "browser tabs", "悬停")
                             .LinkedHelp(Loc.T("选择“显示为指示条”后，鼠标移到收起的 BrimDeck 上时，它会变成指示条，便于点击下方的内容；鼠标移开后恢复。\n展开指示条时，按“[指示条展开为|lineOpens]”的选择显示面板、胶囊或刘海。",
-                                "As indicator, the collapsed BrimDeck turns into the indicator when the pointer reaches it, so you can click what is beneath; it comes back once the pointer leaves.\nThe indicator then opens the panel, the capsule or the notch, as set in “[Indicator opens|lineOpens]”."))
+                                "As indicator, the collapsed BrimDeck turns into the indicator when the pointer reaches it, so you can click what is beneath; it comes back once the pointer leaves.\nThe indicator then opens the panel, the capsule or the notch, as set in “[Indicator opens|lineOpens]”.")),
+                        // Applies to what the rules above leave on screen (MainWindow.Idle.cs).
+                        ChoiceRow("rule-idle", Loc.T("BrimDeck 闲置时", "While BrimDeck is not in use"), [.. Enum.GetValues<IdleBehavior>().Select(idle => (idle, BehaviorName(idle)))], s => s.Idle, (s, v) => s.Idle = v).OnNewCard()
+                            .Refresh(DeckRefresh.PanelOnly).Demo("idle").Words("空闲", "不用时", "自动隐藏", "自动变透明", "半透明", "淡出", "auto hide", "idle", "fade", "transparent")
+                            .Message(() => S.Idle == IdleBehavior.Line && S.Style == CompactStyle.Line ? new(Loc.T("收起样式已经是指示条，这个选择没有效果。", "The collapsed style is the indicator already, so this changes nothing.")) : null)
+                            .Help(Loc.T("收起后一段时间没有使用，BrimDeck 按这里的选择变化。\n用快捷键展开过面板、收到通知，或鼠标移到它所在的位置后，恢复原来的样式，并重新计时。\n窗口变化使上面的规则改变显示样式时，立即按新样式显示，并重新计时。",
+                                "What the collapsed BrimDeck does after a while without use.\nOpening the panel by a shortcut, a notice, or moving the pointer to its place brings its usual look back, and the time starts anew.\nWhen a window makes the rules above call for another style, that style shows at once, and the time starts anew.")),
+                        IdleTimeRow("idle-after", Loc.T("闲置多久后生效", "Takes effect after"), s => s.IdleAfter, (s, v) => s.IdleAfter = v).Refresh(DeckRefresh.PanelOnly).Under().ShowIf(s => s.Idle != IdleBehavior.Normal).Words("多久", "时间", "秒", "分钟", "delay"),
+                        ScaleRow("idle-transparency", Loc.T("闲置时的透明度", "Transparency meanwhile"), s => s.IdleTransparency, (s, v) => s.IdleTransparency = (int)v, DeckSettings.MinIdleTransparency, DeckSettings.MaxIdleTransparency, 5, "%")
+                            .Refresh(DeckRefresh.PanelOnly).Under().ShowIf(s => s.Idle == IdleBehavior.Fade).Words("半透明", "看清下方", "see-through")
                     ]
                 },
                 new()

@@ -190,6 +190,7 @@ internal sealed partial class Renderer(App app, string output, string language, 
             if (scenes.Contains("row-layer-check")) { await CheckRowLayer(); return; }
             if (scenes.Contains("pixel-shift-check")) { await CheckPixelShift(); return; }
             if (scenes.Contains("pointer-dodge-check")) { await CheckPointerDodge(); return; }
+            if (scenes.Contains("idle-check")) { await CheckIdle(); return; }
             if (scenes.Contains("shelf-update-check")) { await CheckShelfUpdate(folder); return; }
             if (scenes.Contains("text-pages")) await TextPages(folder);
             if (scenes.Contains("text-frames") || scenes.Contains("text-settings-frames") || scenes.Contains("text-grid-frames") || scenes.Contains("text-calendar")) await TextFrames(folder);

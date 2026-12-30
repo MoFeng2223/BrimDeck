@@ -107,10 +107,16 @@ internal sealed class MusicWashSurface : FrameworkElement
         return (afterB > 1e-9 ? o * (1 - s) * (1 - b) * a / afterB : 0, afterScrim > 1e-9 ? o * (1 - s) * b / afterScrim : 0, s);
     }
 
+    // How much of what lies behind the covers and their scrim hide together, 0 to 1. The glow only tints it.
+    public double Covered { get; private set; }
+    public event Action? CoveredChanged;
+
     private void Mix()
     {
         double o = Math.Clamp(Level, 0, 1);
         var (xA, xB, s) = Weights(o);
+        double covered = _showCover ? 1 - (1 - xA) * (1 - xB) * (1 - o * s) : 0;
+        if (covered != Covered) { Covered = covered; CoveredChanged?.Invoke(); }
         Set(_cover[0], xA); Set(_cover[1], xB); Set(_scrim, o);
         if (_glow is not null) Set(_glow, o);
         bool drawA = _showCover && xA > 0, drawB = _showCover && xB > 0, drawScrim = _showCover && o * s > 0, drawGlow = _showGlow && _glowAsked is not null && o > 0;

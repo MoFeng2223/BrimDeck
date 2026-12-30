@@ -378,6 +378,7 @@ public static class MusicBackdropRules
             : expanded ? (isMusicPage ? pageBackdrop : MusicBackdrop.None)
             : style == CompactStyle.Line ? MusicBackdrop.None : compactBackdrop;
 
-    public static double TargetOpacity(MusicBackdrop mode, int surfaceTransparency)
-        => mode == MusicBackdrop.None ? 0 : Math.Clamp(1 - surfaceTransparency / 100d, 0, 1);
+    // surface: how opaque the surface it lies on is drawn, whatever makes that see-through.
+    public static double TargetOpacity(MusicBackdrop mode, double surface)
+        => mode == MusicBackdrop.None ? 0 : Math.Clamp(surface, 0, 1);
 }
