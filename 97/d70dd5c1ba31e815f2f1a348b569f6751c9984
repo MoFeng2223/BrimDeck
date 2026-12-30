@@ -1,0 +1,103 @@
+src/BrimDeck/SettingsAccounts.cs
+  s_38706b009eaef7::t_1c531b6b95ba8e 261
+src/BrimDeck/SettingsModel.cs
+  s_c55f7ef1426c93::t_2cacdc5d744a09 57-58
+  s_c55f7ef1426c93::t_04322389ed9ff0 59
+  s_c55f7ef1426c93::t_ecb4fc2e439c69 60
+src/BrimDeck/SettingsMenus.cs
+  s_3da8ef4ca9d65e::t_1c531b6b95ba8e 127,187-189,191-201
+  s_de27220759ca75::t_0c1ac585661c6a 185-186,190
+  s_ecab97eac6eac9::t_5d52f03355a7e6 202
+src/BrimDeck/SettingsQuotas.cs
+  s_c55f7ef1426c93::t_ecb4fc2e439c69 176-177
+  s_9bc66c841bc6e8::t_248cf4a4385931 168
+  s_c55f7ef1426c93::t_8186a6246c6e2f 156-157
+  s_3da8ef4ca9d65e::t_5728ede2f0672e 158-159,169,173-175,179,187
+  s_3da8ef4ca9d65e::t_1c531b6b95ba8e 178
+src/BrimDeck/SettingsAccounts.Add.cs
+  s_38706b009eaef7::t_1c531b6b95ba8e 30,90
+tests/BrimDeck.IslandChecks/SettingsSwitchChecks.cs
+  s_327a7f58b26e7c::t_8186a6246c6e2f 480,483,492,511-516
+  s_de27220759ca75::t_0c1ac585661c6a 494-498
+  s_6b423d83d95a95::t_2347702bdb764b 470,518
+  s_b5341aadae9949::t_248cf4a4385931 224,466-469,471-479,481-482,484-487,493,499,501-510,517,519-520
+  s_327a7f58b26e7c::t_2cacdc5d744a09 488-491,500
+src/BrimDeck/SettingsShell.cs
+  s_327a7f58b26e7c::t_2cacdc5d744a09 449,529,674-676,682-695
+  s_327a7f58b26e7c::t_04322389ed9ff0 480
+  s_38706b009eaef7::t_5728ede2f0672e 387,416-418,441,443,470,482
+  s_327a7f58b26e7c::t_ecb4fc2e439c69 481,483
+  s_38706b009eaef7::t_1c531b6b95ba8e 246
+  s_1be391929a5720::t_72cc59bd06f6ff 696
+src/BrimDeck/SettingsAccounts.Pages.cs
+  s_c55f7ef1426c93::t_2cacdc5d744a09 38
+  s_c55f7ef1426c93::t_ecb4fc2e439c69 41
+src/BrimDeck/WheelGlide.cs
+  s_3da8ef4ca9d65e::t_5728ede2f0672e 76-77
+src/BrimDeck/CollectLater.cs
+  s_38706b009eaef7::t_5728ede2f0672e 1-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.9",
+  "base_commit_sha": "97d70dd5c1ba31e815f2f1a348b569f6751c9984",
+  "prompts": {},
+  "sessions": {
+    "s_1be391929a5720": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c47a-0d10-7433-8c16-e3db9eb5c984",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_38706b009eaef7": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "3e37b4c4-6c67-4385-ae79-42a5e36d6c5b",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_6b423d83d95a95": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "21371dba-3df4-43d8-bb5d-d36fd0ee72f6",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_9bc66c841bc6e8": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "92b55d0a-c941-48c5-9ec2-a5c6b4a43f6f",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_c55f7ef1426c93": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "0c2ab51e-ef7e-4925-b6bb-4b23b978970d",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_de27220759ca75": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "01a2c60c-cf2a-7ce1-b804-a570cb749ba2",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_ecab97eac6eac9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8ad90e05-f341-4ff0-8c8c-6cc01455bd95",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
