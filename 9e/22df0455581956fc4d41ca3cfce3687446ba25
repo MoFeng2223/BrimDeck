@@ -1,0 +1,209 @@
+tests/BrimDeck.Tests/QoderUsageTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 255
+tests/BrimDeck.Tests/QianwenUsageTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 209
+src/BrimDeck.Core/GrokBuildPrices.cs
+  s_38706b009eaef7::t_6a65e9668a815e 7,19
+  s_38706b009eaef7::t_11e86fc84249cc 9,12,26,46,49,70-71,142
+tests/BrimDeck.Tests/UsageTrendTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 69,71-72,77
+scripts/readme-media/SettingsSpeedScene.cs
+  s_38706b009eaef7::t_11e86fc84249cc 319
+tests/BrimDeck.Tests/ProfileDirectoryTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 81,98
+  s_38706b009eaef7::t_6a65e9668a815e 84,90
+tests/BrimDeck.Tests/ZCodeUsageTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 149
+tests/BrimDeck.Tests/AgentSpeedTraeTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 208
+tests/BrimDeck.Tests/UsageStartupTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 23
+src/BrimDeck.Core/AccountSessions.cs
+  s_38706b009eaef7::t_11e86fc84249cc 141,146,162,169-170,188,196,200
+tests/BrimDeck.Tests/CommandCodeUsageTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 146
+src/BrimDeck.Core/Agents/AgentSessions.cs
+  s_38706b009eaef7::t_11e86fc84249cc 883
+src/BrimDeck.Core/Plans.cs
+  s_38706b009eaef7::t_11e86fc84249cc 8
+tests/BrimDeck.Tests/WorkBuddyUsageTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 353
+src/BrimDeck.Core/Agents/AgentHarnesses.cs
+  s_38706b009eaef7::t_11e86fc84249cc 210,350,382,385
+  s_38706b009eaef7::t_6a65e9668a815e 16,31,99
+src/BrimDeck.Core/PanelThemes.cs
+  s_38706b009eaef7::t_11e86fc84249cc 111
+src/BrimDeck.Core/LogReader.cs
+  s_38706b009eaef7::t_6a65e9668a815e 547,569-571
+  s_38706b009eaef7::t_11e86fc84249cc 550
+src/BrimDeck.Core/DataLocations.cs
+  s_38706b009eaef7::t_11e86fc84249cc 3
+scripts/readme-media/AgentIconsScene.cs
+  s_38706b009eaef7::t_6a65e9668a815e 19
+tests/BrimDeck.Tests/AgentSystemV2CoreTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 238
+  s_38706b009eaef7::t_6a65e9668a815e 230,233,236
+tests/BrimDeck.Tests/AgentProtocolV2Tests.cs
+  s_38706b009eaef7::t_6a65e9668a815e 148-149,151,153,214,239
+tests/BrimDeck.Tests/AccountTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 226-228,233-234
+tests/BrimDeck.Tests/SettingsMigrationTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 17
+scripts/readme-media/PaceScene.cs
+  s_38706b009eaef7::t_11e86fc84249cc 48,63
+tests/BrimDeck.Tests/DashboardUsageTests.cs
+  s_38706b009eaef7::t_da6ff552b86fce 12
+  s_38706b009eaef7::t_11e86fc84249cc 78,80
+  s_38706b009eaef7::t_6a65e9668a815e 149
+tests/BrimDeck.Tests/MuseUsageTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 155
+tests/BrimDeck.Tests/PiUsageTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 68
+tests/BrimDeck.Tests/TraeUsageTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 256
+tests/BrimDeck.Tests/AgentSpeedGroupATests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 238
+src/BrimDeck/SourceSearch.cs
+  s_38706b009eaef7::t_11e86fc84249cc 17
+tests/BrimDeck.Tests/SettingsStoreTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 18,23,64,68
+tests/BrimDeck.Tests/AgentHookTests.cs
+  s_38706b009eaef7::t_6a65e9668a815e 147,216,218,395-397,438,440-442,661
+  s_38706b009eaef7::t_efa0413c61b911 437,439,633,657,678-679
+  s_38706b009eaef7::t_11e86fc84249cc 44-46,398-400
+src/BrimDeck.Protocol/AgentHook.cs
+  s_38706b009eaef7::t_11e86fc84249cc 12,39,46,102,234,278,294,337-338,367,942
+  s_38706b009eaef7::t_6a65e9668a815e 276,291-292,341,897,903,941,951
+tests/BrimDeck.Tests/CodeAgentUsageTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 125
+src/BrimDeck.Core/Usage.cs
+  s_38706b009eaef7::t_6a65e9668a815e 88
+  s_38706b009eaef7::t_11e86fc84249cc 12
+tests/BrimDeck.Tests/HermesUsageTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 91
+scripts/readme-media/Program.cs
+  s_38706b009eaef7::t_efa0413c61b911 718,720,725
+  s_38706b009eaef7::t_6a65e9668a815e 2517
+  s_38706b009eaef7::t_11e86fc84249cc 78,694,960,2465
+src/BrimDeck.Core/GrokBotUsage.cs
+  s_38706b009eaef7::t_6a65e9668a815e 24
+src/BrimDeck.Core/Agents/AnysphereDaemonSpeed.cs
+  s_38706b009eaef7::t_6a65e9668a815e 9-11
+tests/BrimDeck.Tests/ClaudeQuotaTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 358
+src/BrimDeck/CompactStylePreview.cs
+  s_38706b009eaef7::t_11e86fc84249cc 33
+tests/BrimDeck.Tests/GrokBotUsageTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 96
+src/BrimDeck.Core/UsageService.cs
+  s_38706b009eaef7::t_6a65e9668a815e 65,142,959,1085-1087,1325
+  s_38706b009eaef7::t_11e86fc84249cc 15,66,68,144-146,301,511-512,1072,1075,1079,1083,1105-1106,1114,1117,1120-1121,1132,1138,1144,1150,1152,1154,1159,1163-1165,1168,1171,1177,1184,1199-1200,1204-1207,1209,1211,1214,1224,1239,1251,1260,1265,1277,1282,1291,1297,1299,1309,1311,1317,1323,1327,1337,1354,2847,2867-2868
+tests/BrimDeck.Tests/QwenWorkUsageTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 124
+src/BrimDeck/ModelDetails.cs
+  s_38706b009eaef7::t_6a65e9668a815e 342
+src/BrimDeck/Native/DesktopSources.cs
+  s_38706b009eaef7::t_11e86fc84249cc 174,176,193,196
+  s_38706b009eaef7::t_6a65e9668a815e 172-173
+tests/BrimDeck.Tests/AgentSpeedQoderTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 309
+tests/BrimDeck.Tests/DshUsageTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 148
+src/BrimDeck/MonitorProcesses.cs
+  s_1918e69e6bc593::t_59ae7cfc6f9edb 596,599
+src/BrimDeck.Core/Settings.cs
+  s_38706b009eaef7::t_6a65e9668a815e 528
+  s_38706b009eaef7::t_efa0413c61b911 79
+  s_38706b009eaef7::t_11e86fc84249cc 80
+tests/BrimDeck.Tests/AgentSpeedGroupCTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 326,328,331,352
+  s_38706b009eaef7::t_6a65e9668a815e 9,271
+src/BrimDeck/Native/ChromiumSecrets.cs
+  s_38706b009eaef7::t_6a65e9668a815e 8
+src/BrimDeck/Native/ShellAppIcon.cs
+  s_38706b009eaef7::t_6a65e9668a815e 91,125,129
+tests/BrimDeck.IslandChecks/SettingsReasonChecks.cs
+  s_38706b009eaef7::t_11e86fc84249cc 33
+tests/BrimDeck.Tests/QuotaParserTests.cs
+  s_38706b009eaef7::t_6a65e9668a815e 29
+  s_38706b009eaef7::t_efa0413c61b911 26,30-31
+  s_38706b009eaef7::t_11e86fc84249cc 27-28,32-36,87
+src/BrimDeck.Core/Pricing.cs
+  s_38706b009eaef7::t_6a65e9668a815e 18,645,687
+tests/BrimDeck.Tests/OpenCodeUsageTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 130
+tests/BrimDeck.Tests/UsageLastSeenTests.cs
+  s_9bc66c841bc6e8::t_ed9f0b60c2f6d6 74-83
+  s_3da8ef4ca9d65e::t_11e86fc84249cc 191
+tests/BrimDeck.Tests/AgentSpeedSqliteTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 186
+tests/BrimDeck.Tests/KimiUsageTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 276
+tests/BrimDeck.Tests/VolcengineArkUsageTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 198
+tests/BrimDeck.Tests/AgentSpeedCodeAgentTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 92
+tests/BrimDeck.Tests/PricingCatalogTests.cs
+  s_38706b009eaef7::t_6a65e9668a815e 136,139
+  s_38706b009eaef7::t_11e86fc84249cc 137-138,142-143
+src/BrimDeck/SettingsQuotas.cs
+  s_38706b009eaef7::t_11e86fc84249cc 144
+tests/BrimDeck.Tests/AntigravityUsageTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 358
+src/BrimDeck/MainWindow.AgentStrip.cs
+  s_38706b009eaef7::t_11e86fc84249cc 167
+src/BrimDeck/AgentIcons.cs
+  s_38706b009eaef7::t_11e86fc84249cc 114
+  s_38706b009eaef7::t_6a65e9668a815e 17
+tests/BrimDeck.Tests/Program.cs
+  s_38706b009eaef7::t_11e86fc84249cc 205
+src/BrimDeck.Core/ProviderCatalog.cs
+  s_38706b009eaef7::t_11e86fc84249cc 10,46,61,121,135,142
+src/BrimDeck.Core/UsageService.Accounts.cs
+  s_38706b009eaef7::t_11e86fc84249cc 204,256,268
+tests/BrimDeck.Tests/MiMoUsageTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 235
+tests/BrimDeck.Tests/GrokBuildUsageTests.cs
+  s_38706b009eaef7::t_6a65e9668a815e 6,43,64,158,221,266
+  s_38706b009eaef7::t_11e86fc84249cc 7,27,29,78,86,92,94,96-97,99-100,105,107,110,114,116-117,125,129-130,132,150,156,181
+tests/BrimDeck.Tests/DoubaoQuotaUsageTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 127
+scripts/readme-media/NoticeSessionsScene.cs
+  s_38706b009eaef7::t_6a65e9668a815e 77-78,87,205
+tests/BrimDeck.Tests/CopilotUsageTests.cs
+  s_38706b009eaef7::t_11e86fc84249cc 165
+src/BrimDeck/App.xaml.cs
+  s_38706b009eaef7::t_11e86fc84249cc 212
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.9",
+  "base_commit_sha": "9e22df0455581956fc4d41ca3cfce3687446ba25",
+  "prompts": {},
+  "sessions": {
+    "s_1918e69e6bc593": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "53c9fe7c-8e36-4aed-a65c-59a85d7509be",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_38706b009eaef7": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "3e37b4c4-6c67-4385-ae79-42a5e36d6c5b",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_9bc66c841bc6e8": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "92b55d0a-c941-48c5-9ec2-a5c6b4a43f6f",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
