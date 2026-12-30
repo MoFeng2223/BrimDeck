@@ -98,7 +98,7 @@ internal sealed partial class Renderer
                 Hold(); await Settle();
                 var (first, queued) = await Frame(() =>
                 {
-                    Program.Call(_deck, "SelectPage", [typeof(DeckPage), typeof(bool)], DeckPage.Clipboard, true);
+                    SelectPage(DeckPage.Clipboard, remember: true);
                     Program.Call(Program.Field(_deck, "_pageSwitchHold")!, "Stop", []);
                 });
                 switchFirst.Add(first); switchQueued.Add(queued); gaps.Add(_lateGap);

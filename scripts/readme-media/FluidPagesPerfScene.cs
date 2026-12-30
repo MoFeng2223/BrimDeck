@@ -151,14 +151,14 @@ internal sealed partial class Renderer
         DeckPage[] allPages = [DeckPage.Usage, DeckPage.Music, DeckPage.Monitor, DeckPage.Clipboard, DeckPage.Weather, DeckPage.Devices, DeckPage.Notices, DeckPage.Agenda];
         foreach (var p in allPages)
         {
-            Program.Call(_deck, "SelectPage", [typeof(DeckPage), typeof(bool)], p, true);
+            SelectPage(p, remember: true);
             Hold();
             _stage.UpdateLayout();
             await Settle();
             await Task.Delay(260);
             await Settle();
         }
-        Program.Call(_deck, "SelectPage", [typeof(DeckPage), typeof(bool)], DeckPage.Usage, true);
+        SelectPage(DeckPage.Usage, remember: true);
         Hold();
         await Settle(); await Task.Delay(260); await Settle();
 
@@ -202,7 +202,7 @@ internal sealed partial class Renderer
                 if (!(bool)Program.Field(_deck, "_expanded")!) { _deck.SetExpanded(true, true); await Settle(); }
                 AdvanceLyric(round * 8 + (int)p);
                 clock.Restart();
-                Program.Call(_deck, "SelectPage", [typeof(DeckPage), typeof(bool)], p, true);
+                SelectPage(p, remember: true);
                 Hold();
                 double op = clock.Elapsed.TotalMilliseconds;
                 clock.Restart();
@@ -225,7 +225,7 @@ internal sealed partial class Renderer
             for (int r = 0; r < 4; r++)
             {
                 _deck.SetExpanded(true, true); Hold(); await Settle();
-                Program.Call(_deck, "SelectPage", [typeof(DeckPage), typeof(bool)], p, true); Hold(); await Settle();
+                SelectPage(p, remember: true); Hold(); await Settle();
                 _deck.SetExpanded(false, true); Hold(); await Settle(); await Task.Delay(120); await Settle();
                 AdvanceLyric(r + (int)p);
                 clock.Restart();
@@ -250,10 +250,10 @@ internal sealed partial class Renderer
             for (int r = 0; r < 5; r++)
             {
                 _deck.SetExpanded(true, true); Hold();
-                Program.Call(_deck, "SelectPage", [typeof(DeckPage), typeof(bool)], DeckPage.Usage, true); Hold(); await Settle(); await Task.Delay(240); await Settle();
+                SelectPage(DeckPage.Usage, remember: true); Hold(); await Settle(); await Task.Delay(240); await Settle();
                 Program.SetField(_deck, "_shelfStale", true);
                 clock.Restart();
-                Program.Call(_deck, "SelectPage", [typeof(DeckPage), typeof(bool)], DeckPage.Clipboard, true);
+                SelectPage(DeckPage.Clipboard, remember: true);
                 Hold();
                 double op = clock.Elapsed.TotalMilliseconds;
                 clock.Restart();
@@ -274,10 +274,10 @@ internal sealed partial class Renderer
             for (int r = 0; r < 5; r++)
             {
                 _deck.SetExpanded(true, true); Hold();
-                Program.Call(_deck, "SelectPage", [typeof(DeckPage), typeof(bool)], DeckPage.Usage, true); Hold(); await Settle(); await Task.Delay(240); await Settle();
+                SelectPage(DeckPage.Usage, remember: true); Hold(); await Settle(); await Task.Delay(240); await Settle();
                 if (cold) { Program.Call(_deck, "ReleaseWeatherView", []); Program.Call(app, "WeatherReleased", []); }
                 clock.Restart();
-                Program.Call(_deck, "SelectPage", [typeof(DeckPage), typeof(bool)], DeckPage.Weather, true);
+                SelectPage(DeckPage.Weather, remember: true);
                 Hold();
                 double op = clock.Elapsed.TotalMilliseconds;
                 clock.Restart();
@@ -296,7 +296,7 @@ internal sealed partial class Renderer
         foreach (var p in new[] { DeckPage.Weather, DeckPage.Clipboard, DeckPage.Notices, DeckPage.Usage })
         {
             _deck.SetExpanded(true, true); Hold();
-            Program.Call(_deck, "SelectPage", [typeof(DeckPage), typeof(bool)], p, true); Hold(); await Settle(); await Task.Delay(250); await Settle();
+            SelectPage(p, remember: true); Hold(); await Settle(); await Task.Delay(250); await Settle();
             var labels = Descendants<BrowserLabel>(_stage).Where(l => l.IsVisible).ToList();
             var ops = new List<double>(); var slices = new List<double>();
             for (int r = 0; r < 4; r++)
@@ -313,7 +313,7 @@ internal sealed partial class Renderer
             Console.WriteLine($"  labels {p,-10} ({labels.Count,3} vis) layout+refresh {Fmt(ops)} | post-frame max {Fmt(slices)}");
         }
 
-        Program.Call(_deck, "SelectPage", [typeof(DeckPage), typeof(bool)], DeckPage.Notices, true);
+        SelectPage(DeckPage.Notices, remember: true);
         Hold(); await Task.Delay(300); await Settle();
         var arrivals = new List<double>();
         var updates = new List<double>();
@@ -333,12 +333,12 @@ internal sealed partial class Renderer
             var slices = new List<double>();
             for (int r = 0; r < 5; r++)
             {
-                Program.Call(_deck, "SelectPage", [typeof(DeckPage), typeof(bool)], DeckPage.Devices, true);
+                SelectPage(DeckPage.Devices, remember: true);
                 Hold(); await Task.Delay(260); await Settle();
                 if (page == DeckPage.Usage) Program.SetField(_deck, "_usageBuilt", null);
                 else Program.SetField(_deck, "_monitorKey", "");
                 clock.Restart();
-                Program.Call(_deck, "SelectPage", [typeof(DeckPage), typeof(bool)], page, true);
+                SelectPage(page, remember: true);
                 ops.Add(clock.Elapsed.TotalMilliseconds);
                 Hold();
                 slices.Add(await MeasureLongestUiSlice());

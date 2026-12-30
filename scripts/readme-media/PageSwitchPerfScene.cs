@@ -81,7 +81,7 @@ internal sealed partial class Renderer
                 await Settle();
                 if (!(bool)Program.Field(_deck, "_expanded")!) throw new InvalidOperationException("The panel closed before the switch.");
                 clock.Restart();
-                Program.Call(_deck, "SelectPage", [typeof(DeckPage), typeof(bool)], page, true);
+                SelectPage(page, remember: true);
                 // The hold that would close the panel a second after the switch.
                 Program.Call(Program.Field(_deck, "_pageSwitchHold")!, "Stop", []);
                 switching.Add(clock.Elapsed.TotalMilliseconds);

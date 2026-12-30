@@ -34,6 +34,11 @@ public partial class MainWindow
     private readonly TranslateTransform PageCapsuleShift = new();
     private readonly ScaleTransform PageCapsuleStretch = new();
     private bool _expanded = true, _preview = false;
+    // What the linked file's page turning reaches in the window. No check here turns a page, so no page is ever previewed.
+    private readonly PageWheel _pageWheel = new();
+    private bool PanelWheelAllowed => _expanded && !_preview;
+    private void FitPageSwitch() => PlacePageCapsule();
+    private void SelectPage(DeckPage page, int direction = 0) { CurrentPage = page; FitPageSwitch(); }
 
     // Links the actual production method, including its retry branch and button reorder, rather than testing the helper alone.
     internal static void CheckPageCapsule(Action<string, bool> check)

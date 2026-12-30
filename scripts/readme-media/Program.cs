@@ -2727,7 +2727,7 @@ internal sealed partial class Renderer(App app, string output, string language, 
         _settings.LineEdge = ScreenEdge.Top; _settings.LineOpens = IndicatorOpens.Panel; _settings.Style = style; _settings.Animations = animations;
         Refresh(); await Settle();
     }
-    private void SelectPage(DeckPage page) => Program.Call(_deck, "SelectPage", [typeof(DeckPage), typeof(bool)], page, false);
+    private void SelectPage(DeckPage page, bool remember = false) => Program.Call(_deck, "SelectPage", [typeof(DeckPage), typeof(bool), typeof(int)], page, remember, 0);
 
     private void SetSyncRing(double fraction)
     {
