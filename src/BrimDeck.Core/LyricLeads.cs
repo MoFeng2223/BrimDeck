@@ -27,7 +27,7 @@ public static class LyricLeads
     // The listed player a song's source or an application's id belongs to; null for any other application.
     public static string? Adapted(string source) => Keys.GetValueOrDefault(source);
     public static string? AdaptedApp(string appId) => appId.Length == 0 ? null
-        : Adapted(MediaAppTarget.DisplayName(string.Equals(appId, "kugou.exe", StringComparison.OrdinalIgnoreCase) ? "kugou" : appId, _ => null));
+        : Adapted(MediaAppTarget.DisplayName(appId, _ => null));
     public static double Default(string player) => player == "AppleMusic" ? AppleLead : 0;
     // Within the limit, in whole hundredths of a second.
     public static double Clamp(double seconds) => double.IsFinite(seconds)
