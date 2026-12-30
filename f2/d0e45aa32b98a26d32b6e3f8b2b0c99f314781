@@ -1,0 +1,105 @@
+tests/BrimDeck.Tests/IdleRestTests.cs
+  s_c55f7ef1426c93::t_fe324c345556b5 1-51
+src/BrimDeck.Core/PointerDodge.cs
+  s_c55f7ef1426c93::t_4bbeb72b69fbd0 51-54
+tests/BrimDeck.Tests/MusicTests.cs
+  s_c55f7ef1426c93::t_b559fbe2535cab 580-585
+src/BrimDeck/MainWindow.Peek.cs
+  s_c55f7ef1426c93::t_860107bfd91a75 23-28
+scripts/readme-media/SettingsWindowScene.cs
+  s_c55f7ef1426c93::t_b10746c11357a0 29-30
+src/BrimDeck/MainWindow.PointerDodge.cs
+  s_38706b009eaef7::t_0d9ad10b5f096d 115
+  s_327a7f58b26e7c::t_860107bfd91a75 164
+src/BrimDeck.Core/HiddenPanel.cs
+  s_c55f7ef1426c93::t_4bbeb72b69fbd0 6,9
+src/BrimDeck/NoticeCenter.cs
+  s_c55f7ef1426c93::t_860107bfd91a75 363-364
+tests/BrimDeck.Tests/Program.cs
+  s_c55f7ef1426c93::t_fe324c345556b5 191
+src/BrimDeck/SettingsWindow.cs
+  s_c55f7ef1426c93::t_ca7115e7e5c3d2 42-43
+src/BrimDeck/MainWindow.MusicWash.cs
+  s_c55f7ef1426c93::t_b559fbe2535cab 147-149
+  s_c55f7ef1426c93::t_c142709b8909e2 62-63,297
+src/BrimDeck/SettingsPage.Window.cs
+  s_c55f7ef1426c93::t_ca7115e7e5c3d2 44-53
+src/BrimDeck/SettingsRows.cs
+  s_c55f7ef1426c93::t_ca7115e7e5c3d2 584-604,608,634,652
+scripts/readme-media/MusicWashEdgesScene.cs
+  s_c55f7ef1426c93::t_403586bdce3686 24
+src/BrimDeck/MainWindow.Notices.cs
+  s_327a7f58b26e7c::t_860107bfd91a75 59-60,67-68,227
+  s_38706b009eaef7::t_0d9ad10b5f096d 268
+src/BrimDeck/SettingsDemos.cs
+  s_c55f7ef1426c93::t_ca7115e7e5c3d2 21
+src/BrimDeck/MainWindow.Idle.cs
+  s_38706b009eaef7::t_0d9ad10b5f096d 43-49,53-55,64,77,91-101,104-108,120-123,155-156,162-166,168
+  s_327a7f58b26e7c::t_860107bfd91a75 26
+  s_327a7f58b26e7c::t_4f67a6d359d7b4 1-17,21-25,27-30,32-42,50-52,56-59,61-63,65-67,70-76,78-90,102-103,109-119,124-154,157-161,167,169-171
+  s_38706b009eaef7::t_072c6e2fc185ca 18-20,31,60,68-69
+scripts/readme-media/IdleCheck.cs
+  s_3da8ef4ca9d65e::t_072c6e2fc185ca 149-158
+  s_c55f7ef1426c93::t_bac334b36674fc 128-141,145-148
+  s_c55f7ef1426c93::t_8396a1bd3719b0 60-61,63,99,101-103
+  s_3da8ef4ca9d65e::t_0d9ad10b5f096d 159-174
+  s_c55f7ef1426c93::t_c142709b8909e2 142-144
+  s_c55f7ef1426c93::t_82de749e230b2c 1-59,62,64-98,100,104-127,175-179
+src/BrimDeck/MainWindow.PlannerTrace.cs
+  s_c55f7ef1426c93::t_860107bfd91a75 94
+src/BrimDeck/App.xaml.cs
+  s_c55f7ef1426c93::t_860107bfd91a75 391
+src/BrimDeck/App.Hotkeys.cs
+  s_c55f7ef1426c93::t_860107bfd91a75 83-89,92-93
+src/BrimDeck/MainWindow.xaml.cs
+  s_c55f7ef1426c93::t_860107bfd91a75 125,263,482,486,495,565-566,681,1000-1001,1004-1005,1008-1009,1332-1333,1706-1707,1744-1745,1750,1767,1782,1829
+  s_c55f7ef1426c93::t_b559fbe2535cab 980,989,992-993,1019-1021
+  s_3da8ef4ca9d65e::t_0d9ad10b5f096d 1384
+src/BrimDeck/MainWindow.Hotkeys.cs
+  s_c55f7ef1426c93::t_860107bfd91a75 35,48-50,66
+src/BrimDeck/MusicWashSurface.cs
+  s_c55f7ef1426c93::t_c142709b8909e2 110-113,118-119
+src/BrimDeck.Core/IdleRest.cs
+  s_c55f7ef1426c93::t_4bbeb72b69fbd0 1-88
+src/BrimDeck/IslandBorder.cs
+  s_c55f7ef1426c93::t_c142709b8909e2 24-33,133
+src/BrimDeck.Core/MusicLayout.cs
+  s_c55f7ef1426c93::t_b559fbe2535cab 381-383
+src/BrimDeck/MainWindow.ClickThrough.cs
+  s_c55f7ef1426c93::t_860107bfd91a75 61-62,66
+scripts/readme-media/Program.cs
+  s_c55f7ef1426c93::t_82de749e230b2c 193
+src/BrimDeck.Core/Settings.cs
+  s_c55f7ef1426c93::t_4bbeb72b69fbd0 937,968-974,1433-1434,1436,1803-1805
+src/BrimDeck/MainWindow.Move.cs
+  s_c55f7ef1426c93::t_860107bfd91a75 343
+src/BrimDeck/SettingsDemos.Idle.cs
+  s_c55f7ef1426c93::t_65f5d57c67be55 1-33
+tests/BrimDeck.IslandChecks/Program.cs
+  s_c55f7ef1426c93::t_860107bfd91a75 261
+  s_c55f7ef1426c93::t_9f26d5a01b5252 118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.9",
+  "base_commit_sha": "f2d0e45aa32b98a26d32b6e3f8b2b0c99f314781",
+  "prompts": {},
+  "sessions": {
+    "s_38706b009eaef7": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "3e37b4c4-6c67-4385-ae79-42a5e36d6c5b",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_c55f7ef1426c93": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "0c2ab51e-ef7e-4925-b6bb-4b23b978970d",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
