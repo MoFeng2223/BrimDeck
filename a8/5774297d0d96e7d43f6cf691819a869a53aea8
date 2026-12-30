@@ -1,0 +1,37 @@
+scripts/readme-media/ShelfManyPerfScene.cs
+  s_9bc66c841bc6e8::t_beb0d8f69529ad 101
+scripts/readme-media/FluidPagesPerfScene.cs
+  s_9bc66c841bc6e8::t_beb0d8f69529ad 154,161,205,228,253,256,277,280,299,316,336,341
+tests/BrimDeck.WindowsTests/BrimDeck.WindowsTests.csproj
+  s_6b423d83d95a95::t_2405536c99b507 26
+scripts/readme-media/PageSwitchPerfScene.cs
+  s_9bc66c841bc6e8::t_beb0d8f69529ad 84
+scripts/readme-media/Program.cs
+  s_9bc66c841bc6e8::t_beb0d8f69529ad 2730
+tests/BrimDeck.WindowsTests/PageCapsuleTests.cs
+  s_6b423d83d95a95::t_2405536c99b507 37-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.9",
+  "base_commit_sha": "a85774297d0d96e7d43f6cf691819a869a53aea8",
+  "prompts": {},
+  "sessions": {
+    "s_6b423d83d95a95": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "21371dba-3df4-43d8-bb5d-d36fd0ee72f6",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_9bc66c841bc6e8": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "92b55d0a-c941-48c5-9ec2-a5c6b4a43f6f",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
