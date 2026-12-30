@@ -21,7 +21,6 @@ namespace BrimDeck;
 // wheel, arrives as the horizontal wheel (WM_MOUSEHWHEEL) and runs its action once per swipe (HorizontalSwipe).
 public partial class MainWindow
 {
-    private readonly HorizontalSwipe _swipe = new();
     private Point? _dragPress;
     private bool _dragging;
     private Polyline? _dragTrail;
@@ -144,15 +143,6 @@ public partial class MainWindow
         if (!adjusted && GesturesAllowed && !MusicGestures.IsVolume(action)) RunGesture(action);
     }
 
-    // The horizontal wheel: answers whether the panel took it.
-    private bool MusicWheelSwipe(int delta)
-    {
-        if (!GesturesAllowed || Settings.MusicSwipeLeft == MusicGestureAction.None && Settings.MusicSwipeRight == MusicGestureAction.None
-            || !ScreenBounds(Island).Contains(WindowsHost.Cursor())) return false;
-        int step = _swipe.Feed(delta, DateTimeOffset.UtcNow);
-        if (step != 0) RunGesture(MusicGestures.Swipe(Settings, MusicGestures.Fingers(step, TouchpadReversed())));
-        return true;
-    }
     // The touchpad's "scrolling direction" (Settings › Bluetooth & devices › Touchpad), read when a swipe completes.
     private static bool TouchpadReversed()
     {

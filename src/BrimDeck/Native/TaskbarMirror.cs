@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
+using BrimDeck.Core;
 
 namespace BrimDeck.Native;
 
@@ -45,6 +46,7 @@ internal sealed class TaskbarMirror : IDisposable
     // place on screen in physical pixels, wheel turn); true when handled.
     private readonly Func<IntPtr, Point, bool> _hit;
     private readonly Func<IntPtr, uint, Point, int, bool> _pointer;
+    private readonly PageWheel? _pageWheel;
     // The lenses' places follow the panel's window and the taskbar; their pictures follow on their own.
     private readonly DispatcherTimer _frame = new() { Interval = TimeSpan.FromMilliseconds(33) };
     // The taskbar is lifted a moment after the flyout takes the foreground, so a foreground change is followed by a few
@@ -59,10 +61,11 @@ internal sealed class TaskbarMirror : IDisposable
     public bool Available => !_unavailable;
 
     public TaskbarMirror(Func<Rect?> strip, Func<Rect, Rect?> reach, Func<bool> wanted, Action raise, Func<IntPtr> panel, Func<Rect, Rect, Rect?> topmost,
-        Func<IntPtr, Point, bool> hit, Func<IntPtr, uint, Point, int, bool> pointer)
+        Func<IntPtr, Point, bool> hit, Func<IntPtr, uint, Point, int, bool> pointer, PageWheel? pageWheel = null)
     {
         _strip = strip; _reach = reach; _wanted = wanted; _raise = raise; _panel = panel; _topmost = topmost; _hit = hit; _pointer = pointer;
         _panelLens = new Lens(this);
+        _pageWheel = pageWheel;
         _collectPopup = (window, _) => { _popups.Add(window); return true; };
         _frame.Tick += (_, _) => Frame();
         _follow.Tick += (_, _) =>
@@ -279,6 +282,7 @@ internal sealed class TaskbarMirror : IDisposable
         catch (EntryPointNotFoundException) { }
         if (lens.Window == IntPtr.Zero) { _unavailable = true; return false; }
         Lenses[lens.Window] = lens;
+        if (lens == _panelLens && _pageWheel is not null) WindowsHost.WatchTouchpad(lens.Window);
         return true;
     }
 
@@ -297,7 +301,10 @@ internal sealed class TaskbarMirror : IDisposable
     }
     private static IntPtr LensProcedure(IntPtr window, uint message, IntPtr wParam, IntPtr lParam)
     {
-        if (Lenses.TryGetValue(window, out var lens) && lens.Target != IntPtr.Zero)
+        if (!Lenses.TryGetValue(window, out var lens)) return DefWindowProc(window, message, wParam, lParam);
+        if (lens == lens.Mirror._panelLens && lens.Mirror._pageWheel is { } wheel)
+            WindowsHost.TouchpadContact(wheel, (int)message, wParam);
+        if (lens.Target != IntPtr.Zero)
             switch (message)
             {
                 // An external move, resize or hide invalidates the cached placement. Our own SetWindowPos sends

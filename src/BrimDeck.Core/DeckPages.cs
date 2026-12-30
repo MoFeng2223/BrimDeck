@@ -19,6 +19,17 @@ public static class DeckPages
 
     public static IReadOnlyList<DeckPage> Visible(DeckSettings settings) => settings.PageOrder.Where(page => Shown(settings, page)).ToList();
 
+    public static DeckPage? Turn(DeckSettings settings, DeckPage current, int step)
+    {
+        var pages = Visible(settings);
+        if (pages.Count < 2) return null;
+        int at = 0;
+        while (at < pages.Count && pages[at] != current) at++;
+        if (at == pages.Count) return pages[0];
+        int next = ((at + step) % pages.Count + pages.Count) % pages.Count;
+        return next == at ? null : pages[next];
+    }
+
     public static DeckPage FirstVisible(DeckSettings settings)
     {
         foreach (var page in settings.PageOrder)

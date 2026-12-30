@@ -201,7 +201,6 @@ public partial class MainWindow
         public DeckSide SideOf(ShelfSide side) => side == ShelfSide.Clipboard ? Clips : Files;
     }
     private Deck? _deck;
-    private readonly HorizontalSwipe _shelfSwipe = new();
     private readonly WheelSteps _stripScroll = new();
     // The curves of the design: cubic-bezier(.22, 1, .36, 1) for the wipe/divider sweep, and "ease" for fades and hover tones.
     private static readonly IEasingFunction DeckEase = FrozenEase(.22, 1, .36, 1), DeckFade = FrozenEase(.25, .1, .25, 1);
@@ -468,14 +467,6 @@ public partial class MainWindow
         if (e.ChangedButton != MouseButton.Middle || !CanQuickSwitchShelf || !Settings.ShelfMiddleSwitch) return;
         if (e.OriginalSource is DependencyObject source && (IsOverShelfTextInput(source) || Toolbar.IsAncestorOf(source))) return;
         e.Handled = true;
-    }
-
-    // A swipe either way switches the columns, so swiping on the same way keeps switching them back and forth.
-    private bool ShelfWheelSwipe(int delta)
-    {
-        if (!CanQuickSwitchShelf || !Settings.ShelfSwipeSwitch || !ScreenBounds(Island).Contains(WindowsHost.Cursor())) return false;
-        if (_shelfSwipe.Feed(delta, DateTimeOffset.UtcNow) != 0) BringForward(ShelfFront == ShelfSide.Clipboard ? ShelfSide.Files : ShelfSide.Clipboard);
-        return true;
     }
 
     private void PlaceDeck()

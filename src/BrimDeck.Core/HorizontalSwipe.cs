@@ -30,10 +30,14 @@ public sealed class HorizontalSwipe
 
     // Takes one horizontal part (positive: to the right, as WM_MOUSEHWHEEL reports it) and answers 1 for a swipe to the right,
     // -1 for one to the left, or 0 while the gesture has not acted or has already acted.
-    public int Feed(int delta, DateTimeOffset now)
+    public int Feed(int delta, DateTimeOffset now) => Feed(delta, now, Quiet);
+
+    internal bool Continues(DateTimeOffset now, TimeSpan pause) => now - _last < pause;
+
+    internal int Feed(int delta, DateTimeOffset now, TimeSpan pause)
     {
         var gap = now - _last;
-        if (gap >= Quiet) { _rest = 0; _acted = 0; _spent = false; Restart(); }
+        if (gap >= pause) { _rest = 0; _acted = 0; _spent = false; Restart(); }
         _last = now;
         if (now - _vertical < Quiet) { _spent = true; _acted = 0; }
         if (delta == 0) return 0;

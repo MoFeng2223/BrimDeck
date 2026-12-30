@@ -580,7 +580,7 @@ public partial class MainWindow
     }
     // The horizontal wheel on the page (a touchpad's two-finger sideways swipe). A swipe belongs to one of two: to the one row
     // (FileView.Row), which then moves with the fingers, or to the page, which switches the stacked cards with it
-    // (ShelfWheelSwipe). Which, is settled as the swipe begins, after a quiet wheel or when it turns the other way: the row's when
+    // (HorizontalWheel). Which, is settled as the swipe begins, after a quiet wheel or when it turns the other way: the row's when
     // the pointer is over the row and the row has somewhere to go that way, else the page's. It keeps to that for all its
     // coasting parts. So the rest of the swipe that brought the file transfer forward does not push the row along, now that the
     // row lies under the pointer, and a swipe back from the row's start switches the cards rather than being lost in the row.
@@ -595,7 +595,7 @@ public partial class MainWindow
             _sideRow = _acrossViewer is { IsVisible: true } viewer && _acrossGlide is { } row && IsShelfPage && _expanded && row.Reaches(delta)
                 && PresentationSource.FromVisual(viewer) is not null && ScreenBounds(viewer).Contains(WindowsHost.Cursor());
         _sideAt = now; _sideWay = Math.Sign(delta);
-        if (!_sideRow) return ShelfWheelSwipe(delta);
+        if (!_sideRow) return false;
         _acrossGlide?.Swipe(delta);
         return true;
     }

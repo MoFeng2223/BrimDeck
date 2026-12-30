@@ -7,17 +7,45 @@ namespace BrimDeck;
 
 public partial class MainWindow
 {
+    private DeckPage SelectedTab => _pageWheel.Target ?? CurrentPage;
+
+    private bool PreviewPageTurn(int direction)
+    {
+        if (!PanelWheelAllowed || Settings.MouseWheel != MouseWheelAction.Pages ||
+            !_pageWheel.Preview(Settings, CurrentPage, direction)) return false;
+        // A stationary two-finger gesture still owns the preview until release.
+        if (_pageWheel.Held) FitPageSwitch();
+        else FinishPageTurn();
+        return true;
+    }
+
+    private void FinishPageTurn()
+    {
+        if (_pageWheel.Target is null) return;
+        if (_pageWheel.Settle(CurrentPage) is { } target && PanelWheelAllowed &&
+            Settings.MouseWheel == MouseWheelAction.Pages && DeckPages.Shown(Settings, target.Page))
+            SelectPage(target.Page, direction: target.Direction);
+        else FitPageSwitch();
+    }
+
+    private void CancelPageTurn()
+    {
+        bool restore = _pageWheel.Target != null;
+        _pageWheel.Cancel();
+        if (restore) FitPageSwitch();
+    }
+
     // Places the chosen page's fill under its button. While the open panel shows it, it glides there as the monitor page's sort pill
     // does; otherwise it is set in place. A switch whose buttons are not laid out yet places it once they are.
     private void PlacePageCapsule()
     {
-        var button = PageButton(CurrentPage);
+        var button = PageButton(SelectedTab);
         _capsuleOn = button;
         if (!CapsuleReady(button))
         {
             // Retried after a layout pass, never by posting itself again: the switch is collapsed while the usage details show, its
             // buttons then keep an invalid measure and their old width, and a retry that posted itself spun the UI thread at 90%.
-            if (!_capsulePending) { _capsulePending = true; LayoutRetry.WhenReady(this, () => CapsuleReady(PageButton(CurrentPage)), () => { _capsulePending = false; PlacePageCapsule(); }); }
+            if (!_capsulePending) { _capsulePending = true; LayoutRetry.WhenReady(this, () => CapsuleReady(PageButton(SelectedTab)), () => { _capsulePending = false; PlacePageCapsule(); }); }
             return;
         }
         // The button's set height, not ActualHeight: a height ApplyHeader just set shows in ActualHeight only after the next layout pass.

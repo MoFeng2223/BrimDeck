@@ -2,8 +2,206 @@ using BrimDeck.Core;
 
 internal static class HorizontalSwipeTests
 {
+    private static void TouchpadPages(Action<string, bool> check)
+    {
+        var settings = new DeckSettings { PageOrder = [DeckPage.Usage, DeckPage.Music, DeckPage.Monitor, DeckPage.Clipboard,
+            DeckPage.Devices, DeckPage.Notices, DeckPage.Agenda, DeckPage.Weather] };
+        var input = new PageWheel();
+        var page = DeckPage.Notices;
+        var selected = new List<DeckPage>();
+        var opened = new List<DeckPage>();
+        DateTimeOffset At(int ms) => DateTimeOffset.UnixEpoch.AddMilliseconds(ms);
+        void Preview(int turn)
+        {
+            if (input.Preview(settings, page, turn) && input.Target is { } tab) selected.Add(tab);
+        }
+        void Open()
+        {
+            if (input.Settle(page) is not { } target) return;
+            page = target.Page;
+            opened.Add(page);
+        }
+        input.Dragged += Preview;
+        input.Lifted += Open;
+        void Move(int ms, int delta)
+        {
+            int step = input.Swipe(delta, At(ms));
+            if (step == 0) return;
+            int turn = PageWheel.SwipeStep(settings, page, true, MusicGestures.Fingers(step, reversed: false));
+            Preview(turn);
+        }
+
+        // Slowing down and speeding up again with the same two fingers used to count as a second swipe.
+        input.Contact(1, true, At(0));
+        input.Contact(2, true, At(1));
+        foreach (int t in new[] { 5, 21, 38, 44, 51, 58 }) Move(t, -120);
+        check("A flick highlights only the next tab while both fingers are down",
+            input.Target == DeckPage.Agenda && page == DeckPage.Notices && opened.Count == 0);
+        input.Contact(1, false, At(61));
+        input.Contact(2, false, At(65));
+        Move(155, -180);
+        check("One right swipe from notices opens the planner exactly once on release", opened.SequenceEqual([DeckPage.Agenda]));
+
+        input.Contact(3, true, At(160));
+        input.Contact(4, true, At(161));
+        Move(165, -120);
+        Move(280, -120);
+        input.Contact(3, false, At(285));
+        input.Contact(4, false, At(290));
+        Move(395, -120);
+        check("A second swipe during inertia reaches weather without wrapping to the first page", page == DeckPage.Weather);
+        input.Contact(5, true, At(400));
+        input.Contact(6, true, At(401));
+        Move(405, -120);
+        check("A fresh swipe from weather previews the first page", input.Target == DeckPage.Usage && page == DeckPage.Weather);
+        input.Contact(5, false, At(410));
+        input.Contact(6, false, At(411));
+        check("Releasing at the wrap opens the first page", page == DeckPage.Usage);
+        input.Contact(7, true, At(420));
+        input.Contact(8, true, At(421));
+        Move(425, 120);
+        Move(820, 120);
+        check("A stationary two-finger hold cannot commit the preview",
+            input.Settle(page) == null && page == DeckPage.Usage && input.Target == DeckPage.Weather);
+
+        input.Contact(7, false, At(825));
+        input.Contact(8, false, At(826));
+        check("Lifting after a pause opens the preview exactly once", page == DeckPage.Weather && input.Target == null && opened.Count == 4);
+        page = DeckPage.Usage;
+        selected.Clear();
+        opened.Clear();
+        selected.Add(page);
+        input.Contact(9, true, At(900));
+        input.Contact(10, true, At(901));
+        Move(910, -120);
+        input.Move(3000, At(920));
+        input.Move(5000, At(1019));
+        input.Move(6399, At(1100));
+        check("The initial flick turns once and a partial drag stays on music", selected.SequenceEqual([DeckPage.Usage, DeckPage.Music]));
+        input.Move(6400, At(1120));
+        input.Move(6400, At(1130));
+        input.Move(6800, At(1150));
+        input.Move(6201, At(1190));
+        check("Holding still and small reversals keep the third tab selected", input.Target == DeckPage.Monitor && selected.Count == 3);
+        input.Move(6201, At(6190));
+        check("A five-second pause keeps the original page visible and the third tab highlighted",
+            input.Held && input.Target == DeckPage.Monitor && page == DeckPage.Usage && opened.Count == 0);
+        input.Move(6200, At(6210));
+        input.Move(4800, At(6300));
+        check("A single two-finger drag travels 1-2-3-2-1 across music without triggering a track swipe",
+            selected.SequenceEqual([DeckPage.Usage, DeckPage.Music, DeckPage.Monitor, DeckPage.Music, DeckPage.Usage]));
+        input.Contact(9, false, At(6310));
+        input.Move(2800, At(6320));
+        input.Contact(10, false, At(6330));
+        Move(6350, 480);
+        check("Returning to the starting tab opens no pages, including after release inertia",
+            opened.Count == 0 && page == DeckPage.Usage && selected.Count == 5 && input.Target == null);
+
+        input.Contact(11, true, At(7100));
+        input.Contact(12, true, At(7101));
+        input.Swipe(120, At(7110)); // Content gesture, no page turn.
+        input.Move(7000, At(7120));
+        input.Move(3500, At(7400));
+        check("A gesture that began in a control cannot become a page drag", selected.Count == 5);
+        input.Contact(11, false, At(7410));
+        input.Contact(12, false, At(7420));
+
+        input.Contact(13, true, At(7500));
+        input.Contact(14, true, At(7501));
+        Move(7520, -120);
+        input.Move(3000, At(7540));
+        input.Move(4400, At(7660));
+        input.Contact(13, false, At(7670));
+        input.Contact(14, false, At(7680));
+        check("Dragging across music opens only the monitor on release", opened.SequenceEqual([DeckPage.Monitor]));
+        input.Contact(15, true, At(7800));
+        input.Contact(16, true, At(7801));
+        Move(7820, -120);
+        input.Cancel();
+        input.Contact(15, false, At(7830));
+        check("Cancelling the preview prevents a later page change on lift", opened.Count == 1 && input.Target == null);
+    }
+
+    private static void PageSwipes(Action<string, bool> check)
+    {
+        var start = DateTimeOffset.UtcNow;
+        DateTimeOffset At(int ms) => start.AddMilliseconds(ms);
+
+        var pages = new PageWheel();
+        int Vertical(int delta, int ms, bool pad = false)
+        {
+            pages.Vertical(delta, pad, At(ms));
+            return pages.MouseStep(delta, At(ms));
+        }
+        var settings = new DeckSettings { PageOrder = [DeckPage.Monitor, DeckPage.Music, DeckPage.Usage], MusicPage = false };
+        int down = Vertical(-120, 0), up = Vertical(120, 10);
+        check("Wheel down goes to the next shown page, up to the previous, wrapping in the configured order",
+            DeckPages.Turn(settings, DeckPage.Monitor, down) == DeckPage.Usage &&
+            DeckPages.Turn(settings, DeckPage.Usage, up) == DeckPage.Monitor &&
+            DeckPages.Turn(settings, DeckPage.Monitor, up) == DeckPage.Agenda &&
+            DeckPages.Turn(settings, DeckPage.Agenda, down) == DeckPage.Monitor);
+        check("Vertical touchpad scrolling never turns pages, including whole notches within smooth scrolling",
+            Vertical(120, 20, pad: true) == 0 && Vertical(-240, 30, pad: true) == 0 &&
+            Vertical(-40, 500) == 0 && Vertical(-40, 510) == 0 && Vertical(-40, 520) == 0 &&
+            Vertical(-120, 540) == 0 && Vertical(240, 560) == 0 && Vertical(-120, 860) == 1);
+        check("Diagonal scroll is ignored and a new horizontal swipe accumulates after quiet",
+            pages.Swipe(140, At(900)) == 0 && pages.Swipe(40, At(1200)) == 0 && pages.Swipe(80, At(1210)) == 1);
+        pages.PageTurned(1);
+        check("A long coast neither scrolls a newly exposed row nor turns another page",
+            Enumerable.Range(1, 30).Select(i => At(1210 + i * 20)).All(t => pages.ContinuingTurn(t) && pages.Swipe(60, t) == 0) &&
+            !pages.ContinuingTurn(At(1890)) && pages.Swipe(-360, At(1890)) == -1);
+
+        // Five identical swipes 200 ms apart, either with a clear lift or with inertia
+        // continuing until the next swipe. Each swipe must act exactly once.
+        bool Repeated(int sign, bool coast)
+        {
+            var input = new PageWheel();
+            for (int i = 0; i < 5; i++)
+            {
+                int turns = 0;
+                for (int j = 0; j < 6; j++)
+                {
+                    int step = input.Swipe(sign * 40, At(i * 200 + j * 7));
+                    if (step == 0) continue;
+                    if (step != sign) return false;
+                    input.PageTurned(step);
+                    turns++;
+                }
+                if (turns != 1) return false;
+                if (coast)
+                    for (int j = 0; j < 8; j++)
+                        if (input.Swipe(sign * 20, At(i * 200 + 55 + j * 20)) != 0) return false;
+            }
+            return true;
+        }
+        check("Separate page swipes in either direction do not require 300 ms of quiet", Repeated(1, false) && Repeated(-1, false));
+        check("Repeated page swipes in either direction can interrupt inertia", Repeated(1, true) && Repeated(-1, true));
+
+        int Turn(DeckPage page, bool toolbar, int delta, bool reversed = false) =>
+            PageWheel.SwipeStep(settings, page, toolbar, MusicGestures.Fingers(delta, reversed));
+        settings.MusicPage = true;
+        check("Swipe left for previous and right for next across the music toolbar, regardless of scroll direction",
+            DeckPages.Turn(settings, DeckPage.Music, Turn(DeckPage.Music, true, 1)) == DeckPage.Monitor &&
+            DeckPages.Turn(settings, DeckPage.Music, Turn(DeckPage.Music, true, -1)) == DeckPage.Usage &&
+            Turn(DeckPage.Music, true, -1, true) == -1 && Turn(DeckPage.Music, true, 1, true) == 1 &&
+            Turn(DeckPage.Music, false, 1) == 0 && Turn(DeckPage.Music, false, -1) == 0);
+        settings.MusicSwipeLeft = MusicGestureAction.None;
+        check("An unassigned music gesture turns pages. Both columns of a split shelf allow page swipes",
+            Turn(DeckPage.Music, false, 1) == -1 && Turn(DeckPage.Music, false, -1) == 0 &&
+            Turn(DeckPage.Clipboard, false, 1) == -1 && Turn(DeckPage.Clipboard, false, -1) == 1);
+        settings.ShelfArrangement = ShelfArrangement.Stacked;
+        check("Stacked shelf switches columns in the body and pages in the toolbar",
+            Turn(DeckPage.Clipboard, false, 1) == 0 && Turn(DeckPage.Clipboard, true, 1) == -1);
+        settings.ShelfSwipeSwitch = false;
+        check("Disabling the shelf gesture frees the body for page swipes", Turn(DeckPage.Clipboard, false, 1) == -1);
+        settings.MouseWheel = MouseWheelAction.Volume;
+        check("Volume mode leaves pages alone", Turn(DeckPage.Monitor, true, 1) == 0 && Turn(DeckPage.Monitor, false, -1) == 0);
+    }
+
     public static void Run(Action<string, bool> check)
     {
+        TouchpadPages(check);
+        PageSwipes(check);
         var start = DateTimeOffset.UtcNow;
         DateTimeOffset At(int ms) => start.AddMilliseconds(ms);
 

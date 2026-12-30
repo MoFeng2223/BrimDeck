@@ -174,7 +174,7 @@ public partial class MainWindow : Window
         // other apps' topmost windows when the panel is to stay above them (DeckSettings.ForceTopmost).
         _taskbarMirror = new TaskbarMirror(IslandStrip, IslandReach,
             () => IsVisible && KeepsAbove && !IsSuppressed && !_hiding && _moveOverlay is null && HoverZone.Opacity > 0,
-            _host.CheckOrder, () => Handle, _host.TopmostCover, MirrorHit, MirrorPointer);
+            _host.CheckOrder, () => Handle, _host.TopmostCover, MirrorHit, MirrorPointer, _pageWheel);
         _host.CanMirror = () => _taskbarMirror.Available;
         _host.OrderChecked += _taskbarMirror.Check;
         _host.ForegroundSwitched += _taskbarMirror.Follow;
@@ -264,6 +264,8 @@ public partial class MainWindow : Window
         StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) { WindowState = WindowState.Normal; SetExpanded(false); } };
         // The collapsed island opens on hover, so a right click there does nothing, except leave move mode.
         MouseWheel += PanelWheel;
+        _pageWheel.Dragged += direction => PreviewPageTurn(direction);
+        _pageWheel.Lifted += FinishPageTurn;
         // Three clicks on the open panel's clock free memory once the panels have collapsed (App.ReleaseMemoryNow); the clock gives
         // way to a mark meanwhile (ShowMemoryMark). The clock takes no clicks itself (IsHitTestVisible false), so a press is told by where it lands, with a few pixels of room around the words.
         PreviewMouseLeftButtonDown += (_, e) =>
@@ -293,13 +295,15 @@ public partial class MainWindow : Window
         // WM_DISPLAYCHANGE reaches the window after Windows has moved it into the new layout; SystemEvents reports the change
         // before that, when the window still has its old position. A taskbar change (auto-hide, size) alters the work area
         // without a display change.
+        SourceInitialized += (_, _) => WindowsHost.WatchTouchpad(Handle);
         SourceInitialized += (_, _) => HwndSource.FromHwnd(Handle)?.AddHook((IntPtr _, int message, IntPtr wParam, IntPtr _, ref bool handled) =>
         {
             const int DisplayChange = 0x007E, SettingChange = 0x001A, SetWorkArea = 0x002F, Wheel = 0x020A, SideWheel = 0x020E;
             if (message == DisplayChange || message == SettingChange && wParam == SetWorkArea) _app.DisplaysChanged();
-            // WPF has no event for the horizontal wheel; the vertical one is only noted, and WPF still handles it.
-            else if (message == Wheel) VerticalWheel();
+            // WPF has no event for the horizontal wheel. Identify vertical input before WPF routes it.
+            else if (message == Wheel) VerticalWheel(unchecked((short)((long)wParam >> 16)));
             else if (message == SideWheel) handled = HorizontalWheel(unchecked((short)((long)wParam >> 16)));
+            else WindowsHost.TouchpadContact(_pageWheel, message, wParam);
             return IntPtr.Zero;
         });
         Closed += (_, _) => DisposeMusic();
@@ -373,11 +377,29 @@ public partial class MainWindow : Window
     // Whether that window draws at a place on screen, in physical pixels; where it does not, the mouse passes the mirror.
     private bool MirrorHit(IntPtr window, Point screen) => MirrorRoot(window) is { } root && root.InputHitTest(root.PointFromScreen(screen)) is not null;
 
-    // The vertical wheel is only noted: a swipe that also scrolls is a scroll (HorizontalSwipe). The horizontal wheel (a touchpad's
-    // two-finger sideways swipe) scrolls the page switch under the pointer, or runs the music page's or the file shelf's swipe;
-    // true when one took it.
-    private void VerticalWheel() { _swipe.Vertical(DateTimeOffset.UtcNow); _shelfSwipe.Vertical(DateTimeOffset.UtcNow); }
-    private bool HorizontalWheel(int delta) => PageRowSideWheel(delta) || MusicWheelSwipe(delta) || ShelfSideWheel(delta);
+    private void VerticalWheel(int delta) => _pageWheel.Vertical(delta, WindowsHost.FromTouchpad(), WindowsHost.WheelTime());
+
+    private bool HorizontalWheel(int delta)
+    {
+        var now = WindowsHost.WheelTime();
+        if (!PanelWheelAllowed || delta == 0) return false;
+        var cursor = WindowsHost.Cursor();
+        if (!ScreenBounds(Island).Contains(cursor)) return false;
+        // Clock and gaps between buttons do not receive hit tests. Use the full toolbar bounds.
+        bool toolbar = ScreenBounds(Toolbar).Contains(cursor);
+        bool pages = Settings.MouseWheel == MouseWheelAction.Pages;
+        if ((!pages || !toolbar) && !_pageWheel.ContinuingTurn(now) && (PageRowSideWheel(delta) || ShelfSideWheel(delta))) return true;
+        if (!pages && !IsMusicPage && !(CanQuickSwitchShelf && Settings.ShelfSwipeSwitch)) return false;
+        int step = _pageWheel.Swipe(delta, now);
+        if (step == 0) return true;
+        var fingers = MusicGestures.Fingers(step, TouchpadReversed());
+        int turn = PageWheel.SwipeStep(Settings, CurrentPage, toolbar, fingers);
+        if (turn != 0) return PreviewPageTurn(turn);
+        else if (IsMusicPage) RunGesture(MusicGestures.Swipe(Settings, fingers));
+        else if (CanQuickSwitchShelf && Settings.ShelfSwipeSwitch)
+            BringForward(ShelfFront == ShelfSide.Clipboard ? ShelfSide.Files : ShelfSide.Clipboard);
+        return true;
+    }
 
     // A press, a release or a wheel turn over the taskbar mirror, at a place on screen in physical pixels. It is raised as WPF's
     // own mouse events on the element at that place (or on the element that holds the mouse, as during a drag), so the island
@@ -397,7 +419,7 @@ public partial class MainWindow : Window
         if (message is 0x020E) return own && HorizontalWheel(delta); // WM_MOUSEHWHEEL
         if (message is 0x020A) // WM_MOUSEWHEEL
         {
-            if (own) VerticalWheel();
+            if (own) VerticalWheel(delta);
             var preview = new MouseWheelEventArgs(Mouse.PrimaryDevice, time, delta) { RoutedEvent = Mouse.PreviewMouseWheelEvent };
             target.RaiseEvent(preview);
             target.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, time, delta) { RoutedEvent = Mouse.MouseWheelEvent, Handled = preview.Handled });
@@ -1293,6 +1315,7 @@ public partial class MainWindow : Window
     // keyboard: a hotkey or Escape asked for it (motion-review C4), so the move is quicker and has no give.
     public void SetExpanded(bool expanded, bool instant = false, bool keyboard = false)
     {
+        if (!expanded) CancelPageTurn();
         if (expanded && IsSuppressed || _poweringOff) return;
         // Laid out again for it first, as a new screen context is (_host.ContextChanged); instant closings hide or retire the panel.
         if (!expanded && _expanded && !instant) DodgeBeforeClosing(WindowsHost.Cursor());

@@ -159,10 +159,7 @@ public partial class App
     public void TurnPageFromHotkey(int step)
     {
         if (Decks.FirstOrDefault(deck => deck.IsOpenForHotkey) is not { } open) return;
-        var pages = DeckPages.Visible(open.PanelSettings);
-        if (pages.Count < 2) return;
-        int place = pages.ToList().IndexOf(open.CurrentPage);
-        open.SelectPage(pages[place < 0 ? 0 : ((place + step) % pages.Count + pages.Count) % pages.Count]);
+        if (DeckPages.Turn(open.PanelSettings, open.CurrentPage, step) is { } next) open.SelectPage(next);
     }
 
     // The page hotkeys: the shown page at this place in the page switch. An open panel turns to it, or closes when it already

@@ -595,6 +595,70 @@ public sealed class WindowsHost : IDisposable
     }
     public static Point Cursor()
     { GetCursorPos(out var point); return new Point(point.X, point.Y); }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct INPUT_MESSAGE_SOURCE { public uint DeviceType, OriginId; }
+    [DllImport("user32.dll")] private static extern bool GetCurrentInputMessageSource(out INPUT_MESSAGE_SOURCE source);
+    public static bool FromTouchpad() => GetCurrentInputMessageSource(out var source) && source.DeviceType == 0x10; // IMDT_TOUCHPAD
+
+    // Observe contact boundaries without handling WM_POINTER. DefWindowProc still
+    // translates the gesture to the wheel messages used by WPF and the panel.
+    [DllImport("user32.dll")] private static extern bool RegisterTouchpadCapableWindow(IntPtr window, bool enable);
+    [DllImport("user32.dll")] private static extern bool GetPointerType(uint id, out uint type);
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINTER_INFO
+    {
+        public uint Type, Id, Frame, Flags;
+        public IntPtr Device, Target;
+        public POINT Pixel, Himetric, PixelRaw, HimetricRaw;
+        public uint Time, History;
+        public int Input;
+        public uint Keys;
+        public ulong PerformanceCount;
+        public int ButtonChange;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PointerPair { public POINTER_INFO First, Second; }
+    [DllImport("user32.dll")] private static extern bool GetPointerFrameInfo(uint id, ref uint count, out PointerPair frame);
+    internal static void WatchTouchpad(IntPtr window)
+    {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)) return;
+        try { RegisterTouchpadCapableWindow(window, true); }
+        catch (EntryPointNotFoundException) { } // Earlier Windows 11 builds have only wheel messages.
+    }
+
+    internal static void TouchpadContact(PageWheel wheel, int message, IntPtr wParam)
+    {
+        const int Update = 0x0245, Down = 0x0246, Up = 0x0247, CaptureChanged = 0x024C;
+        if (message is not (Update or Down or Up or CaptureChanged)) return;
+        uint id = (uint)(wParam.ToInt64() & 0xffff);
+        if (message == Update)
+        {
+            if (!wheel.Tracking(id)) return;
+            // The screen cursor stays put during a touchpad gesture. Read both contacts
+            // from one frame so that lifting a finger cannot shift the midpoint.
+            const uint InContact = 4;
+            uint count = 2;
+            if (GetPointerFrameInfo(id, ref count, out var frame) && count == 2 &&
+                (frame.First.Flags & frame.Second.Flags & InContact) != 0 &&
+                wheel.Tracking(frame.First.Id) && wheel.Tracking(frame.Second.Id))
+                wheel.Move((frame.First.HimetricRaw.X + frame.Second.HimetricRaw.X) / 2, WheelTime());
+            return;
+        }
+        if (message == Down && (!GetPointerType(id, out uint type) || type != 5)) return; // PT_TOUCHPAD
+        wheel.Contact(id, message == Down, WheelTime());
+    }
+
+    // A page build can queue several wheel messages. Use their original spacing, extending
+    // the 32-bit message timestamp to the same uptime as TickCount64 across a wrap.
+    [DllImport("user32.dll")] private static extern int GetMessageTime();
+    public static DateTimeOffset WheelTime()
+    {
+        long now = Environment.TickCount64;
+        int age = unchecked((int)now - GetMessageTime());
+        return DateTimeOffset.UnixEpoch.AddMilliseconds(now - age);
+    }
+
     // Clicking a capturable overlay can leave Windows with no foreground window, or with the overlay itself
     // in front. While the pointer is on that open panel, keep evaluating the window the user was working in.
     // The panel itself in front is never the user's app either: it took the foreground to be typed in (the planner's form, the

@@ -50,12 +50,13 @@ public partial class MainWindow
         // width and the row's slide match the row as drawn.
         double pixel = VisualTreeHelper.GetDpi(this).DpiScaleX, gap = PageSwitchFit.Snap(1, pixel);
         double width = ContentCanvas.Width, each = PageSwitchFit.Snap(SwitchButtonWidth, pixel), padding = 2 * PanelHeader.SwitchPadding;
-        int chosen = Math.Max(0, shown.IndexOf(CurrentPage));
+        var selected = SelectedTab;
+        int chosen = Math.Max(0, shown.IndexOf(selected));
         int focused = shown.FindIndex(page => PageButton(page).IsKeyboardFocused);
         // The row follows the chosen page again once another page is chosen or the panel closes; a scroll of the row stays put
         // while the panel lays it out again for anything else (the clock, the notices, a resize).
-        bool led = (CurrentPage, focused) != _rowLed;
-        if (CurrentPage != _rowLed.Page || !_expanded) _rowScroll = null;
+        bool led = (selected, focused) != _rowLed;
+        if (selected != _rowLed.Page || !_expanded) _rowScroll = null;
         if (double.IsFinite(width) && count > 0)
         {
             double pager = PagerWidth();
@@ -63,7 +64,7 @@ public partial class MainWindow
             each = PageSwitchFit.Snap(PageSwitchFit.ButtonWidth(count, room, each, SwitchNarrowWidth, padding, gap), pixel, down: true);
             slots = PageSwitchFit.Slots(count, room, each, padding, gap);
             start = PageSwitchFit.Start(count, slots, chosen);
-            if (focused >= 0 && led)
+            if (focused >= 0 && led && _pageWheel.Target is null)
             {
                 if (_rowScroll is { } scrolled) _rowScroll = PageSwitchFit.Reveal((int)Math.Round(scrolled), slots, focused);
                 else start = PageSwitchFit.Reveal(start, slots, focused);
@@ -79,9 +80,9 @@ public partial class MainWindow
             // The first page in the row as the settings order it, which need not be the first in the default order.
             if (visible) button.Margin = new Thickness(page == shown[0] ? 0 : gap, 0, 0, 0);
         }
-        MarkChosenButton();
+        MarkChosenButton(selected);
 
-        _rowLed = (CurrentPage, focused);
+        _rowLed = (selected, focused);
         _rowFit = (shown, slots, start, each, gap);
         PageWindow.Width = PageSwitchFit.Width(slots, each, 0, gap);
         PageWindow.Height = _header.ButtonHeight;
@@ -99,7 +100,7 @@ public partial class MainWindow
         var fit = (count, each);
         bool moved = fit != _switchFit;
         _switchFit = fit;
-        if (_capsuleOn is { } on && (moved || !ReferenceEquals(on, PageButton(CurrentPage)))) PlacePageCapsule();
+        if (_capsuleOn is { } on && (moved || !ReferenceEquals(on, PageButton(selected)))) PlacePageCapsule();
     }
     // The number of page buttons and their width, as FitPageSwitch last set them.
     private (int Count, double Each) _switchFit;
@@ -172,13 +173,14 @@ public partial class MainWindow
 
     // The chosen page's button shows no hover or press fill of its own: the one fill under it is the capsule, which glides over
     // from the page left, so a click lights nothing at the new page before the capsule arrives.
-    private void MarkChosenButton()
+    private void MarkChosenButton(DeckPage selected)
     {
         foreach (var page in DeckPages.Order)
         {
             var button = PageButton(page);
+            button.Foreground = UI.Brush(page == selected ? Look.Primary : Look.Secondary);
             if (button.Template is null && !button.ApplyTemplate()) continue;
-            var show = page == CurrentPage ? Visibility.Hidden : Visibility.Visible;
+            var show = page == selected ? Visibility.Hidden : Visibility.Visible;
             foreach (var part in new[] { "HoverLayer", "PressLayer" })
                 if (button.Template?.FindName(part, button) is UIElement layer) layer.Visibility = show;
         }

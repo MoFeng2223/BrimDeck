@@ -49,9 +49,10 @@ public partial class MainWindow
     }
     // The page switch moves as one: the old page slides away at its original size, while the next
     // page is built at once and comes in from the other side and the panel takes its size (PageHandover).
-    internal void SelectPage(DeckPage page, bool remember = true)
+    internal void SelectPage(DeckPage page, bool remember = true, int direction = 0)
     {
         if (!DeckPages.Shown(Settings, page)) return;
+        if (direction == 0) CancelPageTurn();
         var before = CurrentPage;
         bool changed = before != page;
         if (changed) { CloseSourceMenu(); HideMusicSkipHint(); if (before == DeckPage.Music) ReleaseVolume(); PageToolTips.CloseWithin(PageContent(before)); if (before == DeckPage.Agenda) LeaveAgenda(); if (before == DeckPage.Notices) { CloseNoticeForm(); ResetNoticeSearch(); } }
@@ -85,7 +86,7 @@ public partial class MainWindow
         if (changed) _app.PresentMusicPage(this, MusicPageShown);
         if (live is { } leaving)
         {
-            bool back = Settings.PageOrder.IndexOf(page) < Settings.PageOrder.IndexOf(before);
+            bool back = direction == 0 ? Settings.PageOrder.IndexOf(page) < Settings.PageOrder.IndexOf(before) : direction < 0;
             _handover.SendLive(PageHost, leaving, PageContent(page), back ? Handover.Back : Handover.Forward);
             RefreshIslandClip();
         }
@@ -168,30 +169,21 @@ public partial class MainWindow
             RenderUsage();
         }
     }
-    // The wheel walks the shown pages in a loop (down moves along the switch, up moves back; past either end it wraps to the
-    // other side) or steps the system volume. A wheel that a scrolling part of a page uses (the lyrics, the model details)
-    // never arrives, as those mark it handled on the way up; an open menu or the detail popup keeps the wheel to itself as well.
+    private readonly PageWheel _pageWheel = new();
+    private bool PanelWheelAllowed => _expanded && !_preview && _detailPopup is null && !ToolbarMenuOpen;
+
+    // Only a wheel left unhandled by the content (lyrics, model details, etc.) reaches the panel.
     private void PanelWheel(object sender, MouseWheelEventArgs e)
     {
-        if (Settings.MouseWheel == MouseWheelAction.None || !_expanded || _preview || _detailPopup is not null || ToolbarMenuOpen) return;
+        if (Settings.MouseWheel == MouseWheelAction.None || !PanelWheelAllowed) return;
         if (Settings.MouseWheel == MouseWheelAction.Volume) { WheelVolume(e.Delta); e.Handled = true; return; }
-        var shown = DeckPages.Visible(Settings);
-        if (shown.Count < 2) return;
-        int at = shown.ToList().IndexOf(CurrentPage);
-        if (at < 0) return;
-        // A precision touchpad sends a gesture as parts of a notch; they add up until a whole notch (120) turns one page, so a
-        // single gesture never races past the end and round to the other side. A mouse wheel's own whole notch turns one page.
-        if (Math.Sign(e.Delta) != Math.Sign(_pageWheelRest)) _pageWheelRest = 0;
-        _pageWheelRest += e.Delta;
-        int steps = _pageWheelRest / Mouse.MouseWheelDeltaForOneLine;
-        if (steps != 0) _pageWheelRest -= steps * Mouse.MouseWheelDeltaForOneLine;
-        if (steps != 0) SelectPage(shown[((at + steps) % shown.Count + shown.Count) % shown.Count]);
+        int step = _pageWheel.MouseStep(e.Delta, Native.WindowsHost.WheelTime());
+        if (step == 0 || DeckPages.Turn(Settings, CurrentPage, step) is not { } next) return;
+        SelectPage(next);
         e.Handled = true;
     }
     // A precision touchpad sends parts of a notch; they add up until a whole notch (120) presses the volume key once.
     private int _wheelVolumeRest;
-    // A precision touchpad sends parts of a notch; they add up until a whole notch (120) turns one page.
-    private int _pageWheelRest;
     private void WheelVolume(int delta)
     {
         if (Math.Sign(delta) != Math.Sign(_wheelVolumeRest)) _wheelVolumeRest = 0;
@@ -265,8 +257,6 @@ public partial class MainWindow
         OrderPageButtons();
         if (!IsShelfPage) { ShelfToolbar.Visibility = Visibility.Collapsed; ShelfSearchButton.Visibility = Visibility.Collapsed; }
         if (CurrentPage != DeckPage.Notices) { NoticeToolbar.Visibility = Visibility.Collapsed; NoticeSearchButton.Visibility = Visibility.Collapsed; }
-        foreach (var (button, page) in new[] { (AIUsageButton, DeckPage.Usage), (MusicPageButton, DeckPage.Music), (MonitorPageButton, DeckPage.Monitor), (ShelfPageButton, DeckPage.Clipboard), (WeatherPageButton, DeckPage.Weather), (DevicesPageButton, DeckPage.Devices), (NoticesPageButton, DeckPage.Notices), (AgendaPageButton, DeckPage.Agenda) })
-            button.Foreground = UI.Brush(CurrentPage == page ? Look.Primary : Look.Secondary);
         UpdateShelfPageButton();
         UpdateNoticeBadge();
         // Which pages stand in the switch follows the room left of the clock (FitPageSwitch); the capsule goes under the chosen one.
