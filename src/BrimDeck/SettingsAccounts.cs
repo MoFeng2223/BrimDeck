@@ -258,7 +258,7 @@ public sealed partial class SettingsWindow
     private void AttachMenu(DropDownButton button, Func<IEnumerable<MenuChoice>> choices, double width = 300)
     {
         var popup = new Popup { PlacementTarget = button, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, VerticalOffset = 4 };
-        TogglePopup(button, popup, () => MenuSurface(choices(), width, act => { popup.IsOpen = false; PopupMotion.AfterClose(act); }));
+        TogglePopup(button, popup, () => MenuSurface(choices(), width, act => { popup.IsOpen = false; ApplyAfterLeaving(act); }));
         popup.Opened += (_, _) => { button.CloseMenu = () => popup.IsOpen = false; FitMenuToScreen(button, popup, (FrameworkElement)popup.Child); };
         popup.Closed += (_, _) => { button.CloseMenu = null; Dispatcher.BeginInvoke(() => { if (!popup.IsOpen) popup.Child = null; }); };
     }

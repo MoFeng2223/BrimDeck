@@ -1,4 +1,3 @@
-using System.Runtime;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -74,23 +73,8 @@ internal sealed class WheelGlide
     internal static bool Busy => _dragged is not null || Recent;
     private static bool Recent => Environment.TickCount64 - _scrolledAt < 200;
 
-    // A full garbage collection stops the list for 14 to 46 ms, and one came in about every second or third swipe (2026-12-25): the
-    // runtime is asked to leave them until the list has been still for a moment. It still collects when memory runs short.
-    private static System.Windows.Threading.DispatcherTimer? _collectLater;
-    private static GCLatencyMode _latency;
-    private static void Scrolled()
-    {
-        _scrolledAt = Environment.TickCount64;
-        if (_collectLater is null)
-        {
-            _collectLater = new() { Interval = TimeSpan.FromMilliseconds(250) };
-            _collectLater.Tick += (_, _) => { if (Recent) return; _collectLater.Stop(); GCSettings.LatencyMode = _latency; };
-        }
-        if (_collectLater.IsEnabled) return;
-        _latency = GCSettings.LatencyMode;
-        GCSettings.LatencyMode = GCLatencyMode.LowLatency;
-        _collectLater.Start();
-    }
+    // A full garbage collection stops the list for 14 to 46 ms, and one came in about every second or third swipe (2026-12-25).
+    private static void Scrolled() { _scrolledAt = Environment.TickCount64; CollectLater.Hold(); }
 
     public WheelGlide(ScrollViewer viewer, double step, bool across = false, bool fullRate = false)
     {

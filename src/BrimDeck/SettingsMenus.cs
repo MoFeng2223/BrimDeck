@@ -124,7 +124,7 @@ public sealed partial class SettingsWindow
             surface.IsHitTestVisible = false;
             if (Soft.At(surface) && layer.IsLoaded) Soft.Leave(surface, () => layer.Children.Remove(surface));
             else layer.Children.Remove(surface);
-            Dispatcher.BeginInvoke(DispatcherPriority.Background, QuotasChanged);
+            AfterLeaving(QuotasChanged);
         }
         // At most MenuRows sources show at once, with the next one cut through the middle so the list reads as one that scrolls.
         // Headers and the divider above them count toward the height but not the rows. A shorter list shows whole.
@@ -181,6 +181,24 @@ public sealed partial class SettingsWindow
         };
     }
     private const int MenuRows = 10;
+
+    // Runs once a list that is closing can no longer be seen: work done meanwhile stops the fade, which is drawn on this thread as well.
+    // The fade slows towards its end and is down to nothing (OpacityFade.Near) after a little under three quarters of its time.
+    private static void AfterLeaving(Action act)
+    {
+        if (!Soft.Enabled) { PopupMotion.AfterClose(act); return; }
+        var wait = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(Soft.Quick * .75) };
+        wait.Tick += (_, _) => { wait.Stop(); act(); };
+        wait.Start();
+    }
+    // A choice from a list that makes the page again, applied once the list has gone, or as another page is opened before that (Go).
+    private Action? _choice;
+    private void ApplyAfterLeaving(Action choice)
+    {
+        TakeChoice(); _choice = choice;
+        AfterLeaving(() => { if (_choice == choice) TakeChoice(); });
+    }
+    private void TakeChoice() { var choice = _choice; _choice = null; choice?.Invoke(); }
 
     // Opens the menu on the side of the button that has room for it inside the monitor's work area, so it never covers
     // the taskbar, and limits its height to that room. The room depends on the screen resolution, the Windows scale and

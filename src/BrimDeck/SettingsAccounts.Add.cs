@@ -27,7 +27,7 @@ public sealed partial class SettingsWindow
     {
         if (button is not { IsLoaded: true, IsEnabled: true }) return;
         using var fonts = OwnFonts();
-        void Choose(Action act) { button.CloseMenu?.Invoke(); PopupMotion.AfterClose(act); }
+        void Choose(Action act) { button.CloseMenu?.Invoke(); ApplyAfterLeaving(act); }
         var inside = column is { } id && S.Column(id) is { } at ? S.AccountsOf(at) : [];
         var here = inside.Select(app => app.QuotaSource).ToHashSet(); var added = S.Apps.Select(app => app.QuotaSource).ToHashSet();
         var sources = ProviderCatalog.Sources.Where(source => !here.Contains(source)).ToList(); var search = new SourceSearch(ProviderCatalog.Sources, AppPresets.Name);
@@ -87,7 +87,7 @@ public sealed partial class SettingsWindow
     {
         using var fonts = OwnFonts();
         List<ProviderId> sources = [.. ProviderCatalog.Sources.Where(source => ProviderCatalog.Access(source) != QuotaAccess.Automatic)], more = [.. ProviderCatalog.Sources.Where(source => ProviderCatalog.SignInWay(source) != SignInWay.None)];
-        void Choose(ProviderId source) { button.CloseMenu?.Invoke(); PopupMotion.AfterClose(() => KeepAccount(source)); }
+        void Choose(ProviderId source) { button.CloseMenu?.Invoke(); ApplyAfterLeaving(() => KeepAccount(source)); }
         var (items, options) = SourceOptions(sources, AppPresets.Name, quota: true, null, Choose, icons: true);
         AddMenuHeading(items, Loc.T("自动读取的应用：另外登录一个账户", "Apps read automatically: a further account"));
         foreach (var source in more) { var item = MenuEntry(AppPresets.Name(source), "", true, false); Annotate(item, "", source); item.ToolTip = ProviderCatalog.QuotaTip(source); AutomationProperties.SetName(item, AppPresets.Name(source)); item.Click += (_, _) => Choose(source); items.Children.Add(item); options.Add(source, item); }

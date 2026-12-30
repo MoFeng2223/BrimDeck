@@ -221,6 +221,7 @@ internal static partial class SettingsSwitchChecks
             CheckSyncNotSaved(app, settings);
             CheckNavigation(window);
             CheckMoments(window, settings);
+            CheckSourcePick(app, window, settings);
             CheckStyles(window, settings);
             CheckBannerNotes(window);
             CheckPaused(app, notices, prices);
@@ -462,6 +463,61 @@ internal static partial class SettingsSwitchChecks
 
     // A moment's own look: its rows show once opened, their controls made then. Its value holds the whole look, so that restoring it,
     // and undoing that, brings back what its other rows set; a look that stays never ends up without an effect.
+    // Another quota source chosen from the list: its name shows on the button at once and stays there while the page is made again, and
+    // full garbage collections, held off meanwhile, are back afterwards.
+    private static void CheckSourcePick(App app, SettingsWindow window, DeckSettings settings)
+    {
+        var latency = System.Runtime.GCSettings.LatencyMode; var change = window.SettingsChange; var place = window.Place;
+        var held = settings.Copy(); var entry = new AppEntry { InstanceId = Guid.NewGuid(), QuotaSource = ProviderId.Codex, UsageSource = ProviderId.Codex };
+        var column = held.AddColumn(entry); held.UsagePage = true; Set(app, "Settings", held);
+        window.SettingsChange = (changed, _) => Set(app, "Settings", changed);
+        try
+        {
+            bool Is(string name) => (bool)typeof(SettingsWindow).GetProperty(name, Fields)!.GetValue(window)!;
+            Guid Account() => app.Settings.Column(column.Id)!.Accounts[0];
+            Button Selector(string kind) => Tree(window).OfType<Button>().Single(b => AutomationProperties.GetAutomationId(b) == kind + Account().ToString("N"));
+            static string Shown(Button button) => Tree(button).OfType<TextBlock>().First(words => words.Text.Length > 0).Text;
+            Button Pick(Button button, string name)
+            {
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); window.UpdateLayout();
+                var item = Tree(window).OfType<Button>().Single(b => AutomationProperties.GetName(b) == Loc.T("选择 ", "Select ") + name); item.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); return item;
+            }
+            window.Go(new(SettingsPage.Usage, "apps", column.Id.ToString("N"))); Until(() => !Is("Building")); Pump(100);
+
+            string claude = AppPresets.Name(ProviderId.Claude); var before = Selector("quota-"); var first = Account();
+            // The page before, but for the button, stays as it was until the new one is in its place.
+            var host = (PageHost)typeof(SettingsWindow).GetField("_host", Fields)!.GetValue(window)!; var old = host.Shown!;
+            string Look() => string.Join('|', Tree(old).OfType<TextBlock>().Where(words => words.IsVisible && !before.IsAncestorOf(words)).Select(words => words.Text + "@" + words.TranslatePoint(new Point(), old).Y.ToString("0")));
+            string stood = Look();
+            var picked = Pick(before, claude);
+            Check(Shown(before) == claude && Account() == first, "The source chosen does not show before the settings take it.");
+            // Its surface lies in the layer over the page.
+            DependencyObject list = picked; while (list is not null && VisualTreeHelper.GetParent(list) is not Canvas) list = VisualTreeHelper.GetParent(list);
+            if (Soft.Enabled) Check(list is UIElement { Opacity: > 0 }, "The list went at once.");
+            while (Account() == first) Pump(1);
+            Check(list is null || !picked.IsLoaded || ((UIElement)list).Opacity == 0, "The settings changed while the list was still in view.");
+            Until(() => Account() != first, 3000, 1);
+            while (Is("Coming")) { window.UpdateLayout(); Check(Look() == stood, "The page before changed under the new settings before it went."); Check(Shown(before) == claude, "The button went back to the source before while the page was made again."); Pump(1); }
+            Until(() => !Is("Building"));
+            Check(!before.IsLoaded && Shown(Selector("quota-")) == claude && app.Settings.Entry(Account())!.QuotaSource == ProviderId.Claude, "The page does not show the source chosen.");
+
+            // The usage source changes in place, and what changes it afterwards shows as well.
+            string kimi = ProviderCatalog.UsageName(ProviderId.Kimi); var usage = Selector("usage-");
+            Pick(usage, kimi); Check(Shown(usage) == kimi, "The usage source chosen does not show at once.");
+            Until(() => app.Settings.Entry(Account())!.UsageSource == ProviderId.Kimi); Pump(50);
+            var next = app.Settings.Copy(); next.Entry(Account())!.UsageSource = ProviderId.Codex; Set(app, "Settings", next); window.RefreshRows();
+            Check(usage.IsLoaded && Shown(usage) == ProviderCatalog.UsageName(ProviderId.Codex), "The usage source keeps a choice that was changed since.");
+            Until(() => System.Runtime.GCSettings.LatencyMode == latency);
+
+            // Another page opened right after a choice: the choice counts, and that page stays.
+            first = Account(); Pick(Selector("quota-"), AppPresets.Name(ProviderId.Codex)); window.Go(new(SettingsPage.General));
+            Check(Account() != first && app.Settings.Entry(Account())!.QuotaSource == ProviderId.Codex, "A choice was lost as another page opened.");
+            Until(() => !Is("Building")); Pump(300);
+            Check(window.Place.Page == SettingsPage.General, "A choice led back from the page opened after it.");
+        }
+        finally { window.SettingsChange = change; Set(app, "Settings", settings); window.Go(place); Until(() => !(bool)typeof(SettingsWindow).GetProperty("Building", Fields)!.GetValue(window)!); Pump(100); }
+    }
+
     private static void CheckMoments(SettingsWindow window, DeckSettings settings)
     {
         // A row out of sight is made when it first shows.

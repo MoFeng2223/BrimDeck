@@ -54,6 +54,10 @@ internal sealed class SubSpec
     public required string Title { get; init; }
     // The title where it can change while the page is open (a name edited on it).
     public Func<string>? TitleNow { get; init; }
+    // Whether what the page was made for has given way to something else: it is then made again, and never brought up to date.
+    public Func<bool>? Outdated { get; init; }
+    // A short page: it comes up complete, so that what is made below the window afterwards does not change the scroll bar again.
+    public bool Whole { get; init; }
     // The section of the page this one opens from, and the page below the same page it opens from, if any.
     public required string Section { get; init; }
     public string? Parent { get; init; }

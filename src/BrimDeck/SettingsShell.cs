@@ -243,6 +243,7 @@ public sealed partial class SettingsWindow
     // Opens a place. A row given is brought into view and marked for a moment.
     public void Go(SettingsPlace place)
     {
+        TakeChoice();
         if (!_pages.TryGetValue(place.Page, out var page)) return;
         if (place.Row is { } named && _rows.TryGetValue(named, out var target)) place = place with { Section = target.Section, Sub = target.Sub };
         ++_navigationVersion;
@@ -383,7 +384,7 @@ public sealed partial class SettingsWindow
     }
 
     // Builds the open page again in place, keeping the reader where they were.
-    internal void Rebuild() { var standing = Standing(); using (OwnFonts()) { DescribePages(); BuildPage(standing, sliced: IsVisible); } RefreshNavigation(); }
+    internal void Rebuild() { var standing = Standing(); using (OwnFonts()) { DescribePages(); BuildPage(standing, sliced: IsVisible, InPlaceTurn); } RefreshNavigation(); }
     // Where the open page stands, or where it is to stand while the one before is still on screen.
     private Goal Standing() => Coming ? _goal! : (_goal ?? new()) with { Top = _scroll?.VerticalOffset ?? 0 };
     // The window itself was made again and has no page before to keep on screen: as much as shows comes up with it, the rest after.
@@ -412,7 +413,9 @@ public sealed partial class SettingsWindow
     private sealed record Goal(double Top = 0, string? Section = null, string? Row = null, Action? Way = null);
     private Goal? _goal;
     private readonly List<Action> _whenShown = [];
-    private const double ComingTurn = 80, LaterTurn = 6;
+    // The open page made again takes shorter turns: the one before stands there meanwhile, often with a list closing over it.
+    private const double ComingTurn = 80, InPlaceTurn = 10, LaterTurn = 6;
+    private double _comingTurn = ComingTurn;
 
     private void WhenShown(Action act) { if (Coming) _whenShown.Add(act); else act(); }
     // Goes to a row, once the page is there; on a page already on screen that still grows, once it is complete.
@@ -435,15 +438,15 @@ public sealed partial class SettingsWindow
         if (_host.Shown != _content) _host.Children.Remove(_content);
     }
 
-    private void BuildPage(Goal goal, bool sliced)
+    private void BuildPage(Goal goal, bool sliced, double turn = ComingTurn)
     {
-        StopBuild(); _opened = true;
+        StopBuild(); _opened = true; _comingTurn = turn;
         RememberFocus();
         _goal = goal;
         _content = new StackPanel { Margin = new Thickness(4, 14, 4, 28) };
         _live = []; _later.Clear(); _sections.Clear(); _drawn.Clear();
         _appRowMotionVersions.Clear();
-        _build = BuildSteps(_pages[_at.Page]);
+        _outdated = null; _build = BuildSteps(_pages[_at.Page]);
         // What is on screen belongs to a page already left.
         foreach (var part in new UIElement[] { _host, _head, _tabs, _foot }) part.IsHitTestVisible = false;
         _host.Children.Add(_content);
@@ -464,7 +467,7 @@ public sealed partial class SettingsWindow
     private void BuildTurn(IEnumerator<bool> build)
     {
         if (build != _build || Dispatcher.HasShutdownStarted) return;
-        var turn = System.Diagnostics.Stopwatch.StartNew(); bool more = true;
+        var turn = System.Diagnostics.Stopwatch.StartNew(); bool more = true; CollectLater.Hold();
         if (_host.Shown != _content)
         {
             // Not on screen yet: its rows are made and laid out here, with no wait for the window to lay them out between turns, until
@@ -474,9 +477,10 @@ public sealed partial class SettingsWindow
             {
                 _scroll.UpdateLayout();
                 if (build != _build) return;
-                if (!more || EnoughBuilt()) break;
-                if (made > 0 && turn.Elapsed.TotalMilliseconds >= ComingTurn) { Dispatcher.BeginInvoke(DispatcherPriority.Background, () => BuildTurn(build)); return; }
-                using (OwnFonts()) for (int batch = Batch(made); batch > 0 && more; batch--, made++) { more = NextPart(); if (build != _build) return; }
+                bool whole = _sub?.Whole == true;
+                if (!more || !whole && EnoughBuilt()) break;
+                if (made > 0 && turn.Elapsed.TotalMilliseconds >= _comingTurn) { Dispatcher.BeginInvoke(DispatcherPriority.Background, () => BuildTurn(build)); return; }
+                using (OwnFonts()) for (int batch = whole && made > 0 ? 8 : Batch(made); batch > 0 && more; batch--, made++) { more = NextPart(); if (build != _build) return; }
             }
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
             {
@@ -522,6 +526,7 @@ public sealed partial class SettingsWindow
         _sub = _at.Sub is { } id ? FindSub(page, id) : null;
         if (_at.Sub is not null && _sub is null) _at = _at with { Sub = null };
         if (_sub is not null) Index(page, _sub);
+        _outdated = _sub?.Outdated;
         AddBanner(page); Update(_live, 0);
         bool first = true;
         foreach (var section in (_sub?.Sections ?? page.Sections).ToList())
@@ -666,10 +671,28 @@ public sealed partial class SettingsWindow
         if (_writing || _building || _scroll is null || Dispatcher.HasShutdownStarted) return;
         if (Dragging) { _refreshAfterDrag = true; return; }
         _refreshAfterDrag = false;
+        // A page made for an account that has given way to another would show neither: its rows find nothing, go blank and move, just
+        // before the page that takes its place comes up. It stays as it is until then.
+        if (_outdated?.Invoke() == true) { MakeAgain(); RefreshNavigation(); RefreshHits(); return; }
         var live = _live;
         using (OwnFonts()) foreach (var update in live.ToArray()) if (!Bring(update)) live.Remove(update);
         if (_host.Shown == _content) { ShowTabs(); TidyReasons(); FitRows(); }
         RefreshNavigation(); RefreshHits();
+    }
+    // Of the open page (SubSpec.Outdated); none until it is described.
+    private Func<bool>? _outdated;
+    private List<Action>? _madeAgain;
+    private void MakeAgain()
+    {
+        if (_madeAgain == _live) return;
+        var page = _madeAgain = _live;
+        // Whoever changed the settings may open another page, or this one again, right after.
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_live != page) return;
+            _madeAgain = null;
+            if (_at.Sub is { } sub && !HasSub(_pages[_at.Page], sub)) StayOnPage(); else Rebuild();
+        });
     }
     private bool _refreshAsked;
     // Settings changed somewhere else: on the panel, by a shortcut, by a profile's rule.

@@ -153,7 +153,10 @@ public sealed partial class SettingsWindow
     private (DropDownButton Button, Action Update) SourceSelector(AppEntry app, bool quota, Action<ProviderId> choose)
     {
         var id = app.InstanceId; string title = quota ? Loc.T("额度来源", "Quota source") : Loc.T("用量来源", "Usage source");
-        ProviderId Selected() => (S.Entry(id) ?? app) is var now && quota ? now.QuotaSource : now.UsageSource;
+        // The choice shows on the button at once; the list then fades out undisturbed before the settings, the panel and the page take
+        // it. Another quota source brings another account, so this page keeps the name until the new one is in its place.
+        ProviderId? chosen = null;
+        ProviderId Selected() => chosen ?? ((S.Entry(id) ?? app) is var now && quota ? now.QuotaSource : now.UsageSource);
         string Label(ProviderId source) => quota ? AppPresets.Name(source) : ProviderCatalog.UsageName(source);
         var label = TextLine("", 12.5); label.TextTrimming = TextTrimming.CharacterEllipsis; label.VerticalAlignment = VerticalAlignment.Center;
         var select = PickButton(title, label); AutomationProperties.SetAutomationId(select, (quota ? "quota-" : "usage-") + id.ToString("N"));
@@ -162,11 +165,18 @@ public sealed partial class SettingsWindow
         select.Click += (_, _) =>
         {
             if (select.CloseMenu is { } close) { close(); return; }
-            var selected = Selected();
-            if (open is null || made != selected) using (OwnFonts()) open = BuildSourceMenu(select, quota, made = selected, Label, choose);
+            var selected = Selected(); CollectLater.Hold();
+            if (open is null || made != selected) using (OwnFonts()) open = BuildSourceMenu(select, quota, made = selected, Label, Choose);
             open();
         };
         void Update() { var selected = Selected(); label.Text = Label(selected); select.ToolTip = quota ? ProviderCatalog.QuotaTip(selected) : ProviderCatalog.UsageTip(selected); }
+        void Choose(ProviderId source)
+        {
+            chosen = source; Update(); CollectLater.Hold();
+            // What the new page says of its account is looked for already: found later, it would push the rows below it down.
+            if (quota) ReadLocalLogins(source);
+            ApplyAfterLeaving(() => { CollectLater.Hold(); try { choose(source); } finally { if (!Coming) { chosen = null; Update(); } } });
+        }
         Update(); return (select, Update);
     }
 
@@ -174,7 +184,7 @@ public sealed partial class SettingsWindow
     {
         var sources = quota ? ProviderCatalog.Sources : ProviderCatalog.UsageSources;
         var search = new SourceSearch(sources, label);
-        var (items, options) = SourceOptions(sources, label, quota, selected, source => { select.CloseMenu?.Invoke(); if (source != selected) PopupMotion.AfterClose(() => choose(source)); });
+        var (items, options) = SourceOptions(sources, label, quota, selected, source => { select.CloseMenu?.Invoke(); if (source != selected) choose(source); });
         // Rank across quota groups while searching.
         return SearchMenu(select, quota ? Loc.T("搜索额度来源", "Search quota sources") : Loc.T("搜索用量来源", "Search usage sources"), 260, items, options.GetValueOrDefault(selected),
             text => search.Find(text).Select(source => options[source]));

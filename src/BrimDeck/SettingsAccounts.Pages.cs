@@ -35,16 +35,10 @@ public sealed partial class SettingsWindow
         var (rest, commit) = AccountSections(app); string shared = Elsewhere(account, id);
         // The page is made for one account and says of it what holds then; it is made again once that is another one.
         object Made() => S.Column(id) is { } now ? (PickedIn(now), now.Accounts.Count > 1, Elsewhere(PickedIn(now), id), now.Accounts.Count > 1 ? S.Entry(PickedIn(now))?.Name : "") : "";
-        object made = Made(); bool asked = false;
-        void Watch()
-        {
-            if (asked || made.Equals(Made())) return;
-            asked = true; var page = _live;
-            Dispatcher.BeginInvoke(() => { if (_live != page) return; if (S.Column(id) is null) StayOnPage(); else Rebuild(); });
-        }
+        object made = Made();
         return new()
         {
-            Id = id.ToString("N"), Title = ColumnName(column), TitleNow = () => S.Column(id) is { } now ? ColumnName(now) : ColumnName(column), Section = "apps", Commit = commit,
+            Id = id.ToString("N"), Title = ColumnName(column), TitleNow = () => S.Column(id) is { } now ? ColumnName(now) : ColumnName(column), Section = "apps", Commit = commit, Outdated = () => !made.Equals(Made()), Whole = true,
             Sections =
             [
                 new() { Id = "column", Rows = [ColumnShownRow(id), PageSizeRow(id)] },
@@ -59,7 +53,6 @@ public sealed partial class SettingsWindow
                     Id = "source", Title = several ? Loc.T($"“{app.Name}”的设置", $"Settings of {app.Name}") : "",
                     Top = () =>
                     {
-                        _live.Add(Watch);
                         var words = TextLine(shared.Length == 0 ? "" : shared == Elsewhere(account, id) ? Loc.T($"这个账户{shared}，修改后同时生效。", $"{shared}; changes apply there too.") : "", 12.5, TextSecondary); words.TextWrapping = TextWrapping.Wrap; words.Margin = new Thickness(0, 0, 0, 10);
                         words.Visibility = shared.Length > 0 ? Visibility.Visible : Visibility.Collapsed; return words;
                     },
