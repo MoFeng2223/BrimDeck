@@ -20,7 +20,7 @@ static class UsageStartupTests
 
     sealed class Desktop : IDesktopSources
     {
-        public string? ReadCursorToken(string database) => null;
+        public string? ReadGrokBuildToken(string database) => null;
         public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) => Task.FromResult<IReadOnlyList<LocalEndpoint>>([]);
         public string? UnprotectUserData(string base64)
         { var text = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(base64)); return text.StartsWith("sealed:") ? text[7..] : null; }

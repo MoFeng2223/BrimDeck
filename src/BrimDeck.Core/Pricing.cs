@@ -15,7 +15,7 @@ public sealed record ModelPrice(string Model, TokenPrices Prices, IReadOnlyList<
 public enum RecoveryStatus { Recovered, TooFewRecords, Undetermined, Inconsistent }
 // Records is the number of records with an API amount; Needed is how many the fit requires.
 public sealed record PriceRecovery(RecoveryStatus Status, TokenPrices? Prices, int Records, int Needed);
-// Fitted counts the records priced from a merged Cursor plan's weekly amount (TokenEntry.FittedCost).
+// Fitted counts the records priced from a merged Grok Build plan's weekly amount (TokenEntry.FittedCost).
 public sealed record CostSummary(decimal Amount, int Reported, int Estimated, int Unpriced, int Fitted = 0)
 {
     public bool HasValue => Reported + Estimated + Fitted > 0;
@@ -642,7 +642,7 @@ public sealed partial class Pricing : IDisposable
         var at = beijing.TimeOfDay;
         return at >= TimeSpan.FromHours(9) && at < TimeSpan.FromHours(12) || at >= TimeSpan.FromHours(14) && at < TimeSpan.FromHours(18);
     }
-    // Cursor reports the amount of each record but not the unit prices behind it. The amount is the token counts
+    // Grok Build reports the amount of each record but not the unit prices behind it. The amount is the token counts
     // times fixed per-category prices, so a least-squares fit over a model's records recovers those prices. The fit is
     // kept only when it reproduces every record's amount, which rejects tiered or otherwise non-linear pricing and
     // sets with too few records to fix each price. A category without tokens has no recoverable price and stays null.
@@ -684,7 +684,7 @@ public sealed partial class Pricing : IDisposable
             prices[i] = a[i, k] / a[i, i] / scale[i];
             if (prices[i] < -1e-12) return Failed(RecoveryStatus.Inconsistent);
         }
-        // Cursor gives amounts to 1e-7 USD; a millionth of a dollar leaves room for that rounding and nothing more.
+        // Grok Build gives amounts to 1e-7 USD; a millionth of a dollar leaves room for that rounding and nothing more.
         foreach (var entry in entries)
         {
             double predicted = used.Select((c, i) => counts[c](entry) * prices[i]).Sum(), actual = (double)entry.ReportedCostUsd!.Value;

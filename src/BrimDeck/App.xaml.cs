@@ -209,7 +209,7 @@ public partial class App : Application
         Lyrics.Local = LocalLyrics;
         LocalLyrics.Start(TimeSpan.FromSeconds(15));
         Usage = new UsageService(new DesktopSources(MiMo, DoubaoQuota, Muse, AccountLogins), secrets: Secrets, quotaCache: Path.Combine(folder, ClaudeQuotaCache.FileName),
-            kimiQuotaCache: Path.Combine(folder, KimiQuotaCache.FileName), cursorPriceCache: Path.Combine(folder, CursorPrices.FileName));
+            kimiQuotaCache: Path.Combine(folder, KimiQuotaCache.FileName), grokBuildPriceCache: Path.Combine(folder, GrokBuildPrices.FileName));
         AccountLogins.Browser = Usage.SignInAccountAsync;
         AccountLogins.Seen += (account, found) =>
         {

@@ -45,7 +45,7 @@ internal sealed partial class Renderer
             Snap(ProviderId.Claude, "team", new Quota("5 小时额度", 14, In(0, 3, 51), 300), new Quota("每周额度", 49, In(2, 23, 0), 10080)),
             new ProviderSnapshot(ProviderId.DeepSeek) { Metrics = [new UsageMetric(MetricKind.Balance, "账户余额") { Amount = 37.52m, Currency = "CNY" }],
                 LiveQuota = true, QuotaTime = _now, StatusLabel = Loc.T("已连接", "Connected"), Status = Loc.T("已连接", "Connected") },
-            Snap(ProviderId.Cursor, "pro", new Quota("Cursor 模型", 41, In(12, 6, 0)), new Quota("其他模型", 18, In(12, 6, 0))),
+            Snap(ProviderId.GrokBuild, "pro", new Quota("Cursor 模型", 41, In(12, 6, 0)), new Quota("其他模型", 18, In(12, 6, 0))),
         ];
         ProviderId[] three = [ProviderId.Codex, ProviderId.Claude, ProviderId.Antigravity];
         var cases = new List<PaceCase>
@@ -60,7 +60,7 @@ internal sealed partial class Renderer
             new("pace-wide", PanelThemes.Dark, 760, 240, false, [ProviderId.Claude], () => [Real()[1]]),
             new("pace-extremes", PanelThemes.Dark, 760, 240, false, three, Extremes, Tip: "1:0"),
             new("pace-extremes-light", PanelThemes.Light, 760, 240, false, three, Extremes),
-            new("pace-mixed", PanelThemes.Dark, 760, 240, false, [ProviderId.Claude, ProviderId.DeepSeek, ProviderId.Cursor], Mixed),
+            new("pace-mixed", PanelThemes.Dark, 760, 240, false, [ProviderId.Claude, ProviderId.DeepSeek, ProviderId.GrokBuild], Mixed),
         };
         var theme = Type.GetType("BrimDeck.PanelTheme, BrimDeck")!;
         theme.GetProperty("Loaded", Program.Any)!.SetValue(null, true);

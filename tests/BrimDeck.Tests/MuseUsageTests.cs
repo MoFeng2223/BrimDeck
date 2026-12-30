@@ -152,7 +152,7 @@ internal static class MuseUsageTests
     private sealed class FakeDesktop : IDesktopSources
     {
         public string? Session;
-        public string? ReadCursorToken(string database) => null;
+        public string? ReadGrokBuildToken(string database) => null;
         public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) => Task.FromResult<IReadOnlyList<LocalEndpoint>>([]);
         public string? ReadMuseSession(Guid login) => Session;
         public void SaveMuseSession(Guid login, string session) => Session = session;

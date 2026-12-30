@@ -15,12 +15,12 @@ internal static class SettingsStoreTests
         defaults.Width = double.NaN; defaults.Height = 99999; defaults.OpenDelay = -10; defaults.Style = (CompactStyle)99; defaults.Normalize();
         check("Invalid settings clamped", double.IsFinite(defaults.Width) && defaults.Height < 99999 && defaults.OpenDelay == 0 && Enum.IsDefined(defaults.Style));
         var chosen = new DeckSettings { QuickSize = PanelSize.Spacious, Width = 1100 };
-        chosen.SetEnabled(ProviderId.Cursor, false);
+        chosen.SetEnabled(ProviderId.GrokBuild, false);
         check("Changing the provider count keeps the chosen panel width", chosen.Width == 1100 && chosen.QuickSize == PanelSize.Spacious);
         var moved = new DeckSettings(); moved.UsageColumns = [.. moved.UsageColumns.Skip(1), moved.UsageColumns[0]];
         moved.ListedApps[0].ThemeColor = "ff8800"; moved.ListedApps[1].WarningColor = "#zzzzzz"; moved.AddColumn(new AppEntry { QuotaSource = ProviderId.Codex, ThemeColor = "#000000" });
         moved.Normalize();
-        check("Order and duplicate sources are kept while colors are normalized", moved.ListedApps.Select(app => app.QuotaSource).SequenceEqual([ProviderId.Codex, ProviderId.Antigravity, ProviderId.Cursor, ProviderId.Claude, ProviderId.Codex]) &&
+        check("Order and duplicate sources are kept while colors are normalized", moved.ListedApps.Select(app => app.QuotaSource).SequenceEqual([ProviderId.Codex, ProviderId.Antigravity, ProviderId.GrokBuild, ProviderId.Claude, ProviderId.Codex]) &&
             moved.ListedApps[0].ThemeColor == "#FF8800" && moved.ListedApps[1].WarningColor == "" && moved.ListedApps[1].Warning == AppPresets.WarningColor);
         var copied = moved.Copy(); copied.ListedApps[0].ThemeColor = "#123456";
         check("Copies do not share application entries", moved.ListedApps[0].ThemeColor == "#FF8800");
@@ -61,11 +61,11 @@ internal static class SettingsStoreTests
         try { keepless.Load(); } catch (SettingsKeepException ex) { refused = ex.FilePath == keepless.FilePath && ex is IOException; }
         check("Unreadable settings that cannot be copied aside stop the start and stay unchanged",
             refused && File.ReadAllText(keepless.FilePath) == "{ broken");
-        var oldSettings = SettingsMigrations.Read("""{"Width":890,"Claude":false,"CodexHome":"obsolete","ClaudeHome":"obsolete","CursorDatabase":"obsolete","OnlineQuota":false}""");
+        var oldSettings = SettingsMigrations.Read("""{"Width":890,"Claude":false,"CodexHome":"obsolete","ClaudeHome":"obsolete","GrokBuildDatabase":"obsolete","OnlineQuota":false}""");
         oldSettings.Normalize();
         var migrated = JsonSerializer.Serialize(oldSettings);
         check("Old switches migrate into the application list and are not written back", oldSettings.Width == 890 && !oldSettings.Enabled(ProviderId.Claude) && oldSettings.Enabled(ProviderId.Codex) &&
-            migrated.Contains("\"Apps\"") && !migrated.Contains("\"Claude\"") && !migrated.Contains("Home") && !migrated.Contains("CursorDatabase") && !migrated.Contains("OnlineQuota"));
+            migrated.Contains("\"Apps\"") && !migrated.Contains("\"Claude\"") && !migrated.Contains("Home") && !migrated.Contains("GrokBuildDatabase") && !migrated.Contains("OnlineQuota"));
         var retired = SettingsMigrations.Read("""{"Apps":[{"QuotaSource":"claude","UsageSource":8},{"QuotaSource":"codex","UsageSource":9},{"QuotaSource":"claude","UsageSource":10}]}""");
         retired.Normalize();
         check("Retired split Claude statistics return to Claude while later sources keep their saved numbers",

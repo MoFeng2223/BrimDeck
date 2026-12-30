@@ -201,7 +201,7 @@ public sealed partial class UsageService
     {
         switch (snapshot.Id)
         {
-            case ProviderId.Cursor: await ReadCursorAsync(snapshot, session.Token, null, now, ct); break;
+            case ProviderId.GrokBuild: await ReadGrokBuildAsync(snapshot, session.Token, null, now, ct); break;
             case ProviderId.QwenWork or ProviderId.QwenWorkCn:
                 var edition = QwenWorkUsage.For(snapshot.Id);
                 await ReadQwenWorkAsync(snapshot, edition, new QwenWorkUsage.SignIn(session.Token, session.ExpiresAt, edition.DefaultApi, false), now, ct); break;
@@ -253,7 +253,7 @@ public sealed partial class UsageService
                 response.EnsureSuccessStatusCode();
                 using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
                 if (AccountSignIn.Finished(source, doc.RootElement, _clock()) is not { } session) continue;
-                if (source == ProviderId.Cursor && session.User.Length == 0) session = session with { User = await CursorEmailAsync(session.Token, ct) };
+                if (source == ProviderId.GrokBuild && session.User.Length == 0) session = session with { User = await GrokBuildEmailAsync(session.Token, ct) };
                 ct.ThrowIfCancellationRequested();
                 desktop.SaveAccountSession(source, key, session.Write());
                 return session;
@@ -265,7 +265,7 @@ public sealed partial class UsageService
     }
 
     // Grok Build's sign-in names the account by an id; empty when the address cannot be read, which only leaves the account without it.
-    private async Task<string> CursorEmailAsync(string token, CancellationToken ct)
+    private async Task<string> GrokBuildEmailAsync(string token, CancellationToken ct)
     {
         try
         {

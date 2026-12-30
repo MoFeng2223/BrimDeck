@@ -6,9 +6,9 @@ using BrimDeck.Protocol;
 namespace BrimDeck.Core.Agents;
 
 // Model output speed from Anysphere's shared agent-host-daemon log (<GROK_HOME or ~/.grok>\agent-host-daemon\daemon.log,
-// DesktopAgents.GrokDaemon). Used by Cursor (managed-local turns with shared_daemon ON) and Grok Bot's local daemon log source
-// (DesktopAgentLogs). The log format is the tool's own and promised by nobody; verified on Cursor 3.32.25 and 3.34.8 (2026-12-16):
-//   - "Selected Agent Host turn runtime" maps generationUUID to conversationId (the session id reported by Cursor hooks and
+// DesktopAgents.GrokDaemon). Used by Grok Build (managed-local turns with shared_daemon ON) and Grok Bot's local daemon log source
+// (DesktopAgentLogs). The log format is the tool's own and promised by nobody; verified on Grok Build 3.32.25 and 3.34.8 (2026-12-16):
+//   - "Selected Agent Host turn runtime" maps generationUUID to conversationId (the session id reported by Grok Build hooks and
 //     DesktopAgentTurns). Each subagent runs under its own conversationId and generationUUID.
 //   - "INFO  Running step" (UTC ISO-8601 timestamp) is followed by "RunInference invocation=<generationUUID>-<step>-<tag>".
 //   - "DEBUG Setting token details for client token ring" (UTC ISO-8601 timestamp) logs per-response usage:

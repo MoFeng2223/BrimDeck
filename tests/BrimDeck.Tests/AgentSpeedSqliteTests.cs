@@ -183,7 +183,7 @@ internal static class AgentSpeedSqliteTests
 
     internal sealed class WinSqliteSources : IDesktopSources
     {
-        public string? ReadCursorToken(string database) => null;
+        public string? ReadGrokBuildToken(string database) => null;
         public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) => Task.FromResult<IReadOnlyList<LocalEndpoint>>([]);
         public string? UnprotectUserData(string base64) => null;
         public IReadOnlyList<string?[]>? QueryDatabase(string database, string sql) => TestSqlite.Read(database, sql);

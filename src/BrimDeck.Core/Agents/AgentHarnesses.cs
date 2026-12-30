@@ -13,7 +13,7 @@ public enum HookCommandStyle
     // One command line run by cmd /C (Antigravity, Kimi Code), or by PowerShell or cmd as the tool finds them (Codex): a path
     // without spaces reads as a program in both, so AgentHookFiles gives a path with spaces in its short form.
     Cmd,
-    // One command line run by PowerShell (Cursor).
+    // One command line run by PowerShell (Grok Build).
     PowerShell,
     // One command line run by Git Bash, or by PowerShell where Git Bash is missing (the tools built on Claude Code that may not
     // know "args"): the path is written with forward slashes and without quotes, which both read as a program (AgentHookFiles
@@ -28,7 +28,7 @@ public enum HookFileShape
 {
     // {"hooks": {"Event": [{"matcher": "...", "hooks": [{"type": "command", ...}]}]}} (Claude Code, Codex and the tools that copy them).
     Nested,
-    // {"version": 1, "hooks": {"event": [{"command": "..."}]}} (Cursor).
+    // {"version": 1, "hooks": {"event": [{"command": "..."}]}} (Grok Build).
     Flat,
     // {"<hook name>": {"Event": [{"type": "command", ...}], "ToolEvent": [{"matcher": "...", "hooks": [...]}]}} (Antigravity): BrimDeck's
     // hooks are the hook named "brimdeck".
@@ -96,7 +96,7 @@ public sealed record AgentHarness(
     bool Async = true,
     // The plugin file of a tool without command hooks (HookFileShape.PluginFile).
     AgentPlugin? Plugin = null,
-    // Whether the hooks file carries "version": 1 (Cursor, TRAE).
+    // Whether the hooks file carries "version": 1 (Grok Build, TRAE).
     bool Versioned = false,
     // Approvals and questions are answered in the tool only; the island tells of them with a notice until they are.
     bool Tells = false,
@@ -207,7 +207,7 @@ public static class AgentHarnesses
         new("PreToolUse", "request_user_input", false), new("PermissionRequest", null, true)
     ];
 
-    private static readonly HookEntry[] CursorHooks =
+    private static readonly HookEntry[] GrokBuildHooks =
     [
         new("sessionStart", null, false), new("beforeSubmitPrompt", null, false),
         new("beforeShellExecution", null, true),
@@ -347,7 +347,7 @@ public static class AgentHarnesses
 
     // Grok Build 2.x ignores flat .cursor entries by default. Its native groups take an argv array
     // and use StopFailure / StopCancelled instead of the editor's stop status.
-    private static readonly AgentHarness GrokCli = new("cursor", "Grok Build", AgentHookFormats.Cursor, () => "CLI",
+    private static readonly AgentHarness GrokCli = new("cursor", "Grok Build", AgentHookFormats.GrokBuild, () => "CLI",
         p => p.Under("GROK_HOME", ".grok", "hooks", "brimdeck.json"),
         p => [p.Under("GROK_HOME", ".grok", "bin", "grok.exe"), p.Under("GROK_HOME", ".grok", "bin", "grok"),
             p.Under("GROK_HOME", ".grok", "hooks", "brimdeck.json"), .. p.OnPath("grok.exe")],
@@ -379,10 +379,10 @@ public static class AgentHarnesses
             p => [Path.Combine(p.Local, "agy", "bin", "agy.exe"), Path.Combine(p.Local, "Programs", "antigravity", "Antigravity.exe"), Path.Combine(p.Home, ".gemini", "antigravity"), Path.Combine(p.Home, ".gemini", "antigravity-ide"), Path.Combine(p.Home, ".gemini", "antigravity-cli")],
             // It has no event for an approval; its question tool's hook only tells of the question.
             HookFileShape.Named, HookCommandStyle.Cmd, AntigravityHooks, Approvals: false, Questions: false, Forms: [new(null, AgentAnswer.None, AgentAnswer.Notice)]),
-        new("cursor", "Grok Build", AgentHookFormats.Cursor, () => Loc.T("桌面版、命令行", "Desktop app, CLI"),
+        new("cursor", "Grok Build", AgentHookFormats.GrokBuild, () => Loc.T("桌面版、命令行", "Desktop app, CLI"),
             p => Path.Combine(p.Home, ".cursor", "hooks.json"),
             p => [Path.Combine(p.Local, "Programs", "cursor", "Cursor.exe"), Path.Combine(p.Home, ".cursor", "cli-config.json"), Path.Combine(p.Home, ".cursor", "hooks.json"), Path.Combine(p.EditorData("Cursor"), "User", "globalStorage", "state.vscdb"), .. p.OnPath("cursor-agent.cmd"), .. p.OnPath("cursor-agent.exe"), .. p.OnPath("cursor.cmd")],
-            HookFileShape.Flat, HookCommandStyle.PowerShell, CursorHooks, Approvals: true, Questions: false, Versioned: true,
+            HookFileShape.Flat, HookCommandStyle.PowerShell, GrokBuildHooks, Approvals: true, Questions: false, Versioned: true,
             Forms: [new(() => Loc.T("桌面版", "Desktop app"), AgentAnswer.Choice, AgentAnswer.None),
                 new(() => "CLI 2.x", AgentAnswer.None, AgentAnswer.None)], Cli: GrokCli),
         new("copilot", "GitHub Copilot", AgentHookFormats.Copilot, () => Loc.T("Copilot 桌面版、CLI、VS Code", "Copilot app, CLI, VS Code"),

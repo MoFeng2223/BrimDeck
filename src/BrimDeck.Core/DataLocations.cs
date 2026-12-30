@@ -1,6 +1,6 @@
 namespace BrimDeck.Core;
 
-public sealed record DataLocations(string ClaudeHome, string CodexHome, string CursorDatabase, string Roaming, string Local)
+public sealed record DataLocations(string ClaudeHome, string CodexHome, string GrokBuildDatabase, string Roaming, string Local)
 {
     public string CopilotHome { get; init; } = "";
     // ZCode resolves its data directory as ZCODE_HOME, otherwise %USERPROFILE%\.zcode.

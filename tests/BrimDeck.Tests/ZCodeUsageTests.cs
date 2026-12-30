@@ -146,7 +146,7 @@ static class ZCodeUsageTests
     {
         public IReadOnlyList<string?[]>? Result { get; set; } = rows;
         public IReadOnlyList<string?[]>? QueryDatabase(string database, string sql) => Result;
-        public string? ReadCursorToken(string database) => null;
+        public string? ReadGrokBuildToken(string database) => null;
         public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) => Task.FromResult<IReadOnlyList<LocalEndpoint>>([]);
     }
 }

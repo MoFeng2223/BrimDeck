@@ -169,11 +169,11 @@ public sealed class DesktopSources(MiMoAccount? mimo = null, DoubaoQuotaAccount?
         finally { if (plain is not null) CryptographicOperations.ZeroMemory(plain); }
     }
 
-    // Newer Cursor clients store the access token as "cursor-safe-storage:v1:" and the base64 of a value encrypted with
-    // Cursor's own os_crypt key (Local State in %APPDATA%\Cursor); older clients store the token itself.
-    private const string CursorSafeStorage = "cursor-safe-storage:v1:";
+    // Newer Grok Build clients store the access token as "cursor-safe-storage:v1:" and the base64 of a value encrypted with
+    // Grok Build's own os_crypt key (Local State in %APPDATA%\Cursor); older clients store the token itself.
+    private const string GrokBuildSafeStorage = "cursor-safe-storage:v1:";
 
-    public string? ReadCursorToken(string database)
+    public string? ReadGrokBuildToken(string database)
     {
         if (!File.Exists(database)) return null;
         string? value;
@@ -190,10 +190,10 @@ public sealed class DesktopSources(MiMoAccount? mimo = null, DoubaoQuotaAccount?
             if (statement != IntPtr.Zero) sqlite3_finalize(statement);
             if (db != IntPtr.Zero) sqlite3_close(db);
         }
-        if (value is null || !value.StartsWith(CursorSafeStorage, StringComparison.Ordinal)) return value;
+        if (value is null || !value.StartsWith(GrokBuildSafeStorage, StringComparison.Ordinal)) return value;
         // database is %APPDATA%\Cursor\User\globalStorage\state.vscdb.
         var folder = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(database)))!;
-        try { return ChromiumSecrets.DecryptUtf8(Path.Combine(folder, "Local State"), value[CursorSafeStorage.Length..]).Trim(); }
+        try { return ChromiumSecrets.DecryptUtf8(Path.Combine(folder, "Local State"), value[GrokBuildSafeStorage.Length..]).Trim(); }
         catch (CryptographicException ex) { throw new IOException("The Grok Build sign-in cannot be decrypted.", ex); }
     }
 

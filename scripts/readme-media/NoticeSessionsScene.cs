@@ -74,8 +74,8 @@ internal sealed partial class Renderer
                 Title = Loc.T("请求运行命令", "Wants to run a command"), Body = Loc.T("运行测试", "Run the tests"), Code = "dotnet test tests/BrimDeck.Tests --filter \"FullyQualifiedName~AgentSessions\"",
                 Category = NoticeCategory.Warning, Context = "BrimDeck", Awaited = true,
                 Actions = [new("allow", Loc.T("允许", "Allow"), Primary: true), new("deny", Loc.T("拒绝", "Deny"))] }, 0.7);
-            Report("cursor", "Cursor", "q", "working", 7, Loc.T("设置窗口中帮助图标与标题没有对齐，统一各页的间距。", "Align the help icons with the titles in the settings window."));
-            Report("cursor", "Cursor", "q", "question", 3, Loc.T("需要你选择", "Needs your choice"));
+            Report("cursor", "Grok Build", "q", "working", 7, Loc.T("设置窗口中帮助图标与标题没有对齐，统一各页的间距。", "Align the help icons with the titles in the settings window."));
+            Report("cursor", "Grok Build", "q", "question", 3, Loc.T("需要你选择", "Needs your choice"));
             Report("codex", "Codex", "r1", "working", 6, Loc.T("经典模式下打开较早的 QQ 通知会弹出登录窗口，查明原因并修复，不要把链接写入文件或日志。", "Opening an older QQ notice in classic mode shows the sign-in window; find out why and fix it."));
             sessions.Titled("codex", "r1", Loc.T("修复 QQ 经典模式的登录窗口", "Fix the QQ sign-in window in classic mode"));
             Report("claude", "Claude Code", "r2", "working", 18, Loc.T("通知页每分钟刷新时整页重建，只替换内容有变化的行。", "The notices page is rebuilt each minute; replace only the rows that changed."));
@@ -84,7 +84,7 @@ internal sealed partial class Renderer
             Report("antigravity", "Antigravity", "i1", "working", 37, Loc.T("检查 brim 转发程序现在指向哪个版本。", "Check which version the brim router points to."), project: "brim-router");
             sessions.Interrupted("antigravity", "i1", now.AddMinutes(-35));
             // How fast the model wrote in each turn (AgentTurn.Speed), with figures taken from this PC's own transcripts (2026-12-23).
-            // OpenCode reports its session's totals only, Cursor nothing.
+            // OpenCode reports its session's totals only, Grok Build nothing.
             AgentSpeed Opus(long input, long write, long read, long output, long ms, int responses, decimal cost, AgentThinking thinking)
                 => new(input, write, read, output, ms, responses) { Model = "claude-opus-5-5", Effort = "high", CostUsd = cost, Thinking = thinking };
             Speed("claude", "d1", Opus(32, 25286, 3171200, 18552, 168323, 14, 1.2077m, new(5452, 11, 53687)), Opus(4, 1186, 260173, 1365, 12867, 1, .0888m, new(0, 0)),
@@ -202,7 +202,7 @@ internal sealed partial class Renderer
         // Many sessions, one with a long name and a long folder.
         Make();
         string[] tools = ["claude", "codex", "cursor", "opencode", "antigravity"];
-        string[] names = ["Claude Code", "Codex", "Cursor", "OpenCode", "Antigravity"];
+        string[] names = ["Claude Code", "Codex", "Grok Build", "OpenCode", "Antigravity"];
         for (int i = 0; i < 32; i++)
         {
             int t = i % tools.Length;

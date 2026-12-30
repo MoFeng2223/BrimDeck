@@ -9,7 +9,7 @@ public sealed record Quota(string Label, double UsedPercent, DateTimeOffset? Res
 }
 
 // Each input category is disjoint. Reasoning tokens are already included in Output. FittedCost marks a ReportedCostUsd
-// that no service reported for the record but was worked out from an amount covering many records (CursorPrices).
+// that no service reported for the record but was worked out from an amount covering many records (GrokBuildPrices).
 public sealed record TokenEntry(string Key, DateTimeOffset Time, string Model,
     long Input, long CacheRead, long CacheWrite, long CacheWriteHour, long Output, decimal? ReportedCostUsd = null, bool FittedCost = false)
 {
@@ -85,7 +85,7 @@ public sealed class ProviderSnapshot(ProviderId id)
         set { _quotas = value; _derivedMetrics = null; _metricsQuotas = null; _metricsQuotasCount = -1; }
     }
     public List<TokenEntry> Entries { get; set; } = [];
-    // A merged Cursor plan, whose included records share the weekly amount used (CursorPrices), and the prices per token
+    // A merged Grok Build plan, whose included records share the weekly amount used (GrokBuildPrices), and the prices per token
     // worked out from it; null until they are.
     public bool WeeklyShares { get; set; }
     public TokenPrices? WeeklyPrices { get; set; }

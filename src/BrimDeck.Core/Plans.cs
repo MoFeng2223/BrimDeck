@@ -5,7 +5,7 @@ namespace BrimDeck.Core;
 
 public static class PlanParser
 {
-    public static string Cursor(JsonElement root) => root.Get("membershipType").Text().Trim();
+    public static string GrokBuild(JsonElement root) => root.Get("membershipType").Text().Trim();
 
     public static string Antigravity(JsonElement root)
     {

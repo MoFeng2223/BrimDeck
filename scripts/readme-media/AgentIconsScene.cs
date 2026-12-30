@@ -16,7 +16,7 @@ internal sealed partial class Renderer
         var hub = (NoticeHub)center.GetType().GetProperty("Hub", Program.Any)!.GetValue(center)!;
         int serial = 0;
         foreach (var (tool, name) in new[] { ("qoder", "Qoder"), ("qoder-cn", "Qoder CN"), ("codeagent", "CodeAgent"), ("claude", "Claude Code"), ("antigravity", "Antigravity"), ("zcode", "ZCode"), ("workbuddy", "WorkBuddy"),
-            ("opencode", "OpenCode"), ("kimi", "Kimi Code"), ("cursor", "Cursor"), ("commandcode", "Command Code"), ("mimo", "MiMo Code") })
+            ("opencode", "OpenCode"), ("kimi", "Kimi Code"), ("cursor", "Grok Build"), ("commandcode", "Command Code"), ("mimo", "MiMo Code") })
         {
             int minutes = ++serial;
             hub.Receive(new NoticeInput

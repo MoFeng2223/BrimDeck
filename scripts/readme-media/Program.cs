@@ -75,7 +75,7 @@ internal sealed class Offline : HttpMessageHandler
 
 internal sealed class NoDesktop : IDesktopSources
 {
-    public string? ReadCursorToken(string database) => null;
+    public string? ReadGrokBuildToken(string database) => null;
     public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) => Task.FromResult<IReadOnlyList<LocalEndpoint>>([]);
 }
 
@@ -691,7 +691,7 @@ internal sealed partial class Renderer(App app, string output, string language, 
             [
                 new AppEntry { QuotaSource = ProviderId.Claude, UsageSource = ProviderId.Claude },
                 new AppEntry { QuotaSource = ProviderId.Codex, UsageSource = ProviderId.Codex },
-                new AppEntry { QuotaSource = ProviderId.Cursor, UsageSource = ProviderId.Cursor },
+                new AppEntry { QuotaSource = ProviderId.GrokBuild, UsageSource = ProviderId.GrokBuild },
                 new AppEntry { QuotaSource = ProviderId.Antigravity, UsageSource = ProviderId.Antigravity },
             ]
         };
@@ -715,14 +715,14 @@ internal sealed partial class Renderer(App app, string output, string language, 
         var codex = Snapshot(ProviderId.Codex, "plus",
             new Quota("5 小时额度", 22, In(0, 3, 41), 300), new Quota("每周额度", 41, In(4, 2, 0), 10080));
         codex.Entries = Entries(2, ["gpt-5.5-codex"], [1], 11_200_000, 6.37m);
-        var cursor = Snapshot(ProviderId.Cursor, "pro",
+        var grokBuild = Snapshot(ProviderId.GrokBuild, "pro",
             new Quota("Cursor 模型", 76, In(12, 6, 0)), new Quota("其他模型", 18, In(12, 6, 0)));
-        cursor.Entries = Entries(3, ["auto"], [1], 3_900_000, 2.41m);
+        grokBuild.Entries = Entries(3, ["auto"], [1], 3_900_000, 2.41m);
         var antigravity = Snapshot(ProviderId.Antigravity, "Google AI Pro",
             new Quota("Gemini · 5 小时", 12, In(0, 4, 5), 300), new Quota("Gemini · 每周", 29, In(5, 1, 0), 10080),
             new Quota("Claude · 5 小时", 47, In(0, 1, 26), 300), new Quota("Claude · 每周", 63, In(5, 1, 0), 10080));
         antigravity.Entries = Entries(4, ["gemini-3-pro"], [1], 5_600_000, 3.12m);
-        return [claude, codex, cursor, antigravity];
+        return [claude, codex, grokBuild, antigravity];
     }
 
     // Today's records add up to the given totals; the six days before hold between 3.5 and 6.5 times as much in all.
@@ -957,7 +957,7 @@ internal sealed partial class Renderer(App app, string output, string language, 
         // animations it is drawn at once, rather than captured half faded in.
         _settings.Animations = false;
         Program.Call(_deck, "OpenModelDetails", [typeof(ProviderId), typeof(int)], ProviderId.Claude, 7);
-        foreach (var id in new[] { ProviderId.Codex, ProviderId.Cursor, ProviderId.Antigravity })
+        foreach (var id in new[] { ProviderId.Codex, ProviderId.GrokBuild, ProviderId.Antigravity })
             Program.Call(_deck, "ToggleModelApp", [typeof(ProviderId)], id);
         await Settle();
         await Save("details", scale);
@@ -2462,7 +2462,7 @@ internal sealed partial class Renderer(App app, string output, string language, 
             new(@"\\?\DISPLAY#SAM7179#OLD-C", "Samsung Odyssey OLED G9 G95SC 49-inch Super Ultra-Wide")];
         imported.Display = DisplayPlacement.Chosen;
         imported.ProfileRules = [new ProfileRule { Name = "Code" }, new ProfileRule { Name = "Photoshop" }];
-        imported.Apps = [.. new[] { ProviderId.Claude, ProviderId.Codex, ProviderId.Cursor, ProviderId.DeepSeek, ProviderId.OpenRouter, ProviderId.Kimi, ProviderId.Custom }
+        imported.Apps = [.. new[] { ProviderId.Claude, ProviderId.Codex, ProviderId.GrokBuild, ProviderId.DeepSeek, ProviderId.OpenRouter, ProviderId.Kimi, ProviderId.Custom }
             .Select(id => new AppEntry { QuotaSource = id })];
         var theme = System.Text.Encoding.UTF8.GetBytes("{}");
         var themes = new Dictionary<string, byte[]> { ["dusk.json"] = theme, ["sea.json"] = theme, ["night/theme.json"] = theme };
@@ -2514,7 +2514,7 @@ internal sealed partial class Renderer(App app, string output, string language, 
             ["DeepSeek", "OpenRouter", _english ? "Office gateway" : "公司网关"],
             ["zhang.wei.personal.mailbox@qq.com", "wei.zhang@outlook.com", "hr-notice@research-institute.example.edu.cn"],
             [_english ? "WeType" : "微信输入法", _english ? "Local network" : "局域网"],
-            ["Claude Code", "Codex", "Cursor", "Gemini CLI", "Qoder", "WorkBuddy", "OpenCode"], both,
+            ["Claude Code", "Codex", "Grok Build", "Gemini CLI", "Qoder", "WorkBuddy", "OpenCode"], both,
             [_english ? "Chime.mp3" : "清脆铃声.mp3", _english ? "Five minutes before the meeting (2).wav" : "会议开始前五分钟提醒 (2).wav"]);
         notes.Insert(0, ConfigBackup.ThemesNotWritten(["dusk.json", "night/theme.json"]));
         notes.Insert(1, ConfigBackup.SoundsKept(["stay/alarm.wav"])); notes.Add(ConfigBackup.CommandAccessLeft);

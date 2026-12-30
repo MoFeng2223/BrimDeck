@@ -122,7 +122,7 @@ static class CodeAgentUsageTests
     sealed class Desktop(Action? renew) : IDesktopSources
     {
         public int Renewals;
-        public string? ReadCursorToken(string database) => throw new InvalidOperationException("Unexpected credential read");
+        public string? ReadGrokBuildToken(string database) => throw new InvalidOperationException("Unexpected credential read");
         public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) => throw new InvalidOperationException("Unexpected service discovery");
         public string? UnprotectUserData(string base64) { var t = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(base64)); return t.StartsWith("sealed:") ? t[7..] : null; }
         public Task<bool> RenewCodeAgentAsync(string home, CancellationToken cancellation) { Renewals++; renew?.Invoke(); return Task.FromResult(renew is not null); }

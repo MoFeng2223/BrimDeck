@@ -592,12 +592,11 @@ internal sealed class ProcessListView : RasterTextElement
                 double thickness = Math.Max(1, arrow * 0.16);
                 void NetFigure(double rightEdge, double rate, MonitorGlyph glyph, string accent)
                 {
-                    bool active = rate >= 500;
                     string label = MonitorFormat.Rate(rate).Text;
-                    var f = MonitorDraw.Text(label, _layout.Body, active ? Look.Primary : Look.Tertiary, ppd);
+                    var f = MonitorDraw.Text(label, _layout.Body, Look.Primary, ppd);
                     double textX = Math.Round((rightEdge - f.WidthIncludingTrailingWhitespace) * scaleX) / scaleX;
                     double arrowX = Math.Round((textX - 3 - arrow) * scaleX) / scaleX;
-                    MonitorDraw.Arrow(drawing, new Point(arrowX, arrowY), arrow, thickness, glyph, active ? accent : MonitorDraw.Faint(accent, 0.55));
+                    MonitorDraw.Arrow(drawing, new Point(arrowX, arrowY), arrow, thickness, glyph, accent);
                     MonitorDraw.Baseline(drawing, f, textX, baseline);
                     left = Math.Min(left, arrowX);
                 }

@@ -164,7 +164,7 @@ public partial class MainWindow
     {
         var provider = harness switch
         {
-            "claude" => ProviderId.Claude, "codex" => ProviderId.Codex, "cursor" => ProviderId.Cursor, "antigravity" => ProviderId.Antigravity, "codeagent" => ProviderId.CodeAgent,
+            "claude" => ProviderId.Claude, "codex" => ProviderId.Codex, "cursor" => ProviderId.GrokBuild, "antigravity" => ProviderId.Antigravity, "codeagent" => ProviderId.CodeAgent,
             "qoder" => ProviderId.Qoder, "qoder-cn" => ProviderId.QoderCn, "codebuddy" => ProviderId.CodeBuddy, "workbuddy" => ProviderId.WorkBuddy, "workbuddy-ai" => ProviderId.WorkBuddyAi, "zcode" => ProviderId.ZCode,
             "opencode" => ProviderId.OpenCode, "kimi" => ProviderId.Kimi, "commandcode" => ProviderId.CommandCode, "mimo" => ProviderId.MiMo, "trae" => ProviderId.Trae, "trae-cn" => ProviderId.TraeCn,
             "copilot" => ProviderId.Copilot,

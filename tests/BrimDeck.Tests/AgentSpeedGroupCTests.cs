@@ -6,7 +6,7 @@ using BrimDeck.Core.Agents;
 using ZstdSharp;
 using BrimDeck.Protocol;
 
-// Tests for Group C model output speed readers: Antigravity, Kimi Code, DeepSeek Harness, and Cursor / Grok Bot daemon log.
+// Tests for Group C model output speed readers: Antigravity, Kimi Code, DeepSeek Harness, and Grok Build / Grok Bot daemon log.
 internal static class AgentSpeedGroupCTests
 {
     private const string MainConv = "983ea7db-c9a3-49a5-a897-9bc324180606";
@@ -268,7 +268,7 @@ internal static class AgentSpeedGroupCTests
         check("DshSpeed: subagent sessions emit no timed responses", !subLine.Timed().Any());
     }
 
-    // ----- Cursor / Grok Bot shared agent-host-daemon log -----
+    // ----- Grok Build / Grok Bot shared agent-host-daemon log -----
 
     private static void TestAnysphereDaemon(string root, Action<string, bool> check)
     {
@@ -323,12 +323,12 @@ internal static class AgentSpeedGroupCTests
 
         var start = DateTimeOffset.Parse("2026-12-16T10:00:00Z", CultureInfo.InvariantCulture);
         var places = MakePlaces(root, grokHome: grokHome);
-        var cursorFeed = AgentSpeedFeeds.Open(new SpeedTarget("cursor", MainConv, null, start), places, start.AddMinutes(1));
+        var grokBuildFeed = AgentSpeedFeeds.Open(new SpeedTarget("cursor", MainConv, null, start), places, start.AddMinutes(1));
         var grokFeed = AgentSpeedFeeds.Open(new SpeedTarget("grokbot", MainConv, null, start), places, start.AddMinutes(1));
-        var timed = cursorFeed?.Read(start.AddMinutes(1)).ToList() ?? [];
+        var timed = grokBuildFeed?.Read(start.AddMinutes(1)).ToList() ?? [];
         var speed = TranscriptSpeed.Between(timed, start - TimeSpan.FromSeconds(5), start.AddMinutes(2));
         check("AnysphereDaemonSpeed: follows GROK_HOME, separates subagents, skips concurrent/cancelled steps and splits cached input",
-            cursorFeed is not null && grokFeed is not null && cursorFeed.Source == logFile && grokFeed.Source == logFile
+            grokBuildFeed is not null && grokFeed is not null && grokBuildFeed.Source == logFile && grokFeed.Source == logFile
             && timed.Count == 3
             && speed is { Input: 3500, CacheWrite: 500, CacheRead: 33000, Output: 600, Millis: 6000, Responses: 3 }
             && Math.Abs(speed.PerSecond - 100) < 0.001);
@@ -349,7 +349,7 @@ internal static class AgentSpeedGroupCTests
 
     private sealed class FakeDesktop(Func<string, string, IReadOnlyList<string?[]>?>? query) : IDesktopSources
     {
-        public string? ReadCursorToken(string database) => null;
+        public string? ReadGrokBuildToken(string database) => null;
         public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) => Task.FromResult<IReadOnlyList<LocalEndpoint>>([]);
         public IReadOnlyList<string?[]>? QueryDatabase(string database, string sql) => query?.Invoke(database, sql);
         public bool ReadBlobs(string database, string sql, Action<ReadOnlySpan<byte>> visit)

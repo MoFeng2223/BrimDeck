@@ -127,7 +127,7 @@ static class OpenCodeUsageTests
         public IReadOnlyList<string?[]>? Legacy { get; set; } = [];
         public IReadOnlyList<string?[]>? QueryDatabase(string database, string sql) =>
             sql.Contains("FROM credential") ? Credentials : sql.Contains("sqlite_master") ? Tables : sql.Contains("FROM session_message") ? Current : sql.Contains("FROM message ") ? Legacy : null;
-        public string? ReadCursorToken(string database) => null;
+        public string? ReadGrokBuildToken(string database) => null;
         public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) => Task.FromResult<IReadOnlyList<LocalEndpoint>>([]);
     }
 

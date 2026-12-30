@@ -121,7 +121,7 @@ static class QwenWorkUsageTests
     {
         public IReadOnlyList<string?[]>? Rows { get; init; } = [];
         public Dictionary<string, string> SignIns { get; } = [];
-        public string? ReadCursorToken(string database) => throw new InvalidOperationException("Unexpected credential read");
+        public string? ReadGrokBuildToken(string database) => throw new InvalidOperationException("Unexpected credential read");
         public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) => throw new InvalidOperationException("Unexpected service discovery");
         public IReadOnlyList<string?[]>? QueryDatabase(string database, string sql) => Rows;
         public string? ReadQwenWorkSignIn(string folder) => SignIns.GetValueOrDefault(folder);

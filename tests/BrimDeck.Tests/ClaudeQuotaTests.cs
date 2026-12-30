@@ -355,7 +355,7 @@ sealed class ClaudeFixtureSources : IDesktopSources
     public int ReadCalls { get; private set; }
     public ClaudeDesktopState ReadClaudeDesktop(DataLocations locations)
     { ReadCalls++; if (ReadFailure is not null) throw ReadFailure; return State; }
-    public string? ReadCursorToken(string database) => null;
+    public string? ReadGrokBuildToken(string database) => null;
     public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) => Task.FromResult<IReadOnlyList<LocalEndpoint>>([]);
 }
 

@@ -66,15 +66,15 @@ internal static class UsageTrendTests
         var localToday = DateTime.Today;
         TokenEntry UsageRow(DateTime date, long input, decimal? cost = null) => new("same-key", new DateTimeOffset(date), "same-model", input, 20, 3, 7, 40, cost);
         var first = new ProviderSnapshot(ProviderId.Claude) { UsageAvailable = true, Entries = [UsageRow(localToday, 100, 1m), UsageRow(localToday.AddDays(1).AddTicks(-1), 200, 2m), UsageRow(localToday.AddDays(-1), 300), UsageRow(localToday.AddDays(1), 400)] };
-        var second = new ProviderSnapshot(ProviderId.Cursor) { UsageAvailable = true, Entries = [UsageRow(localToday.AddHours(8), 500, 9m)] };
+        var second = new ProviderSnapshot(ProviderId.GrokBuild) { UsageAvailable = true, Entries = [UsageRow(localToday.AddHours(8), 500, 9m)] };
         var dayRange = new UsageDateRange(localToday, localToday);
-        var result = ModelUsage.Filter([first, second], new HashSet<ProviderId> { ProviderId.Claude, ProviderId.Cursor }, dayRange);
-        var onlyCursor = ModelUsage.Filter([first, second], new HashSet<ProviderId> { ProviderId.Cursor }, dayRange);
+        var result = ModelUsage.Filter([first, second], new HashSet<ProviderId> { ProviderId.Claude, ProviderId.GrokBuild }, dayRange);
+        var onlyGrokBuild = ModelUsage.Filter([first, second], new HashSet<ProviderId> { ProviderId.GrokBuild }, dayRange);
         check("ModelUsage keeps apps separate, filters by local day boundaries and app set, and preserves disjoint token totals & costs",
             result.Rows.Count == 2 && result.Rows.Single(r => r.Provider == ProviderId.Claude).Entries.Count == 2
             && result.Entries.Count == 3 && result.Entries.Sum(t => t.Input) == 800 && result.Entries.Sum(t => t.Total) == 1010
             && result.Entries.Sum(t => t.CacheWrite + t.CacheWriteHour) == 30 && result.Entries.Sum(t => t.ReportedCostUsd) == 12m
-            && onlyCursor.Rows.Count == 1 && onlyCursor.Entries.Sum(t => t.Total) == 570);
+            && onlyGrokBuild.Rows.Count == 1 && onlyGrokBuild.Entries.Sum(t => t.Total) == 570);
         var fastMix = new ProviderSnapshot(ProviderId.Codex) { UsageAvailable = true, Entries = [UsageRow(localToday, 100) with { Key = "a" }, UsageRow(localToday, 50) with { Key = "b", Fast = true }, UsageRow(localToday, 10) with { Key = "c", Fast = true }] };
         var split = ModelUsage.Filter([fastMix], new HashSet<ProviderId> { ProviderId.Codex }, dayRange);
         check("ModelUsage gives fast requests a row of their own, named \"<model> · Fast\", right after the model's standard row",

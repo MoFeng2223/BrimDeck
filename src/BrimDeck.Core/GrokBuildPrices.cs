@@ -4,26 +4,26 @@ using System.Text.Json;
 
 namespace BrimDeck.Core;
 
-// One reading of a merged Cursor plan's weekly included usage: the amount used (UsedCents) held from First to Last within
+// One reading of a merged Grok Build plan's weekly included usage: the amount used (UsedCents) held from First to Last within
 // the week that began at PeriodStart. Tokens is the included tokens of that week, by kind (input, output, cache read, cache
-// write), up to a moment between First and Last that no record came shortly before (CursorPrices.Cutoff, kept as Cutoff),
+// write), up to a moment between First and Last that no record came shortly before (GrokBuildPrices.Cutoff, kept as Cutoff),
 // filled in once the records up to it are known: the week's amount stood at UsedCents then. Checked marks a reading that is no longer looked at: a later one has begun, and it was
 // either used or had no such moment.
-public sealed record CursorSpendSample(DateTimeOffset PeriodStart, long UsedCents, DateTimeOffset First, DateTimeOffset Last)
+public sealed record GrokBuildSpendSample(DateTimeOffset PeriodStart, long UsedCents, DateTimeOffset First, DateTimeOffset Last)
 {
     public long[]? Tokens { get; init; }
     public DateTimeOffset? Cutoff { get; init; }
     public bool Checked { get; init; }
 }
 
-// A merged Cursor plan prices nothing per record: its billing items charge included usage at zero, and only the week's
+// A merged Grok Build plan prices nothing per record: its billing items charge included usage at zero, and only the week's
 // included usage as a whole has an amount (usage-status, whole cents). The amount at each usable reading, and zero at the
 // start of the week, fix what the records between two such moments cost together; that is shared out among them (Costs).
 // Each reading is also the sum of the week's included tokens up to then times a fixed price per token kind, so readings
 // over time, across weeks, fix those prices by least squares, as Pricing.FromReported does with per-record amounts; once
 // known, they decide each record's share and price records outside any two readings. Readings and prices are kept on
 // disk, because the amount starts again from zero every week and the readings of a week cannot be had later.
-public sealed class CursorPrices
+public sealed class GrokBuildPrices
 {
     public const string FileName = "cursor-prices.json";
     // Readings older than this are dropped, so prices that changed are soon worked out again.
@@ -43,10 +43,10 @@ public sealed class CursorPrices
     private readonly string? _path;
     private string _account = "";
     private bool _loaded, _changed, _fitDirty = true;
-    public List<CursorSpendSample> Samples { get; private set; } = [];
+    public List<GrokBuildSpendSample> Samples { get; private set; } = [];
     public TokenPrices? Prices { get; private set; }
 
-    public CursorPrices(string? path) => _path = path;
+    public GrokBuildPrices(string? path) => _path = path;
 
     // A one-way hash of the account id, enough to tell two accounts apart without naming either.
     public static string AccountHash(string account) => string.IsNullOrWhiteSpace(account) ? ""
@@ -67,8 +67,8 @@ public sealed class CursorPrices
             // A reading kept unused, or used without its moment (as earlier versions kept them), is looked at again.
             Samples = (stored.Samples ?? []).Where(s => s is not null && s.UsedCents >= 0 && s.Last >= s.First && (s.Tokens is null || s.Tokens.Length == 4))
                 .Select(s => s!.Tokens is not null && s.Cutoff is not null
-                    ? new CursorSpendSample(s.PeriodStart, s.UsedCents, s.First, s.Last) { Tokens = s.Tokens, Cutoff = s.Cutoff, Checked = s.Checked }
-                    : new CursorSpendSample(s.PeriodStart, s.UsedCents, s.First, s.Last)).OrderBy(s => s.First).ToList();
+                    ? new GrokBuildSpendSample(s.PeriodStart, s.UsedCents, s.First, s.Last) { Tokens = s.Tokens, Cutoff = s.Cutoff, Checked = s.Checked }
+                    : new GrokBuildSpendSample(s.PeriodStart, s.UsedCents, s.First, s.Last)).OrderBy(s => s.First).ToList();
             if (stored.Prices is { } p && p.Input >= 0 && p.Output >= 0) Prices = new(p.Input, p.Output, p.CacheRead, p.CacheWrite, null);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
@@ -139,7 +139,7 @@ public sealed class CursorPrices
     // The latest moment from First to Last, and no later than latest, that no record came within Settle before: the amount
     // held then, and every record up to it was in it. Null when records came all through the reading. times are the records'
     // times in order.
-    public static DateTimeOffset? Cutoff(CursorSpendSample sample, IReadOnlyList<DateTimeOffset> times, DateTimeOffset latest)
+    public static DateTimeOffset? Cutoff(GrokBuildSpendSample sample, IReadOnlyList<DateTimeOffset> times, DateTimeOffset latest)
     {
         var moment = sample.Last < latest ? sample.Last : latest;
         while (moment >= sample.First)

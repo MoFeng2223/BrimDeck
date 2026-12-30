@@ -30,7 +30,7 @@ internal static partial class SettingsSwitchChecks
     }
     private sealed class NoDesktop : IDesktopSources
     {
-        public string? ReadCursorToken(string database) => null;
+        public string? ReadGrokBuildToken(string database) => null;
         public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) => Task.FromResult<IReadOnlyList<LocalEndpoint>>([]);
     }
 

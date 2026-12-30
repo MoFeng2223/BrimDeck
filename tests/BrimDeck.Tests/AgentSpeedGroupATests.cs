@@ -235,7 +235,7 @@ internal static class AgentSpeedGroupATests
 
     private sealed class SqliteDesktop : IDesktopSources
     {
-        public string? ReadCursorToken(string database) => null;
+        public string? ReadGrokBuildToken(string database) => null;
         public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) => Task.FromResult<IReadOnlyList<LocalEndpoint>>([]);
 
         public IReadOnlyList<string?[]>? QueryDatabase(string database, string sql) => Read(database, sql);

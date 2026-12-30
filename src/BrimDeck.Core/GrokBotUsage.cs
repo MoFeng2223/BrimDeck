@@ -21,7 +21,7 @@ public sealed class GrokBotSignIn(bool detected, string token, bool readFailed =
 // The Grok Bot desktop app keeps its data in %APPDATA%\Grok Bot. Its weekly allowance is cached as plain JSON in
 // sand-client-persistence, one file per slice, named by the lowercase unpadded base32 of the slice key
 // (sand.client.slice.account.<account>.weekly-usage.cache). Online, the same figure comes from GetSandUsageStatus of
-// the account service. Only the weekly allowance is read; the account's other quotas belong to the Cursor source.
+// the account service. Only the weekly allowance is read; the account's other quotas belong to the Grok Build source.
 public static class GrokBotUsage
 {
     public const string StatusUri = "https://api2.cursor.sh/aiserver.v1.DashboardService/GetSandUsageStatus";

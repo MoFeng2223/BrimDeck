@@ -9,7 +9,7 @@ namespace BrimDeck.Protocol;
 // Code's input and output (hook_event_name, PermissionRequest, PreToolUse on AskUserQuestion) uses "claude" with its own --name.
 public static class AgentHookFormats
 {
-    public const string Claude = "claude", Codex = "codex", Cursor = "cursor", Antigravity = "antigravity";
+    public const string Claude = "claude", Codex = "codex", GrokBuild = "cursor", Antigravity = "antigravity";
     // OpenCode's BrimDeck plugin hands its events over in Claude Code's words and posts back what the hook prints, which is in
     // OpenCode's own: {"reply":"once|always|reject"} for an approval, {"answers":[["label", ...], ...]} for questions.
     public const string OpenCode = "opencode";
@@ -36,14 +36,14 @@ public static class AgentHookFormats
     public const string Acp = "acp";
     public static readonly IReadOnlySet<string> All = new HashSet<string>
     {
-        Claude, Codex, Cursor, Antigravity, OpenCode, CodeBuddy, Kimi, Trae,
+        Claude, Codex, GrokBuild, Antigravity, OpenCode, CodeBuddy, Kimi, Trae,
         Copilot, Windsurf, GeminiCli, Augment, Kiro, Acp
     };
 
     // The name a format's sessions show by when --name gives none.
     public static string DefaultName(string format) => format switch
     {
-        Codex => "Codex", Cursor => "Grok Build", Antigravity => "Antigravity", OpenCode => "OpenCode",
+        Codex => "Codex", GrokBuild => "Grok Build", Antigravity => "Antigravity", OpenCode => "OpenCode",
         CodeBuddy => "WorkBuddy", Kimi => "Kimi Code", Trae => "TRAE",
         Copilot => "GitHub Copilot", Windsurf => "Windsurf", GeminiCli => "Gemini CLI",
         Augment => "Augment Code", Kiro => "Kiro", Acp => "ACP Agent", _ => "Claude Code"
@@ -99,7 +99,7 @@ public static partial class AgentHook
     // OpenCode show their prompt beside the hook, and the first answer counts.
     public static bool ApprovalHolds(string format, string id)
         => format is AgentHookFormats.Codex or AgentHookFormats.CodeBuddy or AgentHookFormats.Copilot
-            or AgentHookFormats.Cursor or AgentHookFormats.Windsurf or AgentHookFormats.GeminiCli
+            or AgentHookFormats.GrokBuild or AgentHookFormats.Windsurf or AgentHookFormats.GeminiCli
             or AgentHookFormats.Augment or AgentHookFormats.Kiro
             || id is "commandcode" or "dsh" or "qoder" or "qoder-cn";
 
@@ -231,7 +231,7 @@ public static partial class AgentHook
             && Text(input, "sessionId") == session)
         {
             if (format == AgentHookFormats.Claude && id == "claude") return new();
-            if (format == AgentHookFormats.Cursor)
+            if (format == AgentHookFormats.GrokBuild)
             {
                 if (evt == "stop" && Text(input, "reason") is "channel_closed" or "shutdown") return new();
                 if (evt == "stopcancelled") evt = "interrupt";
@@ -273,9 +273,9 @@ public static partial class AgentHook
         if (format == AgentHookFormats.Windsurf) return Windsurf(scope, evt, input);
         if (format == AgentHookFormats.GeminiCli) return GeminiCli(scope, evt, input);
         if (format is AgentHookFormats.Augment or AgentHookFormats.Kiro) return ExitBlockHook(scope, evt, input);
-        // Cursor runs the hooks of Claude Code's settings too (its "third-party hooks"), in Claude Code's words: with Cursor's own
+        // Grok Build runs the hooks of Claude Code's settings too (its "third-party hooks"), in Claude Code's words: with Grok Build's own
         // hooks installed the session would show twice, so only those report it.
-        if (format != AgentHookFormats.Cursor && input.TryGetProperty("cursor_version", out _)) return new();
+        if (format != AgentHookFormats.GrokBuild && input.TryGetProperty("cursor_version", out _)) return new();
         // Codex tidies its memories in a session of its own, in its memories folder and without a transcript, which runs the
         // user's hooks too: it is none of the user's sessions.
         if (format == AgentHookFormats.Codex && scope.Project == "memories" && Text(input, "transcript_path") is null) return new();
@@ -288,10 +288,10 @@ public static partial class AgentHook
         // CodeAgent names a subagent's own tool calls by the subagent (session_id is its agent_id; its approvals still name the
         // parent, 2026-12-11): they are no session of their own, and the parent's events tell how it goes.
         if (format == AgentHookFormats.Claude && Text(input, "agent_id") is { Length: > 0 } agent && agent == session) return new();
-        // Cursor names a subagent's tool calls by the subagent's own conversation, with the parent's as generation_id; the
-        // parent's calls carry its own id there, or its prompt's generation (Cursor 3.34.8, 2026-12-11). A call whose
+        // Grok Build names a subagent's tool calls by the subagent's own conversation, with the parent's as generation_id; the
+        // parent's calls carry its own id there, or its prompt's generation (Grok Build 3.34.8, 2026-12-11). A call whose
         // generation is not its session is no session of its own: the parent's prompt and stop tell how it goes.
-        if (format == AgentHookFormats.Cursor && evt is "pretooluse" or "posttooluse" or "posttoolusefailure" or "afterfileedit" or "aftershellexecution" or "aftermcpexecution"
+        if (format == AgentHookFormats.GrokBuild && evt is "pretooluse" or "posttooluse" or "posttoolusefailure" or "afterfileedit" or "aftershellexecution" or "aftermcpexecution"
             && Text(input, "generation_id") is { Length: > 0 } generation && generation != session)
             return new();
         string? tool = Tool(input);
@@ -334,11 +334,11 @@ public static partial class AgentHook
                     Report = scope.State(AgentSessionStates.Working, call: CallStamp(scope, input, tool, args),
                         activeTool: tool, toolSummary: ToolPreview(tool, args), requestId: RequestIdOf(input))
                 };
-            case "beforeshellexecution" or "pretooluse" when format == AgentHookFormats.Cursor:
-                return CursorPreTool(scope, evt, input, tool ?? (evt == "beforeshellexecution" ? "Shell" : ""), args);
+            case "beforeshellexecution" or "pretooluse" when format == AgentHookFormats.GrokBuild:
+                return GrokBuildPreTool(scope, evt, input, tool ?? (evt == "beforeshellexecution" ? "Shell" : ""), args);
             case "stop" or "agentstop":
             {
-                // Cursor says how the turn ended; an aborted turn is no result to tell. WorkBuddy's CodeBuddy Code ends a turn the
+                // Grok Build says how the turn ended; an aborted turn is no result to tell. WorkBuddy's CodeBuddy Code ends a turn the
                 // user stopped with Stop too, and these words in place of its last message.
                 string? status = Text(input, "status"), last = Text(input, "last_assistant_message");
                 bool stopped = status is "aborted" || format == AgentHookFormats.CodeBuddy && (last == "Interrupted by user"
@@ -364,7 +364,7 @@ public static partial class AgentHook
                         => scope.Told(AgentSessionStates.Question, T("需要你选择", "Needs your choice"), null, null),
                     _ => new()
                 };
-            case "permissionrequest" when format != AgentHookFormats.Cursor:
+            case "permissionrequest" when format != AgentHookFormats.GrokBuild:
                 if (tool != QuestionTool) return BypassedAsk(scope, input) || AutoReviewed(scope, input) ? new() : Approval(scope, input, tool ?? "", args);
                 // The Qoder IDE shows its question only once this hook returned, and how it would read answers is not known: the
                 // island tells of the question, and the IDE asks it at once.
@@ -894,13 +894,13 @@ public static partial class AgentHook
         return Folder(Text(input, "cwd") ?? Text(input, "workspace")) ?? ListedRoot(input);
     }
 
-    // The first folder open in the tool (Cursor, TRAE and Augment Code: workspace_roots; Antigravity: workspacePaths).
+    // The first folder open in the tool (Grok Build, TRAE and Augment Code: workspace_roots; Antigravity: workspacePaths).
     private static string? ListedRoot(JsonElement input)
     {
         if (input.ValueKind != JsonValueKind.Object || !input.TryGetProperty("workspace_roots", out var roots) && !input.TryGetProperty("workspacePaths", out roots)) return null;
         if (roots.ValueKind != JsonValueKind.Array || roots.GetArrayLength() == 0 || roots[0].ValueKind != JsonValueKind.String) return null;
         string? folder = Folder(roots[0].GetString());
-        // Cursor writes a Windows folder as "/d:/work/site".
+        // Grok Build writes a Windows folder as "/d:/work/site".
         return folder is ['/', var drive, ':', ..] && char.IsAsciiLetter(drive) ? folder[1..] : folder;
     }
 
@@ -938,8 +938,8 @@ public static partial class AgentHook
         return string.IsNullOrWhiteSpace(raw) ? tool : OneLine(tool + ": " + raw, 160);
     }
 
-    // Cursor preToolUse / beforeShellExecution: holds execution while hook runs, supports permission allow|deny|ask.
-    private static AgentHookPlan CursorPreTool(Scope scope, string evt, JsonElement input, string tool, JsonElement args)
+    // Grok Build preToolUse / beforeShellExecution: holds execution while hook runs, supports permission allow|deny|ask.
+    private static AgentHookPlan GrokBuildPreTool(Scope scope, string evt, JsonElement input, string tool, JsonElement args)
     {
         var T = scope.T;
         string code = Text(input, "command") ?? Text(args, "command") ?? Text(args, "file_path") ?? Text(args, "path") ?? tool;
@@ -948,7 +948,7 @@ public static partial class AgentHook
             : T($"请求使用 {tool}", $"Wants to use {tool}");
         string? reqId = RequestIdOf(input);
         string? call = CallStamp(scope, input, tool, args);
-        // HandBack / dismiss / timeout explicitly returns permission:"ask" so Cursor shows its native prompt instead of fail-open allow (#12).
+        // HandBack / dismiss / timeout explicitly returns permission:"ask" so Grok Build shows its native prompt instead of fail-open allow (#12).
         return Held(scope, tool, title, code, call, reqId, result => result is { Result: NoticeWaits.Action, ActionKey: Allow }
             ? "{\"permission\":\"allow\"}"
             : result is { Result: NoticeWaits.Action, ActionKey: Deny }

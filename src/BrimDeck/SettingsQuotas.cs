@@ -141,7 +141,7 @@ public sealed partial class SettingsWindow
     }
 
     // What a source was called before: found by it, and said to be its earlier name.
-    private static string[] Former(ProviderId source) => source == ProviderId.Cursor ? ["Cursor"] : [];
+    private static string[] Former(ProviderId source) => source == ProviderId.GrokBuild ? ["Cursor"] : [];
 
     private FrameworkElement SourceIcon(ProviderId source, double size)
     {

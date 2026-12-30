@@ -12,7 +12,7 @@ public interface IDesktopSources
     string? UserDataDirectory(string application) => null;
     ClaudeDesktopState ReadClaudeDesktop(DataLocations locations) => new(false, []);
     GrokBotSignIn ReadGrokBotDesktop(DataLocations locations) => new(false, "");
-    string? ReadCursorToken(string database);
+    string? ReadGrokBuildToken(string database);
     Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation);
     Task<string?> ReadAntigravityCliAsync(CancellationToken cancellation) => Task.FromResult<string?>(null);
     async Task<AntigravityCliResult> ReadAntigravityCliResultAsync(CancellationToken cancellation)
@@ -62,10 +62,10 @@ public interface IDesktopSources
 }
 
 // quotaCache is the file that keeps the last Claude quota read online across restarts (ClaudeQuotaCache); null keeps none.
-// kimiQuotaCache does the same for Kimi Code (KimiQuotaCache). cursorPriceCache keeps the readings and prices of a merged Cursor
-// plan (CursorPrices); null keeps none. jitter (0 to 1) is the share of a pause after a 429 that is added to it
+// kimiQuotaCache does the same for Kimi Code (KimiQuotaCache). grokBuildPriceCache keeps the readings and prices of a merged Grok Build
+// plan (GrokBuildPrices); null keeps none. jitter (0 to 1) is the share of a pause after a 429 that is added to it
 // (RateLimitBackoff); a test passes a fixed one.
-public sealed partial class UsageService(IDesktopSources desktop, DataLocations? locations = null, HttpClient? http = null, Func<DateTimeOffset>? clock = null, IProviderSecrets? secrets = null, Func<IReadOnlyList<WslHome>>? wsl = null, TimeSpan? wslTimeout = null, string? quotaCache = null, string? kimiQuotaCache = null, Func<double>? jitter = null, string? cursorPriceCache = null) : IDisposable
+public sealed partial class UsageService(IDesktopSources desktop, DataLocations? locations = null, HttpClient? http = null, Func<DateTimeOffset>? clock = null, IProviderSecrets? secrets = null, Func<IReadOnlyList<WslHome>>? wsl = null, TimeSpan? wslTimeout = null, string? quotaCache = null, string? kimiQuotaCache = null, Func<double>? jitter = null, string? grokBuildPriceCache = null) : IDisposable
 {
     // Every provider uses the panel's shared refresh cycle. Claude may display local history
     // after an unsuccessful request, but it does not delay the next scheduled refresh.
@@ -139,11 +139,11 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     private string _kimiAccount = "", _kimiSaved = "";
     private bool _kimiCacheRead;
     private DateTimeOffset _kimiSavedTime;
-    // Cursor token details by local day, for the account they were read for (the sub claim of its token). A day is read again
+    // Grok Build token details by local day, for the account they were read for (the sub claim of its token). A day is read again
     // until a full read ends an hour after the day did, so records the service adds late still count; older days are kept.
-    private readonly Dictionary<DateTime, (List<TokenEntry> Entries, DateTimeOffset ReadAt)> _cursorDays = [];
-    private string _cursorAccount = "";
-    private readonly CursorPrices _cursorPrices = new(cursorPriceCache);
+    private readonly Dictionary<DateTime, (List<TokenEntry> Entries, DateTimeOffset ReadAt)> _grokBuildDays = [];
+    private string _grokBuildAccount = "";
+    private readonly GrokBuildPrices _grokBuildPrices = new(grokBuildPriceCache);
     private readonly SemaphoreSlim _gate = new(1);
     private ClaudeQuotaSnapshot? _grokBotRetained;
     private string? _grokBotProfile;
@@ -298,7 +298,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                 // An application read only for accounts of their own is not asked for the quota of the one it is signed in to.
                 // Grok Build's token records come from that account too, so it is asked when they are shown.
                 bool quota = !settings.EnabledApps.Any(app => app.QuotaSource == id && app.LoginFrom.Length > 0) || settings.EnabledApps.Any(app => app.QuotaSource == id && app.LoginFrom.Length == 0)
-                    || id == ProviderId.Cursor && settings.EnabledApps.Any(app => app.UsageSource == id);
+                    || id == ProviderId.GrokBuild && settings.EnabledApps.Any(app => app.UsageSource == id);
                 // The first snapshot carries the local usage even if this is only a statistics source.
                 for (int i = 0; i < Math.Max(1, logins.Count); i++)
                 {
@@ -508,8 +508,8 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                     // known without a request, though it names only the organization Claude Code uses.
                     if (claudeOnline) await ReadClaudeAsync(snapshot, claudeAccount, now, ct);
                     break;
-                case ProviderId.Cursor:
-                    await ReadCursorAsync(snapshot, now, start, ct);
+                case ProviderId.GrokBuild:
+                    await ReadGrokBuildAsync(snapshot, now, start, ct);
                     break;
                 case ProviderId.Antigravity:
                     await ReadAntigravityAsync(snapshot, now, start, ct, lifetime);
@@ -956,7 +956,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         snapshot.UsageNote += ClaudeUsageNote;
     }
 
-    // Grok Bot rows that read online use the Grok Bot desktop app's own sign-in, never Cursor's, and ask only for the
+    // Grok Bot rows that read online use the Grok Bot desktop app's own sign-in, never Grok Build's, and ask only for the
     // weekly allowance. The token is never refreshed. When the request fails, the newer of the last reading and the
     // desktop app's own cache is shown; a rejected sign-in discards the last reading but still shows the cache.
     private async Task ReadGrokBotAsync(ProviderSnapshot snapshot, DateTimeOffset now, CancellationToken ct)
@@ -1069,22 +1069,22 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         return snapshot;
     }
 
-    private async Task ReadCursorAsync(ProviderSnapshot snapshot, DateTimeOffset now, DateTimeOffset start, CancellationToken ct)
+    private async Task ReadGrokBuildAsync(ProviderSnapshot snapshot, DateTimeOffset now, DateTimeOffset start, CancellationToken ct)
     {
         var folder = desktop.UserDataDirectory("Cursor") ?? (_locations.EditorAppData is { } root ? Path.Combine(root, "Cursor") : null);
-        var token = desktop.ReadCursorToken(folder is null ? _locations.CursorDatabase : Path.Combine(folder, "User", "globalStorage", "state.vscdb"));
+        var token = desktop.ReadGrokBuildToken(folder is null ? _locations.GrokBuildDatabase : Path.Combine(folder, "User", "globalStorage", "state.vscdb"));
         snapshot.UsageNote = Loc.T("Grok Build Token 明细来自账户用量接口，包含其他设备上的用量。", "Grok Build token details come from the account usage API and include usage on other devices.");
         if (string.IsNullOrWhiteSpace(token))
         { snapshot.StatusLabel = Loc.T("未连接", "Not connected"); snapshot.Status = Loc.T("请打开 Grok Build 桌面版并确认已登录", "Open Grok Build desktop and make sure you are signed in."); return; }
-        await ReadCursorAsync(snapshot, token, start, now, ct);
+        await ReadGrokBuildAsync(snapshot, token, start, now, ct);
     }
 
     // The quota of the account a token is for; start: its token records since then too.
-    private async Task ReadCursorAsync(ProviderSnapshot snapshot, string token, DateTimeOffset? start, DateTimeOffset now, CancellationToken ct)
+    private async Task ReadGrokBuildAsync(ProviderSnapshot snapshot, string token, DateTimeOffset? start, DateTimeOffset now, CancellationToken ct)
     {
-        // The Grok Bot weekly allowance tells a plan merged with Grok from an older Cursor plan. On a merged plan it is the
-        // same allowance as the Cursor quota; on an older plan it is a separate figure, added below as one more row. A
-        // failure here must not drop the Cursor quota.
+        // The Grok Bot weekly allowance tells a plan merged with Grok from an older Grok Build plan. On a merged plan it is the
+        // same allowance as the Grok Build quota; on an older plan it is a separate figure, added below as one more row. A
+        // failure here must not drop the Grok Build quota.
         bool unified = false;
         Quota? grokBot = null;
         try
@@ -1102,8 +1102,8 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             using var request = Bearer(HttpMethod.Post, "https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage", token);
             request.Content = JsonBody(new { });
             using var doc = await SendAsync(_http, request, ct);
-            snapshot.Quotas = QuotaParser.Cursor(doc.RootElement, unified);
-            if (!unified) snapshot.Plan = PlanParser.Cursor(doc.RootElement);
+            snapshot.Quotas = QuotaParser.GrokBuild(doc.RootElement, unified);
+            if (!unified) snapshot.Plan = PlanParser.GrokBuild(doc.RootElement);
         }
         catch (HttpRequestException) { /* Older client sessions may use the dashboard endpoint. */ }
         if (unified && snapshot.Quotas.Count == 0 && grokBot is not null) snapshot.Quotas = [grokBot with { Label = "每周额度", Minutes = 10080 }];
@@ -1111,14 +1111,14 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         {
             try
             {
-                var subject = CursorAccount(token);
+                var subject = GrokBuildAccount(token);
                 if (subject.Length == 0) throw new InvalidDataException();
                 using var request = new HttpRequestMessage(HttpMethod.Get, "https://cursor.com/api/usage-summary");
-                request.Headers.TryAddWithoutValidation("Cookie", CursorSession(subject, token));
+                request.Headers.TryAddWithoutValidation("Cookie", GrokBuildSession(subject, token));
                 using var doc = await SendAsync(_http, request, ct);
                 // This summary keeps the monthly billing cycle even on a merged plan, so its quotas apply only to older plans.
-                if (snapshot.Quotas.Count == 0 && !unified) snapshot.Quotas = QuotaParser.Cursor(doc.RootElement);
-                snapshot.Plan = PlanParser.Cursor(doc.RootElement);
+                if (snapshot.Quotas.Count == 0 && !unified) snapshot.Quotas = QuotaParser.GrokBuild(doc.RootElement);
+                snapshot.Plan = PlanParser.GrokBuild(doc.RootElement);
             }
             catch (Exception ex) when (snapshot.Quotas.Count > 0 && !ct.IsCancellationRequested &&
                 ex is HttpRequestException or JsonException or InvalidDataException or FormatException or TaskCanceledException) { }
@@ -1129,59 +1129,59 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         if (unified) snapshot.UsageNote = Loc.T("Grok Build Token 明细来自账户账单记录，包含 Grok Bot 与其他设备上的用量。", "Grok Build token details come from the account billing records and include Grok Bot usage and usage on other devices.");
         Connected(snapshot, unified ? Loc.T("Grok Build 账户 · 每周额度", "Grok Build account · weekly allowance") : Loc.T("Grok Build 当前账期", "Grok Build current billing period"), now);
         if (start is not { } since) return;
-        // The week's included usage in whole cents, which prices a merged plan's records (CursorPrices).
+        // The week's included usage in whole cents, which prices a merged plan's records (GrokBuildPrices).
         (DateTimeOffset Start, long Cents)? spend = null;
         if (unified)
             try
             {
                 using var request = new HttpRequestMessage(HttpMethod.Get, "https://cursor.com/api/dashboard/v2/usage-status?scope=user");
-                request.Headers.TryAddWithoutValidation("Cookie", CursorSession(CursorAccount(token), token));
+                request.Headers.TryAddWithoutValidation("Cookie", GrokBuildSession(GrokBuildAccount(token), token));
                 using var doc = await SendAsync(_http, request, ct);
                 var weekly = doc.RootElement.Get("weeklyIncludedUsage");
                 if (weekly.Get("usedCents").Number() is { } cents && cents >= 0 && weekly.Get("periodStart").Date() is { } begin) spend = (begin, (long)Math.Round(cents));
             }
             catch (Exception ex) when (ex is HttpRequestException or JsonException or InvalidDataException or TaskCanceledException && !ct.IsCancellationRequested) { }
-        await ReadCursorEvents(snapshot, token, unified, spend, now, since, ct);
+        await ReadGrokBuildEvents(snapshot, token, unified, spend, now, since, ct);
     }
 
     // The account's records can run to thousands a day, more than one refresh can read, so they are read newest first and
     // every day read in full is kept. The days a refresh did not reach are read by the next ones. An older plan reads its
     // usage event list a day at a time. A plan merged with Grok has no records there; its records are the account's billing
-    // items, read a range of days at a time (ReadCursorBillingDays) and priced from the week's amount (CursorPrices), whose
+    // items, read a range of days at a time (ReadGrokBuildBillingDays) and priced from the week's amount (GrokBuildPrices), whose
     // readings may need days before those shown.
-    private async Task ReadCursorEvents(ProviderSnapshot snapshot, string token, bool unified, (DateTimeOffset Start, long Cents)? spend, DateTimeOffset now, DateTimeOffset start, CancellationToken ct)
+    private async Task ReadGrokBuildEvents(ProviderSnapshot snapshot, string token, bool unified, (DateTimeOffset Start, long Cents)? spend, DateTimeOffset now, DateTimeOffset start, CancellationToken ct)
     {
-        var account = CursorAccount(token);
+        var account = GrokBuildAccount(token);
         if (account.Length > 0 && unified) account += " unified";
         // Details are shown only for the account signed in now; a token that names no account keeps nothing between refreshes.
         // The days kept begin at the midnight of one time zone, so another zone starts them again.
         if (account.Length > 0) account += " " + DeckTime.Zone.Id;
-        if (account.Length == 0 || account != _cursorAccount) { _cursorDays.Clear(); _cursorAccount = account; }
+        if (account.Length == 0 || account != _grokBuildAccount) { _grokBuildDays.Clear(); _grokBuildAccount = account; }
         DateTime shown = start.Wall().Date, first = shown, last = now.Wall().Date;
         if (unified)
         {
-            _cursorPrices.Use(CursorAccount(token));
-            if (spend is { } reading) _cursorPrices.Add(reading.Start, reading.Cents, now);
-            foreach (var sample in _cursorPrices.Samples.Where(sample => !sample.Checked))
+            _grokBuildPrices.Use(GrokBuildAccount(token));
+            if (spend is { } reading) _grokBuildPrices.Add(reading.Start, reading.Cents, now);
+            foreach (var sample in _grokBuildPrices.Samples.Where(sample => !sample.Checked))
                 if (sample.PeriodStart.Wall().Date < first) first = sample.PeriodStart.Wall().Date;
         }
-        foreach (var day in _cursorDays.Keys.Where(day => day < first || day > last).ToList()) _cursorDays.Remove(day);
+        foreach (var day in _grokBuildDays.Keys.Where(day => day < first || day > last).ToList()) _grokBuildDays.Remove(day);
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
         budget.CancelAfter(TimeSpan.FromSeconds(20));
-        bool Settled(DateTime day) => _cursorDays.TryGetValue(day, out var kept) && kept.ReadAt >= DeckTime.Moment(day.AddDays(1)).AddHours(1);
+        bool Settled(DateTime day) => _grokBuildDays.TryGetValue(day, out var kept) && kept.ReadAt >= DeckTime.Moment(day.AddDays(1)).AddHours(1);
         try
         {
             for (var day = last; day >= first; day = day.AddDays(-1))
             {
                 if (Settled(day)) continue;
-                if (!unified) { _cursorDays[day] = (await ReadCursorDay(token, DeckTime.Moment(day), DeckTime.Moment(day.AddDays(1)), budget.Token), now); continue; }
+                if (!unified) { _grokBuildDays[day] = (await ReadGrokBuildDay(token, DeckTime.Moment(day), DeckTime.Moment(day.AddDays(1)), budget.Token), now); continue; }
                 // The billing API rejects ranges longer than 31 days. Unsettled weekly readings can
                 // extend even the default 30 days. Compare instants because a local day can be 25 hours.
                 var newest = day;
                 var earliest = DeckTime.Moment(newest.AddDays(1)).AddDays(-31);
                 while (day > first && !Settled(day.AddDays(-1)) && DeckTime.Moment(day.AddDays(-1)) >= earliest)
                     day = day.AddDays(-1);
-                await ReadCursorBillingDays(token, day, newest, now, budget.Token);
+                await ReadGrokBuildBillingDays(token, day, newest, now, budget.Token);
             }
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException or InvalidDataException ||
@@ -1196,22 +1196,22 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                 for (var day = from.Wall().Date; day <= to.Wall().Date; day = day.AddDays(1))
                 {
                     var settled = DeckTime.Moment(day.AddDays(1)).AddHours(1);
-                    var needed = to + CursorPrices.RecordsLate < settled ? to + CursorPrices.RecordsLate : settled;
-                    if (!_cursorDays.TryGetValue(day, out var read) || read.ReadAt < needed) return false;
+                    var needed = to + GrokBuildPrices.RecordsLate < settled ? to + GrokBuildPrices.RecordsLate : settled;
+                    if (!_grokBuildDays.TryGetValue(day, out var read) || read.ReadAt < needed) return false;
                 }
                 return true;
             }
-            var included = _cursorDays.Values.SelectMany(read => read.Entries).Where(entry => entry.ReportedCostUsd is null).ToList();
-            _cursorPrices.Update(included, Covered, now);
-            _cursorPrices.Save();
-            costs = _cursorPrices.Costs(included);
+            var included = _grokBuildDays.Values.SelectMany(read => read.Entries).Where(entry => entry.ReportedCostUsd is null).ToList();
+            _grokBuildPrices.Update(included, Covered, now);
+            _grokBuildPrices.Save();
+            costs = _grokBuildPrices.Costs(included);
             snapshot.WeeklyShares = true;
-            snapshot.WeeklyPrices = _cursorPrices.Prices;
+            snapshot.WeeklyPrices = _grokBuildPrices.Prices;
         }
-        int days = (int)(last - shown).TotalDays + 1, missing = Enumerable.Range(0, days).Count(i => !_cursorDays.ContainsKey(shown.AddDays(i)));
+        int days = (int)(last - shown).TotalDays + 1, missing = Enumerable.Range(0, days).Count(i => !_grokBuildDays.ContainsKey(shown.AddDays(i)));
         if (missing == days)
         { snapshot.UsageAvailable = false; snapshot.UsageNote = Loc.T("配额已读取，账户 Token 明细暂时不可用或尚未读取完整。", "The quota was read, but the account's token details are unavailable or not fully read yet."); return; }
-        snapshot.Entries = _cursorDays.Values.SelectMany(read => read.Entries).Where(entry => entry.Time >= start && entry.Time <= now).OrderBy(entry => entry.Time)
+        snapshot.Entries = _grokBuildDays.Values.SelectMany(read => read.Entries).Where(entry => entry.Time >= start && entry.Time <= now).OrderBy(entry => entry.Time)
             .Select(entry => costs is not null && entry.ReportedCostUsd is null && costs.TryGetValue(entry.Key, out var cost) ? entry with { ReportedCostUsd = cost, FittedCost = true } : entry).ToList();
         if (unified) snapshot.UsageNote += Loc.T("费用按每周已用金额分摊到各条记录；最新的用量在下次读到金额后计入。",
             " Costs share out the weekly amount used among the records; the latest usage counts once the next amount is read.");
@@ -1221,7 +1221,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     }
 
     // One local day's records, [from, to). An empty day, or a page past the last, comes back without the list.
-    private async Task<List<TokenEntry>> ReadCursorDay(string token, DateTimeOffset from, DateTimeOffset to, CancellationToken ct)
+    private async Task<List<TokenEntry>> ReadGrokBuildDay(string token, DateTimeOffset from, DateTimeOffset to, CancellationToken ct)
     {
         var entries = new Dictionary<string, TokenEntry>();
         long rowsRead = 0;
@@ -1236,7 +1236,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             int rows = events.ValueKind == JsonValueKind.Array ? events.GetArrayLength() : 0;
             if (rows > 0)
                 foreach (var item in events.EnumerateArray())
-                    if (ParseCursorEvent(item) is { } entry && entry.Time >= from && entry.Time < to) entries.TryAdd(entry.Key, entry);
+                    if (ParseGrokBuildEvent(item) is { } entry && entry.Time >= from && entry.Time < to) entries.TryAdd(entry.Key, entry);
             rowsRead += rows;
             var total = response.RootElement.Get("totalUsageEventsCount").Number();
             if (rows == 0 || (total is { } expected && rowsRead >= expected) || (total is null && rows < 1000)) return entries.Values.ToList();
@@ -1248,7 +1248,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     // after each page every day after the oldest item so far is complete and is kept at once; a refresh that stops part way
     // keeps those, and the next reads only the days left. Should a page that has more after it come out of that order, the
     // days not yet kept are read one at a time instead.
-    private async Task ReadCursorBillingDays(string token, DateTime oldest, DateTime newest, DateTimeOffset now, CancellationToken ct)
+    private async Task ReadGrokBuildBillingDays(string token, DateTime oldest, DateTime newest, DateTimeOffset now, CancellationToken ct)
     {
         DateTimeOffset from = DeckTime.Moment(oldest), to = DeckTime.Moment(newest.AddDays(1));
         var found = new Dictionary<DateTime, Dictionary<string, TokenEntry>>();
@@ -1257,12 +1257,12 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         var next = "";
         for (int page = 1; page <= 100; page++)
         {
-            using var response = await ReadCursorBillingPage(token, from, to, next, ct);
+            using var response = await ReadGrokBuildBillingPage(token, from, to, next, ct);
             bool ordered = true;
             foreach (var item in response.RootElement.Get("data").EnumerateArray())
             {
                 if (item.Get("eventTime").Date() is { } time) { if (time > earliest) ordered = false; earliest = time; }
-                if (ParseCursorBillingItem(item) is { } entry && entry.Time >= from && entry.Time < to)
+                if (ParseGrokBuildBillingItem(item) is { } entry && entry.Time >= from && entry.Time < to)
                 {
                     var day = entry.Time.Wall().Date;
                     if (!found.TryGetValue(day, out var entries)) found[day] = entries = [];
@@ -1274,12 +1274,12 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             if (more && !ordered)
             {
                 for (; pending >= oldest; pending = pending.AddDays(-1))
-                    _cursorDays[pending] = (await ReadCursorBillingDay(token, DeckTime.Moment(pending), DeckTime.Moment(pending.AddDays(1)), ct), now);
+                    _grokBuildDays[pending] = (await ReadGrokBuildBillingDay(token, DeckTime.Moment(pending), DeckTime.Moment(pending.AddDays(1)), ct), now);
                 return;
             }
             var complete = !more ? oldest : earliest is { } reached ? reached.Wall().Date.AddDays(1) : DateTime.MaxValue;
             for (; pending >= oldest && pending >= complete; pending = pending.AddDays(-1))
-                _cursorDays[pending] = (found.TryGetValue(pending, out var entries) ? [.. entries.Values] : [], now);
+                _grokBuildDays[pending] = (found.TryGetValue(pending, out var entries) ? [.. entries.Values] : [], now);
             if (!more) return;
             next = pagination.Get("nextCursor").Text();
             if (next.Length == 0) throw new InvalidDataException();
@@ -1288,15 +1288,15 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     }
 
     // One local day's billing items, [from, to), read a page at a time by the cursor each page gives for the next.
-    private async Task<List<TokenEntry>> ReadCursorBillingDay(string token, DateTimeOffset from, DateTimeOffset to, CancellationToken ct)
+    private async Task<List<TokenEntry>> ReadGrokBuildBillingDay(string token, DateTimeOffset from, DateTimeOffset to, CancellationToken ct)
     {
         var entries = new Dictionary<string, TokenEntry>();
         var next = "";
         for (int page = 1; page <= 100; page++)
         {
-            using var response = await ReadCursorBillingPage(token, from, to, next, ct);
+            using var response = await ReadGrokBuildBillingPage(token, from, to, next, ct);
             foreach (var item in response.RootElement.Get("data").EnumerateArray())
-                if (ParseCursorBillingItem(item) is { } entry && entry.Time >= from && entry.Time < to) entries.TryAdd(entry.Key, entry);
+                if (ParseGrokBuildBillingItem(item) is { } entry && entry.Time >= from && entry.Time < to) entries.TryAdd(entry.Key, entry);
             var pagination = response.RootElement.Get("pagination");
             if (pagination.Get("hasMore").ValueKind != JsonValueKind.True) return entries.Values.ToList();
             next = pagination.Get("nextCursor").Text();
@@ -1306,25 +1306,25 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     }
 
     // One page of billing items in [from, to), 500 at most; next is the cursor the page before gave, "" for the first.
-    private async Task<JsonDocument> ReadCursorBillingPage(string token, DateTimeOffset from, DateTimeOffset to, string next, CancellationToken ct)
+    private async Task<JsonDocument> ReadGrokBuildBillingPage(string token, DateTimeOffset from, DateTimeOffset to, string next, CancellationToken ct)
     {
-        var subject = CursorAccount(token);
+        var subject = GrokBuildAccount(token);
         if (subject.Length == 0) throw new InvalidDataException();
         static string Time(DateTimeOffset time) => Uri.EscapeDataString(time.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture));
         var uri = $"https://cursor.com/api/dashboard/v2/query-billing-items?scope=user&startTime={Time(from)}&endTime={Time(to)}&pageSize=500";
         if (next.Length > 0) uri += "&cursor=" + Uri.EscapeDataString(next);
         using var request = new HttpRequestMessage(HttpMethod.Get, uri);
-        request.Headers.TryAddWithoutValidation("Cookie", CursorSession(subject, token));
+        request.Headers.TryAddWithoutValidation("Cookie", GrokBuildSession(subject, token));
         var response = await SendAsync(_http, request, ct);
         if (response.RootElement.Get("data").ValueKind != JsonValueKind.Array) { response.Dispose(); throw new InvalidDataException(); }
         return response;
     }
 
-    private static string CursorSession(string subject, string token) => "WorkosCursorSessionToken=" + Uri.EscapeDataString(subject + "::" + token);
+    private static string GrokBuildSession(string subject, string token) => "WorkosCursorSessionToken=" + Uri.EscapeDataString(subject + "::" + token);
 
-    // The account a Cursor sign-in belongs to: the sub claim of its token, read without checking the signature, since it
+    // The account a Grok Build sign-in belongs to: the sub claim of its token, read without checking the signature, since it
     // only tells accounts apart. "" when the token names none.
-    private static string CursorAccount(string token)
+    private static string GrokBuildAccount(string token)
     {
         var parts = token.Split('.');
         if (parts.Length < 2) return "";
@@ -1334,7 +1334,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         catch (Exception ex) when (ex is FormatException or JsonException) { return ""; }
     }
 
-    public static TokenEntry? ParseCursorEvent(JsonElement item)
+    public static TokenEntry? ParseGrokBuildEvent(JsonElement item)
     {
         var usage = item.Get("tokenUsage");
         if (usage.ValueKind != JsonValueKind.Object || item.Get("timestamp").Date() is not { } time) return null;
@@ -1351,7 +1351,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     // "cache-write-text-tokens", "completion-text-tokens"); other meters are not tokens. Items without a model, such as
     // Grok Bot's, are named by their product. Included usage is priced at zero, so only other usage keeps its amount;
     // included usage is estimated from its model like other records without one.
-    public static TokenEntry? ParseCursorBillingItem(JsonElement item)
+    public static TokenEntry? ParseGrokBuildBillingItem(JsonElement item)
     {
         if (item.Get("chargeCategory").Text() != "usage" || item.Get("eventTime").Date() is not { } time) return null;
         var identity = item.Get("billingItemId").Text();
@@ -2844,7 +2844,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             try
             {
                 if (!required.Contains(ProviderId.Antigravity)) _antigravity.Clear();
-                if (!required.Contains(ProviderId.Cursor)) { _cursorDays.Clear(); _cursorAccount = ""; }
+                if (!required.Contains(ProviderId.GrokBuild)) { _grokBuildDays.Clear(); _grokBuildAccount = ""; }
                 if (!required.Contains(ProviderId.Claude)) _wslLogs[ProviderId.Claude].Clear();
                 if (!required.Contains(ProviderId.Codex)) _wslLogs[ProviderId.Codex].Clear();
             }
@@ -2864,8 +2864,8 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             try
             {
                 _antigravity.Clear();
-                _cursorDays.Clear();
-                _cursorAccount = "";
+                _grokBuildDays.Clear();
+                _grokBuildAccount = "";
                 foreach (var reader in _wslLogs.Values) reader.Clear();
                 lock (_claudeKept) _claudeKept.Clear();
             }

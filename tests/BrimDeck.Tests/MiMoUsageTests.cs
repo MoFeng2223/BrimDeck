@@ -232,7 +232,7 @@ static class MiMoUsageTests
         public string? ReadMiMoSession(Guid login) => Sessions.TryGetValue(login, out var saved) ? saved : login == Guid.Empty ? session : null;
         public void SaveMiMoSession(Guid login, string value) => Sessions[login] = value;
         public IReadOnlyList<string?[]>? QueryDatabase(string database, string sql) => Rows;
-        public string? ReadCursorToken(string database) => throw new InvalidOperationException("Unexpected credential read");
+        public string? ReadGrokBuildToken(string database) => throw new InvalidOperationException("Unexpected credential read");
         public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) => throw new InvalidOperationException("Unexpected service discovery");
     }
     sealed class Secrets : IProviderSecrets

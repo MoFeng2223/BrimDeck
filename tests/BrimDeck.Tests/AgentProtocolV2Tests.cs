@@ -145,12 +145,12 @@ internal static class AgentProtocolV2Tests
             && gemAsk.Reply(Chosen(AgentHook.Allow)) == """{"decision":"allow"}"""
             && (gemAsk.Reply(Chosen(AgentHook.Deny))?.Contains("\"decision\":\"deny\"") ?? false));
 
-        // Cursor enhanced beforeShellExecution + subagentStart
-        var curAsk = AgentHook.Plan(AgentHookFormats.Cursor, "cursor", "Cursor",
+        // Grok Build enhanced beforeShellExecution + subagentStart
+        var curAsk = AgentHook.Plan(AgentHookFormats.GrokBuild, "cursor", "Grok Build",
             Json("""{"hook_event_name":"beforeShellExecution","conversation_id":"cur1","command":"git status"}"""), chinese: false);
-        var curSub = AgentHook.Plan(AgentHookFormats.Cursor, "cursor", "Cursor",
+        var curSub = AgentHook.Plan(AgentHookFormats.GrokBuild, "cursor", "Grok Build",
             Json("""{"hook_event_name":"subagentStart","conversation_id":"cur1","agent_id":"sub1","agent_type":"explore"}"""), chinese: false);
-        check("AgentV2 Cursor: beforeShellExecution supports permission allow/deny and subagentStart reports subagent activity",
+        check("AgentV2 Grok Build: beforeShellExecution supports permission allow/deny and subagentStart reports subagent activity",
             curAsk.Ask is { Wait: true, Holds: true, Code: "git status" }
             && curAsk.Reply(Chosen(AgentHook.Allow)) == """{"permission":"allow"}"""
             && (curAsk.Reply(Chosen(AgentHook.Deny))?.Contains("\"permission\":\"deny\"") ?? false)
@@ -211,7 +211,7 @@ internal static class AgentProtocolV2Tests
         var parsedCli = BrimCommandLine.Parse(["hook", "copilot", "--event", "preToolUse"]);
         var copStringArgs = AgentHook.Plan(AgentHookFormats.Copilot, "copilot", "GitHub Copilot",
             Json("""{"session_id":"c2","toolName":"bash","toolArgs":"{\"command\":\"git diff\"}"}"""), chinese: false, eventOverride: "preToolUse");
-        var curPlan = AgentHook.Plan(AgentHookFormats.Cursor, "cursor", "Cursor",
+        var curPlan = AgentHook.Plan(AgentHookFormats.GrokBuild, "cursor", "Grok Build",
             Json("""{"hook_event_name":"beforeShellExecution","conversation_id":"cur2","command":"npm test"}"""), chinese: false);
         var wsPlan = AgentHook.Plan(AgentHookFormats.Windsurf, "windsurf", "Windsurf",
             Json("""{"agent_action_name":"pre_run_command","trajectory_id":"w2","tool_info":{"command_line":"del *"}}"""), chinese: false);
@@ -236,7 +236,7 @@ internal static class AgentProtocolV2Tests
         int gemWaitMs = gemInstalled["hooks"]!["BeforeTool"]![0]!["hooks"]![0]!["timeout"]!.GetValue<int>();
         int gemFastMs = gemInstalled["hooks"]!["AfterTool"]![0]!["hooks"]![0]!["timeout"]!.GetValue<int>();
         int augWaitMs = augInstalled["hooks"]!["PreToolUse"]![0]!["hooks"]![0]!["timeout"]!.GetValue<int>();
-        check("AgentV2 Protocols: Gemini CLI & Augment write millisecond timeouts and Cursor avoids duplicate preToolUse",
+        check("AgentV2 Protocols: Gemini CLI & Augment write millisecond timeouts and Grok Build avoids duplicate preToolUse",
             gemWaitMs == AgentHarnesses.WaitingTimeoutSeconds * 1000
             && gemFastMs == 10_000
             && augWaitMs == AgentHarnesses.WaitingTimeoutSeconds * 1000

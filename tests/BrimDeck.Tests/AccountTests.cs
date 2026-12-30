@@ -223,15 +223,15 @@ internal static class AccountTests
         check("The last reading of a sign-in on this PC stands for its account only", good.Metrics.Count == 1 && same is { IsStale: true, Metrics.Count: 1 } && moved.Metrics.Count == 0);
 
         // Grok Build's token records come from the account the desktop app is signed in to.
-        var grok = new AppEntry { QuotaSource = ProviderId.Cursor, UsageSource = ProviderId.Cursor, LoginFrom = LocalLogin.Own, LoginRevision = Guid.NewGuid() }; settings = new DeckSettings { Apps = [grok] };
-        await service.RefreshAsync(settings); int asked = desktop.CursorAsked; grok.UsageSource = ProviderId.Claude; await service.RefreshAsync(settings);
-        check("Grok Build's own sign-in is read for its token records though only another account shows its quota", asked == 1 && desktop.CursorAsked == 1);
+        var grok = new AppEntry { QuotaSource = ProviderId.GrokBuild, UsageSource = ProviderId.GrokBuild, LoginFrom = LocalLogin.Own, LoginRevision = Guid.NewGuid() }; settings = new DeckSettings { Apps = [grok] };
+        await service.RefreshAsync(settings); int asked = desktop.GrokBuildAsked; grok.UsageSource = ProviderId.Claude; await service.RefreshAsync(settings);
+        check("Grok Build's own sign-in is read for its token records though only another account shows its quota", asked == 1 && desktop.GrokBuildAsked == 1);
     }
 
     private sealed class Desktop : IDesktopSources
     {
-        public readonly Dictionary<(ProviderId, Guid), string> Sessions = []; public ProgramReport Report = new(ProgramStatus.Failed); public int Asked, CursorAsked; public Task Gate = Task.CompletedTask; public bool Full;
-        public string? ReadCursorToken(string database) { CursorAsked++; return null; }
+        public readonly Dictionary<(ProviderId, Guid), string> Sessions = []; public ProgramReport Report = new(ProgramStatus.Failed); public int Asked, GrokBuildAsked; public Task Gate = Task.CompletedTask; public bool Full;
+        public string? ReadGrokBuildToken(string database) { GrokBuildAsked++; return null; }
         public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) => Task.FromResult<IReadOnlyList<LocalEndpoint>>([]);
         public async Task<ProgramReport> ReadProgramAccountAsync(AppEntry account, CancellationToken cancellation) { Asked++; await Gate; return Report; }
         public string? ReadAccountSession(ProviderId source, Guid login) => Sessions.GetValueOrDefault((source, login));

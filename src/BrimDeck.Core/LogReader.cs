@@ -544,10 +544,10 @@ public static class QuotaParser
                 Add(name + " 每周", root.Get(key).Get("utilization").Number(), root.Get(key).Get("resets_at").Date(), 10080);
         return result;
     }
-    // A plan merged with Grok (unified) draws every model from one included allowance that resets weekly, so the Cursor
+    // A plan merged with Grok (unified) draws every model from one included allowance that resets weekly, so the Grok Build
     // and other-model shares no longer apply: totalPercentUsed is its one figure, and billingCycleStart/End is the week.
     // Older plans keep their billing-period quotas.
-    public static List<Quota> Cursor(JsonElement root, bool unified = false)
+    public static List<Quota> GrokBuild(JsonElement root, bool unified = false)
     {
         var plan = root.Get("planUsage");
         if (plan.ValueKind != JsonValueKind.Object) plan = root.Get("individualUsage").Get("plan");
@@ -566,9 +566,9 @@ public static class QuotaParser
         if (result.Count == 0 && plan.Get("totalPercentUsed").Number() is { } total) result.Add(new("账期额度", Math.Clamp(total, 0, 100), reset, Start: start));
         return result;
     }
-    // GetSandUsageStatus reports one weekly figure for the Grok Bot / Cursor account: how much of the included
-    // allowance is used (0-100) and when it resets. usagePercent shares the same scale as the Cursor quotas above.
-    // isUnified marks a plan merged with Grok, where this figure is the same allowance as the Cursor quota.
+    // GetSandUsageStatus reports one weekly figure for the Grok Bot / Grok Build account: how much of the included
+    // allowance is used (0-100) and when it resets. usagePercent shares the same scale as the Grok Build quotas above.
+    // isUnified marks a plan merged with Grok, where this figure is the same allowance as the Grok Build quota.
     public static Quota? SandUsage(JsonElement root)
     {
         if (root.Get("usagePercent").Number() is not { } percent) return null;

@@ -339,7 +339,7 @@ public partial class MainWindow
         }
         // When every cost comes from the API, only the prices recovered from those amounts are the ones actually charged;
         // catalog prices would describe a cost that was never calculated.
-        // A merged Cursor plan's included records share its weekly amount; their prices are the ones worked out from it.
+        // A merged Grok Build plan's included records share its weekly amount; their prices are the ones worked out from it.
         // Prices the application lists for the model itself (Command Code) are the ones its amounts were worked out from.
         var listed = source?.ListedPrices is { } prices && prices.TryGetValue(record.Entries[0].Model, out var own) ? own : null;
         bool shared = listed is null && source?.WeeklyShares == true && record.Entries.All(t => t.FittedCost || t.ReportedCostUsd is null);

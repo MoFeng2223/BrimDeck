@@ -7,7 +7,7 @@ namespace BrimDeck.Core;
 
 public static class ProviderCatalog
 {
-    public static readonly ProviderId[] BuiltIns = [ProviderId.Claude, ProviderId.Codex, ProviderId.Antigravity, ProviderId.Cursor];
+    public static readonly ProviderId[] BuiltIns = [ProviderId.Claude, ProviderId.Codex, ProviderId.Antigravity, ProviderId.GrokBuild];
     // Sources read automatically from local applications; only the first four are added to new settings by default.
     public static readonly ProviderId[] AutomaticSources = [.. BuiltIns, ProviderId.GrokBot, ProviderId.ZCode, ProviderId.Dsh, ProviderId.Copilot, ProviderId.Kimi, ProviderId.OpenCode, ProviderId.CodeAgent, ProviderId.CommandCode, ProviderId.WorkBuddy, ProviderId.WorkBuddyAi, ProviderId.CodeBuddy, ProviderId.CodeBuddyCn, ProviderId.MiMo, ProviderId.MiMoLinked, ProviderId.Qoder, ProviderId.QoderCn, ProviderId.QwenWorkCn, ProviderId.QwenWork, ProviderId.Trae, ProviderId.TraeCn, ProviderId.Qianwen, ProviderId.QwenCloud, ProviderId.Doubao, ProviderId.Dola, ProviderId.Muse];
     // Listed under what each asks of the user (Access).
@@ -43,7 +43,7 @@ public static class ProviderCatalog
         ProviderId.OpenCode => Loc.T("OpenCode CLI + 桌面版", "OpenCode CLI + desktop app"),
         ProviderId.CommandCode => Loc.T("Command Code CLI + 桌面版", "Command Code CLI + desktop app"),
         ProviderId.MiMo => Loc.T("MiMo Code CLI + Xiaomi MiMo 桌面版", "MiMo Code CLI + Xiaomi MiMo desktop app"),
-        ProviderId.Cursor => Loc.T("Grok Build 桌面版登录账户的用量，包含同一账户的 CLI 和其他设备", "Usage for the account signed in to Grok Build desktop, including the CLI and other devices on that account"),
+        ProviderId.GrokBuild => Loc.T("Grok Build 桌面版登录账户的用量，包含同一账户的 CLI 和其他设备", "Usage for the account signed in to Grok Build desktop, including the CLI and other devices on that account"),
         ProviderId.Qoder or ProviderId.QoderCn => Loc.T($"{Name(id)} IDE、CLI 与桌面版本机会话", $"Local {Name(id)} IDE, CLI and desktop app sessions"),
         ProviderId.QwenWorkCn or ProviderId.QwenWork => Loc.T(Loc.Joined($"{Name(id)} 桌面版本机会话"), $"Local {Name(id)} desktop app sessions"),
         ProviderId.Trae or ProviderId.TraeCn => Loc.T($"{Name(id)} 本机会话", $"Local {Name(id)} sessions"),
@@ -58,7 +58,7 @@ public static class ProviderCatalog
             "Read from the running Antigravity desktop app or IDE, showing the last reading after it closes; while neither runs, \"Read via CLI\" can be turned on in Settings"),
         ProviderId.Dsh => Loc.T("DeepSeek Harness 桌面版或本地 Web 版登录的 DeepSeek 账户余额；未登录账户时使用其中保存的 API 密钥",
             "The balance of the DeepSeek account that the DeepSeek Harness desktop app or local web app signed in with; without a signed-in account, the API key saved there is used"),
-        ProviderId.Cursor => Loc.T("读取 Grok Build 桌面版登录账户的额度，CLI 使用同一账户时共享额度",
+        ProviderId.GrokBuild => Loc.T("读取 Grok Build 桌面版登录账户的额度，CLI 使用同一账户时共享额度",
             "Reads the quota of the account signed in to Grok Build desktop. The CLI shares this quota when signed in to the same account."),
         ProviderId.GrokBot => Loc.T("只显示 Grok Bot 桌面版登录账户的每周额度",
             "Only the weekly allowance of the account signed in to the Grok Bot desktop app is shown"),
@@ -118,7 +118,7 @@ public static class ProviderCatalog
     public static SignInWay SignInWay(ProviderId id) => id switch
     {
         ProviderId.Claude or ProviderId.Codex or ProviderId.Antigravity => Core.SignInWay.Program,
-        ProviderId.Cursor or ProviderId.Qoder or ProviderId.QoderCn or ProviderId.QwenWork or ProviderId.QwenWorkCn => Core.SignInWay.Browser,
+        ProviderId.GrokBuild or ProviderId.Qoder or ProviderId.QoderCn or ProviderId.QwenWork or ProviderId.QwenWorkCn => Core.SignInWay.Browser,
         _ => Core.SignInWay.None
     };
     // The source that reads the same quota with an API key, for another account of an application whose own sign-in cannot be kept twice.
@@ -132,14 +132,14 @@ public static class ProviderCatalog
     public static bool TakesMore(ProviderId id) => Access(id) != QuotaAccess.Automatic || id == ProviderId.Copilot || SignInWay(id) != Core.SignInWay.None || ByKey(id) is not null;
     public static string Name(ProviderId id) => id switch
     {
-        ProviderId.Cursor => "Grok Build",
+        ProviderId.GrokBuild => "Grok Build",
         ProviderId.Copilot => "GitHub Copilot",
         ProviderId.GlmChina => Loc.T("智谱 GLM", "Zhipu GLM"), ProviderId.GlmGlobal => "Z.ai GLM", ProviderId.Dsh => "DeepSeek Harness", ProviderId.GrokBot => "Grok Bot", ProviderId.Kimi => "Kimi Code", ProviderId.KimiApi => "Kimi Code API", ProviderId.KimiPlatform => Loc.T("Kimi 开放平台", "Kimi Open Platform"),ProviderId.OpenCode => "OpenCode", ProviderId.OpenCodeGo => "OpenCode Go", ProviderId.CommandCode => "Command Code", ProviderId.CommandCodeApi => "Command Code API", ProviderId.WorkBuddy => "WorkBuddy", ProviderId.WorkBuddyAi => "WorkBuddy AI", ProviderId.CodeBuddy => "CodeBuddy", ProviderId.CodeBuddyCn => "CodeBuddy CN", ProviderId.MiMo => Loc.T("Xiaomi MiMo 桌面订阅", "Xiaomi MiMo Desktop subscription"), ProviderId.MiMoApi => "Xiaomi MiMo API", ProviderId.MiMoLinked => "Xiaomi MiMo", ProviderId.MiMoTokenPlan => "Xiaomi MiMo Token Plan", ProviderId.Qoder => "Qoder", ProviderId.QoderCn => "Qoder CN", ProviderId.Qianwen => Loc.T("千问", "Qianwen"), ProviderId.QwenWorkCn => Loc.T("千问办公", "QwenWork CN"), ProviderId.QwenWork => "QwenWork", ProviderId.QwenCloud => "QwenCloud", ProviderId.Trae => "TRAE", ProviderId.TraeCn => "TRAE CN", ProviderId.Doubao => Loc.T("豆包", "Doubao"), ProviderId.Dola => "Dola", ProviderId.VolcengineArk => Loc.T("火山方舟", "Volcengine Ark"), ProviderId.BytePlusArk => "BytePlus ModelArk", ProviderId.OpenRouter => "OpenRouter", ProviderId.DeepSeek => "DeepSeek", ProviderId.NewApi => "New API", ProviderId.Sub2Api => "Sub2API", ProviderId.Custom => Loc.T("自定义", "Custom"),
         _ => id.ToString()
     };
     public static string Key(ProviderId id) => id switch
     {
-        ProviderId.GlmChina => "glm-cn", ProviderId.GlmGlobal => "glm-global", ProviderId.NewApi => "newapi", ProviderId.Sub2Api => "sub2api", ProviderId.KimiApi => "kimi-api", ProviderId.KimiPlatform => "kimi-platform",ProviderId.OpenCodeGo => "opencode-go", ProviderId.CommandCodeApi => "commandcode-api", ProviderId.MiMoApi => "mimo-api", ProviderId.MiMoLinked => "mimo-linked", ProviderId.MiMoTokenPlan => "mimo-token-plan", ProviderId.QoderCn => "qoder-cn", ProviderId.QwenWorkCn => "qwenwork-cn", ProviderId.TraeCn => "trae-cn", ProviderId.VolcengineArk => "volcengine-ark", ProviderId.BytePlusArk => "byteplus-ark",
+        ProviderId.GrokBuild => "cursor", ProviderId.GlmChina => "glm-cn", ProviderId.GlmGlobal => "glm-global", ProviderId.NewApi => "newapi", ProviderId.Sub2Api => "sub2api", ProviderId.KimiApi => "kimi-api", ProviderId.KimiPlatform => "kimi-platform",ProviderId.OpenCodeGo => "opencode-go", ProviderId.CommandCodeApi => "commandcode-api", ProviderId.MiMoApi => "mimo-api", ProviderId.MiMoLinked => "mimo-linked", ProviderId.MiMoTokenPlan => "mimo-token-plan", ProviderId.QoderCn => "qoder-cn", ProviderId.QwenWorkCn => "qwenwork-cn", ProviderId.TraeCn => "trae-cn", ProviderId.VolcengineArk => "volcengine-ark", ProviderId.BytePlusArk => "byteplus-ark",
         _ => id.ToString().ToLowerInvariant()
     };
     // Claude and Grok Bot rows each choose between the account API and the record the desktop app keeps on this PC.

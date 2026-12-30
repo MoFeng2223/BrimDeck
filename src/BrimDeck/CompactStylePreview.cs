@@ -30,7 +30,7 @@ internal static class CompactStylePreview
         var island = Shape();
         PanelTheme.Dress(island, palette);
         var rings = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        foreach (var (app, percent) in new[] { (ProviderId.Claude, 47d), (ProviderId.Codex, 23), (ProviderId.Antigravity, 16), (ProviderId.Cursor, 37) })
+        foreach (var (app, percent) in new[] { (ProviderId.Claude, 47d), (ProviderId.Codex, 23), (ProviderId.Antigravity, 16), (ProviderId.GrokBuild, 37) })
         {
             var arc = UI.Ring(percent, palette.AppColor(app).ToString(), ring, 2, Hex("ringTrack"));
             if (rings.Children.Count > 0) arc.Margin = new Thickness(gap, 0, 0, 0);

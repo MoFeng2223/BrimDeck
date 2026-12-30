@@ -14,7 +14,7 @@ internal sealed class SourceSearch(IEnumerable<ProviderId> sources, Func<Provide
         ProviderId.Antigravity => ["Gemini", "Google", "谷歌"],
         ProviderId.Claude => ["Claude Code", "Anthropic"],
         ProviderId.Copilot => ["Copilot CLI"],
-        ProviderId.Cursor => ["Cursor"],
+        ProviderId.GrokBuild => ["Cursor"],
         ProviderId.GlmChina => ["智谱", "Zhipu"],
         ProviderId.ZCode => ["智谱", "Zhipu", "Z.ai", "GLM"],
         ProviderId.Kimi or ProviderId.KimiApi or ProviderId.KimiPlatform => ["Moonshot", "月之暗面"],

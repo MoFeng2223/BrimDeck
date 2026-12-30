@@ -253,7 +253,7 @@ internal static class TraeUsageTests
     private sealed class Desktop : IDesktopSources
     {
         public IReadOnlyList<string?[]>? Rows { get; init; } = [];
-        public string? ReadCursorToken(string database) => throw new InvalidOperationException("Unexpected credential read");
+        public string? ReadGrokBuildToken(string database) => throw new InvalidOperationException("Unexpected credential read");
         public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) => throw new InvalidOperationException("Unexpected service discovery");
         public string? Active, LastDatabase;
         public string? UserDataDirectory(string app) => app == "Trae CN" ? Active : null;

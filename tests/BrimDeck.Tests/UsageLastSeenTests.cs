@@ -71,6 +71,16 @@ static class UsageLastSeenTests
                 && legacyRestored.Start is null && legacyRestored.ResetAt == periodReset);
         }
 
+        // Grok Build was Cursor: its readings are kept under the earlier name, which other versions sharing the file read too.
+        {
+            var path = File("renamed.json"); var grokBuild = Enabled(ProviderId.GrokBuild);
+            new UsageLastSeen(path, () => now).Save([Read(ProviderId.GrokBuild, now)], grokBuild);
+            var text = System.IO.File.ReadAllText(path);
+            check("UsageLastSeen keeps Grok Build's readings under the name earlier versions wrote",
+                text.Contains("\"Id\":\"Cursor\"") && !text.Contains("GrokBuild")
+                && new UsageLastSeen(path, () => now).Load(grokBuild).Single() is { Id: ProviderId.GrokBuild, Plan: "Max 5x" });
+        }
+
         // Filtering: custom, disabled, restored, and unwanted usage.
         {
             var path = File("filter.json");
@@ -178,7 +188,7 @@ static class UsageLastSeenTests
                 && merged.Metrics[0].Percent == 41 && merged.QuotaTime == now.AddMinutes(13) && merged.Entries.Any(e => e.Model == "newer-model")
                 && firstRestartWrites && clockBackWrites && nanFiltered && !System.IO.File.Exists(path));
 
-            ProviderId[] many = [ProviderId.Claude, ProviderId.Codex, ProviderId.Cursor, ProviderId.Antigravity, ProviderId.Kimi, ProviderId.OpenCode, ProviderId.ZCode, ProviderId.Dsh, ProviderId.CodeAgent, ProviderId.WorkBuddy, ProviderId.MiMo];
+            ProviderId[] many = [ProviderId.Claude, ProviderId.Codex, ProviderId.GrokBuild, ProviderId.Antigravity, ProviderId.Kimi, ProviderId.OpenCode, ProviderId.ZCode, ProviderId.Dsh, ProviderId.CodeAgent, ProviderId.WorkBuddy, ProviderId.MiMo];
             var all = Enabled(many); var sizePath = File("size.json");
             var round = many.Select(id => { var s = Read(id, now); s.Entries = [.. Enumerable.Range(0, 2000).Select(i => new TokenEntry("k", now.AddDays(-(i % 30)), "model-with-a-long-name-" + new string('x', 60) + id + "-" + i, 1000 + i, 1, 1, 0, 1))]; return s; }).ToList();
             bool written = new UsageLastSeen(sizePath, () => now).Save(round, all);

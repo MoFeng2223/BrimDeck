@@ -124,7 +124,7 @@ internal static class DoubaoQuotaUsageTests
     {
         public Dictionary<Guid, string> Rows { get; } = [];
         public Dictionary<ProviderId, string> Sessions { get; } = [];
-        public string? ReadCursorToken(string database) => null;
+        public string? ReadGrokBuildToken(string database) => null;
         public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) => Task.FromResult<IReadOnlyList<LocalEndpoint>>([]);
         public string? ReadDoubaoQuotaSession(ProviderId id, Guid login) => login == Guid.Empty ? Sessions.GetValueOrDefault(id) : Rows.GetValueOrDefault(login);
     }

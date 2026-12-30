@@ -14,7 +14,7 @@ namespace BrimDeck;
 //
 // Where the built-in icons come from. All are the makers' own, at most 128 pixels a side and never larger than the original; one
 // file serves every source with the same picture.
-// 2026-11-28: Claude, Antigravity and Cursor, their installed applications (Cursor's resources\app\resources\win32\code.ico, the
+// 2026-11-28: Claude, Antigravity and Grok Build, their installed applications (Grok Build's resources\app\resources\win32\code.ico, the
 //   rounded dark square its program shows; the dark icon of its site draws the cube smaller). Codex, the icon of openai.com (the
 //   mark on its white plate: the Codex app's own is a white mark alone, which a light theme's plate would hide, so Codex shows the
 //   built-in icon even with its app installed). OpenCode and Command Code, the icons of their official sites. Kimi Code, the logo in
@@ -111,7 +111,7 @@ internal static class AgentIcons
     // no brand and has a glyph in the theme's color.
     public static string For(ProviderId source) => source switch
     {
-        ProviderId.Claude => Tool("claude"), ProviderId.Codex => Tool("codex"), ProviderId.Antigravity => Tool("antigravity"), ProviderId.Cursor => Tool("cursor"), ProviderId.GrokBot => Tool("grokbot"),
+        ProviderId.Claude => Tool("claude"), ProviderId.Codex => Tool("codex"), ProviderId.Antigravity => Tool("antigravity"), ProviderId.GrokBuild => Tool("cursor"), ProviderId.GrokBot => Tool("grokbot"),
         ProviderId.ZCode => Tool("zcode"), ProviderId.Dsh => Tool("dsh"), ProviderId.Copilot => Tool("copilot"), ProviderId.Kimi or ProviderId.KimiApi or ProviderId.KimiPlatform => Tool("kimi"),
         ProviderId.OpenCode or ProviderId.OpenCodeGo => Tool("opencode"), ProviderId.CodeAgent => Tool("codeagent"), ProviderId.CommandCode or ProviderId.CommandCodeApi => Tool("commandcode"),
         ProviderId.WorkBuddy => Tool("workbuddy"), ProviderId.WorkBuddyAi => Tool("workbuddy-ai"), ProviderId.CodeBuddy or ProviderId.CodeBuddyCn => Tool("codebuddy"),

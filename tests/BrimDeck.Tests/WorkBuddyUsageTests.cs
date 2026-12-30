@@ -350,7 +350,7 @@ static class WorkBuddyUsageTests
     }
     private sealed class Desktop : IDesktopSources
     {
-        public string? ReadCursorToken(string database) => throw new InvalidOperationException("Unexpected credential read");
+        public string? ReadGrokBuildToken(string database) => throw new InvalidOperationException("Unexpected credential read");
         public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) => throw new InvalidOperationException("Unexpected service discovery");
     }
 }

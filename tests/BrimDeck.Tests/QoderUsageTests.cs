@@ -252,7 +252,7 @@ static class QoderUsageTests
     private sealed class Desktop : IDesktopSources
     {
         public string? SignIn;
-        public string? ReadCursorToken(string database) => throw new InvalidOperationException("Unexpected credential read");
+        public string? ReadGrokBuildToken(string database) => throw new InvalidOperationException("Unexpected credential read");
         public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) => throw new InvalidOperationException("Unexpected service discovery");
         public string? ReadQoderDesktopSignIn(string folder) => folder.EndsWith("com.qoder.app.stable", StringComparison.Ordinal) ? SignIn : null;
         public string?[][]? Rows = []; public string? Models;

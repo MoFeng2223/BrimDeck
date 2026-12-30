@@ -227,15 +227,15 @@ internal static class AgentSystemV2CoreTests
             && wsSessions.Find("claude", "w1")?.HostApp == "vscode"
             && wsSessions.Find("claude", "w2")?.HostApp is null);
 
-        // #3: Failed turn events across Claude, Cursor, Kimi, and Antigravity emit AgentSessionStates.Failed
+        // #3: Failed turn events across Claude, Grok Build, Kimi, and Antigravity emit AgentSessionStates.Failed
         static JsonElement Json(string raw) { using var doc = JsonDocument.Parse(raw); return doc.RootElement.Clone(); }
         var claudeFail = AgentHook.Plan(AgentHookFormats.Claude, "claude", "Claude Code", Json("""{"hook_event_name":"StopFailure","session_id":"s1","error":"rate_limit"}"""), false);
-        var cursorFail = AgentHook.Plan(AgentHookFormats.Cursor, "cursor", "Cursor", Json("""{"hook_event_name":"stop","conversation_id":"c1","status":"error"}"""), false);
+        var grokBuildFail = AgentHook.Plan(AgentHookFormats.GrokBuild, "cursor", "Grok Build", Json("""{"hook_event_name":"stop","conversation_id":"c1","status":"error"}"""), false);
         var kimiFail = AgentHook.Plan(AgentHookFormats.Kimi, "kimi", "Kimi Code", Json("""{"hook_event_name":"StopFailure","session_id":"k1","error_message":"timeout"}"""), false);
         var agyFail = AgentHook.Plan(AgentHookFormats.Antigravity, "antigravity", "Antigravity", Json("""{"hookEventName":"Stop","conversationId":"a1","terminationReason":"error","error":"quota"}"""), false);
-        check("AgentV2 Review #3: Claude/Cursor/Kimi/Antigravity error terminations emit Failed state",
+        check("AgentV2 Review #3: Claude/Grok Build/Kimi/Antigravity error terminations emit Failed state",
             claudeFail.Report?.State == AgentSessionStates.Failed
-            && cursorFail.Report?.State == AgentSessionStates.Failed
+            && grokBuildFail.Report?.State == AgentSessionStates.Failed
             && kimiFail.Report?.State == AgentSessionStates.Failed
             && agyFail.Report?.State == AgentSessionStates.Failed);
 

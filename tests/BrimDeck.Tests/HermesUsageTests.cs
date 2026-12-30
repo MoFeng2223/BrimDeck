@@ -88,7 +88,7 @@ static class HermesUsageTests
         public Dictionary<string, IReadOnlyList<string?[]>?> Rows { get; } = [];
         public int QueryCount;
         public IReadOnlyList<string?[]>? QueryDatabase(string database, string sql) { Interlocked.Increment(ref QueryCount); return Rows.GetValueOrDefault(database); }
-        public string? ReadCursorToken(string database) => null;
+        public string? ReadGrokBuildToken(string database) => null;
         public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) => Task.FromResult<IReadOnlyList<LocalEndpoint>>([]);
     }
     private sealed class NoNetwork : HttpMessageHandler

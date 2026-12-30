@@ -162,7 +162,7 @@ static class CopilotUsageTests
     {
         public IReadOnlyList<string?[]>? QueryDatabase(string db, string sql) =>
             sql.Contains("chat.setupContext") ? [["""{"copilotTrackingId":"track"}"""]] : null;
-        public string? ReadCursorToken(string database) => null;
+        public string? ReadGrokBuildToken(string database) => null;
         public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) => throw new NotSupportedException();
     }
 }

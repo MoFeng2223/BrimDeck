@@ -316,7 +316,7 @@ internal sealed partial class Renderer
     private void SettingsRichData(string home)
     {
         var s = _settings;
-        s.Apps = [.. new[] { ProviderId.Claude, ProviderId.Codex, ProviderId.Cursor, ProviderId.Antigravity, ProviderId.GlmChina, ProviderId.DeepSeek, ProviderId.Kimi, ProviderId.OpenRouter, ProviderId.Copilot, ProviderId.Qoder, ProviderId.Trae, ProviderId.Doubao }
+        s.Apps = [.. new[] { ProviderId.Claude, ProviderId.Codex, ProviderId.GrokBuild, ProviderId.Antigravity, ProviderId.GlmChina, ProviderId.DeepSeek, ProviderId.Kimi, ProviderId.OpenRouter, ProviderId.Copilot, ProviderId.Qoder, ProviderId.Trae, ProviderId.Doubao }
             .Select(id => new AppEntry { QuotaSource = id, UsageSource = ProviderCatalog.IsUsageSource(id) ? id : ProviderId.Claude })];
         s.UsagePage = s.MusicPage = s.MonitorPage = s.ClipboardPage = s.DevicesPage = s.NoticesPage = s.AgendaPage = true;
         s.WeatherCities = [new("浦东新区 · 上海市 · 中国", 31.22, 121.54), new("海淀区 · 北京市 · 中国", 39.96, 116.30), new("南山区 · 深圳市 · 广东省 · 中国", 22.53, 113.93),

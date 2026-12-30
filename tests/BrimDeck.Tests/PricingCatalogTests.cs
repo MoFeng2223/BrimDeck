@@ -133,14 +133,14 @@ internal static class PricingCatalogTests
             check("Failed atomic manual write does not mutate active catalog",
                 !blocked.TrySetManual("local/new", ownPrice, false, out _) && blocked.Find("local/new") is null);
 
-        // Cursor event/billing item parsing and FromReported price recovery.
-        var eventItem = UsageService.ParseCursorEvent(Json("""{"timestamp":"1789000000000","model":"composer-2.5","tokenUsage":{"inputTokens":100,"cacheReadTokens":900,"cacheWriteTokens":20,"outputTokens":30,"totalCents":3.45131}}"""));
-        var billingItem = UsageService.ParseCursorBillingItem(Json("""{"billingItemId":"b-1","eventTime":"2026-11-02T03:20:43.357Z","product":"grok-bot","chargeCategory":"usage","usageType":"included","usage":{"cache-write-text-tokens":"17128","cached-prompt-text-tokens":"22031","completion-text-tokens":"664","prompt-text-tokens":"4","web-search-calls":"2"},"pricing":{"currency":"USD","contracted":"0.0000000000"},"totalTokens":"39827"}"""));
-        check("Cursor events and merged billing items parse disjoint tokens, reported costs, and skip credit grants",
+        // Grok Build event/billing item parsing and FromReported price recovery.
+        var eventItem = UsageService.ParseGrokBuildEvent(Json("""{"timestamp":"1789000000000","model":"composer-2.5","tokenUsage":{"inputTokens":100,"cacheReadTokens":900,"cacheWriteTokens":20,"outputTokens":30,"totalCents":3.45131}}"""));
+        var billingItem = UsageService.ParseGrokBuildBillingItem(Json("""{"billingItemId":"b-1","eventTime":"2026-11-02T03:20:43.357Z","product":"grok-bot","chargeCategory":"usage","usageType":"included","usage":{"cache-write-text-tokens":"17128","cached-prompt-text-tokens":"22031","completion-text-tokens":"664","prompt-text-tokens":"4","web-search-calls":"2"},"pricing":{"currency":"USD","contracted":"0.0000000000"},"totalTokens":"39827"}"""));
+        check("Grok Build events and merged billing items parse disjoint tokens, reported costs, and skip credit grants",
             eventItem is { Total: 1050 } && pricing.Estimate(eventItem) == .0345131m && pricing.Summarize([eventItem]) is { Reported: 1, Estimated: 0, IsEstimate: false }
             && billingItem is { Key: "cursor:b-1", Model: "Grok Bot", Input: 4, CacheRead: 22031, CacheWrite: 17128, Output: 664, Total: 39827, ReportedCostUsd: null }
-            && UsageService.ParseCursorBillingItem(Json("""{"billingItemId":"b-2","eventTime":"2026-11-02T03:20:43Z","product":"agent","chargeCategory":"usage","usageType":"on_demand","usage":{"prompt-text-tokens":"10"},"pricing":{"contracted":"0.0123000000"},"displayExtras":{"model":"composer-2.5"}}""")) is { Model: "composer-2.5", ReportedCostUsd: 0.0123m }
-            && UsageService.ParseCursorBillingItem(Json("""{"billingItemId":"b-3","eventTime":"2026-11-02T03:20:43Z","chargeCategory":"credit","usageType":"credits","usage":{},"pricing":{"contracted":"-5.0000000000"}}""")) is null);
+            && UsageService.ParseGrokBuildBillingItem(Json("""{"billingItemId":"b-2","eventTime":"2026-11-02T03:20:43Z","product":"agent","chargeCategory":"usage","usageType":"on_demand","usage":{"prompt-text-tokens":"10"},"pricing":{"contracted":"0.0123000000"},"displayExtras":{"model":"composer-2.5"}}""")) is { Model: "composer-2.5", ReportedCostUsd: 0.0123m }
+            && UsageService.ParseGrokBuildBillingItem(Json("""{"billingItemId":"b-3","eventTime":"2026-11-02T03:20:43Z","chargeCategory":"credit","usageType":"credits","usage":{},"pricing":{"contracted":"-5.0000000000"}}""")) is null);
         TokenEntry Charged(int i, long input, long output, long write, long read, decimal perInput = 2, decimal perOutput = 6) =>
             new($"cursor:{i}", now, "grok-bot-default", input, read, write, 0, output, Math.Round((input * perInput + output * perOutput + write * 2 + read * .5m) / 1_000_000m, 7));
         var charged = new[] { Charged(1, 4, 215, 5954, 0), Charged(2, 120, 3000, 800, 90_000), Charged(3, 7, 40, 0, 12_000), Charged(4, 2000, 900, 15_000, 400_000), Charged(5, 1, 1, 1, 1), Charged(6, 50, 7000, 300, 1_000_000), Charged(7, 900, 20, 10, 5) };

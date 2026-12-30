@@ -78,16 +78,16 @@ internal static class ProfileDirectoryTests
 
         var desktop = new Desktop();
         using var service = new UsageService(desktop, locations);
-        var settings = new DeckSettings { Apps = [new AppEntry { QuotaSource = ProviderId.Cursor }, new AppEntry { QuotaSource = ProviderId.QwenWorkCn }] };
+        var settings = new DeckSettings { Apps = [new AppEntry { QuotaSource = ProviderId.GrokBuild }, new AppEntry { QuotaSource = ProviderId.QwenWorkCn }] };
         settings.Normalize();
         await service.RefreshAsync(settings);
-        check("Cursor and TRAE resolve VSCODE_APPDATA when closed; Grok Bot has an independent data directory",
+        check("Grok Build and TRAE resolve VSCODE_APPDATA when closed; Grok Bot has an independent data directory",
             desktop.Cursor == At("editors", "Cursor", "User", "globalStorage", "state.vscdb")
             && TraeUsage.DataFolders(locations, desktop, TraeUsage.China).SequenceEqual([At("editors", "Trae CN"), At("editors", "TRAE SOLO CN")])
             && locations.GrokBotDirectory == At("sand"));
         desktop.Running = At("running");
         await service.RefreshAsync(settings);
-        check("Cursor and QwenWork CN pick up the running profile on the next refresh",
+        check("Grok Build and QwenWork CN pick up the running profile on the next refresh",
             desktop.Cursor == At("running", "Cursor", "User", "globalStorage", "state.vscdb") && desktop.Qwen == At("running", "QwenWorkCN"));
     }
 
@@ -95,7 +95,7 @@ internal static class ProfileDirectoryTests
     {
         public string? Running, Cursor, Qwen;
         public string? UserDataDirectory(string app) => Running is null ? null : Path.Combine(Running, app);
-        public string? ReadCursorToken(string database) { Cursor = database; return null; }
+        public string? ReadGrokBuildToken(string database) { Cursor = database; return null; }
         public string? ReadQwenWorkSignIn(string folder) { Qwen = folder; return null; }
         public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) => throw new NotSupportedException();
     }

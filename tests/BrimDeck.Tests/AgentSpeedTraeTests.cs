@@ -205,7 +205,7 @@ internal static class AgentSpeedTraeTests
         public string? LastSql;
 
         public string? UserDataDirectory(string application) => Redirects.GetValueOrDefault(application);
-        public string? ReadCursorToken(string database) => null;
+        public string? ReadGrokBuildToken(string database) => null;
         public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) => Task.FromResult<IReadOnlyList<LocalEndpoint>>([]);
 
         public IReadOnlyList<string?[]>? QueryTraeDatabase(string database, string sql)

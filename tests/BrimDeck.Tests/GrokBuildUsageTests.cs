@@ -3,8 +3,8 @@ using System.Text;
 using System.Text.Json;
 using BrimDeck.Core;
 
-// Cursor legacy & merged-plan usage pagination, account switching, and weekly spend-fitted pricing (absorbs CursorPricesTests).
-static class CursorUsageTests
+// Grok Build legacy & merged-plan usage pagination, account switching, and weekly spend-fitted pricing (absorbs GrokBuildPricesTests).
+static class GrokBuildUsageTests
 {
     private static readonly decimal[] Truth = [0.000003m, 0.000015m, 0.0000003m, 0.00000375m];
 
@@ -24,9 +24,9 @@ static class CursorUsageTests
         using var http = new HttpClient(handler);
         var locations = DataLocations.Resolve(Path.Combine(root, "cursor-home"), Path.Combine(root, "cursor-roaming"), root, null, null);
         using var service = new UsageService(desktop, locations, http, () => clock);
-        var settings = new DeckSettings { Apps = [new AppEntry { QuotaSource = ProviderId.Cursor }] };
+        var settings = new DeckSettings { Apps = [new AppEntry { QuotaSource = ProviderId.GrokBuild }] };
         settings.Normalize();
-        async Task<ProviderSnapshot> Refresh() => (await service.RefreshAsync(settings)).Single(s => s.Id == ProviderId.Cursor);
+        async Task<ProviderSnapshot> Refresh() => (await service.RefreshAsync(settings)).Single(s => s.Id == ProviderId.GrokBuild);
 
         handler.FailAfter = 5;
         var first = await Refresh();
@@ -40,7 +40,7 @@ static class CursorUsageTests
         bool steadyTodayOnly = third.UsageComplete && third.Entries.Count == 1006 && handler.Calls.SequenceEqual([(today, 1)]);
         handler.Calls.Clear(); desktop.Token = Token("auth0|B");
         var switched = await Refresh();
-        check("Legacy Cursor caches complete days across failures, deduplicates by event id, refreshes only today, and resets on account switch",
+        check("Legacy Grok Build caches complete days across failures, deduplicates by event id, refreshes only today, and resets on account switch",
             first.Quotas.Count > 0 && first.UsageAvailable && !first.UsageComplete && first.Entries.Count == 1003
             && resumedMissing && steadyTodayOnly
             && switched.UsageComplete && switched.Entries.Single().Key == "cursor:b-1025-0"
@@ -61,7 +61,7 @@ static class CursorUsageTests
             && handler.BillingCalls.SequenceEqual([(today, ""), (today, "2"), (today.AddDays(-29), "")]);
         handler.BillingCalls.Clear(); handler.BillingUnordered = true; desktop.Token = Token("auth0|D");
         var unordered = await Refresh();
-        check("Merged Cursor plan reads one weekly quota and range-paged billing items, resumes partial pages, and falls back per-day when unordered",
+        check("Merged Grok Build plan reads one weekly quota and range-paged billing items, resumes partial pages, and falls back per-day when unordered",
             merged.Quotas.Count == 1 && merged.Quotas[0] is { UsedPercent: 12.5, Minutes: 10080 } && merged.Plan == "Premium"
             && merged.UsageComplete && handler.Calls.Count == 0 && merged.Entries.Select(e => e.Key).SequenceEqual(["cursor:g-old", "cursor:g-1", "cursor:g-2", "cursor:g-3"])
             && partial.UsageAvailable && !partial.UsageComplete && partial.Entries.Select(e => e.Key).SequenceEqual(["cursor:g-1", "cursor:g-2", "cursor:g-3"])
@@ -75,7 +75,7 @@ static class CursorUsageTests
         handler.Billing.AddRange([BillingItem("new", today.AddHours(8)), BillingItem("edge", today.AddDays(-30)),
             BillingItem("older", today.AddDays(-31).AddHours(23)), BillingItem("first", today.AddDays(-34))]);
         desktop.Token = Token("auth0|E");
-        var extended = (await service.RefreshAsync(settings, usageStart: today.AddDays(-34))).Single(s => s.Id == ProviderId.Cursor);
+        var extended = (await service.RefreshAsync(settings, usageStart: today.AddDays(-34))).Single(s => s.Id == ProviderId.GrokBuild);
         check("Grok Build splits long billing ranges at local midnight without missing or counting boundary records twice",
             extended.UsageComplete && extended.UsageAvailable && handler.BillingCalls.Count(c => c.Cursor == "") == 2
             && extended.Entries.Select(e => e.Key).SequenceEqual(["cursor:first", "cursor:older", "cursor:edge", "cursor:new"]));
@@ -83,38 +83,38 @@ static class CursorUsageTests
         await FittedPrices(root, check);
     }
 
-    // Merged from CursorPricesTests: fitting per-token prices from weekly cents, cutoff selection, persistence, and post-reset pricing.
+    // Merged from GrokBuildPricesTests: fitting per-token prices from weekly cents, cutoff selection, persistence, and post-reset pricing.
     private static async Task FittedPrices(string root, Action<string, bool> check)
     {
         var start = new DateTimeOffset(2026, 11, 2, 3, 0, 0, TimeSpan.Zero);
         var records = Enumerable.Range(0, 40).Select(i => FitRecord(i, start.AddMinutes(7 * i + 1))).ToList();
         var rows = records.Select((_, i) => (Sum(records.Take(i + 1)), Math.Floor((double)records.Take(i + 1).Sum(Cost) * 100))).ToList();
-        var fitted = CursorPrices.Fit(rows);
+        var fitted = GrokBuildPrices.Fit(rows);
         decimal truth = records.Sum(Cost), worked = fitted is null ? 0 : records.Sum(r => Price(r, fitted));
-        check("CursorPrices.Fit recovers prices within 2% and rejects <20 cents or inconsistent readings",
+        check("GrokBuildPrices.Fit recovers prices within 2% and rejects <20 cents or inconsistent readings",
             fitted is not null && Math.Abs(worked - truth) <= truth * 0.02m
-            && CursorPrices.Fit(rows.Where(r => r.Item2 < 20).ToList()) is null
-            && CursorPrices.Fit(rows.Select((r, i) => (r.Item1, i % 2 == 0 ? r.Item2 : r.Item2 * 1.5)).ToList()) is null);
+            && GrokBuildPrices.Fit(rows.Where(r => r.Item2 < 20).ToList()) is null
+            && GrokBuildPrices.Fit(rows.Select((r, i) => (r.Item1, i % 2 == 0 ? r.Item2 : r.Item2 * 1.5)).ToList()) is null);
 
-        var path = Path.Combine(root, "cursor-prices", CursorPrices.FileName);
-        var kept = new CursorPrices(path); kept.Use("auth0|A");
+        var path = Path.Combine(root, "cursor-prices", GrokBuildPrices.FileName);
+        var kept = new GrokBuildPrices(path); kept.Use("auth0|A");
         kept.Add(start, 10, start.AddHours(1)); kept.Add(start, 10, start.AddHours(2));
         var near = new TokenEntry("near", start.AddHours(2).AddMinutes(-1), "Grok Bot", 1, 0, 0, 0, 1);
         kept.Add(start, 12, start.AddHours(3));
         kept.Update([near], (_, _) => true, start.AddHours(4));
-        var busy = new CursorSpendSample(start, 30, start.AddHours(5), start.AddHours(5).AddMinutes(2));
+        var busy = new GrokBuildSpendSample(start, 30, start.AddHours(5), start.AddHours(5).AddMinutes(2));
         kept.Save();
-        var again = new CursorPrices(path); again.Use("auth0|A");
+        var again = new GrokBuildPrices(path); again.Use("auth0|A");
         bool persistedForA = again.Samples.Count == 2 && again.Samples[0].Checked && again.Samples[0].Cutoff is not null && again.Samples[1].Tokens is not null;
         again.Use("auth0|B");
-        var shares = new CursorPrices(null);
+        var shares = new GrokBuildPrices(null);
         DateTimeOffset t1 = start.AddHours(2), t2 = start.AddHours(5);
         shares.Samples.AddRange([new(start, 30, t1, t1) { Tokens = [1, 1, 1, 1], Cutoff = t1 }, new(start, 50, t2, t2) { Tokens = [2, 2, 2, 2], Cutoff = t2 }]);
         var costs = shares.Costs([new("a", start.AddHours(1), "Grok Bot", 0, 100, 0, 0, 0), new("b", t1, "Grok Bot", 0, 300, 0, 0, 0), new("c", start.AddHours(3), "Grok Bot", 0, 1000, 0, 0, 0), new("d", t2.AddMinutes(1), "Grok Bot", 0, 50, 0, 0, 0)]);
-        check("CursorPrices cutoff selection, account-isolated disk cache, and proportional provisional cost sharing work",
+        check("GrokBuildPrices cutoff selection, account-isolated disk cache, and proportional provisional cost sharing work",
             kept.Samples[0] is { Checked: true, Tokens: [0, 0, 0, 0] } && kept.Samples[1] is { Checked: false, Tokens: [1, 1, 0, 0] }
-            && CursorPrices.Cutoff(busy, [start.AddHours(5).AddMinutes(-2), start.AddHours(5).AddMinutes(-1), start.AddHours(5).AddMinutes(1), start.AddHours(5).AddMinutes(2)], start.AddDays(1)) is null
-            && CursorPrices.Cutoff(busy with { First = start.AddHours(4) }, [], start.AddHours(5)) == start.AddHours(5)
+            && GrokBuildPrices.Cutoff(busy, [start.AddHours(5).AddMinutes(-2), start.AddHours(5).AddMinutes(-1), start.AddHours(5).AddMinutes(1), start.AddHours(5).AddMinutes(2)], start.AddDays(1)) is null
+            && GrokBuildPrices.Cutoff(busy with { First = start.AddHours(4) }, [], start.AddHours(5)) == start.AddHours(5)
             && persistedForA && again.Samples.Count == 0 && !File.ReadAllText(path).Contains("auth0|A", StringComparison.Ordinal)
             && costs.Count == 3 && costs["a"] == 0.075m && costs["b"] == 0.225m && costs["c"] == 0.2m);
 
@@ -122,14 +122,14 @@ static class CursorUsageTests
         var today = new DateTime(2026, 11, 2);
         var week = new DateTimeOffset(today.AddHours(3));
         var clock = new DateTimeOffset(today.AddHours(8));
-        var cache = Path.Combine(root, "cursor-refresh", CursorPrices.FileName);
+        var cache = Path.Combine(root, "cursor-refresh", GrokBuildPrices.FileName);
         using var handler = new PriceHandler { Week = week, Now = clock };
         using var http = new HttpClient(handler);
         var locations = DataLocations.Resolve(Path.Combine(root, "cursor-prices-home"), Path.Combine(root, "cursor-prices-roaming"), root, null, null);
-        var settings = new DeckSettings { Apps = [new AppEntry { QuotaSource = ProviderId.Cursor }] }; settings.Normalize();
-        async Task<ProviderSnapshot> Refresh(UsageService svc) => (await svc.RefreshAsync(settings)).Single(s => s.Id == ProviderId.Cursor);
+        var settings = new DeckSettings { Apps = [new AppEntry { QuotaSource = ProviderId.GrokBuild }] }; settings.Normalize();
+        async Task<ProviderSnapshot> Refresh(UsageService svc) => (await svc.RefreshAsync(settings)).Single(s => s.Id == ProviderId.GrokBuild);
         bool provisionalOk = false, fittedOk = false, nextDayOk = false;
-        using (var service = new UsageService(new Desktop { Token = Token("auth0|A") }, locations, http, () => clock, cursorPriceCache: cache))
+        using (var service = new UsageService(new Desktop { Token = Token("auth0|A") }, locations, http, () => clock, grokBuildPriceCache: cache))
         {
             await Refresh(service);
             ProviderSnapshot last = default!;
@@ -147,15 +147,15 @@ static class CursorUsageTests
             handler.Records.Add(FitRecord(20, nextDay.AddHours(9)));
             clock = nextDay.AddHours(10); handler.Now = clock; await Refresh(service);
             clock = clock.AddMinutes(15); handler.Now = clock; await Refresh(service);
-            var saved = new CursorPrices(cache); saved.Use("auth0|A");
+            var saved = new GrokBuildPrices(cache); saved.Use("auth0|A");
             nextDayOk = saved.Samples[^1] is { First: var f, Tokens: not null, Cutoff: { } c } && f == nextDay.AddHours(10) && c == nextDay.AddHours(10).AddMinutes(5);
         }
         decimal all = handler.Records.Sum(Cost);
         clock = clock.AddDays(7); handler.Week = week.AddDays(7); handler.Now = clock;
         ProviderSnapshot afterReset;
-        using (var restarted = new UsageService(new Desktop { Token = Token("auth0|A") }, locations, http, () => clock, cursorPriceCache: cache))
+        using (var restarted = new UsageService(new Desktop { Token = Token("auth0|A") }, locations, http, () => clock, grokBuildPriceCache: cache))
             afterReset = await Refresh(restarted);
-        check("Cursor merged-plan pricing shares provisionally, fits prices, accepts cross-day readings, and survives restart + weekly reset",
+        check("Grok Build merged-plan pricing shares provisionally, fits prices, accepts cross-day readings, and survives restart + weekly reset",
             provisionalOk && fittedOk && nextDayOk
             && afterReset.Entries.Count == 15 && afterReset.Entries.All(e => e.FittedCost)
             && Math.Abs(afterReset.Entries.Sum(e => e.ReportedCostUsd ?? 0) - all) <= all * 0.03m);
@@ -178,7 +178,7 @@ static class CursorUsageTests
     private sealed class Desktop : IDesktopSources
     {
         public string Token { get; set; } = "";
-        public string? ReadCursorToken(string database) => Token;
+        public string? ReadGrokBuildToken(string database) => Token;
         public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) => Task.FromResult<IReadOnlyList<LocalEndpoint>>([]);
     }
 
@@ -218,7 +218,7 @@ static class CursorUsageTests
                 bool more = items.Count > 2;
                 return Reply("{\"data\":[" + string.Join(",", items.Take(2).Select(item => item.Json)) + "],\"pagination\":" + (more ? $"{{\"hasMore\":true,\"nextCursor\":\"{skip + 2}\"}}" : "{\"hasMore\":false}") + "}");
             }
-            if (!path.EndsWith("/GetFilteredUsageEvents", StringComparison.Ordinal)) throw new InvalidOperationException("Unexpected Cursor destination " + path);
+            if (!path.EndsWith("/GetFilteredUsageEvents", StringComparison.Ordinal)) throw new InvalidOperationException("Unexpected Grok Build destination " + path);
             using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
             long start = long.Parse(body.RootElement.GetProperty("startDate").GetString()!), end = long.Parse(body.RootElement.GetProperty("endDate").GetString()!);
             int page = body.RootElement.GetProperty("page").GetInt32(), size = body.RootElement.GetProperty("pageSize").GetInt32();
@@ -263,7 +263,7 @@ static class CursorUsageTests
                     $$$"""{"billingItemId":"{{{r.Key[7..]}}}","eventTime":"{{{r.Time.UtcDateTime:yyyy-MM-ddTHH:mm:ss.fffZ}}}","product":"grok-bot","chargeCategory":"usage","usageType":"included","usage":{"prompt-text-tokens":"{{{r.Input}}}","cached-prompt-text-tokens":"{{{r.CacheRead}}}","cache-write-text-tokens":"{{{r.CacheWrite}}}","completion-text-tokens":"{{{r.Output}}}"},"pricing":{"currency":"USD","contracted":"0.0000000000"}}""");
                 return Reply("{\"data\":[" + string.Join(",", items) + "],\"pagination\":{\"hasMore\":false}}");
             }
-            throw new InvalidOperationException("Unexpected Cursor destination " + path);
+            throw new InvalidOperationException("Unexpected Grok Build destination " + path);
         }
         private static Task<HttpResponseMessage> Reply(string json) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
     }

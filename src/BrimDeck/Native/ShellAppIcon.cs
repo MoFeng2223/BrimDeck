@@ -88,7 +88,7 @@ internal static class ShellAppIcon
             if (factory.GetImage(new NativeSize { Width = size, Height = size }, IconOnly | BiggerSizeOk, out bitmap) != 0 || bitmap == IntPtr.Zero) return null;
             if (Pixels(bitmap) is not { } source) return null;
             // A shortcut's icon the shell has not cached large yet (just after the application was updated) comes as its 48
-            // pixel icon in the middle of the square asked for (Cursor, 2026-12-02); the program the shortcut runs is read
+            // pixel icon in the middle of the square asked for (Grok Build, 2026-12-02); the program the shortcut runs is read
             // instead, and the shell's image kept when that gives none. Not for a packaged application: its logo may well be
             // drawn small in its square (Claude's fills half of it).
             if (target is not null && target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && SmallInMiddle(source)
@@ -122,11 +122,11 @@ internal static class ShellAppIcon
     }
 
     // Whether the entry's program is gone (an application uninstalled without removing its entry): the shell then gives the
-    // default program icon, which is no icon of the application's (seen with Cursor's entry left behind, 2026-11-28).
+    // default program icon, which is no icon of the application's (seen with Grok Build's entry left behind, 2026-11-28).
     private static bool TargetMissing(string target) => !File.Exists(target) && !Directory.Exists(target);
 
     // Whether what is drawn (pixels more than half opaque) fits in the middle half of the image both ways: the shell's square
-    // with a smaller icon in its middle (Cursor's: 48 of 128 pixels, a faint frame around it). An application's own icon fills
+    // with a smaller icon in its middle (Grok Build's: 48 of 128 pixels, a faint frame around it). An application's own icon fills
     // more of its square.
     internal static bool SmallInMiddle(BitmapSource source)
     {

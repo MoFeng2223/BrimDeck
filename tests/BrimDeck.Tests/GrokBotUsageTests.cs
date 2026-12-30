@@ -93,7 +93,7 @@ static class GrokBotUsageTests
         public GrokBotSignIn SignIn { get; set; } = new(true, "fixture-grok");
         public int Reads { get; private set; }
         public GrokBotSignIn ReadGrokBotDesktop(DataLocations locations) { Reads++; return SignIn; }
-        public string? ReadCursorToken(string database) => "fixture-cursor";
+        public string? ReadGrokBuildToken(string database) => "fixture-cursor";
         public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) => Task.FromResult<IReadOnlyList<LocalEndpoint>>([]);
     }
 

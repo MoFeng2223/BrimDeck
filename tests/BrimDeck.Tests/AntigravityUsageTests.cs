@@ -355,7 +355,7 @@ internal static class AntigravityUsageTests
             if (CliResult is { } explicitResult) return explicitResult;
             return string.IsNullOrWhiteSpace(Report) ? new(AntigravityCliStatus.Failed) : new(AntigravityCliStatus.Ok, Report);
         }
-        public string? ReadCursorToken(string database) => null;
+        public string? ReadGrokBuildToken(string database) => null;
         public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) => Task.FromResult<IReadOnlyList<LocalEndpoint>>(Endpoints);
         public bool ReadBlobs(string database, string sql, Action<ReadOnlySpan<byte>> visit)
         {

@@ -138,12 +138,12 @@ public static class AccountSignIn
         ProviderId.QwenWork => new("https://gateway.qwenwork.ai/device/selectAccounts", QwenWorkUsage.For(source).DefaultApi, "cc65e5fc-05bd-4f5d-a4e8-0df19aa3d75a", "qwenwork://"),
         _ => throw new ArgumentOutOfRangeException(nameof(source))
     };
-    private const string CursorClient = "KbZUR41cY7W6zRSdpSUJ7I7mLYBKOCmB";
+    private const string GrokBuildClient = "KbZUR41cY7W6zRSdpSUJ7I7mLYBKOCmB";
 
     public static Started Start(ProviderId source)
     {
         string verifier = Url(RandomNumberGenerator.GetBytes(32)), challenge = Url(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
-        if (source == ProviderId.Cursor)
+        if (source == ProviderId.GrokBuild)
         {
             var id = Guid.NewGuid().ToString();
             return new($"https://cursor.com/loginDeepControl?challenge={challenge}&uuid={id}&mode=login",
@@ -159,15 +159,15 @@ public static class AccountSignIn
 
     // The sign-in in an answer to Ask; null while the user has not finished.
     public static AccountSession? Finished(ProviderId source, JsonElement answer, DateTimeOffset now)
-        => source == ProviderId.Cursor ? Cursor(answer) : Granted(answer, now, null);
+        => source == ProviderId.GrokBuild ? GrokBuild(answer) : Granted(answer, now, null);
 
     // Renews a sign-in; RejectedException when it can no longer be.
     public static async Task<AccountSession> RenewAsync(HttpClient http, ProviderId source, AccountSession session, DateTimeOffset now, CancellationToken ct)
     {
         if (session.Renew.Length == 0) throw new RejectedException();
         HttpRequestMessage request;
-        if (source == ProviderId.Cursor)
-            request = new(HttpMethod.Post, "https://api2.cursor.sh/oauth/token") { Content = Json(new { grant_type = "refresh_token", client_id = CursorClient, refresh_token = session.Renew }) };
+        if (source == ProviderId.GrokBuild)
+            request = new(HttpMethod.Post, "https://api2.cursor.sh/oauth/token") { Content = Json(new { grant_type = "refresh_token", client_id = GrokBuildClient, refresh_token = session.Renew }) };
         else
         {
             var device = DeviceOf(source);
@@ -185,7 +185,7 @@ public static class AccountSignIn
             if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.BadRequest) throw new RejectedException();
             response.EnsureSuccessStatusCode();
             using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
-            if (source != ProviderId.Cursor) return Granted(doc.RootElement, now, session) ?? throw new InvalidDataException();
+            if (source != ProviderId.GrokBuild) return Granted(doc.RootElement, now, session) ?? throw new InvalidDataException();
             if (doc.RootElement.Get("shouldLogout").ValueKind == JsonValueKind.True) throw new RejectedException();
             var token = doc.RootElement.Get("access_token").Text(); if (token.Length == 0) throw new InvalidDataException();
             var renew = doc.RootElement.Get("refresh_token").Text();
@@ -193,11 +193,11 @@ public static class AccountSignIn
         }
     }
 
-    private static AccountSession? Cursor(JsonElement answer)
+    private static AccountSession? GrokBuild(JsonElement answer)
     {
         var token = answer.Get("accessToken").Text(); if (token.Length == 0) return null;
         var claims = Claims(token); var id = answer.Get("authId").Text();
-        return new(token, answer.Get("refreshToken").Text(), claims.Get("exp").Date(), id.Contains('@') ? id : "", MarkOf(ProviderId.Cursor, claims.Get("sub").Text()));
+        return new(token, answer.Get("refreshToken").Text(), claims.Get("exp").Date(), id.Contains('@') ? id : "", MarkOf(ProviderId.GrokBuild, claims.Get("sub").Text()));
     }
 
     // Qoder and QwenWork answer alike, under various names; a renewal names no account, so before's stands.

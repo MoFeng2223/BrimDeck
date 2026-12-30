@@ -41,9 +41,9 @@ internal static partial class AgentHookTests
         check("Grok Build keeps existing hook and account keys, custom names and the separate Grok Bot source",
             tool.Name == "Grok Build" && AgentHookFormats.DefaultName("cursor") == tool.Name
             && sessions.Find("cursor", "s1")?.Name == tool.Name && Loc.Label("Cursor 模型").StartsWith(tool.Name, StringComparison.Ordinal)
-            && ProcessAncestry.DisplayName("cursor") == tool.Name && ProviderCatalog.Name(ProviderId.Cursor) == tool.Name
-            && ProviderCatalog.Key(ProviderId.Cursor) == "cursor" && ProviderCatalog.UsageName(ProviderId.Cursor) == tool.Name
-            && new AppEntry { QuotaSource = ProviderId.Cursor, DisplayName = "Work" }.Name == "Work"
+            && ProcessAncestry.DisplayName("cursor") == tool.Name && ProviderCatalog.Name(ProviderId.GrokBuild) == tool.Name
+            && ProviderCatalog.Key(ProviderId.GrokBuild) == "cursor" && ProviderCatalog.UsageName(ProviderId.GrokBuild) == tool.Name
+            && new AppEntry { QuotaSource = ProviderId.GrokBuild, DisplayName = "Work" }.Name == "Work"
             && ProviderCatalog.Name(ProviderId.GrokBot) == "Grok Bot");
 
         var home = Directory.CreateTempSubdirectory("brimdeck-grok-").FullName;
@@ -144,7 +144,7 @@ internal static partial class AgentHookTests
             && AgentHarnesses.CommandLine(AgentHarnesses.Find("trae-cn")!, @"C:\B\brim.exe") == "C:\\B\\brim.exe hook trae --name \"TRAE CN\" --id trae-cn");
     }
 
-    // WorkBuddy and WorkBuddy AI, Command Code, MiMo Code, Cursor dedup, Codex memory filter, OpenCode form.
+    // WorkBuddy and WorkBuddy AI, Command Code, MiMo Code, Grok Build dedup, Codex memory filter, OpenCode form.
     private static void ProviderFormats(Action<string, bool> check)
     {
         var paths = new AgentPaths(@"C:\Users\me", @"C:\Users\me\AppData\Roaming", @"C:\Users\me\AppData\Local", _ => null);
@@ -213,9 +213,9 @@ internal static partial class AgentHookTests
 
         DeepSeekHarness(check, paths, brim);
 
-        check("Cursor: ignores Claude Code hooks when cursor_version is present so sessions report once",
+        check("Grok Build: ignores Claude Code hooks when cursor_version is present so sessions report once",
             Claude("""{"hook_event_name":"Stop","session_id":"s1","cursor_version":"3.27.22"}""") is { Report: null, Notice: null }
-            && AgentHook.Plan(AgentHookFormats.Cursor, "cursor", "Cursor", Input("""{"hook_event_name":"stop","conversation_id":"c1","status":"completed","cursor_version":"3.27.22"}"""), true).Report?.State == "done");
+            && AgentHook.Plan(AgentHookFormats.GrokBuild, "cursor", "Grok Build", Input("""{"hook_event_name":"stop","conversation_id":"c1","status":"completed","cursor_version":"3.27.22"}"""), true).Report?.State == "done");
 
         check("Codex: filters background memory sessions and classifies apply_patch as file edit",
             AgentHook.Plan(AgentHookFormats.Codex, "codex", "Codex", Input("""{"hook_event_name":"SessionStart","session_id":"m","cwd":"C:\\Users\\me\\.codex\\memories","transcript_path":null}"""), true).Report is null
@@ -392,12 +392,12 @@ internal static partial class AgentHookTests
             && codeAgent("""{"hook_event_name":"PermissionRequest","session_id":"b64f4af9","agent_id":"abae9b0119cdd827f","tool_name":"Bash","tool_input":{"command":"echo ok"}}""") is { Ask: not null, Report.Session: "b64f4af9" }
             && Claude("""{"hook_event_name":"PostToolUse","session_id":"s1","agent_id":"a61c8c","tool_name":"Bash","tool_input":{"command":"echo ok"}}""").Report is { Session: "s1", State: "working" });
 
-        // Cursor: a subagent's calls name its own conversation, with the parent's as generation_id; the parent's name itself.
-        var cursorCall = (string json) => AgentHook.Plan(AgentHookFormats.Cursor, "cursor", "Cursor", Input(json), chinese: true);
-        check("Hook plan: a Cursor subagent's calls (generation_id is another conversation) are no session; the parent's still are",
-            cursorCall("""{"hook_event_name":"postToolUse","conversation_id":"e6b9","session_id":"e6b9","generation_id":"983e","tool_name":"Shell"}""") is { Report: null, Notice: null, Ask: null }
-            && cursorCall("""{"hook_event_name":"postToolUse","conversation_id":"983e","session_id":"983e","generation_id":"983e","tool_name":"Shell"}""").Report is { Session: "983e", State: "working" }
-            && cursorCall("""{"hook_event_name":"stop","conversation_id":"983e","session_id":"983e","generation_id":"e7bf","status":"completed"}""").Report is { Session: "983e" });
+        // Grok Build: a subagent's calls name its own conversation, with the parent's as generation_id; the parent's name itself.
+        var grokBuildCall = (string json) => AgentHook.Plan(AgentHookFormats.GrokBuild, "cursor", "Grok Build", Input(json), chinese: true);
+        check("Hook plan: a Grok Build subagent's calls (generation_id is another conversation) are no session; the parent's still are",
+            grokBuildCall("""{"hook_event_name":"postToolUse","conversation_id":"e6b9","session_id":"e6b9","generation_id":"983e","tool_name":"Shell"}""") is { Report: null, Notice: null, Ask: null }
+            && grokBuildCall("""{"hook_event_name":"postToolUse","conversation_id":"983e","session_id":"983e","generation_id":"983e","tool_name":"Shell"}""").Report is { Session: "983e", State: "working" }
+            && grokBuildCall("""{"hook_event_name":"stop","conversation_id":"983e","session_id":"983e","generation_id":"e7bf","status":"completed"}""").Report is { Session: "983e" });
 
         // Antigravity: a subagent is a conversation of its own whose rootConversationId names the parent; it shows as a session
         // of its own, its task as its prompt (the user's decision, 2026-12-11).
@@ -434,12 +434,12 @@ internal static partial class AgentHookTests
             && watched is { Watch: { File: @"C:\t\s.jsonl", Tool: "Bash", Moved.State: "working", Interrupted.State: "idle" } watch, Report.Call: { } waited } && watch.Call == waited
             && AgentHook.Plan(AgentHookFormats.Codex, "codex", "Codex", Input("""{"hook_event_name":"PermissionRequest","session_id":"t","transcript_path":"C:\\t\\r.jsonl","tool_name":"Bash","tool_input":{"command":"ls"}}"""), true) is { Watch: null, Report.Transcript: null });
 
-        var cursor = AgentHook.Plan(AgentHookFormats.Cursor, "cursor", "Cursor", Input("""{"hook_event_name":"stop","conversation_id":"c1","status":"aborted","workspace_roots":["/d/w/site"]}"""), true);
-        check("Hook plan: Cursor events map aborted/error/prompt and do not wait on permissionRequest",
-            cursor is { Report: { State: "idle", Session: "c1", Context: "site" }, Notice: null }
-            && AgentHook.Plan(AgentHookFormats.Cursor, "cursor", "Cursor", Input("""{"hook_event_name":"beforeSubmitPrompt","conversation_id":"c1","prompt":"hi"}"""), true).Report?.State == "working"
-            && AgentHook.Plan(AgentHookFormats.Cursor, "cursor", "Cursor", Input("""{"hook_event_name":"stop","conversation_id":"c1","status":"error"}"""), true).Notice?.Category == "error"
-            && AgentHook.Plan(AgentHookFormats.Cursor, "cursor", "Cursor", Input("""{"hook_event_name":"permissionRequest","conversation_id":"c1","tool_name":"Shell"}"""), true).Ask is null);
+        var grokBuild = AgentHook.Plan(AgentHookFormats.GrokBuild, "cursor", "Grok Build", Input("""{"hook_event_name":"stop","conversation_id":"c1","status":"aborted","workspace_roots":["/d/w/site"]}"""), true);
+        check("Hook plan: Grok Build events map aborted/error/prompt and do not wait on permissionRequest",
+            grokBuild is { Report: { State: "idle", Session: "c1", Context: "site" }, Notice: null }
+            && AgentHook.Plan(AgentHookFormats.GrokBuild, "cursor", "Grok Build", Input("""{"hook_event_name":"beforeSubmitPrompt","conversation_id":"c1","prompt":"hi"}"""), true).Report?.State == "working"
+            && AgentHook.Plan(AgentHookFormats.GrokBuild, "cursor", "Grok Build", Input("""{"hook_event_name":"stop","conversation_id":"c1","status":"error"}"""), true).Notice?.Category == "error"
+            && AgentHook.Plan(AgentHookFormats.GrokBuild, "cursor", "Grok Build", Input("""{"hook_event_name":"permissionRequest","conversation_id":"c1","tool_name":"Shell"}"""), true).Ask is null);
     }
 
     private static NoticeMessage Chosen(string key) => new() { Type = NoticeTypes.Result, Result = NoticeWaits.Action, ActionKey = key };
@@ -630,7 +630,7 @@ internal static partial class AgentHookTests
             && openQuestion.Reply(new() { Type = NoticeTypes.Result, Result = NoticeWaits.Action, Answers = [new() { Id = "0", Keys = ["1"], Text = "C" }, new() { Id = "1", Text = "Ada" }] }) == """{"answers":[["B","C"],["Ada"]]}""");
 
         var claude = AgentHarnesses.Find("claude")!;
-        var cursor = AgentHarnesses.Find("cursor")!;
+        var grokBuild = AgentHarnesses.Find("cursor")!;
         var codex = AgentHarnesses.Find("codex")!;
         const string brim = @"C:\Program Files\BrimDeck\brim.exe";
         string existing = """
@@ -654,11 +654,11 @@ internal static partial class AgentHookTests
             && removed["hooks"]!.AsObject().Select(p => p.Key).SequenceEqual(["PreToolUse"]) && (bool?)removed["respectGitignore"] == true
             && AgentHarnesses.Installed(claude, "{ not json", brim) is null && AgentHarnesses.State(claude, "{ not json", brim) == HookState.Unreadable);
 
-        var flat = JsonNode.Parse(AgentHarnesses.Installed(cursor, """{"hooks":{"postToolUse":[{"command":"C:\\x\\git-ai.exe checkpoint cursor --hook-input stdin"}]},"version":1}""", brim)!)!;
+        var flat = JsonNode.Parse(AgentHarnesses.Installed(grokBuild, """{"hooks":{"postToolUse":[{"command":"C:\\x\\git-ai.exe checkpoint cursor --hook-input stdin"}]},"version":1}""", brim)!)!;
         var codexHooks = JsonNode.Parse(AgentHarnesses.Installed(codex, null, brim)!)!["hooks"]!;
         JsonNode CodexHandler(string name) => codexHooks[name]![0]!["hooks"]![0]!;
         // Regression d15342d8: Codex SessionEnd must run synchronously with <=3s timeout, Interrupt async <=3s.
-        check("Hook settings: Cursor flat list and Codex hook schema/timeouts (d15342d8) match each tool's contract",
+        check("Hook settings: Grok Build flat list and Codex hook schema/timeouts (d15342d8) match each tool's contract",
             (int?)flat["version"] == 1 && flat["hooks"]!["postToolUse"]!.AsArray().Count == 2
             && (string?)flat["hooks"]!["stop"]![0]!["command"] == "& 'C:\\Program Files\\BrimDeck\\brim.exe' hook cursor"
             && (string?)codexHooks["PermissionRequest"]![0]!["hooks"]![0]!["command"] == "& 'C:\\Program Files\\BrimDeck\\brim.exe' hook codex"
@@ -675,7 +675,7 @@ internal static partial class AgentHookTests
             && !AgentHarnesses.Ours(JsonNode.Parse("""{"command":"C:\\B\\brim.exe","args":["notify","send"]}"""))
             && !AgentHarnesses.Ours(JsonNode.Parse("""{"command":"brim-helper.exe hook"}"""))
             && claude.SettingsFile(paths) == @"C:\Users\me\.claude\settings.json" && codex.SettingsFile(paths) == @"D:\codex\hooks.json"
-            && AgentHarnesses.Detected(cursor, paths, p => p == @"C:\Users\me\AppData\Local\Programs\cursor\Cursor.exe")
-            && !AgentHarnesses.Detected(cursor, paths, p => p == @"C:\Users\me\.cursor"));
+            && AgentHarnesses.Detected(grokBuild, paths, p => p == @"C:\Users\me\AppData\Local\Programs\cursor\Cursor.exe")
+            && !AgentHarnesses.Detected(grokBuild, paths, p => p == @"C:\Users\me\.cursor"));
     }
 }

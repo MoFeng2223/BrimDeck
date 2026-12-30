@@ -9,7 +9,7 @@ internal static class DashboardUsageTests
         // Legacy numeric source IDs and Id -> QuotaSource/UsageSource migration.
         (int Stored, ProviderId Source, string Key)[] savedSources =
         [
-            (17, ProviderId.OpenCode, "opencode"), (18, ProviderId.OpenCodeGo, "opencode-go"),
+            (3, ProviderId.GrokBuild, "cursor"), (17, ProviderId.OpenCode, "opencode"), (18, ProviderId.OpenCodeGo, "opencode-go"),
             (22, ProviderId.CommandCode, "commandcode"), (23, ProviderId.CommandCodeApi, "commandcode-api"),
             (26, ProviderId.MiMo, "mimo"), (31, ProviderId.Qoder, "qoder"), (32, ProviderId.QoderCn, "qoder-cn"),
             (33, ProviderId.Qianwen, "qianwen"), (34, ProviderId.QwenCloud, "qwencloud"),
@@ -75,9 +75,9 @@ internal static class DashboardUsageTests
         oversized.UsageColumns[0].Enabled = false; oversized.Normalize();
         bool capped = oversized.Apps.Count == 9 && oversized.EnabledApps.Count == 7 && !oversized.UsageColumns[8].Enabled && oversized.ColumnsFull;
         oversized.UsageColumns[3].Enabled = false; oversized.Normalize();
-        oversized.SetEnabled(ProviderId.Cursor, true); oversized.SetEnabled(ProviderId.Antigravity, true); oversized.Normalize();
+        oversized.SetEnabled(ProviderId.GrokBuild, true); oversized.SetEnabled(ProviderId.Antigravity, true); oversized.Normalize();
         check("Any number of columns can be configured while at most seven are shown",
-            capped && oversized.Apps[^2].QuotaSource == ProviderId.Cursor && oversized.UsageColumns[^2].Enabled
+            capped && oversized.Apps[^2].QuotaSource == ProviderId.GrokBuild && oversized.UsageColumns[^2].Enabled
             && oversized.Apps[^1].QuotaSource == ProviderId.Antigravity && !oversized.UsageColumns[^1].Enabled && oversized.EnabledApps.Count == 7);
 
         // Source request deduplication and Codex Enterprise personal budget.
@@ -146,7 +146,7 @@ internal static class DashboardUsageTests
     private sealed class SourceDesktop : IDesktopSources
     {
         public ClaudeDesktopState ReadClaudeDesktop(DataLocations locations) => new(true, [new("fixture-claude", "pro", ClaudeSignIn.Desktop)]);
-        public string? ReadCursorToken(string database) => throw new InvalidOperationException("Unselected Cursor source was read");
+        public string? ReadGrokBuildToken(string database) => throw new InvalidOperationException("Unselected Grok Build source was read");
         public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation) => throw new InvalidOperationException("Unselected Antigravity source was read");
     }
 
