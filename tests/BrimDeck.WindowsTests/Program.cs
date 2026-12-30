@@ -23,6 +23,7 @@ internal static class Program
             if (args is ["--only", "heaps"]) { HeapPageChecks.Run(Check); return Finish(); }
             if (args is ["--only", "gpu"]) { CheckGpus(); return Finish(); }
             if (args is ["--only", "capture"]) { CaptureChecks.Run(Check); return Finish(); }
+            if (args is ["--only", "shellwindows"]) { ShellWindowChecks.Run(Check); return Finish(); }
             if (args is ["--only", "frames"]) { FrameRateChecks.Run(Check); return Finish(); }
             if (args is ["--only", "ringletter", ..]) { RingLetterChecks.Run(Check, args.Length > 2 ? args[2] : null); return Finish(); }
             if (args is ["--only", "audio"]) { AudioMeterChecks.Run(Check); return Finish(); }
@@ -75,6 +76,7 @@ internal static class Program
             CheckProfiles();
             HeapPageChecks.Run(Check);
             CheckWindowChrome();
+            ShellWindowChecks.Run(Check);
             if (hosted) Console.WriteLine("EXCLUDED on a hosted runner: window capture (not yet known to work on a virtual display).");
             else CaptureChecks.Run(Check);
             CheckSettledClip();
