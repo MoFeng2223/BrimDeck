@@ -1,0 +1,39 @@
+src/BrimDeck/SettingsAccounts.Add.cs
+  s_3da8ef4ca9d65e::t_efa0413c61b911 91,93
+  s_9bc66c841bc6e8::t_ed9f0b60c2f6d6 35,54
+src/BrimDeck/SettingsQuotas.cs
+  s_38706b009eaef7::t_efa0413c61b911 183
+  s_1be391929a5720::t_576cee6c245389 177,184,196
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.9",
+  "base_commit_sha": "91c4d1d034e613c61090e6091d0ccf8bf5e9636a",
+  "prompts": {},
+  "sessions": {
+    "s_1be391929a5720": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c47a-0d10-7433-8c16-e3db9eb5c984",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_38706b009eaef7": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "3e37b4c4-6c67-4385-ae79-42a5e36d6c5b",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_9bc66c841bc6e8": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "92b55d0a-c941-48c5-9ec2-a5c6b4a43f6f",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
