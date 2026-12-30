@@ -174,16 +174,14 @@ public sealed partial class SettingsWindow
     {
         var sources = quota ? ProviderCatalog.Sources : ProviderCatalog.UsageSources;
         var search = new SourceSearch(sources, label);
-        var (items, options) = SourceOptions(sources, label, quota, selected, source => { select.CloseMenu?.Invoke(); if (source != selected) PopupMotion.AfterClose(() => choose(source)); }, source => quota ? AboutSource(source) : null);
+        var (items, options) = SourceOptions(sources, label, quota, selected, source => { select.CloseMenu?.Invoke(); if (source != selected) PopupMotion.AfterClose(() => choose(source)); });
         // Rank across quota groups while searching.
         return SearchMenu(select, quota ? Loc.T("搜索额度来源", "Search quota sources") : Loc.T("搜索用量来源", "Search usage sources"), 260, items, options.GetValueOrDefault(selected),
             text => search.Find(text).Select(source => options[source]));
     }
-    // Two names say little about what is read, so a line under them does.
-    private static string? AboutSource(ProviderId source) => source switch { ProviderId.Muse => Loc.T("Meta 个人助手，不包含 Muse Code", "Meta's personal agent, without Muse Code"), ProviderId.Cursor => Loc.T("读取桌面版登录的账户，CLI 使用同一账户时共享额度", "Reads the desktop app's account; the CLI shares its quota"), _ => null };
 
-    // The sources as the entries of a list, the quota's under their three headings. about: a line under the name.
-    private (StackPanel Items, Dictionary<ProviderId, Button> Options) SourceOptions(IEnumerable<ProviderId> sources, Func<ProviderId, string> label, bool quota, ProviderId? selected, Action<ProviderId> choose, Func<ProviderId, string?> about, bool icons = false)
+    // The sources as the entries of a list, the quota's under their three headings. about: a line under the name; what a source reads is told by its tooltip.
+    private (StackPanel Items, Dictionary<ProviderId, Button> Options) SourceOptions(IEnumerable<ProviderId> sources, Func<ProviderId, string> label, bool quota, ProviderId? selected, Action<ProviderId> choose, Func<ProviderId, string?>? about = null, bool icons = false)
     {
         var items = new StackPanel();
         var options = new Dictionary<ProviderId, Button>();
@@ -195,7 +193,7 @@ public sealed partial class SettingsWindow
                 AddMenuHeading(items, group = ProviderCatalog.Group(source));
             }
             var item = MenuEntry(label(source), "", true, source == selected);
-            Annotate(item, about(source) ?? "", icons ? source : null);
+            Annotate(item, about?.Invoke(source) ?? "", icons ? source : null);
             options.Add(source, item);
             // Each option carries the same note as the selector shows once it is chosen.
             item.ToolTip = quota ? ProviderCatalog.QuotaTip(source) : ProviderCatalog.UsageTip(source);

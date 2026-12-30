@@ -32,10 +32,7 @@ public sealed partial class SettingsWindow
         var here = inside.Select(app => app.QuotaSource).ToHashSet(); var added = S.Apps.Select(app => app.QuotaSource).ToHashSet();
         var sources = ProviderCatalog.Sources.Where(source => !here.Contains(source)).ToList(); var search = new SourceSearch(ProviderCatalog.Sources, AppPresets.Name);
         var (list, options) = SourceOptions(sources, AppPresets.Name, quota: true, null, source => Choose(() => AddUsageApp(source, column)), source =>
-        {
-            string note = !added.Contains(source) ? "" : ProviderCatalog.TakesMore(source) ? Loc.T("已添加，可以再添加一个账户", "Added; another account can be added") : column is null ? FollowsThisPC(source) : "";
-            return string.Join(Loc.T("。", ". "), new[] { AboutSource(source), note }.Where(part => !string.IsNullOrEmpty(part))) is { Length: > 0 } about ? about : null;
-        }, icons: true);
+            !added.Contains(source) ? "" : ProviderCatalog.TakesMore(source) ? Loc.T("已添加，可以再添加一个账户", "Added; another account can be added") : column is null ? FollowsThisPC(source) : "", icons: true);
         // One that only follows this PC's sign-in has nothing to show a second time.
         if (column is null) foreach (var (source, option) in options) if (added.Contains(source) && !ProviderCatalog.TakesMore(source)) { option.IsEnabled = false; option.Opacity = .5; }
         var accounts = new List<(Button Item, ProviderId Source, string Words)>();
@@ -54,7 +51,7 @@ public sealed partial class SettingsWindow
         {
             foreach (var source in here.Where(ProviderCatalog.TakesMore))
             {
-                string name = Loc.T($"另一个“{AppPresets.Name(source)}”账户…", $"Another {AppPresets.Name(source)} account…"); var item = MenuEntry(name, "", true, false); Annotate(item, "", source);
+                string name = Loc.T($"另一个“{AppPresets.Name(source)}”账户…", $"Another {AppPresets.Name(source)} account…"); var item = MenuEntry(name, "", true, false); Annotate(item, "", source); item.ToolTip = ProviderCatalog.QuotaTip(source);
                 AutomationProperties.SetName(item, name); item.Click += (_, _) => Choose(() => AddUsageApp(source, column)); accounts.Add((item, source, name)); items.Children.Add(item);
             }
             AddKnown(); AddAll(list);
@@ -91,9 +88,9 @@ public sealed partial class SettingsWindow
         using var fonts = OwnFonts();
         List<ProviderId> sources = [.. ProviderCatalog.Sources.Where(source => ProviderCatalog.Access(source) != QuotaAccess.Automatic)], more = [.. ProviderCatalog.Sources.Where(source => ProviderCatalog.SignInWay(source) != SignInWay.None)];
         void Choose(ProviderId source) { button.CloseMenu?.Invoke(); PopupMotion.AfterClose(() => KeepAccount(source)); }
-        var (items, options) = SourceOptions(sources, AppPresets.Name, quota: true, null, Choose, AboutSource, icons: true);
+        var (items, options) = SourceOptions(sources, AppPresets.Name, quota: true, null, Choose, icons: true);
         AddMenuHeading(items, Loc.T("自动读取的应用：另外登录一个账户", "Apps read automatically: a further account"));
-        foreach (var source in more) { var item = MenuEntry(AppPresets.Name(source), "", true, false); Annotate(item, "", source); AutomationProperties.SetName(item, AppPresets.Name(source)); item.Click += (_, _) => Choose(source); items.Children.Add(item); options.Add(source, item); }
+        foreach (var source in more) { var item = MenuEntry(AppPresets.Name(source), "", true, false); Annotate(item, "", source); item.ToolTip = ProviderCatalog.QuotaTip(source); AutomationProperties.SetName(item, AppPresets.Name(source)); item.Click += (_, _) => Choose(source); items.Children.Add(item); options.Add(source, item); }
         var search = new SourceSearch([.. sources, .. more], AppPresets.Name);
         SearchMenu(button, Loc.T("搜索应用", "Search apps"), 300, items, null, text => search.Find(text).Select(source => options[source]))();
     }
