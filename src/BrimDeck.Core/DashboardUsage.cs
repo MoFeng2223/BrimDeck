@@ -1,10 +1,7 @@
 namespace BrimDeck.Core;
 
 // One account as a column shows it. The two original snapshots stay separate: quota failures must not replace valid usage data.
-public sealed record DashboardAccount(AppEntry Entry, ProviderSnapshot Quota, ProviderSnapshot Usage)
-{
-    public bool ShowUsage { get; init; } = true;
-}
+public sealed record DashboardAccount(AppEntry Entry, ProviderSnapshot Quota, ProviderSnapshot Usage);
 
 // A column of the panel with its accounts in order (UsageColumn). Id is the column's own: where its pages stand is kept by it.
 public sealed record DashboardColumn(Guid Id, int PageSize, IReadOnlyList<DashboardAccount> Accounts);
@@ -18,9 +15,8 @@ public static class DashboardUsage
         foreach (var column in settings.ShownColumns)
         {
             var accounts = settings.AccountsOf(column).SelectMany(entry => Accounts(entry, snapshots)).ToList();
-            // The identities of one sign-in stand side by side when it has the column to itself.
-            if (column.Accounts.Count == 1 && accounts.Count > 1) columns.AddRange(accounts.Select(account => new DashboardColumn(Derived(column.Id, account.Entry.InstanceId.ToString("N")), column.PageSize, [account])));
-            else if (accounts.Count > 0) columns.Add(new(column.Id, column.PageSize, accounts));
+            // A column of the settings is one column of the panel: the identities of one sign-in follow each other in it, as accounts do.
+            if (accounts.Count > 0) columns.Add(new(column.Id, column.PageSize, accounts));
         }
         return columns;
     }
@@ -37,7 +33,7 @@ public static class DashboardUsage
             var row = entry.Copy();
             row.InstanceId = Derived(entry.InstanceId, account.AccountKey);
             row.DisplayName = account.AccountTitle + " · " + entry.Name;
-            yield return new(row, account, usage) { ShowUsage = account == quota.AccountQuotas[0] };
+            yield return new(row, account, usage);
         }
     }
 

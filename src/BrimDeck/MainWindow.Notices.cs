@@ -1021,7 +1021,7 @@ public partial class MainWindow
         SubscribeNotices();
         RefreshStatus();
         ShowPageContent(DeckPage.Notices);
-        ModelToolbar.Visibility = Visibility.Collapsed; ApplicationPages.Visibility = Visibility.Collapsed; ClockLabel.Visibility = Visibility.Visible;
+        ModelToolbar.Visibility = Visibility.Collapsed; ClockLabel.Visibility = Visibility.Visible;
         ApplyPageHeader(PanelHeader.ForPanel(ContentCanvas.Height));
         NoticesContent.Margin = PageMargin;
         if (!FitNoticeLayout()) return false;
@@ -1401,7 +1401,7 @@ public partial class MainWindow
         SubscribeNotices();
         RefreshStatus();
         ShowPageContent(DeckPage.Notices);
-        ModelToolbar.Visibility = Visibility.Collapsed; ApplicationPages.Visibility = Visibility.Collapsed; ClockLabel.Visibility = Visibility.Visible;
+        ModelToolbar.Visibility = Visibility.Collapsed; ClockLabel.Visibility = Visibility.Visible;
         ApplyPageHeader(PanelHeader.ForPanel(ContentCanvas.Height));
         double offset = fresh ? 0 : _pageScroll?.VerticalOffset ?? 0;
         // Built again on screen, the list keeps its height while its rows arrive (ListColumn).

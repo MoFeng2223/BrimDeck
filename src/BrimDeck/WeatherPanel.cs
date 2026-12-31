@@ -160,7 +160,7 @@ public partial class MainWindow
     {
         RefreshStatus();
         ShowPageContent(DeckPage.Weather);
-        ModelToolbar.Visibility = ApplicationPages.Visibility = Visibility.Collapsed;
+        ModelToolbar.Visibility = Visibility.Collapsed;
         ClockLabel.Visibility = Visibility.Visible;
         double width = ContentCanvas.Width, height = ContentCanvas.Height;
         if (!double.IsFinite(width) || !double.IsFinite(height)) return;

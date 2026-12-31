@@ -187,7 +187,7 @@ static class WorkBuddyUsageTests
         var columns = Shown.Accounts(settings, [first]);
         check("WorkBuddy migrates personal sessions, renews once and shows all unique member quotas beside a single local history",
             renewals == 1 && columns.Count == 3 && columns.Select(c => c.Entry.InstanceId).Distinct().Count() == 3
-            && columns.Count(c => c.ShowUsage) == 1 && DashboardUsage.Statistics(settings, [first]).Single().Entries.Count == 3
+            && DashboardUsage.Columns(settings, [first]).Count == 1 && DashboardUsage.Statistics(settings, [first]).Single().Entries.Count == 3
             && columns[0].Quota.Plan == "体验版" && columns[1].Entry.Name.Contains("Company One")
             && columns[1].Quota.Metrics[0] is { Total: 500, Used: 100, ExpiresAt: not null }
             && columns[1].Quota.Metrics[1] is { Total: 2000, Used: 23 } shared && shared.ResetAt == WorkBuddyUsage.CycleEnd("2030-02-01 00:00:00")

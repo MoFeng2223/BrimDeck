@@ -190,7 +190,7 @@ public partial class MainWindow
     {
         RefreshStatus();
         ShowPageContent(DeckPage.Clipboard);
-        ModelToolbar.Visibility = Visibility.Collapsed; ApplicationPages.Visibility = Visibility.Collapsed;
+        ModelToolbar.Visibility = Visibility.Collapsed;
         double width = ContentCanvas.Width, height = ContentCanvas.Height;
         if (!double.IsFinite(width) || !double.IsFinite(height)) return;
         var layout = _shelfLayout = ShelfLayoutFor(width, height);

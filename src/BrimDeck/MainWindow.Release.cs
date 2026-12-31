@@ -21,7 +21,7 @@ public partial class MainWindow
             {
                 case DeckPage.Usage:
                     held |= _usageBuilt is not null;
-                    ModelToolbar.Children.Clear(); ApplicationPages.Children.Clear();
+                    ModelToolbar.Children.Clear();
                     _usageBuilt = null; _usageForm = ""; _modelScroll = null;
                     ReleaseUsagePageState();
                     break;

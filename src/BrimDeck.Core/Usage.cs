@@ -30,7 +30,7 @@ public sealed class ProviderSnapshot(ProviderId id)
 {
     public ProviderId Id { get; } = id;
     public string Name => AppPresets.Name(Id);
-    // Separate dashboard columns for identities sharing one local usage history.
+    // The identities of one sign-in, which share one local usage history; a column of the dashboard shows them one after the other.
     internal List<ProviderSnapshot> AccountQuotas { get; set; } = [];
     internal string AccountKey { get; set; } = "";
     public Guid LoginKey { get; internal set; }

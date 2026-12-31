@@ -80,7 +80,7 @@ public partial class MainWindow
         _agendaStale = false;
         RefreshStatus();
         ShowPageContent(DeckPage.Agenda);
-        ModelToolbar.Visibility = Visibility.Collapsed; ApplicationPages.Visibility = Visibility.Collapsed; ClockLabel.Visibility = Visibility.Visible;
+        ModelToolbar.Visibility = Visibility.Collapsed; ClockLabel.Visibility = Visibility.Visible;
         double width = ContentCanvas.Width, height = ContentCanvas.Height;
         if (!double.IsFinite(width) || !double.IsFinite(height)) return;
         ApplyPageHeader(PanelHeader.ForPanel(height));

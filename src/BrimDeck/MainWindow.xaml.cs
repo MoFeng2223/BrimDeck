@@ -84,7 +84,6 @@ public partial class MainWindow : Window
     private bool _details;
     // Lets the old content of a rebuilt usage or media page leave while the new one arrives.
     private PageHandover _handover = null!;
-    private int _applicationPage;
     private readonly Dictionary<Guid, int> _quotaPages = new();
     private DateTimeOffset? _updatedAt;
     private ScreenContext _context;

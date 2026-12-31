@@ -864,7 +864,7 @@ public partial class MainWindow
         RefreshStatus();
         ShowPageContent(DeckPage.Music);
         SyncMusicWash();
-        ModelToolbar.Visibility = Visibility.Collapsed; ApplicationPages.Visibility = Visibility.Collapsed; ClockLabel.Visibility = Visibility.Visible;
+        ModelToolbar.Visibility = Visibility.Collapsed; ClockLabel.Visibility = Visibility.Visible;
         double h = ContentCanvas.Height, w = ContentCanvas.Width;
         var track = _mediaTrack;
         if (_seeking && _seekTrack is { } seeking && track is not null && SameMediaSong(seeking, track))

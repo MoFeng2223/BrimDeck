@@ -130,7 +130,6 @@
                  <Ellipse x:Name="PageEdgeDotRight" Width="4" Height="4" Margin="0,0,1,0" HorizontalAlignment="Right" VerticalAlignment="Center" Fill="{DynamicResource PanelAccent}" Visibility="Collapsed" IsHitTestVisible="False"/>
                  </Grid>
                 </local:SmoothBorder>
-                <StackPanel x:Name="ApplicationPages" Margin="82,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="Collapsed"/>
                 <Grid x:Name="ModelToolbar" Margin="10,0,132,0" Visibility="Collapsed" VerticalAlignment="Center"/>
                 <!-- The clipboard page's own header parts: the full-content view's back, title and arrows, and the open search box. -->
                 <Grid x:Name="ShelfToolbar" Visibility="Collapsed" VerticalAlignment="Stretch"/>

@@ -78,11 +78,14 @@ internal static class AccountTests
     // One sign-in that reads several identities, in two columns: each column turns its own pages.
     private static void Identities(Action<string, bool> check)
     {
-        var app = new AppEntry { QuotaSource = ProviderId.WorkBuddy, UsageSource = ProviderId.WorkBuddy }; var settings = new DeckSettings { Apps = [app] }; settings.Normalize(); settings.AddColumn(app);
-        var read = new ProviderSnapshot(ProviderId.WorkBuddy) { LoginKey = app.LoginKey, AccountQuotas = [new(ProviderId.WorkBuddy) { AccountKey = "a", AccountTitle = "A" }, new(ProviderId.WorkBuddy) { AccountKey = "b", AccountTitle = "B" }] };
-        var columns = DashboardUsage.Columns(settings, [read]);
-        check("The identities of one sign-in keep apart in every column that shows it", columns.Count == 4 && columns.Select(column => column.Id).Distinct().Count() == 4
-            && columns[0].Accounts[0].Entry.InstanceId == columns[2].Accounts[0].Entry.InstanceId);
+        foreach (var id in new[] { ProviderId.WorkBuddy, ProviderId.WorkBuddyAi, ProviderId.CodeBuddy, ProviderId.CodeBuddyCn })
+        {
+            var app = new AppEntry { QuotaSource = id, UsageSource = id }; var settings = new DeckSettings { Apps = [app] }; settings.Normalize(); settings.AddColumn(app);
+            var read = new ProviderSnapshot(id) { LoginKey = app.LoginKey, AccountQuotas = [new(id) { AccountKey = "a", AccountTitle = "A" }, new(id) { AccountKey = "b", AccountTitle = "B" }] };
+            var columns = DashboardUsage.Columns(settings, [read]);
+            check($"The identities of one {id} sign-in stay in the one column that shows it", columns.Select(column => column.Id).SequenceEqual(settings.ShownColumns.Select(column => column.Id)) && columns.Count == 2
+                && columns.All(column => column.Accounts.Select(account => account.Quota.AccountKey).SequenceEqual(["a", "b"])) && columns[0].Accounts.Select(account => account.Entry.InstanceId).Distinct().Count() == 2);
+        }
     }
 
     private static void Quotas(Action<string, bool> check)

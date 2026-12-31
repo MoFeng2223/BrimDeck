@@ -20,7 +20,7 @@ internal enum Handover
     // one fades in, so two layouts of different type sizes overlap only briefly.
     Morph,
     // Deeper and back: the old content leaves toward the side it is left for while the new comes in from the other side, as
-    // pages of the page switch do (model details, application pages).
+    // pages of the page switch do (model details).
     Forward, Back
 }
 

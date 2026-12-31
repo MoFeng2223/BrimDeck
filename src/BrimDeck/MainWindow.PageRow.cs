@@ -24,7 +24,7 @@ public partial class MainWindow
     // Each page button is 28 DIP wide with 1 DIP between buttons (both in whole device pixels), inside the switch's 2 DIP padding.
     // Where all the pages would fit with buttons a little narrower, down to 24 DIP (as wide as they are high), the buttons narrow
     // and every page still shows.
-    private const double SwitchButtonWidth = 28, SwitchNarrowWidth = 24, ClockGap = 8, PagerGap = 11;
+    private const double SwitchButtonWidth = 28, SwitchNarrowWidth = 24, ClockGap = 8;
     private (string Text, FontFamily Font, System.Globalization.CultureInfo Culture, double Dpi)? _measuredClock;
     private double _measuredClockWidth;
 
@@ -39,8 +39,8 @@ public partial class MainWindow
         return _measuredClockWidth;
     }
 
-    // Fits the switch between its left inset and the clock (less the usage page's application pager, which stands right after the
-    // switch): the buttons' width, how many slots the window shows, and which pages stand in them.
+    // Fits the switch between its left inset and the clock: the buttons' width, how many slots the window shows, and which pages
+    // stand in them.
     private void FitPageSwitch()
     {
         HookPageRow();
@@ -59,8 +59,7 @@ public partial class MainWindow
         if (selected != _rowLed.Page || !_expanded) _rowScroll = null;
         if (double.IsFinite(width) && count > 0)
         {
-            double pager = PagerWidth();
-            double room = (width - ClockTextWidth()) / 2 - ClockGap - _header.Side - (pager > 0 ? pager + PagerGap : 0);
+            double room = (width - ClockTextWidth()) / 2 - ClockGap - _header.Side;
             each = PageSwitchFit.Snap(PageSwitchFit.ButtonWidth(count, room, each, SwitchNarrowWidth, padding, gap), pixel, down: true);
             slots = PageSwitchFit.Slots(count, room, each, padding, gap);
             start = PageSwitchFit.Start(count, slots, chosen);
@@ -94,7 +93,6 @@ public partial class MainWindow
         // The row moves with the chosen page (or the keyboard) as the capsule glides to it; a resize sets it in place.
         PlacePageRow(led && _expanded && !_preview && PageSwitch.IsVisible && Animates ? Soft.Choose : 0);
 
-        ApplicationPages.Margin = new Thickness(_header.Side + PageSwitchFit.Width(slots, each, padding, gap) + (count <= 1 ? 4 : PagerGap), 0, 0, 0);
         // The capsule moves when the chosen page's button changes, and also when the same button moves within the row or changes
         // its width: a page shown or hidden in the settings, or the buttons narrowing and widening with the room.
         var fit = (count, each);
@@ -161,15 +159,6 @@ public partial class MainWindow
     private DispatcherTimer? _rowSettle;
     // The horizontal wheel over the switch (HorizontalWheel in MainWindow.xaml.cs).
     private bool PageRowSideWheel(int delta) => PageSwitch.IsMouseOver && ScrollPageRow(delta);
-
-    // The usage page's application pager (‹ 1/2 ›) while the usage page shows it; 0 otherwise.
-    private double PagerWidth()
-    {
-        if (!IsUsagePage || _details || ApplicationPages.Children.Count == 0) return 0;
-        double width = 0;
-        foreach (UIElement child in ApplicationPages.Children) { child.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); width += child.DesiredSize.Width; }
-        return width;
-    }
 
     // The chosen page's button shows no hover or press fill of its own: the one fill under it is the capsule, which glides over
     // from the page left, so a click lights nothing at the new page before the capsule arrives.
