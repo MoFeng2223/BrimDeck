@@ -1,0 +1,32 @@
+docs/en-US/ai-tools.md
+  h_dc4d9c798f1bc1 75,277,315-318
+docs/en-US/privacy.md
+  h_dc4d9c798f1bc1 49
+docs/zh-CN/ai-tools.md
+  h_dc4d9c798f1bc1 75,277,315-318
+docs/zh-CN/privacy.md
+  h_dc4d9c798f1bc1 49
+src/BrimDeck.Core/PanelThemes.cs
+  h_dc4d9c798f1bc1 113
+src/BrimDeck.Core/ProviderCatalog.cs
+  h_dc4d9c798f1bc1 14,102,138,143
+src/BrimDeck.Core/ProviderScripts.cs
+  h_dc4d9c798f1bc1 9,182-239
+src/BrimDeck.Core/Settings.cs
+  h_dc4d9c798f1bc1 59,81,532
+src/BrimDeck/SettingsProviders.cs
+  h_dc4d9c798f1bc1 253
+tests/BrimDeck.Tests/ConfiguredProviderTests.cs
+  h_dc4d9c798f1bc1 249-281
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.9",
+  "base_commit_sha": "3254f0fa1f8dd672620483f49ba9c36007811165",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
