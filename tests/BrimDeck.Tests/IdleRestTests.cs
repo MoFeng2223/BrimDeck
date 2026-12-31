@@ -12,7 +12,7 @@ internal static class IdleRestTests
         var low = new DeckSettings { IdleAfter = -1, IdleTransparency = 0 }; low.Normalize();
         check("Idle is off unless chosen (older files too), survives a save, and what is out of range is brought back into it",
             old is { Idle: IdleBehavior.Normal, IdleAfter: 30, IdleTransparency: 60 } && saved is { Idle: IdleBehavior.Fade, IdleAfter: 90, IdleTransparency: 45 }
-            && odd is { Idle: IdleBehavior.Normal, IdleAfter: 3600, IdleTransparency: 80 } && low is { IdleAfter: 5, IdleTransparency: 10 });
+            && odd is { Idle: IdleBehavior.Normal, IdleAfter: 3600, IdleTransparency: 80 } && low is { IdleAfter: 3, IdleTransparency: 10 });
 
         var plain = new DeckSettings { Style = CompactStyle.Notch, Maximized = WindowBehavior.Normal, Borderless = WindowBehavior.Normal, Occupied = WindowBehavior.Normal };
         var line = plain.Copy(); line.Idle = IdleBehavior.Line; var fade = plain.Copy(); fade.Idle = IdleBehavior.Fade;
@@ -20,11 +20,11 @@ internal static class IdleRestTests
             !plain.IndicatorMayShow && line.IndicatorMayShow && !fade.IndicatorMayShow && !plain.SeeThrough && !line.SeeThrough && fade.SeeThrough);
 
         var steps = IdleTimes.Steps; var gaps = steps.Zip(steps.Skip(1), (a, b) => b - a).ToList();
-        check("The times run from 5 seconds to an hour, ever further apart, through seconds, tens, half minutes and minutes",
-            steps[0] == 5 && steps[^1] == 3600 && gaps.All(gap => gap > 0) && gaps.Zip(gaps.Skip(1), (a, b) => a <= b).All(holds => holds)
+        check("The times run from 3 seconds to an hour, ever further apart, through seconds, tens, half minutes and minutes",
+            steps[0] == 3 && steps[^1] == 3600 && gaps.All(gap => gap > 0) && gaps.Zip(gaps.Skip(1), (a, b) => a <= b).All(holds => holds)
             && new[] { 1, 10, 30, 60, 300 }.All(gaps.Contains) && steps.Contains(IdleTimes.Default));
         check("A time between two of them takes the nearest, and one beyond them the last",
-            IdleTimes.Nearest(24) == 20 && IdleTimes.Nearest(26) == 30 && IdleTimes.Nearest(100) == 90 && IdleTimes.Nearest(0) == 5 && IdleTimes.Nearest(1e9) == 3600
+            IdleTimes.Nearest(24) == 20 && IdleTimes.Nearest(26) == 30 && IdleTimes.Nearest(100) == 90 && IdleTimes.Nearest(0) == 3 && IdleTimes.Nearest(1e9) == 3600
             && steps.Select((step, i) => IdleTimes.IndexOf(step) == i).All(holds => holds));
         check("A minute and more is written in minutes, an hour too",
             !IdleTimes.InMinutes(50) && IdleTimes.InMinutes(60) && IdleTimes.Amount(50) == "50" && IdleTimes.Amount(60) == "1" && IdleTimes.Amount(90) == "1.5" && IdleTimes.Amount(3600) == "60");

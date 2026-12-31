@@ -53,7 +53,7 @@ public static class IdleTimes
     public const int Default = 30;
     public static readonly IReadOnlyList<int> Steps =
     [
-        .. Range(5, 20, 1), .. Range(30, 60, 10), .. Range(90, 300, 30), .. Range(360, 900, 60), .. Range(1200, 3600, 300)
+        .. Range(3, 20, 1), .. Range(30, 60, 10), .. Range(90, 300, 30), .. Range(360, 900, 60), .. Range(1200, 3600, 300)
     ];
     private static IEnumerable<int> Range(int from, int to, int step) { for (int at = from; at <= to; at += step) yield return at; }
 
