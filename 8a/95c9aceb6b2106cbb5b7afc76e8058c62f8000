@@ -1,0 +1,50 @@
+src/BrimDeck/UsagePanel.cs
+  s_408cebda9d5e10::t_a98dd961c0efb5 390-392,400
+src/BrimDeck.Core/DashboardUsage.cs
+  s_b2b4bab58cee25::t_a98dd961c0efb5 41-43
+  s_b2b4bab58cee25::t_ce66d839e482e1 45
+src/BrimDeck/SettingsAccounts.Pages.cs
+  s_56e433cccd6dfd::t_52c458c647b563 79
+tests/BrimDeck.Tests/AccountTests.cs
+  s_766a1eb0ad1f32::t_1267146062bb3a 72-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.9",
+  "base_commit_sha": "8a95c9aceb6b2106cbb5b7afc76e8058c62f8000",
+  "prompts": {},
+  "sessions": {
+    "s_408cebda9d5e10": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "a2add590-2888-43eb-9299-48db9e77bed8",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_56e433cccd6dfd": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "1173e1a6-a079-4400-8f51-c9627a1e390a",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_766a1eb0ad1f32": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "d1314b6b-3c8e-4e9b-b563-50a1df208cd8",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_b2b4bab58cee25": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a2add590-2888-43eb-9299-48db9e77bed8",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
