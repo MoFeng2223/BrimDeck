@@ -523,14 +523,14 @@ public static class VolcengineArkUsage
         {
             var seatTag = afpSeatCount > 1 ? $" ({afpSeatCount})" : "";
             plans.Add((afpSeatPlan.Length > 0 ? $"团队/企业 Agent {afpSeatPlan}" : "团队/企业 Agent Plan") + seatTag);
-            string prefix = activePlanGroups > 1 ? "团队 Agent" : "团队版";
+            string prefix = activePlanGroups > 1 ? "团队 Agent" : "";
             metrics.AddRange(WithPrefix(afpSeats, prefix));
         }
         if (codingSeats.Count > 0)
         {
             var seatTag = codingSeatCount > 1 ? $" ({codingSeatCount})" : "";
             plans.Add("团队/企业 Coding Plan" + seatTag);
-            string prefix = activePlanGroups > 1 ? "团队 Coding" : "团队版";
+            string prefix = activePlanGroups > 1 ? "团队 Coding" : "";
             metrics.AddRange(WithPrefix(codingSeats, prefix));
         }
         if (balance is not null)

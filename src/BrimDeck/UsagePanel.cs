@@ -479,7 +479,7 @@ public partial class MainWindow
         name.HorizontalAlignment = HorizontalAlignment.Left;
         name.VerticalAlignment = VerticalAlignment.Top; name.Margin = new Thickness(0, nameTop, 0, 0);
         var tip = QuotaTooltip(snapshot);
-        name.ToolTip = snapshot.AccountTitle.Length > 0 ? (entry.Name + "\n" + tip).TrimEnd() : tip;
+        name.ToolTip = snapshot.AccountTitle.Length > 0 ? (snapshot.AccountTitle + "\n" + tip).TrimEnd() : tip;
         AutomationProperties.SetAutomationId(name, "quota-title-" + entry.InstanceId.ToString("N"));
         head.Children.Add(name);
         double occupied = 0, planWidth = 0; Border? plan = null;
@@ -660,6 +660,8 @@ public partial class MainWindow
     // take too much of the column, "2/9" stands for them. middle: the line of the title's letters, which the dots stand on.
     private FrameworkElement PageDots(QuotaView view, Layout layout, double columnWidth, double middle, Action<int> show)
     {
+        // Accounts of one name, as the identities of a sign-in are, are told apart by the first quota of the page.
+        string Title(QuotaPage page) => page.Quotas.Count == 0 || view.Column.Accounts.Count(account => account.Entry.Name == page.Account.Entry.Name) < 2 ? page.Account.Entry.Name : page.Account.Entry.Name + " · " + Loc.Label(page.Quotas[0].Label);
         const double dot = 5, pitch = 11;
         string Tint(QuotaPage page) => page.Level switch { 2 => Look.AppCritical(page.Account.Entry), 1 => Look.AppWarning(page.Account.Entry), _ => Look.Primary };
         if (view.Pages.Count * pitch > columnWidth * .24)
@@ -668,7 +670,7 @@ public partial class MainWindow
             double size = Math.Max(10, layout.Reset), screen = VisualTreeHelper.GetDpi(this).DpiScaleY * _scale;
             var count = UI.Text($"{view.Page + 1}/{view.Pages.Count}", size, Look.Tertiary); count.FontFamily = UI.PanelFont; count.VerticalAlignment = VerticalAlignment.Top;
             count.Margin = new Thickness(8, Math.Round((middle + UI.CapHeight(size) / 2 - UI.Baseline(size)) * screen) / screen, 0, 0);
-            count.ToolTip = string.Join("\n", view.Pages.Select((page, i) => $"{i + 1}  {page.Account.Entry.Name}")); line.Children.Add(count);
+            count.ToolTip = string.Join("\n", view.Pages.Select((page, i) => $"{i + 1}  {Title(page)}")); line.Children.Add(count);
             if (view.Pages.Where((_, i) => i != view.Page).MaxBy(page => page.Level) is { Level: > 0 } worst)
                 line.Children.Add(new System.Windows.Shapes.Ellipse { Width = dot, Height = dot, Fill = UI.Brush(Tint(worst)), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(4, middle - dot / 2, 0, 0) });
             return line;
@@ -679,9 +681,9 @@ public partial class MainWindow
         {
             int at = i; var page = view.Pages[i]; bool here = i == view.Page;
             // The whole cell takes the click; it stands evenly about the title's line.
-            var cell = new Border { Width = pitch, Height = height, Margin = new Thickness(i > 0 && view.Pages[i - 1].Account != page.Account ? 5 : 0, middle - height / 2, 0, 0), Background = Brushes.Transparent, ToolTip = page.Account.Entry.Name,
+            var cell = new Border { Width = pitch, Height = height, Margin = new Thickness(i > 0 && view.Pages[i - 1].Account != page.Account ? 5 : 0, middle - height / 2, 0, 0), Background = Brushes.Transparent, ToolTip = Title(page),
                 Child = new System.Windows.Shapes.Ellipse { Width = dot, Height = dot, Fill = UI.Brush(Tint(page)), Opacity = here ? 1 : page.Level > 0 ? .55 : .3, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
-            AutomationProperties.SetName(cell, Loc.T($"第 {i + 1} 页，{page.Account.Entry.Name}", $"Page {i + 1}, {page.Account.Entry.Name}")); AutomationProperties.SetAutomationId(cell, $"quota-page-{view.Column.Id:N}-{i}");
+            AutomationProperties.SetName(cell, Loc.T($"第 {i + 1} 页，{Title(page)}", $"Page {i + 1}, {Title(page)}")); AutomationProperties.SetAutomationId(cell, $"quota-page-{view.Column.Id:N}-{i}");
             cell.MouseLeftButtonUp += (_, e) => { e.Handled = true; if (!here) show(at); };
             dots.Children.Add(cell);
         }

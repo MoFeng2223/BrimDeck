@@ -36,6 +36,7 @@ public sealed class ProviderSnapshot(ProviderId id)
     public Guid LoginKey { get; internal set; }
     internal (ProviderId Id, Guid Login) ReadingKey => (Id, LoginKey);
     internal bool OmitSavedQuota { get; set; }
+    // The name of an identity among AccountQuotas where another of its kind stands beside it, which its quotas carry too; else empty.
     [System.Text.Json.Serialization.JsonIgnore] public string AccountTitle { get; internal set; } = "";
     public HashSet<string> Configurations { get; set; } = [];
     public string Scope { get; set; } = "";

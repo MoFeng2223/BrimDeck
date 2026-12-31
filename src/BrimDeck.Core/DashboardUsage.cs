@@ -32,7 +32,6 @@ public static class DashboardUsage
             // rows to settings or to the list of sources used for token statistics.
             var row = entry.Copy();
             row.InstanceId = Derived(entry.InstanceId, account.AccountKey);
-            row.DisplayName = account.AccountTitle + " · " + entry.Name;
             yield return new(row, account, usage);
         }
     }

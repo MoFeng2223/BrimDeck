@@ -112,7 +112,7 @@ internal static class VolcengineArkUsageTests
                 try { await VolcengineArkUsage.ReadAsync(badHttp, VolcengineArkUsage.China, creds!, now, CancellationToken.None); } catch (VolcengineArkUsage.RejectedException) { rejected401 = true; }
                 check("Volcengine skips 403 per action, reads single-seat GetSeatInfoUsage, paginates >100 seats, and throws RejectedException on 401",
                     partial.Metrics.Count == 4 && partial.Metrics.Any(m => m.Kind == MetricKind.Balance)
-                    && single.Metrics.First(m => m.Id == "coding-seat-5h").Percent == 12.5 && singleBody.Contains("\"SeatID\":\"seat-c-1\"") && !singleBody.Contains("Scene")
+                    && single.Metrics.First(m => m.Id == "coding-seat-5h").Percent == 12.5 && single.Metrics.All(m => !m.Label.Contains('·')) && singleBody.Contains("\"SeatID\":\"seat-c-1\"") && !singleBody.Contains("Scene")
                     && single.Metrics.Single(m => m.Id == "coding-seat-monthly") is { ResetAt: { } singleMoReset, Start: { } singleMoStart } && singleMoStart == singleMoReset.AddMonths(-1)
                     && listBodies.Count == 2 && listBodies.All(b => b.Contains("\"BillingStatus\":[2]")) && usageSeats == 150
                     && rejected401);

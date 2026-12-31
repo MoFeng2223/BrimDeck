@@ -150,6 +150,7 @@ static class WorkBuddyUsageTests
         var settings = new DeckSettings { Apps = [new AppEntry { QuotaSource = cn.Id }] };
         settings.Normalize();
         var enterpriseOnly = false;
+        var withPersonal = false;
         var unavailable = false;
         int renewals = 0;
         using var http = new HttpClient(new Site(req =>
@@ -165,7 +166,7 @@ static class WorkBuddyUsageTests
             }
             var token = req.Headers.Authorization!.Parameter;
             if (path == "/v2/plugin/accounts") return (HttpStatusCode.OK, enterpriseOnly ?
-                """{"code":0,"data":{"accounts":[{"uid":"u","enterpriseId":"one","enterpriseName":"Company One","isCurrentOneIdEnterprise":true}]}}""" : accounts);
+                """{"code":0,"data":{"accounts":[""" + (withPersonal ? """{"uid":"u","lastLogin":true},""" : "") + """{"uid":"u","enterpriseId":"one","enterpriseName":"Company One","isCurrentOneIdEnterprise":true}]}}""" : accounts);
             var uid = req.Headers.GetValues("X-User-Id").Single();
             if (path == "/v2/billing/meter/get-enterprise-user-usage")
             {
@@ -188,11 +189,15 @@ static class WorkBuddyUsageTests
         check("WorkBuddy migrates personal sessions, renews once and shows all unique member quotas beside a single local history",
             renewals == 1 && columns.Count == 3 && columns.Select(c => c.Entry.InstanceId).Distinct().Count() == 3
             && DashboardUsage.Columns(settings, [first]).Count == 1 && DashboardUsage.Statistics(settings, [first]).Single().Entries.Count == 3
-            && columns[0].Quota.Plan == "体验版" && columns[1].Entry.Name.Contains("Company One")
+            && columns[0].Quota.Plan == "体验版"
             && columns[1].Quota.Metrics[0] is { Total: 500, Used: 100, ExpiresAt: not null }
             && columns[1].Quota.Metrics[1] is { Total: 2000, Used: 23 } shared && shared.ResetAt == WorkBuddyUsage.CycleEnd("2030-02-01 00:00:00")
             && columns[2].Quota.Metrics.Single() is { Unlimited: true, Amount: 18, UsedPercent: null }
             && first.Metrics.Count == 5 && first.Metrics.DistinctBy(m => m.Id).Count() == 5);
+        check("WorkBuddy keeps the application's name for every identity and names the enterprises where there are two",
+            columns.All(c => c.Entry.Name == "WorkBuddy") && columns[0].Quota.Metrics.All(m => !m.Label.Contains('·'))
+            && columns[1].Quota.Metrics.Select(m => m.Label).SequenceEqual(["Company One · 专属赠送积分", "Company One · 企业积分"]) && columns[2].Quota.Metrics.Single().Label == "Company Two · 企业积分"
+            && first.Metrics.Select(m => m.Label).SequenceEqual(columns.SelectMany(c => c.Quota.Metrics).Select(m => m.Label)));
         var path = Path.Combine(root, "workbuddy-cache.json");
         var cache = new UsageLastSeen(path, () => now);
         cache.Save([first], settings);
@@ -224,6 +229,13 @@ static class WorkBuddyUsageTests
             connected && appended.AccountQuotas.Single() is { LiveQuota: true, IsStale: false }
             && WorkBuddyUsage.Sessions(store.Read(cn.SessionKey)).Single().AccessToken == "separate"
             && !store.Read(cn.SessionKey).TrimStart().StartsWith('['));
+        withPersonal = true;
+        await service.ConnectWorkBuddyAsync(cn.Id, _ => true, CancellationToken.None);
+        var pair = await Read();
+        withPersonal = false;
+        check("WorkBuddy leaves out the name of the only enterprise, beside a personal account and alone",
+            pair.AccountQuotas.Count == 2 && pair.Metrics.Any(m => m.Label == "企业积分") && pair.Metrics.Concat(appended.Metrics).All(m => !m.Label.Contains('·'))
+            && pair.AccountQuotas.Append(appended.AccountQuotas.Single()).All(q => q.AccountTitle.Length == 0) && Shown.Accounts(settings, [pair]).All(c => c.Entry.Name == "WorkBuddy"));
         var saved = new[] { new WorkBuddyUsage.Session("older", "r", "a", "d"), new WorkBuddyUsage.Session("latest", "r", "b", "d") };
         check("WorkBuddy reads only the latest of the sign-ins an earlier version kept",
             WorkBuddyUsage.Sessions(System.Text.Json.JsonSerializer.Serialize(saved)).Single().AccessToken == "latest");

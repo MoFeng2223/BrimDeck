@@ -143,7 +143,7 @@ public sealed partial class UsageService
                 }
                 return;
             }
-            SetWorkBuddyColumns(snapshot, results, now);
+            SetWorkBuddyColumns(snapshot, results, [.. targets.Select(t => t.account.Enterprise)], now);
         }
     }
 
@@ -155,7 +155,8 @@ public sealed partial class UsageService
             AccountKey = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(account.Uid + "\0" + account.EnterpriseId)))[..24],
             AccountTitle = account.Enterprise
                 ? account.Name.Length > 0 ? account.Name : Loc.T("企业版", "Enterprise")
-                : Loc.T("个人版", "Personal")
+                : Loc.T("个人版", "Personal"),
+            Plan = account.Enterprise ? Loc.T("企业版", "Enterprise") : ""
         };
         try
         {
@@ -178,12 +179,15 @@ public sealed partial class UsageService
         return column;
     }
 
-    private void SetWorkBuddyColumns(ProviderSnapshot snapshot, ProviderSnapshot[] results, DateTimeOffset now)
+    // The identities of a sign-in in one row, named as Claude's organizations are (MergeClaude): the row keeps the application's name,
+    // and as the quotas of a personal account and of an enterprise have names of their own, an identity's name stands before its
+    // quotas ("云杉智能 · 企业积分") only where the sign-in has several of its kind.
+    private void SetWorkBuddyColumns(ProviderSnapshot snapshot, ProviderSnapshot[] results, bool[] enterprise, DateTimeOffset now)
     {
         var id = snapshot.Id;
         var names = new Dictionary<string, int>();
         snapshot.Metrics = [];
-        foreach (var column in results)
+        foreach (var (i, column) in results.Index())
         {
             var key = (snapshot.ReadingKey, column.AccountKey);
             if (column.LiveQuota) _workBuddyLast[key] = column.Copy();
@@ -197,18 +201,18 @@ public sealed partial class UsageService
                     column.QuotaTime = column.LastSeenAt = time;
                 }
             }
-            var name = column.AccountTitle;
-            var number = names[name] = names.GetValueOrDefault(name) + 1;
-            if (number > 1) column.AccountTitle += $" {number}";
-            if (column.Plan == column.AccountTitle) column.Plan = "";
-            snapshot.AccountQuotas.Add(column);
-            // The compact ring and its settings use one list. The dashboard keeps the
-            // original, shorter labels in their individual columns.
-            snapshot.Metrics.AddRange(column.Metrics.Select(m => m with
+            if (enterprise.Count(kind => kind == enterprise[i]) < 2) column.AccountTitle = "";
+            else
             {
-                Id = column.AccountKey + "." + m.Id,
-                Label = column.AccountTitle + " · " + Loc.Label(m.Label)
-            }));
+                var name = column.AccountTitle;
+                var number = names[name] = names.GetValueOrDefault(name) + 1;
+                if (number > 1) column.AccountTitle += $" {number}";
+                if (column.Metrics.Count == 0) column.Status = column.AccountTitle + Loc.T("：", ": ") + column.Status;
+                column.Metrics = [.. column.Metrics.Select(m => m with { Label = column.AccountTitle + " · " + Loc.Label(m.Label) })];
+            }
+            snapshot.AccountQuotas.Add(column);
+            // The compact ring and its settings use one list.
+            snapshot.Metrics.AddRange(column.Metrics.Select(m => m with { Id = column.AccountKey + "." + m.Id }));
         }
         if (snapshot.Metrics.Count > 0)
         {

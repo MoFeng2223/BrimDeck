@@ -75,7 +75,8 @@ internal static class AccountTests
             Pages(2).SequenceEqual([0]) && Pages(6, 1).SequenceEqual([1]) && Pages(2, 2, 2).SequenceEqual([2, 2]) && Pages(4, 2, 2, 1).SequenceEqual([4, 1]) && Pages(3, 2, 2).SequenceEqual([2, 2]) && Pages(3, 5).SequenceEqual([3, 2]));
     }
 
-    // One sign-in that reads several identities, in two columns: each column turns its own pages.
+    // One sign-in that reads several identities: each column of the settings that shows it is one column of the panel, whichever source
+    // it reads, and turns its own pages.
     private static void Identities(Action<string, bool> check)
     {
         foreach (var id in new[] { ProviderId.WorkBuddy, ProviderId.WorkBuddyAi, ProviderId.CodeBuddy, ProviderId.CodeBuddyCn })

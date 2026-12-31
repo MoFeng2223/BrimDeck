@@ -184,7 +184,7 @@ static class QianwenUsageTests
         secrets.Write(QianwenUsage.International.SessionKey, new QianwenUsage.Session("access", now.AddMinutes(-1), "").Serialize());
         actions.Clear(); var expired = (await service.RefreshAsync(settings)).Single(s => s.Id == ProviderId.QwenCloud);
         check("QwenCloud paginates USD consumption in ap-southeast-1, gates seats by gray flag, handles seat errors, and skips HTTP when expired",
-            nonSeatOk && seats.Metrics.Any(m => m.Label == "团队版 · 每月额度" && m.Total == 25000)
+            nonSeatOk && seats.Metrics.Any(m => m.Id == "team" && m.Total == 25000) && snap.Metrics[0].Label == "套餐额度"
             && seatErr.LiveQuota && seatErr.Metrics.Any(m => m.Label == "本月扣费")
             && expired.StatusLabel == "登录已过期" && actions.Count == 0);
     }

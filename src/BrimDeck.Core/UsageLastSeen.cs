@@ -318,8 +318,7 @@ public sealed class QuotaLevels
                     int level = AppPresets.Level(used);
                     bool rose = _seeded && _levels.TryGetValue(key, out var previous) && level > previous;
                     _levels[key] = level;
-                    if (counts && rose && level > 0 && (risen is null || used > risen.Used)) risen = new Rise(entry,
-                        snapshot.AccountTitle.Length > 0 ? quota with { Label = snapshot.AccountTitle + " · " + Loc.Label(quota.Label) } : quota, used);
+                    if (counts && rose && level > 0 && (risen is null || used > risen.Used)) risen = new Rise(entry, quota, used);
                 }
             }
         }

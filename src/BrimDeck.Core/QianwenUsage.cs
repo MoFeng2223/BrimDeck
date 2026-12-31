@@ -228,6 +228,16 @@ public static class QianwenUsage
         return new(metrics, string.Join(" · ", plans.Select(plan => plan.Name)), warnings) { Failed = failed, Plans = plans };
     }
 
+    // The quotas as they show: "个人版" and "团队版" stand before theirs only where the account has both, as the plan line names the one
+    // there is. Labels from an earlier reading may come with or without them.
+    public static List<UsageMetric> TellEditionsApart(IReadOnlyList<UsageMetric> metrics)
+    {
+        static string Edition(UsageMetric metric) => PartOf(metric) switch { "personal" => "个人版", "team" => "团队版", _ => "" };
+        bool both = metrics.Select(Edition).Where(edition => edition.Length > 0).Distinct().Count() > 1;
+        return [.. metrics.Select(metric => Edition(metric) is { Length: > 0 } edition
+            ? metric with { Label = (both ? edition + " · " : "") + metric.Label[(metric.Label.StartsWith(edition + " · ", StringComparison.Ordinal) ? edition.Length + 3 : 0)..] } : metric)];
+    }
+
     // A plan in force: its name for the plan line, and its quota.
     public sealed record Plan(string Name, UsageMetric Metric);
 

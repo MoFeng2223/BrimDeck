@@ -1968,7 +1968,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             snapshot.Status = Loc.T("这个账户没有生效中的 Token Plan，也没有可读取的余额或扣费", "This account has no Token Plan in force and no balance or charges to read.");
             return;
         }
-        snapshot.Metrics = metrics;
+        snapshot.Metrics = QianwenUsage.TellEditionsApart(metrics);
         snapshot.Plan = plan;
         Connected(snapshot, snapshot.PlanSource, now);
         // When every part shown is a last reading, the whole reading is old, as of the oldest of them.
