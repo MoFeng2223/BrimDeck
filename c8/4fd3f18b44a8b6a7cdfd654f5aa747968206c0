@@ -1,0 +1,42 @@
+docs/en-US/privacy.md
+  s_8e05a676a3e0b8::t_bb593b877d3d65 49
+docs/zh-CN/privacy.md
+  s_8e05a676a3e0b8::t_dd2c8314962980 49
+src/BrimDeck.Core/PanelThemes.cs
+  s_8e05a676a3e0b8::t_1ba2a011dab9e2 113
+src/BrimDeck.Core/ProviderCatalog.cs
+  s_8e05a676a3e0b8::t_c68463ec96e099 14,102,138,143
+src/BrimDeck.Core/Settings.cs
+  s_8e05a676a3e0b8::t_a7c52e19e0fc81 59,81,532
+src/BrimDeck/SettingsProviders.cs
+  s_8e05a676a3e0b8::t_b1cf451ee61da8 253
+docs/en-US/ai-tools.md
+  h_dc4d9c798f1bc1 75,277,315-318
+docs/zh-CN/ai-tools.md
+  h_dc4d9c798f1bc1 75,277,315-318
+src/BrimDeck.Core/ProviderScripts.cs
+  h_dc4d9c798f1bc1 9,182-239
+tests/BrimDeck.Tests/ConfiguredProviderTests.cs
+  h_dc4d9c798f1bc1 249-281
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.9",
+  "base_commit_sha": "c84fd3f18b44a8b6a7cdfd654f5aa747968206c0",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_8e05a676a3e0b8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "59f4a072-d810-41f3-9b20-5089646877f4",
+        "model": "unknown"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
