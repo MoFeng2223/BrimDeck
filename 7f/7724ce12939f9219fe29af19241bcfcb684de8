@@ -1,0 +1,44 @@
+src/BrimDeck/WeatherNotices.cs
+  s_b2bea8878eeab5::t_9408f709bbb83d 125
+src/BrimDeck/MainWindow.Agenda.cs
+  s_b2bea8878eeab5::t_9408f709bbb83d 241
+src/BrimDeck/MainWindow.Notices.cs
+  s_b2bea8878eeab5::t_9408f709bbb83d 2236
+src/BrimDeck/MainWindow.CompactAttention.cs
+  s_b2bea8878eeab5::t_9408f709bbb83d 66
+src/BrimDeck/IslandNotice.cs
+  s_b2bea8878eeab5::t_9408f709bbb83d 1445
+src/BrimDeck/CompactStacks.cs
+  s_b2bea8878eeab5::t_d03967db5cd390 47-49
+  s_b2bea8878eeab5::t_a2cc08ecb9790f 94-108,111,113-116,118,121
+tests/BrimDeck.IslandChecks/RoundMarkChecks.cs
+  s_b2bea8878eeab5::t_1001bdaf30fc37 34-38
+src/BrimDeck/NoticeMarks.cs
+  s_b2bea8878eeab5::t_d4c6f230dc8ded 1-133
+src/BrimDeck/NoticeLetter.cs
+  s_b2bea8878eeab5::t_8712b72db5f1cf 26,28,69-71,73-75,86
+src/BrimDeck/MainWindow.NoticeStrip.cs
+  s_b2bea8878eeab5::t_e9da7a3c07e62d 149-150
+  s_b2bea8878eeab5::t_9408f709bbb83d 135,156
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.6",
+  "base_commit_sha": "7f7724ce12939f9219fe29af19241bcfcb684de8",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_b2bea8878eeab5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4ce5f22b-7083-41ec-b0d9-a8f8718586f2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

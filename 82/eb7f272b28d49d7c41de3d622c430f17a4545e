@@ -1,0 +1,14 @@
+src/BrimDeck/MainWindow.xaml.cs
+  h_dc4d9c798f1bc1 651-654,658-659
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "82eb7f272b28d49d7c41de3d622c430f17a4545e",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

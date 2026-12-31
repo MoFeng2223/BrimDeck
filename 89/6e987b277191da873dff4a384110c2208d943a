@@ -1,0 +1,25 @@
+src/BrimDeck/SettingsPage.General.cs
+  s_6f24f607928d28::t_fd2c4c6fbbc548 94,97
+src/BrimDeck/SettingsLocalLyrics.cs
+  s_6f24f607928d28::t_e4de806e67dc18 65
+src/BrimDeck/SettingsThemes.cs
+  s_6f24f607928d28::t_fd2c4c6fbbc548 78-79
+src/BrimDeck/SettingsSearch.cs
+  s_6f24f607928d28::t_e4de806e67dc18 527,579,595-596
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.9",
+  "base_commit_sha": "896e987b277191da873dff4a384110c2208d943a",
+  "prompts": {},
+  "sessions": {
+    "s_6f24f607928d28": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0460fe7b-7740-4383-a3c7-b511c2622d7a",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

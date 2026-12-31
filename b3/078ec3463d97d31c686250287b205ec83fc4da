@@ -1,0 +1,87 @@
+src/BrimDeck/MonitorDraw.cs
+  s_9f6bdcbdff05c0::t_b713b23a4d371e 45,91-104,107-108,110-111,122-128,131,134,136,433-434,438-439
+  s_5df9eb345cc7f9::t_f04e4a275d8f97 105-106
+src/BrimDeck/MonitorProcesses.cs
+  h_dc4d9c798f1bc1 226-235,237
+  s_9f6bdcbdff05c0::t_b713b23a4d371e 192
+  s_5df9eb345cc7f9::t_f04e4a275d8f97 236
+src/BrimDeck/NoteEditor.cs
+  s_9f6bdcbdff05c0::t_34088c3ba3921a 913-914,917
+src/BrimDeck/UI.cs
+  h_dc4d9c798f1bc1 290,292
+  s_9f6bdcbdff05c0::t_77dc67cab120c3 257-264,267-273,275-282,284-286,291,297-298,301-302,304-305,307,309-310,312-315,317
+  s_9f6bdcbdff05c0::t_a97403750b3d1b 274,299-300,303,306,308,311
+src/BrimDeck/DevicesView.cs
+  s_9f6bdcbdff05c0::t_b713b23a4d371e 215
+src/BrimDeck/MainWindow.Shelf.cs
+  s_9f6bdcbdff05c0::t_34088c3ba3921a 833-838,841-846,858
+src/BrimDeck/MonitorGauges.cs
+  s_9f6bdcbdff05c0::t_b713b23a4d371e 73,204,467,613,696,825,1018
+  s_9f6bdcbdff05c0::t_9eb73c89dd5ab5 138,210-211,213,703,705
+  h_dc4d9c798f1bc1 656
+src/BrimDeck/PlannerPage.NotePictures.cs
+  s_9f6bdcbdff05c0::t_34088c3ba3921a 28-29
+tests/BrimDeck.TextCompare/LabelChecks.cs
+  s_9f6bdcbdff05c0::t_d6f504778a0de5 131-132,135-138,144-145
+  s_40a5a11183457f::t_72e6c0766cd1f8 156-180,248-261
+  s_3d78e62cb2f8d3::t_8af47106f7996c 133-134,141-143,147-155
+  h_dc4d9c798f1bc1 139-140,181
+  s_9f6bdcbdff05c0::t_ae7a13bfd26a94 146,183,185-199
+  s_9f6bdcbdff05c0::t_a5cf7b8bf83281 182,184
+  s_9f6bdcbdff05c0::t_53a157d8dcf2ac 262-263
+src/BrimDeck/MainWindow.ShelfDetail.cs
+  s_9f6bdcbdff05c0::t_f15f61047c1a67 544-549
+src/BrimDeck/MusicVisuals.cs
+  s_9f6bdcbdff05c0::t_a97403750b3d1b 340-362,408,463
+src/BrimDeck/DirectText/DirectTextRenderer.cs
+  s_9f6bdcbdff05c0::t_a97403750b3d1b 43-54
+src/BrimDeck/MonitorPower.cs
+  s_9f6bdcbdff05c0::t_b713b23a4d371e 251
+src/BrimDeck/MainWindow.ShelfViews.cs
+  s_9f6bdcbdff05c0::t_34088c3ba3921a 582,778
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "b3078ec3463d97d31c686250287b205ec83fc4da",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_3d78e62cb2f8d3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2e241db7-5f1c-4b46-9eb3-1b6dd20c8e70",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_40a5a11183457f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2779f-862b-74c3-b220-f71579630363",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_5df9eb345cc7f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a6ad05e-59a8-4dd5-b92d-cfe74bcc1974",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_9f6bdcbdff05c0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "42f4d325-76b7-4d9d-bfa8-4259ff57e630",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

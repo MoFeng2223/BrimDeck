@@ -1,0 +1,76 @@
+tests/BrimDeck.Tests/DeviceUseTests.cs
+  s_79b71f60d8edf4::t_f2a47826d0e3df 78-81
+src/BrimDeck.Core/Brands/AjazzDevices.cs
+  s_4db047bf43e005::t_3300751fbf7a49 155-171,173-186,189,191-192
+  s_79b71f60d8edf4::t_f2a47826d0e3df 172
+  s_4db047bf43e005::t_709653c612b352 190
+src/BrimDeck.Core/DeviceProtocols.cs
+  s_4db047bf43e005::t_3300751fbf7a49 592,596,882-887,893-894,896,919-926,929-930,1922-1923
+  s_79b71f60d8edf4::t_f2a47826d0e3df 900-902,927-928,931-944,1647
+docs/en-US/devices.md
+  s_4db047bf43e005::t_709653c612b352 25,48
+  s_79b71f60d8edf4::t_f2a47826d0e3df 24
+tests/BrimDeck.Tests/AjazzDeviceTests.cs
+  s_4db047bf43e005::t_709653c612b352 113
+  s_79b71f60d8edf4::t_f2a47826d0e3df 123-130,144-145
+  s_4db047bf43e005::t_3300751fbf7a49 101-112,114-122,131-143
+tests/BrimDeck.Tests/DeviceProtocolTests.cs
+  s_79b71f60d8edf4::t_f2a47826d0e3df 345-357
+  s_4db047bf43e005::t_3300751fbf7a49 329-344,358
+src/BrimDeck.Core/DeviceUse.cs
+  s_79b71f60d8edf4::t_f2a47826d0e3df 153-157
+src/BrimDeck.Core/BrandFamilies.cs
+  s_79b71f60d8edf4::t_f2a47826d0e3df 104
+docs/zh-CN/devices.md
+  s_4db047bf43e005::t_709653c612b352 25,48
+  s_79b71f60d8edf4::t_f2a47826d0e3df 24
+src/BrimDeck/Native/HidBatteries.cs
+  s_c64bb130f78773::t_f2a47826d0e3df 224,314,396,628,644,647,676-678,683-684,688-689,691-692,694-697,700,1556-1557,1695,1709-1710,1712
+  s_d1a95797296615::t_6af28e56b5ea03 225,589-594
+  s_4db047bf43e005::t_3300751fbf7a49 1688,1698,1707-1708,1711,1713-1720
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "0ad19bdd2c5058e637d5f390e6d195b25da88fd4",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_4db047bf43e005": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "fe2f86f0-b21d-43ee-8b8d-a03f5a9d2a68",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_79b71f60d8edf4": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "b1c4c74d-8b3e-4957-bd52-c57b43d178c5",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_c64bb130f78773": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b1c4c74d-8b3e-4957-bd52-c57b43d178c5",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_d1a95797296615": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "b30345fd-e1d9-443b-adb1-040eb83e16b4",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,66 @@
+scripts/readme-media/NoticeFoldScene.cs
+  s_5216e79449adfb::t_23f3c7d51be47a 1-51
+scripts/readme-media/Program.cs
+  s_5216e79449adfb::t_096b9f89d4d33c 255-256
+src/BrimDeck.Core/Settings.cs
+  s_8d7470e7089d7c::t_6ce7126ffcaf32 1195-1196
+src/BrimDeck/MainWindow.NoticeColumns.cs
+  s_ced508227d41fa::t_a78b88c721cc39 6,26-33,35-36,40-52,60-62,64,69,71-72,81,91-204
+src/BrimDeck/MainWindow.NoticeFilter.cs
+  s_ced508227d41fa::t_1259b803b959dd 440
+src/BrimDeck/MainWindow.NoticeRail.cs
+  s_ced508227d41fa::t_352311e22fb789 1-109
+src/BrimDeck/MainWindow.NoticeSessions.cs
+  s_8d7470e7089d7c::t_4b52a41499f976 312
+src/BrimDeck/MainWindow.Notices.cs
+  s_8d7470e7089d7c::t_8612e49ab2383c 1224-1225,1311,1974,1977-1978,1980-1982,1985,2017-2018,2049,2074-2076,2231,2409-2422
+src/BrimDeck/NoticePanels.cs
+  s_5f01219b40f28a::t_80a4ff768a7fdf 518-550
+src/BrimDeck/SettingsWindow.cs
+  s_8d7470e7089d7c::t_d00a2f407b8921 714
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "a34c0225cfec4570acb2327877d997d27e978255",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_5216e79449adfb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a282d6-5e6b-7551-a730-a99ba74b13b2",
+        "model": "unknown"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_5f01219b40f28a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c22531b1-7a7d-4eec-942d-de2b8a8f3fb2",
+        "model": "unknown"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_8d7470e7089d7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c16254a5-e009-4ca2-9555-3bb407b6e5a3",
+        "model": "unknown"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_ced508227d41fa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b9c6f6c3-785b-4c47-a2b3-f04338d698ea",
+        "model": "unknown"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

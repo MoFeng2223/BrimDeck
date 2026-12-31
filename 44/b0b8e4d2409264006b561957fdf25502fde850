@@ -1,0 +1,68 @@
+src/BrimDeck/SettingsDemos.cs
+  s_0d849cedcfb976::t_311b47e59007d1 58,66-68,73,79-80,83,85-90,92-100,107,119-120,122-123,141-142,145,148,152-154,156,160
+  s_0d849cedcfb976::t_0dc57752f71432 157-159
+  s_0d849cedcfb976::t_c15d2170f71ae6 101
+  s_0d849cedcfb976::t_b88ea75b7c2f5b 106
+  s_0d849cedcfb976::t_8cafe0e34e5376 69
+  s_0d849cedcfb976::t_ebff64aecc4898 63-64
+  s_0d849cedcfb976::t_2f1a75a2a62ff8 26-34
+  s_0d849cedcfb976::t_dd92167ffde924 51,53-55
+  s_0d849cedcfb976::t_e81057eacd2d1d 76
+  s_0d849cedcfb976::t_2936783c4e20e2 126
+scripts/readme-media/SettingsWindowScene.cs
+  s_0d849cedcfb976::t_311b47e59007d1 103,123,128,135,139
+  s_0d849cedcfb976::t_41c793153f5059 16-17,94-95,98,101
+scripts/readme-media/DemoCheckScene.cs
+  s_0d849cedcfb976::t_311b47e59007d1 59-60,62,113
+  s_0d849cedcfb976::t_f29b2a85a57f5f 14-15,88-94
+  s_0d849cedcfb976::t_41c793153f5059 22-23,25,28,31-32,68
+src/BrimDeck/SettingsPage.General.cs
+  s_0d849cedcfb976::t_311b47e59007d1 5,61,64-67,72,75-78
+src/BrimDeck/SettingsDemos.Island.cs
+  s_0d849cedcfb976::t_311b47e59007d1 16,28,34
+  s_0d849cedcfb976::t_41c793153f5059 165-182,185-192,194,197-201
+  s_0d849cedcfb976::t_1dc755e9bddcbb 183-184,193,195-196
+src/BrimDeck/SettingsModel.cs
+  s_0d849cedcfb976::t_3e843e51f0cd8d 76-77
+src/BrimDeck/ResizeGripLayer.cs
+  s_0d849cedcfb976::t_13e22d012d5df7 72-74,77,80-81,85,87,221
+src/BrimDeck/SettingsShell.cs
+  s_0d849cedcfb976::t_3e843e51f0cd8d 500
+src/BrimDeck/SettingsPage.Look.cs
+  s_0d849cedcfb976::t_41c793153f5059 25-26
+src/BrimDeck/SettingsDemoScene.cs
+  s_0d849cedcfb976::t_1b3032c72e6db7 26-27
+  s_0d849cedcfb976::t_38767a40494d2e 84-85
+src/BrimDeck/SettingsGroups.cs
+  s_0d849cedcfb976::t_bab202490a48fb 37-44
+  s_0d849cedcfb976::t_445b434b85c145 30
+tests/BrimDeck.Tests/SettingsDemoTests.cs
+  s_0d849cedcfb976::t_41c793153f5059 4-5,16,18
+src/BrimDeck/SettingsRows.cs
+  s_0d849cedcfb976::t_3e843e51f0cd8d 299-300,304-310
+  s_0d849cedcfb976::t_bcff7c23f034c4 311-312
+src/BrimDeck/SettingsDemoStage.cs
+  s_0d849cedcfb976::t_13e22d012d5df7 171-176,179,198,203,221,223-225,283,286-288,293-296
+  s_0d849cedcfb976::t_e6edb5c57857cc 177-178
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "44b0b8e4d2409264006b561957fdf25502fde850",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_0d849cedcfb976": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1d882f8e-37ee-4c2a-9a5a-4e65fc93c825",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

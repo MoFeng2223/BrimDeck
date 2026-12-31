@@ -1,0 +1,75 @@
+src/BrimDeck/SettingsAgents.Connect.cs
+  s_ec0d5b33ab2624::t_038a24e52d857b 75-76,85-86
+src/BrimDeck/AgentCenter.cs
+  s_ec0d5b33ab2624::t_13b5978a34cc9e 32-33,39,71-76,82-88,92-93,103,115,130-141,143-149
+  s_ec0d5b33ab2624::t_c8b53b52d94e1f 81
+  s_ec0d5b33ab2624::t_0a2b4f0b7c2dec 77-79,89-91,94-102,104-114,116-129
+  s_ec0d5b33ab2624::t_66db91ee575c7f 80,142
+src/BrimDeck/NoticeCenter.cs
+  s_ec0d5b33ab2624::t_ef1f95c7b6bcd9 369-379,395-396,488-489,491-499,1064
+  s_ec0d5b33ab2624::t_c332726e2ef2ab 490
+  s_ec0d5b33ab2624::t_66db91ee575c7f 90-91
+src/BrimDeck/AgentIconCopies.cs
+  h_dc4d9c798f1bc1 51-52,75-85
+  s_ec0d5b33ab2624::t_1ccd64418c3e96 1-50,53-74,86-174
+.github/workflows/ci.yml
+  s_ec0d5b33ab2624::t_0eacfee314cf76 75-80
+src/BrimDeck.Protocol/NotifyCli.cs
+  s_ec0d5b33ab2624::t_c332726e2ef2ab 166-168,173,175-176
+  s_ec0d5b33ab2624::t_7e9f157ae932d0 94-95,136,169-172,174,177-205
+src/BrimDeck/IslandNotice.Marks.cs
+  s_ec0d5b33ab2624::t_8ecfa89112d148 23-28,39,41,52,69
+tests/BrimDeck.Tests/AgentHookTests.Sessions.cs
+  s_ec0d5b33ab2624::t_e9f21436ccb131 49-60,69-76
+  s_ec0d5b33ab2624::t_6d5e437e0ba25a 61-68
+tests/BrimDeck.IslandChecks/Program.cs
+  s_ec0d5b33ab2624::t_0eacfee314cf76 26-27
+tests/BrimDeck.IslandChecks/AgentIconChecks.cs
+  s_ec0d5b33ab2624::t_39e8c5f7bcbe15 1-37,48-102
+  h_dc4d9c798f1bc1 38-47
+src/BrimDeck.Protocol/NotifyCommandLine.cs
+  s_ec0d5b33ab2624::t_45dfa2515fef38 13-16
+src/BrimDeck/SettingsAgents.Tools.cs
+  s_ec0d5b33ab2624::t_c332726e2ef2ab 148
+docs/en-US/agents.md
+  s_ec0d5b33ab2624::t_038a24e52d857b 143,167-171
+src/BrimDeck/MainWindow.AgentStrip.cs
+  s_ec0d5b33ab2624::t_c8b53b52d94e1f 34,141-142,147
+src/BrimDeck.Core/Agents/AgentSessions.cs
+  s_ec0d5b33ab2624::t_48087d58ae57cb 26,175-188,278
+  s_ec0d5b33ab2624::t_d0d5941b0b7ff1 273
+  s_ec0d5b33ab2624::t_0a2b4f0b7c2dec 23-25,93,101-102,109,113,124
+tests/BrimDeck.Tests/AgentHookTests.cs
+  s_ec0d5b33ab2624::t_13f661c503ac82 194-245
+src/BrimDeck.Protocol/BrimCommandLine.cs
+  s_ec0d5b33ab2624::t_45dfa2515fef38 28-29,31,33-34,129-130,133,136,139,141-147,151,154-156,164-165,175-179
+src/BrimDeck/SettingsAgents.Styles.cs
+  s_ec0d5b33ab2624::t_c332726e2ef2ab 355,418
+src/BrimDeck/NoticeIcons.cs
+  s_ec0d5b33ab2624::t_1ccd64418c3e96 143-144,311
+docs/zh-CN/agents.md
+  s_ec0d5b33ab2624::t_038a24e52d857b 143,167-171
+src/BrimDeck/MainWindow.NoticeSessions.cs
+  s_ec0d5b33ab2624::t_c8b53b52d94e1f 90,95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.6",
+  "base_commit_sha": "4865ee213b32654948d0f7e929da88176ed4fb39",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_ec0d5b33ab2624": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4ef8beeb-f152-4e56-b921-0324587fdb31",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

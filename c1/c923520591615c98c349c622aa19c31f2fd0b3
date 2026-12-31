@@ -1,0 +1,82 @@
+src/BrimDeck/MemBench.cs
+  h_dc4d9c798f1bc1 145-153,156-163,198-225,252-263
+  s_097a85f12118b3::t_fdfd900e911a8b 226
+src/BrimDeck/ResizeGripLayer.cs
+  h_dc4d9c798f1bc1 224-234,237-241,308-309,321,340,366,370
+  s_097a85f12118b3::t_e99e8672f917d5 236,344
+src/BrimDeck/CompactScroll.cs
+  h_dc4d9c798f1bc1 17,123-124
+  s_097a85f12118b3::t_4678c5b7fd4735 125
+src/BrimDeck/RowLayer.cs
+  h_dc4d9c798f1bc1 1-744
+src/BrimDeck/Tracks.cs
+  h_dc4d9c798f1bc1 25
+src/BrimDeck/MainWindow.Hover.cs
+  h_dc4d9c798f1bc1 313
+src/BrimDeck/MainWindow.Shadow.cs
+  h_dc4d9c798f1bc1 90,110-123,126,133,136-137,154,159,163,183-184,188
+src/BrimDeck/MainWindow.ThemeFade.cs
+  h_dc4d9c798f1bc1 47
+src/BrimDeck/RowFrames.cs
+  h_dc4d9c798f1bc1 79-82,89-90,92-100,102-103
+  s_097a85f12118b3::t_fd70fb3426de88 91
+src/BrimDeck/DirectText/TextPlacement.cs
+  h_dc4d9c798f1bc1 16-19,36-38,51-56,70,86,152-155
+tests/BrimDeck.Tests/AppleMusicLyricsTests.cs
+  h_dc4d9c798f1bc1 19-22
+src/BrimDeck/IslandBorder.cs
+  h_dc4d9c798f1bc1 220-226
+src/BrimDeck/IslandNotice.cs
+  h_dc4d9c798f1bc1 179-182,185
+src/BrimDeck/BrimDeck.csproj
+  h_dc4d9c798f1bc1 51-53
+src/BrimDeck/DirectText/TextSurface.cs
+  h_dc4d9c798f1bc1 161-177,221
+src/BrimDeck/MainWindow.Move.cs
+  h_dc4d9c798f1bc1 149
+src/BrimDeck/Native/SystemSampler.cs
+  h_dc4d9c798f1bc1 666-669,675-685
+src/BrimDeck/MusicVisuals.cs
+  h_dc4d9c798f1bc1 341-346,356-437,444,510-511,693-864,956,962-963,968-971,988,995,1035-1036,1092-1096,1303,1305,1360,1362,1478-1479,1481,1485,1493
+src/BrimDeck/MainWindow.RowLayer.cs
+  h_dc4d9c798f1bc1 1-32
+src/BrimDeck/PromptTimer.cs
+  h_dc4d9c798f1bc1 7-8,13,27,43,48,54,57-151
+  s_097a85f12118b3::t_816bd5950b1956 152
+src/BrimDeck/CompactStacks.cs
+  h_dc4d9c798f1bc1 270,371-390,394,397-401,411-412,419,422-431,437-460,466,479,482,487,495,547,549
+  s_097a85f12118b3::t_9c913c205732e5 461-462
+src/BrimDeck/MainWindow.Music.cs
+  h_dc4d9c798f1bc1 1751-1782,1790-1793,1814-1816,1821-1823,1842,1925-1928,1951-1971,2147,2532-2535,2538-2540
+src/BrimDeck/MainWindow.RowFade.cs
+  h_dc4d9c798f1bc1 35
+src/BrimDeck/MainWindow.xaml.cs
+  h_dc4d9c798f1bc1 1453
+src/BrimDeck/MainWindow.Notices.cs
+  h_dc4d9c798f1bc1 298,470-471,511,521
+src/BrimDeck/MainWindow.Resize.cs
+  h_dc4d9c798f1bc1 295-333
+src/BrimDeck.Core/Lyrics.cs
+  h_dc4d9c798f1bc1 57-71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "c1c923520591615c98c349c622aa19c31f2fd0b3",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_097a85f12118b3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e06eebe8-324b-4876-842d-e66ce221bcc9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

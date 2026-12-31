@@ -1,0 +1,114 @@
+src/BrimDeck.Core/Agents/AgentStyles.cs
+  s_184649f4ad4bd5::t_ec7311877c4b28 64-66,68-70
+docs/zh-CN/agents.md
+  s_184649f4ad4bd5::t_ec7311877c4b28 117
+tests/BrimDeck.Tests/AgentShowTests.cs
+  s_184649f4ad4bd5::t_ec7311877c4b28 65,77,116-118,133-140,142
+src/BrimDeck.Core/Notices/NoticeStyles.cs
+  s_184649f4ad4bd5::t_ec7311877c4b28 18-27,48
+docs/en-US/agents.md
+  s_184649f4ad4bd5::t_ec7311877c4b28 117
+docs/en-US/themes.md
+  s_d0b64a0d47f744::t_79254710ccf3e3 53,64
+docs/zh-CN/themes.md
+  s_d0b64a0d47f744::t_7499cbb73d14b4 53,64
+scripts/readme-media/AgentStylesScene.cs
+  s_184649f4ad4bd5::t_d12e6037ff7b37 32,38
+scripts/readme-media/NoticeGeneralCheckScene.cs
+  s_184649f4ad4bd5::t_a0d0cf286e40f0 36
+scripts/readme-media/NoticeGlowScene.cs
+  s_d0b64a0d47f744::t_4162c0d59cf07a 103
+scripts/readme-media/NoticeOwnLooksScene.cs
+  s_d0b64a0d47f744::t_65f83987d878f5 28
+src/BrimDeck.Core/Notices/NoticeActions.cs
+  s_d0b64a0d47f744::t_4c38843d00b78b 63
+src/BrimDeck.Core/Notices/NoticeGlyphs.cs
+  s_80c87ec9c700e4::t_3fb9009b7686b5 229
+src/BrimDeck.Core/PanelThemes.HighContrast.cs
+  s_d0b64a0d47f744::t_fc1cb6adf9911c 20
+src/BrimDeck.Core/PanelThemes.cs
+  s_d0b64a0d47f744::t_3d5ccd51b377c8 68-71
+src/BrimDeck.Core/Templates/theme-template.json
+  s_d0b64a0d47f744::t_1677b49b7bd4b5 34,36-39,54
+src/BrimDeck.Core/Themes/cyberpunk-edgerunners.json
+  s_d0b64a0d47f744::t_073cd67e4ce7e7 28
+src/BrimDeck.Core/Themes/dark.json
+  s_d0b64a0d47f744::t_c0a2f94813c339 17,19-22,37
+src/BrimDeck.Core/Themes/dracula.json
+  s_d0b64a0d47f744::t_07726073c774e0 22
+src/BrimDeck.Core/Themes/github-dark.json
+  s_d0b64a0d47f744::t_39ffe627f7f9e9 22
+src/BrimDeck.Core/Themes/github-light.json
+  s_d0b64a0d47f744::t_a45b1757c23f84 22
+src/BrimDeck.Core/Themes/island-holiday-2.json
+  s_184649f4ad4bd5::t_0ddd313a7ee5aa 31,108
+src/BrimDeck.Core/Themes/island-holiday.json
+  s_d0b64a0d47f744::t_fa2abac538fc85 28,97
+src/BrimDeck.Core/Themes/light.json
+  s_d0b64a0d47f744::t_bc244580c28566 22
+src/BrimDeck.Core/Themes/night-owl.json
+  s_d0b64a0d47f744::t_509c9b6f099f96 22
+src/BrimDeck.Core/Themes/one-dark-pro.json
+  s_d0b64a0d47f744::t_38ea99c80be8e7 22
+src/BrimDeck.Core/Themes/pixel-blocks.json
+  s_d0b64a0d47f744::t_e61d8585534126 27
+src/BrimDeck/App.xaml
+  s_d0b64a0d47f744::t_f0a1bc80157e78 13
+src/BrimDeck/CompactStacks.cs
+  s_d0b64a0d47f744::t_d7ae572ec83c20 218,224
+src/BrimDeck/MainWindow.NoticeSessions.cs
+  s_d0b64a0d47f744::t_22d5ef68367dfc 135,353
+src/BrimDeck/SettingsThemeEditor.cs
+  s_d0b64a0d47f744::t_11de031ac0d800 29
+tests/BrimDeck.Tests/NoticeThemeFitTests.cs
+  s_d0b64a0d47f744::t_69471c310d63ed 11,27,32-35
+tests/BrimDeck.Tests/ThemeCoverageTests.cs
+  s_d0b64a0d47f744::t_085f3f567c4d05 39-40
+src/BrimDeck/MainWindow.Notices.cs
+  s_26e632c70f65b0::t_064e7729258774 678-679,682
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1ce1d8103dfb3614427ce3835461540bbeb73f99",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_184649f4ad4bd5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e048f60-a4a9-4f24-9062-0aa67cde60e1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_26e632c70f65b0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "053ca259-514d-4806-8eea-045bbbd58c6b",
+        "model": "unknown"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_80c87ec9c700e4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74c35216-0e00-4938-8803-7edc8b7f2f73",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_d0b64a0d47f744": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1e7625e9-6db6-4bdd-af43-100874095bec",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

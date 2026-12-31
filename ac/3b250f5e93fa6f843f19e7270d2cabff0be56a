@@ -1,0 +1,42 @@
+src/BrimDeck/MonitorProcesses.cs
+  h_77b547a3ff5b7d 446-448
+src/BrimDeck/DevicesView.cs
+  s_c1bba41d2ee4d6::t_d90a82fb250c66 615
+src/BrimDeck/PlannerPage.Day.cs
+  s_c1bba41d2ee4d6::t_d90a82fb250c66 845
+src/BrimDeck/MainWindow.Notices.cs
+  s_c1bba41d2ee4d6::t_d90a82fb250c66 1752
+  h_77b547a3ff5b7d 1751
+src/BrimDeck/AgendaFields.cs
+  s_c1bba41d2ee4d6::t_d90a82fb250c66 116,308-310,325-327,330
+  h_77b547a3ff5b7d 114-115,306-307
+src/BrimDeck/MainWindow.Shelf.cs
+  h_77b547a3ff5b7d 685
+  s_c1bba41d2ee4d6::t_d90a82fb250c66 452,691-692,708-709
+src/BrimDeck/MainWindow.xaml
+  s_c1bba41d2ee4d6::t_d90a82fb250c66 95,103,107,115,168,190,199,204
+  h_77b547a3ff5b7d 100-101,109-110
+src/BrimDeck/MainWindow.NoticeHeadTools.cs
+  s_c1bba41d2ee4d6::t_d90a82fb250c66 155-156,195
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "ac3b250f5e93fa6f843f19e7270d2cabff0be56a",
+  "prompts": {},
+  "humans": {
+    "h_77b547a3ff5b7d": {
+      "author": "y00812621 <yuhao84@huawei.com>"
+    }
+  },
+  "sessions": {
+    "s_c1bba41d2ee4d6": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "2df3e8f7-affc-4a9d-9f2e-5819a31b47dd",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "y00812621 <yuhao84@huawei.com>"
+    }
+  }
+}

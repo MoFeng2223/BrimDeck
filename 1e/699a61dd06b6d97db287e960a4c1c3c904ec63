@@ -1,0 +1,19 @@
+.github/workflows/issue-stage.yml
+  s_4b89a6b806c421::t_0a5ab54426d28f 1-70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "1e699a61dd06b6d97db287e960a4c1c3c904ec63",
+  "prompts": {},
+  "sessions": {
+    "s_4b89a6b806c421": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4bcb67b6-9c8c-43b9-bfb6-2ea80df03da3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

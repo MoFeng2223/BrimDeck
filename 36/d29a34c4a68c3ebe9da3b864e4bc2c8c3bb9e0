@@ -1,0 +1,26 @@
+tests/BrimDeck.Tests/AgentHookTests.cs
+  s_2a1e768fb4479a::t_96990a27ee3328 261-268
+src/BrimDeck.Protocol/AgentHook.cs
+  s_2a1e768fb4479a::t_3deba017f5cfbf 160-162
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.6",
+  "base_commit_sha": "36d29a34c4a68c3ebe9da3b864e4bc2c8c3bb9e0",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_2a1e768fb4479a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3a06f09a-05cd-48f8-a84d-3753862cb297",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

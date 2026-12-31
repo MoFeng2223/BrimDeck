@@ -1,0 +1,55 @@
+src/BrimDeck/Updates/GitHubUpdates.cs
+  s_387855f8754dc0::t_d9c422aca9dded 18
+  s_f3f17589db30fa::t_ea8d71a9be269d 22
+  s_2ee0944b322784::t_d6a6b56268cd05 19,23,26,28
+src/BrimDeck.Core/InstallerUpdates.cs
+  s_f3f17589db30fa::t_ea8d71a9be269d 5,82,84-85,88-90,93,95,143,148-149,154,158-202,237-241,270-297,300
+  s_2ee0944b322784::t_3804a99a978191 298-299,301-304
+tests/BrimDeck.Tests/Program.cs
+  s_387855f8754dc0::t_97788abf8ba62a 172
+src/BrimDeck.Core/DownloadRoutes.cs
+  s_f3f17589db30fa::t_ea8d71a9be269d 13-14,27-28
+src/BrimDeck.Core/AppUpdates.cs
+  s_f3f17589db30fa::t_ea8d71a9be269d 34-36,328
+tests/BrimDeck.Tests/UpdateMirrorTests.cs
+  s_06d4737835b390::t_c82bb06624d588 1-92,94-126
+  s_cc02591fd54883::t_2340c74bc94b4a 93
+docs/en-US/privacy.md
+  s_387855f8754dc0::t_d9c422aca9dded 99
+  s_f3f17589db30fa::t_ea8d71a9be269d 100
+docs/zh-CN/privacy.md
+  s_387855f8754dc0::t_d9c422aca9dded 99
+  s_f3f17589db30fa::t_ea8d71a9be269d 100
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.9",
+  "base_commit_sha": "af720960d5695f29fbd4e797ff1f77d9890309cf",
+  "prompts": {},
+  "sessions": {
+    "s_2ee0944b322784": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e65a4be0-a5da-45f0-8e9b-3a46ace1906a",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_387855f8754dc0": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "01a2bf83-cf9a-70d0-a7f9-d7694b44ebe1",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_cc02591fd54883": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "24a03c4b-2e01-4539-971c-d736facf7982",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

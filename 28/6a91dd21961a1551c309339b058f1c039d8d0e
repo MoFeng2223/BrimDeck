@@ -1,0 +1,41 @@
+src/BrimDeck/SettingsFullscreen.cs
+  s_6f24f607928d28::t_202967abc8cab3 34
+src/BrimDeck/SettingsPage.Usage.App.cs
+  s_6f24f607928d28::t_202967abc8cab3 108
+  s_6f24f607928d28::t_55c0b47a7f60c9 121-123,148-149
+src/BrimDeck/SettingsRows.cs
+  s_6f24f607928d28::t_202967abc8cab3 36
+src/BrimDeck/SettingsPage.Music.Players.cs
+  s_6f24f607928d28::t_202967abc8cab3 199-201
+tests/BrimDeck.IslandChecks/SettingsReasonChecks.cs
+  s_6f24f607928d28::t_4b8bad90f96158 187-188
+  s_6f24f607928d28::t_61b8f4b1babb79 150-153
+src/BrimDeck/SettingsSearch.Found.cs
+  s_6f24f607928d28::t_202967abc8cab3 13-15,18-24,48-49,60,64-65,93
+src/BrimDeck/SettingsModel.cs
+  s_6f24f607928d28::t_202967abc8cab3 233-234
+src/BrimDeck/SettingsPage.Notices.Looks.cs
+  s_6f24f607928d28::t_f7e12f0b70cb56 146-148
+tests/BrimDeck.IslandChecks/SettingsSearchCoverageChecks.cs
+  s_6f24f607928d28::t_d1deb9668643ba 28-30,35-46,50-52,65,68-69,72-73,75-77,90,98-106
+  s_6f24f607928d28::t_800fe5316ad99b 78
+src/BrimDeck/SettingsSearch.cs
+  s_6f24f607928d28::t_f68582ca74de9f 305-311
+  s_6f24f607928d28::t_202967abc8cab3 39-40,87,146,301,303,313-314,317,320,323,339,352,377,379-382,397
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.9",
+  "base_commit_sha": "286a91dd21961a1551c309339b058f1c039d8d0e",
+  "prompts": {},
+  "sessions": {
+    "s_6f24f607928d28": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0460fe7b-7740-4383-a3c7-b511c2622d7a",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

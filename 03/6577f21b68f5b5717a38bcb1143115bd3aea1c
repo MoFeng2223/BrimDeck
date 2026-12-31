@@ -1,0 +1,32 @@
+tests/BrimDeck.Tests/PortableUpdateTests.cs
+  s_a68c8074bb762f::t_09d8d24396c599 140-141,143-145,148-155,157-160,162-168,171-175
+tests/BrimDeck.Tests/SettingsStoreTests.cs
+  h_dc4d9c798f1bc1 40,50
+  s_a68c8074bb762f::t_30568921e0b196 36-39,41-46,48-49,51-54
+src/BrimDeck.Core/Settings.cs
+  s_a68c8074bb762f::t_9e528f1a2d8ca4 1708-1710,1714-1718,1721-1725,1730-1733
+  s_a68c8074bb762f::t_47c1b44bbf83d2 1734
+src/BrimDeck.Core/PortableUpdate.cs
+  s_a68c8074bb762f::t_ba4d7852c97994 26-30,32-33,82,108-111,114-119,121-122,127,131-139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "036577f21b68f5b5717a38bcb1143115bd3aea1c",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_a68c8074bb762f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ad732f57-08f3-4073-bc7f-3837ec6a9bee",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

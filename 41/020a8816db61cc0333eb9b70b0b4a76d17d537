@@ -1,0 +1,23 @@
+tests/BrimDeck.IslandChecks/SettingsSearchCoverageChecks.cs
+  s_6f24f607928d28::t_5b4e110116de07 127-134
+src/BrimDeck/SettingsQuotas.cs
+  s_6f24f607928d28::t_5b4e110116de07 138-139,153,155-163,169
+src/BrimDeck/SettingsSearch.cs
+  s_6f24f607928d28::t_5b4e110116de07 492-494
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.9",
+  "base_commit_sha": "41020a8816db61cc0333eb9b70b0b4a76d17d537",
+  "prompts": {},
+  "sessions": {
+    "s_6f24f607928d28": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0460fe7b-7740-4383-a3c7-b511c2622d7a",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,78 @@
+src/BrimDeck/MainWindow.PageSwitch.cs
+  s_ac29e34be74380::t_2f24d7b4a88893 25-26,28
+  s_ac29e34be74380::t_4a4b19d7492ca5 10-15,18-24,27,29-37,42,48
+  s_ac29e34be74380::t_c0bedfbe17bd28 16-17
+src/BrimDeck/MainWindow.xaml.cs
+  s_ac29e34be74380::t_cc70113a61c877 380,384,391
+  s_ac29e34be74380::t_24ef592bbb37fc 385,387-390,392,394-396,398-400
+  s_ac29e34be74380::t_4a4b19d7492ca5 267-268,397,1318
+  s_ac29e34be74380::t_dce1a49f53acf9 177,298,306
+  s_ac29e34be74380::t_ef923141e796bc 303-304,381-383,386,393,401-402,422
+src/BrimDeck/MainWindow.ShelfViews.cs
+  s_ac29e34be74380::t_24ef592bbb37fc 583,598
+src/BrimDeck.Core/PageWheel.cs
+  s_ac29e34be74380::t_f2cba002a3611d 23-24,26-29,31,50-54,82-88,90,92-108
+  s_ac29e34be74380::t_14ba7a572ae495 136
+  s_ac29e34be74380::t_409b7e192d3cdc 1-5,9,36-37,39-40,43-44,128,132,137-138
+  s_ac29e34be74380::t_cc70113a61c877 7-8,48,110,113-114,123-127
+  s_ac29e34be74380::t_4a4b19d7492ca5 30,49,55-57,59-68,70-81,91
+  s_ac29e34be74380::t_24ef592bbb37fc 38,42,45-46,109,112,129-131,133-135
+  s_ac29e34be74380::t_c0bedfbe17bd28 58,69,89
+  s_ac29e34be74380::t_eca8f72593aef2 6,10-22,25,32-35,41,47,111,115-122
+src/BrimDeck/Native/TaskbarMirror.cs
+  s_ac29e34be74380::t_dce1a49f53acf9 6,49,64,68,285,304-307
+src/BrimDeck/MainWindow.PageRow.cs
+  s_ac29e34be74380::t_4a4b19d7492ca5 53-54,58-59,67,83,85,103,176,181,183
+src/BrimDeck/MainWindow.Navigation.cs
+  s_ac29e34be74380::t_cc70113a61c877 180
+  s_ac29e34be74380::t_ef923141e796bc 172-175,178,182
+  s_ac29e34be74380::t_f2cba002a3611d 52,89
+  s_ac29e34be74380::t_24ef592bbb37fc 181
+  s_ac29e34be74380::t_4a4b19d7492ca5 55
+src/BrimDeck.Core/HorizontalSwipe.cs
+  s_ac29e34be74380::t_cc70113a61c877 33-37,40
+src/BrimDeck.Core/DeckPages.cs
+  s_ac29e34be74380::t_ef923141e796bc 26-27
+  s_ac29e34be74380::t_409b7e192d3cdc 22-25,28-32
+src/BrimDeck/App.Hotkeys.cs
+  s_ac29e34be74380::t_409b7e192d3cdc 162
+src/BrimDeck/Native/WindowsHost.cs
+  s_ac29e34be74380::t_cc70113a61c877 652-661
+  s_ac29e34be74380::t_f2cba002a3611d 608-622,632-633,635-647
+  s_ac29e34be74380::t_409b7e192d3cdc 598-603
+  s_ac29e34be74380::t_dce1a49f53acf9 604-607,623-631,634,648-651
+tests/BrimDeck.Tests/HorizontalSwipeTests.cs
+  s_ac29e34be74380::t_09bf4b1a31e44e 5-10,13,26-30,32-37,40-42,44-55,57-58,60-63,123-124,126,203
+  s_ac29e34be74380::t_13fad6e1de321d 11-12,14-25,31,38-39,43,56,59,71-73,80,82-85,92,97-98,105,108,116,120,122
+  s_ac29e34be74380::t_1f0a119107a5e9 66-68,70,74-79,81,91,99,149,167
+  s_ac29e34be74380::t_74ce2ab5aa7780 125,147,199-200,204
+  s_ac29e34be74380::t_1ecfff6ef02e9d 130-146,148,179-182,187-189,192-193,195,197-198
+  s_ac29e34be74380::t_14ba7a572ae495 183-186,190-191,194,196
+  s_ac29e34be74380::t_667fd9d88d415f 150-166,168-178
+  s_ac29e34be74380::t_c0bedfbe17bd28 64-65,69,86-90,93-96,100-104,106-107,109-115,117-119,121
+  s_70e3a64291f244::t_15c4c5c3a2f774 127-129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.9",
+  "base_commit_sha": "ccd0912ddec504371cedf51c11c435d3ef1bd161",
+  "prompts": {},
+  "sessions": {
+    "s_70e3a64291f244": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2723d-8d91-7ff3-aae7-17ff2f221ee1",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_ac29e34be74380": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "01a2c47a-ec83-7cc2-a866-c5b2fec9da4a",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

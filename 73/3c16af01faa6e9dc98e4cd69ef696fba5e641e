@@ -1,0 +1,54 @@
+src/BrimDeck/WheelGlide.cs
+  s_f3710b04928216::t_25105c0bffbcb5 13,21-24,28,32,42,44,56,159,186,191-192,196,198,222,225-227,240,242-243
+  s_b32f0e497932a4::t_02b0c3681db99e 4,9,25-26,29-30,43,45-47,59-61,66-73,103,109-110,116,118,133-139,199-200,212-218,234-235
+  s_b32f0e497932a4::t_c1cd07a7cab607 105-108,111-113,115,142-147
+  s_b32f0e497932a4::t_f1ee06205b8d2c 1,74-93,102,114,140
+  s_3c9dbf28826d51::t_ae0c17f745f4ad 141,148
+src/BrimDeck/MainWindow.Notices.cs
+  s_b32f0e497932a4::t_02b0c3681db99e 857-870,872-883
+src/BrimDeck/Native/DisplayBeat.cs
+  s_b32f0e497932a4::t_02b0c3681db99e 1-57
+tests/BrimDeck.IslandChecks/WheelGlideChecks.cs
+  s_e0f06b009062e1::t_f875463a34e3fe 169-170
+  s_f3710b04928216::t_25105c0bffbcb5 13-14,69,71-80,82-96,98-103
+  s_b32f0e497932a4::t_49fd5f336bfecb 3,16,106-113,115-120,160-168,172-173,175,185-189
+  s_b32f0e497932a4::t_f1ee06205b8d2c 33,114,121-123
+  s_3c9dbf28826d51::t_4da1a6c44ea35a 124
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "733c16af01faa6e9dc98e4cd69ef696fba5e641e",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_3c9dbf28826d51": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2df3e8f7-affc-4a9d-9f2e-5819a31b47dd",
+        "model": "unknown"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_b32f0e497932a4": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "23524c79-8e8a-4b03-98f9-08cfab653f58",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_f3710b04928216": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "a7491206-ff42-4e3e-bc90-c0034aa3d078",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,102 @@
+tests/BrimDeck.Tests/WslAgentRelayTests.cs
+  s_70e3a64291f244::t_77a73349f60bbe 256-264
+src/BrimDeck.Protocol/AgentHook.cs
+  h_dc4d9c798f1bc1 277,286
+  s_636eb0198621e0::t_93a3e8b9d3151b 814-815,817,860-869
+src/BrimDeck.Core/Notices/NoticeIntake.cs
+  s_636eb0198621e0::t_d7154abefb5810 26-27,29-30,38,69
+  h_dc4d9c798f1bc1 28
+  s_636eb0198621e0::t_bfb785faf56904 167-168
+src/BrimDeck.Core/Agents/AgentHarnesses.cs
+  s_636eb0198621e0::t_04de38f762fc3b 760-761
+tests/BrimDeck.Tests/AgentHookTests.Prompts.cs
+  s_636eb0198621e0::t_1ab5f0d9b64dd4 218-237
+  s_636eb0198621e0::t_388a1035fa7dad 238-240
+  s_636eb0198621e0::t_9d3b3d81bc7a4d 241-251
+src/BrimDeck.Protocol/AgentTranscripts.cs
+  h_dc4d9c798f1bc1 105,169,189,197-198,206,223
+  s_636eb0198621e0::t_a138775a2e8771 104,106,108-109,123,125-127,130-132,173-182,173-174,178-182,184-188,193-195,200-201,203-205,208,210,212,221,224-227,229-233,235-237,239-240,242-243,245,247
+  s_2a1e768fb4479a::t_f7070edda942aa 183,202
+  s_636eb0198621e0::t_adff67844f86ed 209
+  s_636eb0198621e0::t_4bab822a1fe3e6 213-215
+  s_636eb0198621e0::t_24f4c4891686df 220
+  s_636eb0198621e0::t_457a752a7a22e1 170,190-192,196,199,207,216-218,222
+src/BrimDeck/AgentCenter.cs
+  s_636eb0198621e0::t_2609c0c19a4176 429-430,457,461-462
+  h_dc4d9c798f1bc1 362
+  s_636eb0198621e0::t_ff0d1524ff2517 80-82,87,218,222,337-341,363
+tests/BrimDeck.Tests/AgentSystemV2CoreTests.cs
+  s_636eb0198621e0::t_81d8aaf5f59179 158-162,178
+  h_dc4d9c798f1bc1 184-205
+src/BrimDeck/MainWindow.CompactAttention.cs
+  s_223caf6d22cad4::t_fb28e97e2081b4 89,114
+src/BrimDeck.Core/Agents/AgentAskRegistry.cs
+  s_636eb0198621e0::t_2aca4a46107bab 54-57,116,139,163,212-218,247
+src/BrimDeck.Core/Agents/AgentSessions.cs
+  s_636eb0198621e0::t_63848dc26a18d7 837
+src/BrimDeck.Core/Agents/DesktopAgentLogs.cs
+  s_b4accb96cdb769::t_5857e599601c8d 150
+src/BrimDeck.Protocol/NoticeWire.cs
+  s_636eb0198621e0::t_86e65d6a0c1e34 502
+src/BrimDeck/AgentSpeedWatch.cs
+  s_b4accb96cdb769::t_0dd8f91507b0b3 17-19,27-28,30,63-64
+src/BrimDeck/MainWindow.NoticeSessions.cs
+  s_636eb0198621e0::t_90476b6869accb 350-351
+src/BrimDeck/NoticeCenter.cs
+  s_636eb0198621e0::t_5490bea6e0651e 375-378,1108-1110
+tests/BrimDeck.Tests/DesktopAgentLogTests.cs
+  s_b4accb96cdb769::t_c5efefc2a1285b 78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "c7b9b11264d9418f55632f246433b123baf7f901",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_223caf6d22cad4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25330-98c9-79a2-8dc8-095ecff39083",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_2a1e768fb4479a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3a06f09a-05cd-48f8-a84d-3753862cb297",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_636eb0198621e0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "db3f7e12-a49a-4fff-8459-e8afa79e4043",
+        "model": "unknown"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_70e3a64291f244": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2723d-8d91-7ff3-aae7-17ff2f221ee1",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_b4accb96cdb769": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28194-f99e-7aa0-b886-9176e4d96aa9",
+        "model": "unknown"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

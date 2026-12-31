@@ -1,0 +1,84 @@
+src/BrimDeck/App.PixelShift.cs
+  s_80edea64f59ad7::t_03ab9efa016d7e 1-46
+tests/BrimDeck.Tests/PixelShiftTests.cs
+  s_80edea64f59ad7::t_bb12e50c4b80b9 1-13,15,18-32,55-78
+  s_80edea64f59ad7::t_36b5f32d0660b4 14,16-17,33-54
+src/BrimDeck/MainWindow.PixelShift.cs
+  s_80edea64f59ad7::t_e3f687dd6dd785 1,4-9,15-16,18-22,33,38-39,44-46,50,53-57,59-60,75,77-79,81-85,93-94
+  s_80edea64f59ad7::t_40abe884259637 2-3,10-14,17,23-32,34-37,40-43,47-49,51-52,58,61-74,76,80,86-92
+src/BrimDeck.Core/Settings.cs
+  s_80edea64f59ad7::t_d643966bff20d8 903
+  s_2ee0944b322784::t_30791ce2fef759 904
+src/BrimDeck/MainWindow.Move.cs
+  s_80edea64f59ad7::t_2f08a0d8a62b30 153-154
+src/BrimDeck/SettingsWindow.cs
+  s_80edea64f59ad7::t_2f08a0d8a62b30 816,924-927
+src/BrimDeck/App.xaml.cs
+  s_80edea64f59ad7::t_2f08a0d8a62b30 259-260,526
+src/BrimDeck/MainWindow.LineDot.cs
+  s_80edea64f59ad7::t_36b5f32d0660b4 83-84
+scripts/readme-media/PixelShiftCheck.cs
+  s_80edea64f59ad7::t_69db187aada1a7 3-14,20-22,25,29-30,39-41,44-49,51,55-58,69,93,98,103,107,112,114-115,117-120
+  s_6b7fe4b5b0d81b::t_4f23194e1d75a1 1-2,15-19,26-28,31-38,42-43,50,52-54,59-68,70-92,94-97,99-102,104-106,108-111,113,116
+  s_79ac0f69ed4466::t_22270644991ecb 23-24
+src/BrimDeck/MainWindow.xaml.cs
+  s_80edea64f59ad7::t_36b5f32d0660b4 685,1309-1310,1613
+  s_80edea64f59ad7::t_2f08a0d8a62b30 682-683,687-689,1271
+src/BrimDeck.Core/PixelShift.cs
+  s_80edea64f59ad7::t_36b5f32d0660b4 15,19,28-29,32-33,38-49
+  s_80edea64f59ad7::t_b4e51ad20f8723 1-14,16-18,20-27,30-31,34-37,50-71
+src/BrimDeck/MainWindow.Hover.cs
+  s_80edea64f59ad7::t_36b5f32d0660b4 19,30-33,62-63,66-67,115
+src/BrimDeck/MainWindow.Lifecycle.cs
+  s_80edea64f59ad7::t_36b5f32d0660b4 92-94,200
+README.zh-CN.md
+  s_80edea64f59ad7::t_2f08a0d8a62b30 203
+README.md
+  s_80edea64f59ad7::t_2f08a0d8a62b30 203
+src/BrimDeck.Core/Profiles.cs
+  s_80edea64f59ad7::t_d643966bff20d8 70
+tests/BrimDeck.Tests/Program.cs
+  s_80edea64f59ad7::t_d643966bff20d8 179
+src/BrimDeck/IslandNotice.cs
+  s_80edea64f59ad7::t_36b5f32d0660b4 590-591,811-812
+  s_80edea64f59ad7::t_2f08a0d8a62b30 656,844-846,865-866
+scripts/readme-media/Program.cs
+  s_80edea64f59ad7::t_69db187aada1a7 188
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "2190f648c855005ed2661c4c48f2996b81211ad4",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_2ee0944b322784": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e65a4be0-a5da-45f0-8e9b-3a46ace1906a",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_79ac0f69ed4466": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "a9d10c80-0287-440d-9631-b2d9cbdeb849",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_80edea64f59ad7": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "abdc324c-7194-4537-a40d-fe896442e1c0",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

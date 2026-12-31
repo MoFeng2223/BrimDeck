@@ -1,0 +1,69 @@
+src/BrimDeck/MainWindow.Notices.cs
+  s_766a1eb0ad1f32::t_e69c6f61ad09d6 1024,1404
+src/BrimDeck.Core/DashboardUsage.cs
+  s_802dcaf3177875::t_e69c6f61ad09d6 4,18-19,36
+tests/BrimDeck.Tests/WorkBuddyUsageTests.cs
+  s_766a1eb0ad1f32::t_36e064d51ba4da 190
+src/BrimDeck/DevicesPanel.cs
+  s_766a1eb0ad1f32::t_e69c6f61ad09d6 170
+src/BrimDeck/MainWindow.PageRow.cs
+  s_766a1eb0ad1f32::t_e69c6f61ad09d6 27,42-43,62
+src/BrimDeck/MainWindow.Agenda.cs
+  s_766a1eb0ad1f32::t_e69c6f61ad09d6 83
+src/BrimDeck/UsagePanel.cs
+  s_802dcaf3177875::t_de07aa1dbf7986 92-93,96,107,113,119,196,209,412,424,430,441
+  s_b2b4bab58cee25::t_656285fc345ac3 443-444
+src/BrimDeck.Core/Usage.cs
+  s_766a1eb0ad1f32::t_e69c6f61ad09d6 33
+src/BrimDeck/PageHandover.cs
+  s_766a1eb0ad1f32::t_de07aa1dbf7986 23
+src/BrimDeck/MainWindow.Release.cs
+  s_766a1eb0ad1f32::t_e69c6f61ad09d6 24
+src/BrimDeck/WeatherPanel.cs
+  s_766a1eb0ad1f32::t_e69c6f61ad09d6 163
+src/BrimDeck/MainWindow.Shelf.cs
+  s_766a1eb0ad1f32::t_e69c6f61ad09d6 193
+tests/BrimDeck.Tests/AccountTests.cs
+  s_802dcaf3177875::t_36e064d51ba4da 81-86
+  s_b2b4bab58cee25::t_fcd9a37d592af3 87-88
+src/BrimDeck/MainWindow.Music.cs
+  s_766a1eb0ad1f32::t_e69c6f61ad09d6 867
+src/BrimDeck/MonitorPanel.cs
+  s_766a1eb0ad1f32::t_e69c6f61ad09d6 267
+docs/en-US/ai-tools.md
+  s_1be391929a5720::t_c8b3080999f143 188
+docs/zh-CN/ai-tools.md
+  s_1be391929a5720::t_6a62dcbd34a0c0 188
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.9",
+  "base_commit_sha": "fd9c789af0ff8c9d3b32fce104c3658c42f71276",
+  "prompts": {},
+  "sessions": {
+    "s_1be391929a5720": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c47a-0d10-7433-8c16-e3db9eb5c984",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_766a1eb0ad1f32": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "d1314b6b-3c8e-4e9b-b563-50a1df208cd8",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_b2b4bab58cee25": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a2add590-2888-43eb-9299-48db9e77bed8",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

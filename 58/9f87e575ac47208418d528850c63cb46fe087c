@@ -1,0 +1,61 @@
+src/BrimDeck.Core/Shelf.cs
+  s_1300e37f43c5a4::t_ccd8fc7d0019d3 456-476
+  s_1300e37f43c5a4::t_1d5254ea04c0e8 36-39
+src/BrimDeck/MainWindow.ShelfViews.cs
+  s_1300e37f43c5a4::t_f9e7ee4a942a12 672-674
+  s_1300e37f43c5a4::t_d625541d8e3271 684-691
+  s_1300e37f43c5a4::t_ebfcea40f706e1 797-799
+  s_1300e37f43c5a4::t_18de54f46584dd 811
+  s_1300e37f43c5a4::t_49617afbf4ac4f 746
+  s_1300e37f43c5a4::t_20ddc565459821 832
+  s_e7e34889b0dde6::t_0eb77aebce8a4c 582-606,692
+src/BrimDeck/MainWindow.Shelf.cs
+  s_1300e37f43c5a4::t_f9ca6fc67ae310 29-30,32-33
+  s_1300e37f43c5a4::t_add1b8d9a719cd 98
+  s_1300e37f43c5a4::t_cdd2c807f86240 786,790-795,802,804,806
+  s_1300e37f43c5a4::t_2bbae0167b7ee4 1418
+  s_1300e37f43c5a4::t_7582ccc146f62b 290
+tests/BrimDeck.Tests/ShelfTests.cs
+  s_1300e37f43c5a4::t_620789b6c088a1 207
+  s_1300e37f43c5a4::t_3605ecf3d3edda 268-297
+  s_e7e34889b0dde6::t_acee39cd8a566a 298-299
+src/BrimDeck/MainWindow.ShelfDetail.cs
+  s_e7e34889b0dde6::t_28a66bdcf5eb1f 562
+  s_1300e37f43c5a4::t_e44c90b03e33bf 185
+  s_1300e37f43c5a4::t_b3394015c4842a 231
+  s_1300e37f43c5a4::t_ffe193a145aa9c 561,563
+  s_1300e37f43c5a4::t_15b94023ee5df3 576
+  s_1300e37f43c5a4::t_9427d3ed8d9784 173
+  s_1300e37f43c5a4::t_656818c3edd60f 597
+  s_1300e37f43c5a4::t_46cebf064b8b04 817,823
+  s_1300e37f43c5a4::t_4bf265d5b77f08 246-311,315
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.6",
+  "base_commit_sha": "589f87e575ac47208418d528850c63cb46fe087c",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_1300e37f43c5a4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2d73b9d5-109a-4154-b2bf-29de55a3e245",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_e7e34889b0dde6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ac89fc8d-979b-4ed5-9af8-49f6e277e678",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

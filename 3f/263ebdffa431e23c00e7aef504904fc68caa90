@@ -1,0 +1,52 @@
+src/BrimDeck/CompactStylePreview.cs
+  s_c1bba41d2ee4d6::t_e392eca2d2836f 49
+src/BrimDeck.Core/CollapsedGeometry.cs
+  s_c1bba41d2ee4d6::t_e392eca2d2836f 30-36,55,57
+src/BrimDeck/ReboundSlices.cs
+  s_c1bba41d2ee4d6::t_e392eca2d2836f 257,313,620,630-631
+src/BrimDeck.Core/Notices/IslandLiquid.cs
+  s_c1bba41d2ee4d6::t_e392eca2d2836f 68,194,198,201-202,214,222
+src/BrimDeck/MainWindow.xaml
+  s_c1bba41d2ee4d6::t_e392eca2d2836f 27
+tests/BrimDeck.Tests/CollapsedGeometryTests.cs
+  s_c1bba41d2ee4d6::t_e392eca2d2836f 67-68
+tests/BrimDeck.Tests/CornerCurveTests.cs
+  s_c1bba41d2ee4d6::t_e392eca2d2836f 29-32
+tests/BrimDeck.WindowsTests/Program.cs
+  s_c1bba41d2ee4d6::t_e392eca2d2836f 277,308,313-318,361,383,392
+src/BrimDeck/MainWindow.CompactLayout.cs
+  s_c1bba41d2ee4d6::t_e392eca2d2836f 63
+src/BrimDeck.Core/CornerCurve.cs
+  s_c1bba41d2ee4d6::t_e392eca2d2836f 4,48-50
+  s_ee0021856386b2::t_eb3df78df631b2 51
+src/BrimDeck/IslandBorder.cs
+  s_c1bba41d2ee4d6::t_e392eca2d2836f 690-691,698,711-719,728-736,780
+src/BrimDeck/IslandNotice.Liquid.cs
+  s_c1bba41d2ee4d6::t_e392eca2d2836f 92
+src/BrimDeck/IslandNotice.cs
+  s_c1bba41d2ee4d6::t_e392eca2d2836f 1447
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "3f263ebdffa431e23c00e7aef504904fc68caa90",
+  "prompts": {},
+  "sessions": {
+    "s_c1bba41d2ee4d6": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "2df3e8f7-affc-4a9d-9f2e-5819a31b47dd",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_ee0021856386b2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "23524c79-8e8a-4b03-98f9-08cfab653f58",
+        "model": "unknown"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

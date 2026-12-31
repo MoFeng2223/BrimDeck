@@ -1,0 +1,41 @@
+src/BrimDeck/SettingsUpdates.cs
+  s_387855f8754dc0::t_d9c422aca9dded 215-216,313
+src/BrimDeck.Core/AppUpdates.cs
+  s_387855f8754dc0::t_87ea3c533ad7c1 173-174,317
+src/BrimDeck/Updates/GitHubUpdates.cs
+  s_387855f8754dc0::t_c7bdce387f7612 18
+docs/zh-CN/privacy.md
+  s_387855f8754dc0::t_c7bdce387f7612 99
+src/BrimDeck.Core/InstallerUpdates.cs
+  s_387855f8754dc0::t_87ea3c533ad7c1 249,251,451,454-457,514,547
+  s_387855f8754dc0::t_807de45a985e72 310-351,354-357,359-365,430,437,444,447-450,452-453,458-464
+  s_387855f8754dc0::t_2380a30d5dd061 216,220-222,229,248,250
+  s_387855f8754dc0::t_eb8e9f1b500fbf 309,352-353,358
+docs/en-US/privacy.md
+  s_387855f8754dc0::t_c7bdce387f7612 99
+src/BrimDeck.Core/RoutedDownload.cs
+  s_387855f8754dc0::t_d9c422aca9dded 171,175,178
+  s_387855f8754dc0::t_eb8e9f1b500fbf 182-184,188,191-192,210-212
+  s_387855f8754dc0::t_2380a30d5dd061 50,73,77
+tests/BrimDeck.Tests/DownloadRouteTests.cs
+  s_387855f8754dc0::t_862c3e1f10c847 39-40,42-44,48,52,59,62-65,67-68,70-77,93,118,138,159-162,179,223-225,235,244-249,256,261,263-265,273,277,280
+  s_387855f8754dc0::t_87ea3c533ad7c1 60,78-81
+src/BrimDeck.Core/DownloadRoutes.cs
+  s_387855f8754dc0::t_2380a30d5dd061 49,53,57,68-69,73,78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.9",
+  "base_commit_sha": "909a36a0385af1c9e51332553d7b5818a3a9459c",
+  "prompts": {},
+  "sessions": {
+    "s_387855f8754dc0": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "01a2bf83-cf9a-70d0-a7f9-d7694b44ebe1",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

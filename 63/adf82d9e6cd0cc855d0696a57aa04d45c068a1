@@ -1,0 +1,69 @@
+src/BrimDeck/MainWindow.ShelfTrouble.cs
+  s_c1bba41d2ee4d6::t_31293454855a72 1-86
+docs/zh-CN/privacy.md
+  s_c1bba41d2ee4d6::t_5b7dbb587b7a16 74
+tests/BrimDeck.Tests/ShelfTests.cs
+  h_dc4d9c798f1bc1 460,469-471
+  s_c1bba41d2ee4d6::t_23b0583d11a69c 445-459,461-468,472-473
+docs/zh-CN/clipboard.md
+  s_c1bba41d2ee4d6::t_5b7dbb587b7a16 98-103
+src/BrimDeck.Core/Shelf.cs
+  s_a52fd0383a7db4::t_361e4b9244fcc6 173,182,184-187,429,457-460
+  s_a52fd0383a7db4::t_61a04625f2e6f9 183
+  s_c1bba41d2ee4d6::t_31293454855a72 99-100,146,172,174,428,430-456,461-465
+  s_c1bba41d2ee4d6::t_8dff042f4068dd 466-467
+src/BrimDeck/SettingsShelf.cs
+  s_a52fd0383a7db4::t_61a04625f2e6f9 8,194,204-206,209
+  s_c1bba41d2ee4d6::t_31293454855a72 45,130,147-167,222
+  s_a52fd0383a7db4::t_361e4b9244fcc6 198-199,207-208,210-211,214-221,223,226-227
+docs/en-US/clipboard.md
+  s_c1bba41d2ee4d6::t_5b7dbb587b7a16 98-103
+src/BrimDeck/ShelfService.cs
+  s_c1bba41d2ee4d6::t_31293454855a72 21-24,31-38,42-47,71-72,90,107,122,256,325,470,529-531,533-537,540-558,561-564,566,576-577,596-619,627-628,674,676-678,689-690
+  s_a52fd0383a7db4::t_61a04625f2e6f9 39-40,579-580
+  s_a52fd0383a7db4::t_361e4b9244fcc6 73,559-560,565,571-573,575,582-595,636-641,643-644,646,655,659-665,681,691-695,908
+src/BrimDeck/MainWindow.ShelfArrange.cs
+  s_c1bba41d2ee4d6::t_31293454855a72 39,106
+scripts/readme-media/Program.cs
+  s_c1bba41d2ee4d6::t_23b0583d11a69c 223
+docs/en-US/privacy.md
+  s_c1bba41d2ee4d6::t_5b7dbb587b7a16 74
+tests/BrimDeck.IslandChecks/ClipboardChecks.cs
+  h_dc4d9c798f1bc1 133-174,187-192,194,204-205
+  s_c1bba41d2ee4d6::t_23b0583d11a69c 8,70-71,77-132,175-186,193,195-203,206-223
+  s_c1bba41d2ee4d6::t_8252d92f333cd8 224-225
+scripts/readme-media/ShelfTroubleScene.cs
+  s_c1bba41d2ee4d6::t_23b0583d11a69c 1-32
+src/BrimDeck/MainWindow.Shelf.cs
+  s_c1bba41d2ee4d6::t_5b7dbb587b7a16 419
+  s_c1bba41d2ee4d6::t_31293454855a72 233-237,265,417-418,420-421,1441
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "63adf82d9e6cd0cc855d0696a57aa04d45c068a1",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_a52fd0383a7db4": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "e65a4be0-a5da-45f0-8e9b-3a46ace1906a",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_c1bba41d2ee4d6": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "2df3e8f7-affc-4a9d-9f2e-5819a31b47dd",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

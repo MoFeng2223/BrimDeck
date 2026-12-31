@@ -1,0 +1,108 @@
+tests/BrimDeck.Tests/Program.cs
+  s_04f390794b9ebc::t_55b9aa2229a914 44-45
+docs/en-US/agents.md
+  s_5f01219b40f28a::t_0b455816b0c608 91
+docs/en-US/ai-tools.md
+  s_5f01219b40f28a::t_62bd026da25aff 184
+docs/en-US/notices.md
+  s_5f01219b40f28a::t_0bec00c0c3b258 23
+docs/zh-CN/agents.md
+  s_5f01219b40f28a::t_bab6bbea05c7b2 91
+docs/zh-CN/ai-tools.md
+  s_5f01219b40f28a::t_e927c35ea8b958 184
+docs/zh-CN/notices.md
+  s_5f01219b40f28a::t_005a92430dcaa1 23
+src/BrimDeck.Core/Agents/AgentHarnesses.cs
+  s_ced508227d41fa::t_f47a98819e3c46 241,243,257-261,312,314
+src/BrimDeck.Core/Agents/AgentSpeedFeeds.cs
+  s_fe70ebf433d2cc::t_5e5b636fed8062 49,89-91
+src/BrimDeck.Core/Agents/CodeAgentSpeed.cs
+  s_225cf4215bf17f::t_2caab3b708f397 1-86
+src/BrimDeck.Core/Agents/QoderSpeed.cs
+  s_c8576a0997334a::t_0079f60f40f368 1-340
+src/BrimDeck/Native/DesktopDataDirectories.cs
+  s_cf59b76a01b5de::t_2fd8821f9fb599 37,55-56,58,66-68,71,80-84,89,95,98
+src/BrimDeck/SettingsAgents.Tools.cs
+  s_5f01219b40f28a::t_3d745dcc31e600 442-443,445-446,545,547-552
+src/BrimDeck/SettingsAgents.cs
+  s_5f01219b40f28a::t_c42aea6835ff28 44-45,251,256,260-261,263,312
+src/BrimDeck/SettingsQoder.cs
+  s_5f01219b40f28a::t_ae0235433ce7a0 102-122
+tests/BrimDeck.Tests/AgentSpeedCodeAgentTests.cs
+  s_225cf4215bf17f::t_dc4b1544337c89 1-93
+tests/BrimDeck.Tests/AgentSpeedQoderTests.cs
+  s_c8576a0997334a::t_1cc3c6da9408e2 1-316
+tests/BrimDeck.Tests/AgentSpeedSqliteTests.cs
+  s_cf59b76a01b5de::t_a8fb2d29d4b62d 181,195
+tests/BrimDeck.WindowsTests/Program.cs
+  s_5f01219b40f28a::t_64e22b3a496dea 154-160
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "a547e7a6d2e539c60d35cbc06e589c340f708ae5",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_04f390794b9ebc": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "dcc77d07-4ae4-4b46-84ac-8217599831be",
+        "model": "maas-deepseek-v4-1-flash-261017"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_225cf4215bf17f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2821e-e550-7d32-ae35-e4e3c50da281",
+        "model": "unknown"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_5f01219b40f28a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c22531b1-7a7d-4eec-942d-de2b8a8f3fb2",
+        "model": "unknown"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_c8576a0997334a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2825b-821b-7c81-a9ef-29ea6fb7d32b",
+        "model": "unknown"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_ced508227d41fa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b9c6f6c3-785b-4c47-a2b3-f04338d698ea",
+        "model": "unknown"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_cf59b76a01b5de": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28236-b0d0-79a2-a516-53493ffa487e",
+        "model": "unknown"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_fe70ebf433d2cc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28236-b297-7c40-b577-28b4d98c9064",
+        "model": "unknown"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

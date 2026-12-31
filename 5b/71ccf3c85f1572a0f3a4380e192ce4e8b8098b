@@ -1,0 +1,150 @@
+scripts/readme-media/AgendaCalendarScene.cs
+  s_ee0021856386b2::t_ecb18ca4971f13 1,7-28,30-51,73-85,92-93,144-145
+  s_ee0021856386b2::t_652f30c4b839f5 101
+  s_ee0021856386b2::t_5eb9bd116f1317 90
+  s_62e9112fab4be2::t_66fe4b52bdc5d3 57-62
+  s_ee0021856386b2::t_ace5e511accdc4 72
+  s_ee0021856386b2::t_655bbffad8d4c0 29
+  s_ee0021856386b2::t_474613d9414343 2-6,86-87,89,127-131,134-143
+  h_dc4d9c798f1bc1 52-56,67-71,88,91,94-100,102-126,132-133
+  s_3c9dbf28826d51::t_c984c148e92927 63-66
+src/BrimDeck.Core/Agenda/Holidays.txt
+  s_b32f0e497932a4::t_c2bb43dc6e2678 39,111,160,200-203,240,267-271,273-274,287,349,351-352,373-374,397,412-413,463,580,605-607,610-611,614,617,694,696-697,722-725,729,765,792,798,801,803,839,842,860-862,886-887,954-956,962,967,995,1002,1007-1009,1074-1075,1081,1097-1098,1133-1146,1148-1158,1160-1163,1165-1183,1185,1187-1247,1249-1255,1257-1280,1282-1312,1314,1316-1345,1347-1364
+  s_b32f0e497932a4::t_13ffdba9a01a2c 1-38,40-110,112-159,161-199,204-239,241-266,272,275-286,288-348,350,353-372,375-396,398-411,414-462,464-579,581-604,608-609,612-613,615-616,618-693,695,698-721,726-728,730-764,766-791,793-797,799-800,802,804-838,840-841,843-859,863-885,888-953,957-961,963-966,968-994,996-1001,1003-1006,1010-1073,1076-1080,1082-1096,1099-1132,1147,1159,1164,1184,1186,1248,1256,1281,1313,1315,1346,1365-1513
+src/BrimDeck.Core/Agenda/AgendaLocale.cs
+  s_b32f0e497932a4::t_c9bc1e38aa7a19 1-141,143-148
+  s_b32f0e497932a4::t_ace5e511accdc4 142
+src/BrimDeck/PlannerPage.cs
+  s_a9061e4921efc4::t_6a94cd876cbdc5 615-638,648-649,652,654
+  s_ee0021856386b2::t_5eb9bd116f1317 296-297
+  s_ee0021856386b2::t_ace5e511accdc4 308,317,644-645,647
+  s_ee0021856386b2::t_2c03b6b268f962 600,646,650-651,653,655-656,670-671
+  s_ee0021856386b2::t_474613d9414343 660,686-687
+  s_ee0021856386b2::t_d9f503b4e1a23c 20-21,40-46,48,83,86,92,100-106,109,113-120,122-126,132,148-152,185,241,265,279-280,292-293,298-300,303,305-307,309,313-316,318-321,416,425,430,464,493,495,497,520,531,534,537,543,552,558-562,574,585-599,601-604,643,657-659,661-662,665-666,672-685,688-694
+src/BrimDeck/Native/WindowsRegion.cs
+  s_b32f0e497932a4::t_29b15f004b2134 1-18
+scripts/holiday-data/generate.py
+  s_b32f0e497932a4::t_2477177713c513 112
+  s_b32f0e497932a4::t_98ed4b585d6976 1-34,36-38,40-88,90-111,113-121
+  s_b32f0e497932a4::t_c2bb43dc6e2678 35,39,89
+src/BrimDeck.Core/BrimDeck.Core.csproj
+  s_b32f0e497932a4::t_ad146e64357104 19-20
+src/BrimDeck/App.TimeZone.cs
+  s_b32f0e497932a4::t_29b15f004b2134 2,14,20-26,39
+src/BrimDeck.Core/Agenda/AgendaStrip.cs
+  s_b32f0e497932a4::t_ad146e64357104 14-19
+src/BrimDeck.Core/Agenda/AgendaCalendar.cs
+  s_b32f0e497932a4::t_ad146e64357104 43-45,48-49,51-53
+  s_b32f0e497932a4::t_ace5e511accdc4 17
+  s_b32f0e497932a4::t_29b15f004b2134 15-16,28-30,32-34,40-41
+  s_ee0021856386b2::t_fe08820c488a2e 42
+scripts/holiday-data/names.zh-CN.txt
+  s_b32f0e497932a4::t_eccdefbbf5cad6 1-413,416-987
+  s_b32f0e497932a4::t_98ed4b585d6976 414-415
+  s_b32f0e497932a4::t_c2bb43dc6e2678 988-1054
+src/BrimDeck.Core/Agenda/AgendaText.cs
+  s_b32f0e497932a4::t_ace5e511accdc4 35
+  s_b32f0e497932a4::t_c9bc1e38aa7a19 16-22,24-26,28-34,36-39,45,139,153,164,194
+scripts/readme-media/Program.cs
+  s_b32f0e497932a4::t_ecb18ca4971f13 323
+src/BrimDeck/ThirdPartyNotices.txt
+  s_b32f0e497932a4::t_bfc8938eaa900f 2128-2231
+tests/BrimDeck.Tests/AgendaLocaleTests.cs
+  s_b32f0e497932a4::t_b6dc6c13642c43 114,116
+  s_b32f0e497932a4::t_8fb10e0d9bf13d 1-113,115,117-125
+src/BrimDeck.Core/Settings.cs
+  s_ee0021856386b2::t_ad146e64357104 1057-1064,1424,1502-1504
+  s_ee0021856386b2::t_c9bc1e38aa7a19 252
+  s_62e9112fab4be2::t_0277263c6c4c66 253,267-284,1505-1506
+src/BrimDeck.Core/Agenda/HolidayCalendar.cs
+  s_b32f0e497932a4::t_ace5e511accdc4 16-19
+  s_b32f0e497932a4::t_e3ec1564520c70 1-13,22-144,149-161
+  s_b32f0e497932a4::t_ad146e64357104 14-15,20-21,145-148
+src/BrimDeck/ClockFace.cs
+  s_b32f0e497932a4::t_d9f503b4e1a23c 6,126,133,145-149
+docs/en-US/planner.md
+  s_a9061e4921efc4::t_6a94cd876cbdc5 10
+  s_ee0021856386b2::t_bfc8938eaa900f 14-32
+docs/zh-CN/planner.md
+  s_ee0021856386b2::t_bfc8938eaa900f 14-32
+  s_a9061e4921efc4::t_6a94cd876cbdc5 10
+src/BrimDeck.Core/SettingsMigrations.cs
+  s_b32f0e497932a4::t_ad146e64357104 46
+  s_b32f0e497932a4::t_c9bc1e38aa7a19 3,314-320
+  s_ee0021856386b2::t_dd5d4dbc5e7275 321-322
+src/BrimDeck/SettingsAgenda.Holidays.cs
+  s_b32f0e497932a4::t_04ff5510b6c84e 108
+  s_ee0021856386b2::t_c2cdc4525c926f 1-107,109-142
+src/BrimDeck/AgendaFields.cs
+  s_b32f0e497932a4::t_d9f503b4e1a23c 541,583,601-602,605,610-612,619-620,624-625,629
+tests/BrimDeck.Tests/AgendaStripTests.cs
+  s_b32f0e497932a4::t_8fb10e0d9bf13d 155,177,189-191
+src/BrimDeck.Core/Profiles.cs
+  s_b32f0e497932a4::t_ad146e64357104 89
+src/BrimDeck.Core/Agenda/CalendarSystems.cs
+  s_b32f0e497932a4::t_e3ec1564520c70 1-76,78-171
+  s_b32f0e497932a4::t_ad146e64357104 77
+tests/BrimDeck.Tests/AgendaTests.cs
+  s_b32f0e497932a4::t_8fb10e0d9bf13d 422
+src/BrimDeck/App.xaml.cs
+  s_62e9112fab4be2::t_1031b70bfb897f 503
+src/BrimDeck/SettingsAgenda.cs
+  s_3c9dbf28826d51::t_b971cd50db3830 17,35-36
+src/BrimDeck/SettingsWindow.cs
+  s_3c9dbf28826d51::t_ca2756f621e7e9 866-867
+tests/BrimDeck.Tests/Program.cs
+  s_62e9112fab4be2::t_03a64814bfd88d 198
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "5b71ccf3c85f1572a0f3a4380e192ce4e8b8098b",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_3c9dbf28826d51": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2df3e8f7-affc-4a9d-9f2e-5819a31b47dd",
+        "model": "unknown"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_62e9112fab4be2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5a89e458-55cf-49f7-a542-d7f9b6383fdd",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_a9061e4921efc4": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "5a89e458-55cf-49f7-a542-d7f9b6383fdd",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_b32f0e497932a4": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "23524c79-8e8a-4b03-98f9-08cfab653f58",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_ee0021856386b2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "23524c79-8e8a-4b03-98f9-08cfab653f58",
+        "model": "unknown"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+tests/BrimDeck.IslandChecks/SettingsSwitchChecks.cs
+  s_6b51cc9829161b::t_b085616a6901be 453-454
+  s_6b51cc9829161b::t_af6352cb2fab8b 70-73,197,205
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.9",
+  "base_commit_sha": "05af51ca4230b2048b56b90f90d9c3a2e42ef172",
+  "prompts": {},
+  "sessions": {
+    "s_6b51cc9829161b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3bff4888-ebf0-41a9-a0ae-c132fbcc8ceb",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

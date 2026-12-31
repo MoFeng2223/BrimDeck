@@ -1,0 +1,189 @@
+src/BrimDeck/NoteEditor.cs
+  h_dc4d9c798f1bc1 790,795,888
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 790,795,888
+src/BrimDeck/QuotaNotices.cs
+  h_dc4d9c798f1bc1 87
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 87
+src/BrimDeck/MainWindow.NoticeAgenda.cs
+  h_dc4d9c798f1bc1 356,433,466
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 356,433,466
+src/BrimDeck/MainWindow.ShelfViews.cs
+  h_dc4d9c798f1bc1 267,827,835,841,846,947
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 267,827,835,841,846,947
+src/BrimDeck/SmoothBorder.cs
+  h_dc4d9c798f1bc1 1-142
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 1-16,21-24,27-60,63,65,68,70,85-142
+  s_c1bba41d2ee4d6::t_3c462b3a9f56bd 17-20,25-26
+  h_77b547a3ff5b7d 61-62,64,66-67,69,71-84
+src/BrimDeck/PlannerPage.cs
+  h_dc4d9c798f1bc1 636
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 636
+src/BrimDeck/PickerSheet.cs
+  h_dc4d9c798f1bc1 25-29,289-291
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 25-29,289-291
+src/BrimDeck/ModelDatePicker.cs
+  h_dc4d9c798f1bc1 21,82-92,133,177,180,522
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 21,82-92,133,177,180,522
+src/BrimDeck/MainWindow.NoticeSessions.cs
+  h_dc4d9c798f1bc1 650,720
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 650,720
+src/BrimDeck/InteractionFx.Draw.cs
+  h_dc4d9c798f1bc1 114-115,124,130,140,144-145,151,156-157,160-161
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 114-115,124,130,144,160
+  s_c1bba41d2ee4d6::t_3c462b3a9f56bd 145,151,156-157,161
+  h_77b547a3ff5b7d 140
+src/BrimDeck/MainWindow.Notices.cs
+  h_dc4d9c798f1bc1 2142,2431,2447,2500,2561,2753,2755,2764,2777
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 2142,2431,2447,2500,2561,2753,2755,2764,2777
+src/BrimDeck/IslandBorder.cs
+  h_dc4d9c798f1bc1 454-464
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 454-464
+src/BrimDeck/MainWindow.NoticeColumns.cs
+  h_dc4d9c798f1bc1 159,372,380,387,395,402-404,417
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 159,372,380,387,395,402-404,417
+src/BrimDeck/ModelDetailsResources.xaml
+  h_dc4d9c798f1bc1 10-11,13,26-28
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 10-11,13,26-28
+src/BrimDeck/MonitorProcesses.cs
+  h_dc4d9c798f1bc1 329,448,454,463,483-484,738
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 329,448,454,463,738
+  s_c1bba41d2ee4d6::t_3a091612b3784e 483-484
+src/BrimDeck/InteractionFx.Shapes.cs
+  h_dc4d9c798f1bc1 23-25,39-42,45,47,50-61,83,85
+  h_dc4d9c798f1bc1 48-49
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 25,45,47
+  s_c1bba41d2ee4d6::t_3c462b3a9f56bd 39-42,52-61
+  s_3c9dbf28826d51::t_49b02f8ab3568a 62-63
+  h_77b547a3ff5b7d 23-24,50-51,83,85
+src/BrimDeck/PlannerPage.NotePictures.cs
+  h_dc4d9c798f1bc1 31,44
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 31,44
+src/BrimDeck/ShelfResources.xaml
+  h_dc4d9c798f1bc1 13,18,27,34,38,41,51,56,58,65,67,103,105
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 13,18,27,34,38,41,58,67,103,105
+  s_c1bba41d2ee4d6::t_3a091612b3784e 51,56,65
+tests/BrimDeck.Tests/SmoothCornerRuleTests.cs
+  h_dc4d9c798f1bc1 1-157
+  h_77b547a3ff5b7d 14,18,22-23,85
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 1-13,15-17,19-21,24-35,56-74,76-84,86-92,94-95,100-105,109-157
+  s_c1bba41d2ee4d6::t_062b080715d156 36-44,45-46,48-55,75,96-99,106-108
+  s_c1bba41d2ee4d6::t_c757007418ab7a 93
+  s_c1bba41d2ee4d6::t_6a3e386c678dd6 47
+tests/BrimDeck.WindowsTests/BrimDeck.WindowsTests.csproj
+  h_dc4d9c798f1bc1 103
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 103
+src/BrimDeck/MainWindow.ShelfArrange.cs
+  h_dc4d9c798f1bc1 362
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 362
+src/BrimDeck/PlannerPage.Day.cs
+  h_dc4d9c798f1bc1 305,886,1032
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 305,886,1032
+src/BrimDeck/UsagePanel.cs
+  h_dc4d9c798f1bc1 324,328,358
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 324,328,358
+src/BrimDeck/MainWindow.ShelfPicker.cs
+  h_dc4d9c798f1bc1 180,194,238,294,306,370
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 180,194,238,294,306,370
+src/BrimDeck/MainWindow.ShelfTrouble.cs
+  h_dc4d9c798f1bc1 78
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 78
+src/BrimDeck/MainWindow.NoticeQuestions.cs
+  h_dc4d9c798f1bc1 67,107,126,133
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 67,107,126,133
+src/BrimDeck/MainWindow.xaml
+  h_dc4d9c798f1bc1 71,79,82,101,103,132
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 71,79,82,132
+  s_c1bba41d2ee4d6::t_3c462b3a9f56bd 101,103
+src/BrimDeck/AgendaFields.cs
+  h_dc4d9c798f1bc1 106,153,205,246,291,324-328,345,348,556,598,809,976,1036,1055,1061
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 106,153,205,246,291,324,328,556,598,809,976,1036,1055,1061
+  s_c1bba41d2ee4d6::t_3c462b3a9f56bd 325-327,345,348
+src/BrimDeck/App.xaml
+  h_dc4d9c798f1bc1 64-67,71,75,78,82,97-98,100,234-241
+  h_dc4d9c798f1bc1 242-244
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 64-67,71,75,78,82,97-98,100,234-241
+  s_3c9dbf28826d51::t_efa72a205acde5 242-244
+src/BrimDeck/ToolbarResources.xaml
+  h_dc4d9c798f1bc1 13-15,17,30-32,34,63-65,67,79,83,91,119
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 13-15,17,30-32,34,63-65,67,79,83,91,119
+src/BrimDeck/NoticeLetter.cs
+  h_dc4d9c798f1bc1 71-73,81-86
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 71-73,81-86
+src/BrimDeck/MainWindow.Shelf.cs
+  h_dc4d9c798f1bc1 47,334,653,691,708,741,806,1048,1384,1607
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 47,334,653,691,708,741,806,1048,1384,1607
+src/BrimDeck/MainWindow.NoticeHeadTools.cs
+  h_dc4d9c798f1bc1 136,139,279
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 136,139,279
+src/BrimDeck/ModelDetails.cs
+  h_dc4d9c798f1bc1 123,235
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 123,235
+src/BrimDeck/InteractionFx.Actions.cs
+  h_dc4d9c798f1bc1 34-35,38,43,48,54-55,58,61-62,77-78,81,85,99,106
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 34-35,38,43,48,54-55,58,61-62,77-78,81,85,99,106
+src/BrimDeck/DragHint.cs
+  h_dc4d9c798f1bc1 41
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 41
+tests/BrimDeck.IslandChecks/TextPlacementChecks.cs
+  h_dc4d9c798f1bc1 228-237
+  s_c1bba41d2ee4d6::t_062b080715d156 228-237
+tests/BrimDeck.IslandChecks/ThemeInteractionChecks.cs
+  h_dc4d9c798f1bc1 196-197,202-243
+  h_dc4d9c798f1bc1 244
+  s_c1bba41d2ee4d6::t_e4499388da5f44 196,202-214,232-243
+  s_3c9dbf28826d51::t_0a870632ce8fa7 244
+  h_77b547a3ff5b7d 197,215-231
+src/BrimDeck/MainWindow.ShelfDetail.cs
+  h_dc4d9c798f1bc1 486
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 486
+tests/BrimDeck.WindowsTests/SmoothBorderChecks.cs
+  h_dc4d9c798f1bc1 1-138
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 1-12,14-26,34-79,84-138
+  s_c1bba41d2ee4d6::t_062b080715d156 13,27-33,80-83
+tests/BrimDeck.Tests/Program.cs
+  h_dc4d9c798f1bc1 137
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 137
+tests/BrimDeck.WindowsTests/Program.cs
+  h_dc4d9c798f1bc1 69,83
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 69,83
+src/BrimDeck/StreamedGeometry.cs
+  h_dc4d9c798f1bc1 16,22,83-92
+  h_dc4d9c798f1bc1 93-94
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 16,22,83-92
+  s_3c9dbf28826d51::t_c5318cf9c459d9 93-94
+src/BrimDeck/MainWindow.NoticeRail.cs
+  h_dc4d9c798f1bc1 69
+  s_c1bba41d2ee4d6::t_34a11cb42dbc08 69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "23837753e808b21e4cd4307454577b35330f5977",
+  "prompts": {},
+  "humans": {
+    "h_77b547a3ff5b7d": {
+      "author": "y00812621 <yuhao84@huawei.com>"
+    },
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_3c9dbf28826d51": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2df3e8f7-affc-4a9d-9f2e-5819a31b47dd",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "y00812621 <yuhao84@huawei.com>"
+    },
+    "s_c1bba41d2ee4d6": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "2df3e8f7-affc-4a9d-9f2e-5819a31b47dd",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "y00812621 <yuhao84@huawei.com>"
+    }
+  }
+}

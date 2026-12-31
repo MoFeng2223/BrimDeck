@@ -1,0 +1,84 @@
+src/BrimDeck.Core/Agents/AgentAskRegistry.cs
+  h_dc4d9c798f1bc1 1-239
+src/BrimDeck.Core/Agents/AgentAsks.cs
+  h_dc4d9c798f1bc1 30-35
+src/BrimDeck.Core/Agents/AgentConnect.cs
+  h_dc4d9c798f1bc1 30-31
+src/BrimDeck.Core/Agents/AgentHarnesses.cs
+  h_dc4d9c798f1bc1 753-757,759-760
+src/BrimDeck.Core/Agents/AgentIdentity.cs
+  h_dc4d9c798f1bc1 1-140
+src/BrimDeck.Core/Agents/AgentSessions.cs
+  h_dc4d9c798f1bc1 6-23,31-40,42-43,45,59-89,94-96,118-120,122-140,143-144,146,148-156,160-166,171-182,187-191,194-198,200,202-204,206-217,225,228,231-234,236-334,336,342-347,349,352-381,386-389,393-394,398-427,429,431-442,444-445,449-515,528,537-545,552-554,559,564-566,570,581-583,593,599-601,610-660,664-707,709-717,720-724,727-734,740-742,748-750,768-777,779,789-793,798-799,807-811,815,818,820-823,828-834,838,841,845,851-852,871,878-879,885,890-902,908
+src/BrimDeck.Core/Agents/AgentStacks.cs
+  h_dc4d9c798f1bc1 14-15,40,43,53
+src/BrimDeck.Core/Agents/DshPlugin.cs
+  h_dc4d9c798f1bc1 308-319
+src/BrimDeck.Core/Agents/OpenCodePlugin.cs
+  h_dc4d9c798f1bc1 138-139,163,181,185,203
+src/BrimDeck.Core/Agents/WslAgentHarnesses.cs
+  h_dc4d9c798f1bc1 116
+src/BrimDeck.Core/Notices/NoticeHub.cs
+  h_dc4d9c798f1bc1 88-91,96,98,150,270,356
+src/BrimDeck.Core/Notices/NoticeIntake.cs
+  h_dc4d9c798f1bc1 149-150,153-168
+src/BrimDeck.Core/Notices/NoticeModel.cs
+  h_dc4d9c798f1bc1 117-119,183-184
+src/BrimDeck.Protocol/AgentHook.cs
+  h_dc4d9c798f1bc1 52-55,102,106,108-110,112-116,122,125,132,134,137-138,140,147,151,173-176,221-241,243-247,278,282,536-537,540-541,548-550,555,682,715,718,727,730,796-797,799,803-807,814-823,840-857,860-862
+src/BrimDeck.Protocol/AgentTranscripts.cs
+  h_dc4d9c798f1bc1 105,107,122,124-130
+src/BrimDeck.Protocol/BrimCommandLine.cs
+  h_dc4d9c798f1bc1 28-29,32-36,138,141,148,154,167-170,180-186,198-199
+src/BrimDeck.Protocol/NoticeWire.cs
+  h_dc4d9c798f1bc1 121-143,178-227,444-445,455-457,493-506
+src/BrimDeck.Protocol/NotifyCli.cs
+  h_dc4d9c798f1bc1 135,137,161-180
+src/BrimDeck.Protocol/NotifyCommandLine.cs
+  h_dc4d9c798f1bc1 16
+src/BrimDeck.Protocol/ProcessAncestry.cs
+  h_dc4d9c798f1bc1 1-182
+src/BrimDeck.Protocol/WslCliSocket.cs
+  h_dc4d9c798f1bc1 15,17,28,30-35,38-42
+src/BrimDeck.Protocol/WslTranscriptWatcher.cs
+  h_dc4d9c798f1bc1 15-16,70-73,110,137-140
+src/BrimDeck.WslAgent/AgentHost.cs
+  h_dc4d9c798f1bc1 152-155,491-499,509-518,520,527,533,535,538-547,569-578
+src/BrimDeck/AgentCenter.cs
+  h_dc4d9c798f1bc1 9-11,15,19,23-24,26,31-32,41-48,50-66,72,259-275,280,282-337,347-348,354-355,358,377,395,397,410,412-445,447,450-451,454-491,493-497,502-506,509,511-512,516,518,526,536,541-542,545-555,568-569,571,586,591-595,604-620,631,634-636,661,670-675,677,682
+src/BrimDeck/AgentHookPresence.cs
+  h_dc4d9c798f1bc1 18,21-26
+src/BrimDeck/CompactStacks.cs
+  h_dc4d9c798f1bc1 259,343
+src/BrimDeck/MainWindow.AgentStrip.cs
+  h_dc4d9c798f1bc1 64,66-68,88,96,101
+src/BrimDeck/MainWindow.NoticeHeadTools.cs
+  h_dc4d9c798f1bc1 207
+src/BrimDeck/MainWindow.NoticeSessions.cs
+  h_dc4d9c798f1bc1 61,73-76,83-84,86-88,96-101,104-105,119,127,130,133,145-150,153-155,157,160,166,169,275-288,290-293,336-339,342-343,346,350-351,353,417-418,422-445,475,484,497,500-502,507,522,535
+src/BrimDeck/Native/NoticePipeServer.cs
+  h_dc4d9c798f1bc1 24,26,29-30,183,187,198
+src/BrimDeck/Native/WslNoticeBridge.cs
+  h_dc4d9c798f1bc1 324-325,329,331,336-338,341
+src/BrimDeck/NoticeCenter.cs
+  h_dc4d9c798f1bc1 400-401,513-514,516-522,524-537,666-671,683-684,1116,1119-1126,1129-1133
+src/BrimDeck/SettingsAgents.Connect.cs
+  h_dc4d9c798f1bc1 228-230
+tests/BrimDeck.Tests/AgentHookTests.cs
+  h_dc4d9c798f1bc1 121-128,330
+tests/BrimDeck.Tests/AgentSystemV2CoreTests.cs
+  h_dc4d9c798f1bc1 1-327
+tests/BrimDeck.Tests/Program.cs
+  h_dc4d9c798f1bc1 49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "dafeb29bcce15951f9e2092cb4ad29a3b9fd3f69",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

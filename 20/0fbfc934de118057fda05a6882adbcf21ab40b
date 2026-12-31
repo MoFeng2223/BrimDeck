@@ -1,0 +1,30 @@
+src/BrimDeck/SettingsThemeEditor.cs
+  s_41dcd597f0bb07::t_dd65f7b58aa0f3 77
+src/BrimDeck/SettingsPage.Notices.Apps.cs
+  s_41dcd597f0bb07::t_9a0c771b991a9c 551
+src/BrimDeck/SettingsRows.cs
+  s_41dcd597f0bb07::t_69b1499975da19 650-654
+  s_41dcd597f0bb07::t_2924c23eee36ac 724
+  s_41dcd597f0bb07::t_03270e1243717f 637-642
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "200fbfc934de118057fda05a6882adbcf21ab40b",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_41dcd597f0bb07": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "8ad90e05-f341-4ff0-8c8c-6cc01455bd95",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

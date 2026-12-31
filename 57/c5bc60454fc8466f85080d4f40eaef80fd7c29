@@ -1,0 +1,29 @@
+src/BrimDeck/MainWindow.AgentStrip.cs
+  h_dc4d9c798f1bc1 129-133,137-139
+  s_1a4cae38e31718::t_61fb34f116d490 134-136
+src/BrimDeck/MainWindow.CompactAttention.cs
+  h_dc4d9c798f1bc1 83-84
+src/BrimDeck/MainWindow.xaml.cs
+  h_dc4d9c798f1bc1 931
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "57c5bc60454fc8466f85080d4f40eaef80fd7c29",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_1a4cae38e31718": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8942ef9d-13f2-4e8d-a25f-50af8df38817",
+        "model": "unknown"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

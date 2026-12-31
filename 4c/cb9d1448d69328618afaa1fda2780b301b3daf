@@ -1,0 +1,40 @@
+src/BrimDeck.Core/Agenda/AgendaBook.cs
+  h_77b547a3ff5b7d 236-238,240-245
+src/BrimDeck/PlannerPage.Day.cs
+  h_77b547a3ff5b7d 40,545,547,660,663-664,719
+src/BrimDeck.Core/Agenda/AgendaReminders.cs
+  h_77b547a3ff5b7d 100,112-113,116-128,143-144,158-160,162,212-213,219-225
+  h_77b547a3ff5b7d 129
+src/BrimDeck.Core/Agenda/AgendaIcsItems.cs
+  h_77b547a3ff5b7d 160,162-163,168-169,171,303-305,327-328,398,426,433-434,438-447,451-452,458,484-486,490-492,495-496,499-507,515,650-653,658-661,663-665,668-669,671-676,678,680
+src/BrimDeck.Core/Agenda/AgendaModel.cs
+  h_77b547a3ff5b7d 81-90,156,158,183
+src/BrimDeck/MainWindow.Agenda.cs
+  h_77b547a3ff5b7d 117,119
+src/BrimDeck.Core/Agenda/AgendaZones.cs
+  h_77b547a3ff5b7d 15-18,20,22,40-43,45-49,52-60
+src/BrimDeck.Core/Agenda/AgendaStore.cs
+  h_77b547a3ff5b7d 199-200
+tests/BrimDeck.Tests/AgendaRuleTests.cs
+  h_77b547a3ff5b7d 31-32,34,434-541
+  h_77b547a3ff5b7d 542
+src/BrimDeck.Core/Agenda/AgendaIcs.cs
+  h_77b547a3ff5b7d 378,386,394,396,400,403
+src/BrimDeck.Core/Agenda/AgendaText.cs
+  h_77b547a3ff5b7d 173-194,196-198,200-202,204
+src/BrimDeck.Core/Agenda/AgendaFolder.cs
+  h_77b547a3ff5b7d 364-369
+src/BrimDeck/AgendaCenter.cs
+  h_77b547a3ff5b7d 103-105,204-205,209,221
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "4ccb9d1448d69328618afaa1fda2780b301b3daf",
+  "prompts": {},
+  "humans": {
+    "h_77b547a3ff5b7d": {
+      "author": "y00812621 <yuhao84@huawei.com>"
+    }
+  }
+}

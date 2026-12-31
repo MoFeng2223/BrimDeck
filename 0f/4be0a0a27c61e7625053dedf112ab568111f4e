@@ -1,0 +1,19 @@
+src/BrimDeck/SettingsPage.Look.cs
+  s_ecab97eac6eac9::t_1edc08207a901d 100-101,105-107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.9",
+  "base_commit_sha": "0f4be0a0a27c61e7625053dedf112ab568111f4e",
+  "prompts": {},
+  "sessions": {
+    "s_ecab97eac6eac9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8ad90e05-f341-4ff0-8c8c-6cc01455bd95",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

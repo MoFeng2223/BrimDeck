@@ -1,0 +1,57 @@
+src/BrimDeck/SettingsAgents.Connect.cs
+  s_16d1d190f6c79c::t_8d07a19da0abf2 28
+src/BrimDeck/SettingsControls.cs
+  s_16d1d190f6c79c::t_8d07a19da0abf2 197
+src/BrimDeck/SettingsWeather.cs
+  s_16d1d190f6c79c::t_8d07a19da0abf2 328
+src/BrimDeck/SettingsMail.cs
+  s_16d1d190f6c79c::t_8d07a19da0abf2 486
+src/BrimDeck/OwnerModal.cs
+  s_16d1d190f6c79c::t_8d07a19da0abf2 1-23,27-31,33-61
+  s_16d1d190f6c79c::t_0ed19138f84689 24-26,32
+src/BrimDeck/SettingsReleaseNotes.cs
+  s_16d1d190f6c79c::t_8d07a19da0abf2 63
+src/BrimDeck/SettingsUpdates.cs
+  s_16d1d190f6c79c::t_8d07a19da0abf2 80
+src/BrimDeck/SettingsSyncDialogs.cs
+  s_16d1d190f6c79c::t_8d07a19da0abf2 308,357,507
+src/BrimDeck/SettingsMusic.cs
+  s_16d1d190f6c79c::t_8d07a19da0abf2 467,538,594
+src/BrimDeck/SettingsNotices.WeChat.cs
+  s_16d1d190f6c79c::t_8d07a19da0abf2 30
+tests/BrimDeck.Tests/Program.cs
+  s_16d1d190f6c79c::t_57d4d20731c030 150
+src/BrimDeck/SettingsWeather.AddCity.cs
+  s_16d1d190f6c79c::t_8d07a19da0abf2 33
+src/BrimDeck/MainWindow.Music.cs
+  s_16d1d190f6c79c::t_8d07a19da0abf2 452,1096,1104,1121
+src/BrimDeck/SettingsNotices.DingTalk.cs
+  s_16d1d190f6c79c::t_8d07a19da0abf2 33
+src/BrimDeck/SettingsPricing.cs
+  s_16d1d190f6c79c::t_8d07a19da0abf2 71,79,82
+tests/BrimDeck.Tests/OwnerModalTests.cs
+  s_16d1d190f6c79c::t_57d4d20731c030 1-22
+src/BrimDeck/SettingsBackup.cs
+  s_16d1d190f6c79c::t_8d07a19da0abf2 135,369
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.6",
+  "base_commit_sha": "08adb54b981cbeb5306e22ba8d55edf466a2fa4b",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_16d1d190f6c79c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "76538ae8-1e3a-4533-8abd-24a889491918",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

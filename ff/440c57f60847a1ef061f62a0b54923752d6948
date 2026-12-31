@@ -1,0 +1,19 @@
+src/BrimDeck/MainWindow.NoticeAgenda.cs
+  s_c1bba41d2ee4d6::t_426515ca349953 452-453,456
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "ff440c57f60847a1ef061f62a0b54923752d6948",
+  "prompts": {},
+  "sessions": {
+    "s_c1bba41d2ee4d6": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "2df3e8f7-affc-4a9d-9f2e-5819a31b47dd",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "y00812621 <yuhao84@huawei.com>"
+    }
+  }
+}

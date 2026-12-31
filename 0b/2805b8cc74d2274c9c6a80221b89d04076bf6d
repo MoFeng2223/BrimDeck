@@ -1,0 +1,53 @@
+src/BrimDeck/MainWindow.Music.cs
+  h_dc4d9c798f1bc1 171-173,178
+docs/en-US/notices.md
+  s_26e632c70f65b0::t_53b1e35540b811 16,20,24
+src/BrimDeck/MainWindow.Notices.cs
+  h_dc4d9c798f1bc1 23-24,26-32,326-327,334-363,454,456,809-811,813-814,816,818-823,829-834
+src/BrimDeck.Core/Notices/NoticePageFocus.cs
+  s_184649f4ad4bd5::t_ec7311877c4b28 4-6,25
+tests/BrimDeck.Tests/NoticeCoreTests.cs
+  s_26e632c70f65b0::t_65dee7dd6d4664 78-86
+src/BrimDeck/MainWindow.NoticeStrip.cs
+  h_dc4d9c798f1bc1 17-18
+src/BrimDeck/MainWindow.xaml.cs
+  h_dc4d9c798f1bc1 1016-1017,1020
+src/BrimDeck.Core/Notices/NoticeHub.cs
+  h_dc4d9c798f1bc1 359-366
+  s_184649f4ad4bd5::t_59c1410fdb3939 367
+src/BrimDeck.Core/Notices/NoticeModel.cs
+  h_dc4d9c798f1bc1 144-145
+tests/BrimDeck.Tests/NoticePageFocusTests.cs
+  s_184649f4ad4bd5::t_ec7311877c4b28 40-41
+docs/zh-CN/notices.md
+  s_26e632c70f65b0::t_53b1e35540b811 16,20,24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0b2805b8cc74d2274c9c6a80221b89d04076bf6d",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_184649f4ad4bd5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e048f60-a4a9-4f24-9062-0aa67cde60e1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_26e632c70f65b0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "053ca259-514d-4806-8eea-045bbbd58c6b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

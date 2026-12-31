@@ -1,0 +1,26 @@
+src/BrimDeck.Protocol/AgentHook.cs
+  s_b9660a06368d1d::t_6c46a2d9d7b1ca 336-338
+tests/BrimDeck.Tests/AgentHookTests.cs
+  s_b9660a06368d1d::t_6c46a2d9d7b1ca 333-334
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "5447f4fc4a64ebcb7aaf73d2240623248bedb362",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_b9660a06368d1d": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "5f321839-ac12-4b30-b87e-05bf8594186c",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

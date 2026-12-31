@@ -1,0 +1,38 @@
+tests/BrimDeck.Tests/MusicTests.cs
+  s_cc02591fd54883::t_689b1302323c96 435
+  s_06d4737835b390::t_e286850779acf5 425-434,436-438
+tests/BrimDeck.Tests/CollapsedGeometryTests.cs
+  s_2450ca40d2552e::t_e286850779acf5 92
+src/BrimDeck.Core/PanelHeader.cs
+  s_2450ca40d2552e::t_e286850779acf5 5,14,37
+src/BrimDeck/MainWindow.Music.cs
+  s_cc02591fd54883::t_689b1302323c96 898,903
+  s_06d4737835b390::t_e286850779acf5 729,731,748
+src/BrimDeck.Core/MusicLayout.cs
+  s_06d4737835b390::t_e286850779acf5 102-103,124-127,129,132,139,153,157-158,165,193,239-245
+  s_cc02591fd54883::t_689b1302323c96 145-148,173,176-177
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.9",
+  "base_commit_sha": "a5073cfa6db176a7ff1c6c620c89c8b1ce4f0646",
+  "prompts": {},
+  "sessions": {
+    "s_2450ca40d2552e": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "5886344a-a18d-4689-9c09-b7cd08e564f6",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_cc02591fd54883": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "24a03c4b-2e01-4539-971c-d736facf7982",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

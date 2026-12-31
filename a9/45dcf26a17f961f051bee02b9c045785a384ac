@@ -1,0 +1,39 @@
+docs/zh-CN/mail.md
+  s_f05eea0e132032::t_7db858cb0d39b0 5,92
+docs/en-US/mail.md
+  s_f05eea0e132032::t_7db858cb0d39b0 5,92
+docs/zh-CN/privacy.md
+  s_f05eea0e132032::t_7db858cb0d39b0 93
+docs/en-US/privacy.md
+  s_f05eea0e132032::t_7db858cb0d39b0 93
+tests/BrimDeck.Tests/MailTests.cs
+  h_dc4d9c798f1bc1 286
+  s_f05eea0e132032::t_3da395914dd351 126-134,149-150,226-228,270-285
+src/BrimDeck.Core/Mail/MailAccount.cs
+  s_f05eea0e132032::t_a34a409e039f38 61-62,69-73,80-82,87-88
+src/BrimDeck.Core/Mail/MailWatch.cs
+  s_f05eea0e132032::t_a6af6130289ca7 19-21,50-52,186-213,216-217,219-236,302-303,309-312,315-317,319
+src/BrimDeck/MailCenter.cs
+  s_f05eea0e132032::t_a34a409e039f38 79-80,83-84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.6",
+  "base_commit_sha": "a945dcf26a17f961f051bee02b9c045785a384ac",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_f05eea0e132032": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "65a922d8-77d4-4654-9104-1d90e1cbbe00",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,15 @@
+tests/BrimDeck.IslandChecks/TextPlacementChecks.cs
+  h_77b547a3ff5b7d 238-251,287-298
+  h_77b547a3ff5b7d 299-300
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "3398223889f608c04c7bcc18d44391e748685182",
+  "prompts": {},
+  "humans": {
+    "h_77b547a3ff5b7d": {
+      "author": "y00812621 <yuhao84@huawei.com>"
+    }
+  }
+}

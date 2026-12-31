@@ -1,0 +1,60 @@
+tests/BrimDeck.Tests/DeviceProtocolTests.cs
+  s_75a4b0d140f844::t_dc880f5d6bbc40 246-253
+src/BrimDeck/Native/GamingBatteries.cs
+  s_75a4b0d140f844::t_ddb79c7b2f1799 12-13
+  s_c1bba41d2ee4d6::t_b20d45a5b38774 113,116,118
+src/BrimDeck/Native/BluetoothBatteries.cs
+  s_c1bba41d2ee4d6::t_b20d45a5b38774 317-318,327-329
+src/BrimDeck.Core/Devices.cs
+  s_c1bba41d2ee4d6::t_b20d45a5b38774 546,561-564
+  s_3c9dbf28826d51::t_9ac4cadc090143 565
+docs/zh-CN/devices.md
+  s_75a4b0d140f844::t_dc880f5d6bbc40 65-66
+src/BrimDeck/Native/HidBatteries.cs
+  s_c1bba41d2ee4d6::t_b20d45a5b38774 866-869
+docs/en-US/devices.md
+  s_75a4b0d140f844::t_dc880f5d6bbc40 65-66
+src/BrimDeck.Core/DeviceProtocols.cs
+  s_c1bba41d2ee4d6::t_b20d45a5b38774 312-331
+src/BrimDeck.Core/GamepadBattery.cs
+  s_c1bba41d2ee4d6::t_b20d45a5b38774 1-22
+tests/BrimDeck.Tests/BrandsControllerTests.cs
+  s_75a4b0d140f844::t_dc880f5d6bbc40 23-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "b448eddd3d29aed79df53e9b588ca2d8f41483fa",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_3c9dbf28826d51": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2df3e8f7-affc-4a9d-9f2e-5819a31b47dd",
+        "model": "unknown"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_75a4b0d140f844": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "239f73c0-9693-4783-b4d1-c0e8b6947a6f",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_c1bba41d2ee4d6": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "2df3e8f7-affc-4a9d-9f2e-5819a31b47dd",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

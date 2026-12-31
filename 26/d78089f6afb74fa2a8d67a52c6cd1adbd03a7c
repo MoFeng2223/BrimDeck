@@ -1,0 +1,63 @@
+src/BrimDeck/MainWindow.Notices.cs
+  s_5ea40a395033b6::t_02dac9b2d38e1a 661-669
+  s_5ea40a395033b6::t_44b5a68d3a1799 656-660,670-677
+src/BrimDeck/MainWindow.Navigation.cs
+  s_5ea40a395033b6::t_44b5a68d3a1799 37-41
+src/BrimDeck/IslandNotice.cs
+  s_5ea40a395033b6::t_02dac9b2d38e1a 542-543,578,1861
+  s_5ea40a395033b6::t_44b5a68d3a1799 558-560,576,2023,2029
+src/BrimDeck/WeatherPanel.cs
+  s_5ea40a395033b6::t_02dac9b2d38e1a 244-246,249-251,276-277,280-282
+  s_5ea40a395033b6::t_44b5a68d3a1799 253
+scripts/readme-media/NoticeOpenChecks.cs
+  s_5ea40a395033b6::t_02dac9b2d38e1a 65,109-127,129
+  s_5ea40a395033b6::t_44b5a68d3a1799 64,67,93,97,100
+  s_5ea40a395033b6::t_9148f52d3d8b2f 128
+  s_5ea40a395033b6::t_ae8f16381acda5 130
+src/BrimDeck.Core/Settings.cs
+  s_5ea40a395033b6::t_44b5a68d3a1799 1243-1245
+  s_2ee0944b322784::t_0666fb5e19994d 1246
+src/BrimDeck.Core/Profiles.cs
+  s_5ea40a395033b6::t_44b5a68d3a1799 84
+docs/zh-CN/notices.md
+  s_5ea40a395033b6::t_02dac9b2d38e1a 3
+src/BrimDeck/SettingsNotices.cs
+  s_5ea40a395033b6::t_44b5a68d3a1799 89-91,109-111
+src/BrimDeck/SettingsWindow.cs
+  s_5ea40a395033b6::t_44b5a68d3a1799 855
+docs/en-US/notices.md
+  s_5ea40a395033b6::t_02dac9b2d38e1a 3
+docs/en-US/weather.md
+  s_5ea40a395033b6::t_02dac9b2d38e1a 37-38
+docs/zh-CN/weather.md
+  s_5ea40a395033b6::t_02dac9b2d38e1a 37-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "26d78089f6afb74fa2a8d67a52c6cd1adbd03a7c",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_2ee0944b322784": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e65a4be0-a5da-45f0-8e9b-3a46ace1906a",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_5ea40a395033b6": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "642c7df7-92eb-4eaa-8f07-a689df997ba7",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

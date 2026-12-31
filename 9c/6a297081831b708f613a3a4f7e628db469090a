@@ -1,0 +1,30 @@
+src/BrimDeck/MainWindow.xaml.cs
+  s_a325096d47dc2b::t_b6d7a298316dc4 1000
+src/BrimDeck/PlannerPage.cs
+  s_a325096d47dc2b::t_6706e5500aee58 120
+src/BrimDeck/MainWindow.Agenda.cs
+  s_a325096d47dc2b::t_5a1258a4a8f11d 157-158
+src/BrimDeck/PlannerPage.Day.cs
+  s_a325096d47dc2b::t_330fc0dd3e55ce 117-119,124-129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.6",
+  "base_commit_sha": "9c6a297081831b708f613a3a4f7e628db469090a",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_a325096d47dc2b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1f487361-6275-4666-ac30-b5ad8c446685",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

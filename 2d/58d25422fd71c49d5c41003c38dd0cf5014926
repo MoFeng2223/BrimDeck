@@ -1,0 +1,52 @@
+src/BrimDeck/SettingsCollapsedSize.cs
+  s_0559105d5acf79::t_c01c315c75c96a 106-107
+src/BrimDeck/SettingsHelpBubble.cs
+  s_0559105d5acf79::t_c8d59148a0dac5 1-20,22-27,30-45,47-49,54,60-82,87-88,90-97,99-115,117,119-125,127-128,132,135-162,164-192,200-210,213-242,244-254
+  s_0559105d5acf79::t_c19ccf7cd97613 50-51
+  s_0559105d5acf79::t_fb12eb46139c77 52-53,83-86,89
+  s_0559105d5acf79::t_b68aad5fb8a695 28-29,46,55-59,98,118,134,211-212,243
+  s_0559105d5acf79::t_7b2ec5379cd112 21,116,126,129-131,133,163,193-199
+src/BrimDeck/SettingsRows.cs
+  s_0559105d5acf79::t_df7025a59b3421 295
+tests/BrimDeck.IslandChecks/Program.cs
+  s_0559105d5acf79::t_99d0bc479856bc 58-59
+tests/BrimDeck.IslandChecks/SettingsHelpChecks.cs
+  s_0559105d5acf79::t_99d0bc479856bc 70-73,81,313
+  s_0559105d5acf79::t_b4d155ca69101d 1-35,40-69,74-80,82-184,187-190,195-215,217-222,224,226-235,238-246,259-262,266-289,293-309,314-344
+  s_0559105d5acf79::t_a2838b89593768 185-186,263-265
+  s_0559105d5acf79::t_14237b5bb0a9e5 216
+  s_0559105d5acf79::t_32004078696edf 248,250-258
+  s_0559105d5acf79::t_00e14c3d092cf2 36-39
+  s_0559105d5acf79::t_48b5d518070cdd 191-193,225
+  s_0559105d5acf79::t_a2fffb22e45477 194
+  s_0559105d5acf79::t_c40cc9e10de525 223
+  s_0559105d5acf79::t_9056449160213e 236-237,247,249
+  s_0559105d5acf79::t_fb12eb46139c77 290-292,310-312
+src/BrimDeck/SettingsControls.cs
+  s_0559105d5acf79::t_6f93a6afddc17a 24-26
+  s_0559105d5acf79::t_c347cd267c9fbe 37,46-47,50-54,57-59,61-63,65,67-68
+src/BrimDeck/SettingsModel.cs
+  s_0559105d5acf79::t_ebc9964b8d8d7a 158-159
+  s_0559105d5acf79::t_2ac5136e5e7015 224-225
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "2d58d25422fd71c49d5c41003c38dd0cf5014926",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_0559105d5acf79": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ebcb96e7-8a9c-4f1f-9091-58d33b70cc11",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}

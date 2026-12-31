@@ -1,0 +1,24 @@
+src/BrimDeck/DirectText/PickerGlyphs.cs
+  s_fe863160371dd9::t_2a40385e1f0aee 187
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.8.rc1",
+  "base_commit_sha": "67defbfd20f2d65894e850b1bc400a17e471f829",
+  "prompts": {},
+  "humans": {
+    "h_dc4d9c798f1bc1": {
+      "author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_fe863160371dd9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9eff64d0-dd3d-4443-ba75-63b9f7cc9564",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
