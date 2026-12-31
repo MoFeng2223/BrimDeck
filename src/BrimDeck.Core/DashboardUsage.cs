@@ -38,16 +38,11 @@ public static class DashboardUsage
 
     private static Guid Derived(Guid id, string part) => new(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{id:N}/{part}")).AsSpan(0, 16));
 
-    // The pages of an account's quotas, at most size to a page. A group (an organization, a family of models) stays on one page where it
-    // fits, and shares a page with the one before while there is room.
-    public static List<List<UsageMetric>> Pages(IEnumerable<IReadOnlyList<UsageMetric>> groups, int size)
+    // The pages of one account's quotas: size to a page, in order, the last page holding the rest. An account without any has one empty
+    // page. Accounts do not share a page (each is paged by itself).
+    public static List<List<UsageMetric>> Pages(IEnumerable<UsageMetric> quotas, int size)
     {
-        var pages = new List<List<UsageMetric>>();
-        foreach (var group in groups)
-        {
-            if (pages.Count > 0 && pages[^1].Count + group.Count <= size) { pages[^1].AddRange(group); continue; }
-            foreach (var part in group.Chunk(size)) pages.Add([.. part]);
-        }
+        var pages = quotas.Chunk(size).Select(page => page.ToList()).ToList();
         if (pages.Count == 0) pages.Add([]);
         return pages;
     }

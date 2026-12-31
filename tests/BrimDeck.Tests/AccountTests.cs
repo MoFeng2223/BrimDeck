@@ -69,10 +69,9 @@ internal static class AccountTests
         check("Adding an account is taken back with the key saved since, and an account that another profile keeps in a shared column stays while that column is hidden",
             gone.Apps.Count == 0 && gone.UsageColumns.Count == 0 && stays.Apps.Count == 1 && Profiles.For(shared, second.Id).UsageColumns.Single(column => column.Accounts.Count > 1).Accounts.SequenceEqual([key.InstanceId, auto.InstanceId]));
 
-        UsageMetric[] Group(int count) => [.. Enumerable.Range(0, count).Select(_ => new UsageMetric(MetricKind.Balance, "x"))];
-        int[] Pages(int size, params int[] groups) => [.. DashboardUsage.Pages(groups.Select(Group), size).Select(page => page.Count)];
-        check("A page holds up to its size, a group is split only where it does not fit a page of its own",
-            Pages(2).SequenceEqual([0]) && Pages(6, 1).SequenceEqual([1]) && Pages(2, 2, 2).SequenceEqual([2, 2]) && Pages(4, 2, 2, 1).SequenceEqual([4, 1]) && Pages(3, 2, 2).SequenceEqual([2, 2]) && Pages(3, 5).SequenceEqual([3, 2]));
+        int[] Pages(int size, int count) => [.. DashboardUsage.Pages(Enumerable.Range(0, count).Select(_ => new UsageMetric(MetricKind.Balance, "x")), size).Select(page => page.Count)];
+        check("An account's quotas fill each page to the chosen number before the next begins",
+            Pages(2, 0).SequenceEqual([0]) && Pages(3, 2).SequenceEqual([2]) && Pages(3, 3).SequenceEqual([3]) && Pages(3, 4).SequenceEqual([3, 1]) && Pages(4, 4).SequenceEqual([4]));
     }
 
     // One sign-in that reads several identities: each column of the settings that shows it is one column of the panel, whichever source

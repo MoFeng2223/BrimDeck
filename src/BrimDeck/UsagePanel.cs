@@ -387,10 +387,9 @@ public partial class MainWindow
     private QuotaView Quotas(DashboardColumn column, int room)
     {
         int capacity = Math.Clamp(Math.Min(column.PageSize, room), UsageColumn.LeastPageSize, UsageColumn.MostPageSize);
-        // Antigravity labels its quotas "Gemini · 5 小时", "Claude · 每周" and so on. Each group stays on a page of its own, Gemini first,
-        // so the first page shows rows 1 and 2 (Gemini) and a click on the column shows rows 3 and 4 (Claude), the same rows and
-        // click-to-page as any other app with more than two quotas; a longer page takes the next group too where all of it fits
-        // (DashboardUsage.Pages). Google AI Pro's weekly Argon quota follows Gemini; labels without a group come last.
+        // Antigravity labels its quotas "Gemini · 5 小时", "Claude · 每周" and so on. They stand group by group, Gemini first, and fill
+        // the pages in that order (DashboardUsage.Pages); another account of the column begins a page of its own. Google AI Pro's
+        // weekly Argon quota follows Gemini; labels without a group come last.
         // Claude groups by organization when an account reads several ("Pro · 5 小时额度", "Team · 每周额度"), in the order the service
         // gave them, so Pro's 5-hour and weekly quotas come first, then its Fable quota, then Team's.
         List<List<UsageMetric>> PagesOf(DashboardAccount account)
@@ -398,7 +397,7 @@ public partial class MainWindow
             var snapshot = account.Quota;
             static List<UsageMetric> Ordered(IEnumerable<UsageMetric> metrics) => [.. metrics.OrderBy(x => x.Window is > 0 ? x.Window.Value : int.MaxValue)];
             return DashboardUsage.Pages(snapshot.Id is ProviderId.Antigravity or ProviderId.Claude
-                ? QuotaRing.OrderGroups(snapshot.Metrics, m => m.Label, account.Entry.QuotaGroupOrder, snapshot.Id, m => m.Window).Select(Ordered) : [Ordered(snapshot.Metrics)], capacity);
+                ? QuotaRing.OrderGroups(snapshot.Metrics, m => m.Label, account.Entry.QuotaGroupOrder, snapshot.Id, m => m.Window).SelectMany(Ordered) : Ordered(snapshot.Metrics), capacity);
         }
         var pages = column.Accounts.SelectMany(account => PagesOf(account).Select(quotas => new QuotaPage(account, quotas))).ToList();
         // Sized for the fullest page the column can switch to.

@@ -63,14 +63,6 @@ public sealed partial class SettingsWindow
     private void DropEmpty(DeckSettings settings, params IEnumerable<Guid> left) => settings.Apps.RemoveAll(app => left.Contains(app.InstanceId) && app.Kept && !Filled(app) && settings.ColumnsOf(app.InstanceId).Count == 0 && !Profiles.UsedElsewhere(settings, app));
     private IEnumerable<AppEntry> KeptAccounts => S.Apps.Where(app => app.Kept);
 
-    // An account's quotas in the pages of a column that holds up to size of them.
-    private int MostOnAPage(AppEntry app, int size)
-    {
-        var metrics = QuotasOf(app).Metrics;
-        var groups = app.QuotaSource is ProviderId.Claude or ProviderId.Antigravity ? QuotaRing.OrderGroups(metrics, metric => metric.Label, app.QuotaGroupOrder, app.QuotaSource, metric => metric.Window) : [[.. metrics]];
-        return DashboardUsage.Pages(groups, size).Max(page => page.Count);
-    }
-
     // ---- What a column is called, and where an account shows ----
     private string ColumnName(UsageColumn column)
     {
