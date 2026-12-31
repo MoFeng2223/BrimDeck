@@ -207,10 +207,11 @@ public static class Storage
         return rows;
     }
 
-    // The drive holding the Windows folder (its letter, "C:"), for the collapsed row's reading: its used share. Null without one.
-    public static StorageDrive? System(IReadOnlyList<StorageDrive> drives, string? windowsLetter) =>
+    // The drive holding the Windows folder (its letter, "C:"), for the collapsed row's reading: its used share. Null without
+    // one; fallback takes the first drive when none lists that letter (the fill's source does not: another drive is not it).
+    public static StorageDrive? System(IReadOnlyList<StorageDrive> drives, string? windowsLetter, bool fallback = true) =>
         drives.FirstOrDefault(drive => windowsLetter is not null && drive.Volumes.Any(volume => volume.Letter.Equals(windowsLetter, StringComparison.OrdinalIgnoreCase)))
-        ?? drives.FirstOrDefault();
+        ?? (fallback ? drives.FirstOrDefault() : null);
 
     // The drive holding the volume with this letter ("D:"), and that volume; null when no listed drive has it.
     public static (StorageDrive Drive, StorageVolume Volume)? Find(IReadOnlyList<StorageDrive> drives, string letter)

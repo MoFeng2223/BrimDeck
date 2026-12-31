@@ -115,12 +115,12 @@ public partial class MainWindow
         }
         if (shape.Style == CompactStyle.Line)
         {
-            // The progress bar is as thick as the indicator, at least one device pixel, and rounded at its ends. On a side edge it
+            // The fill is as thick as the indicator, at least one device pixel, and rounded at its ends. On a side edge it
             // runs down the screen (MainWindow.Edge.cs).
             double thickness = double.IsFinite(shape.Surface.Height) && shape.Surface.Height > 0 ? shape.Surface.Height : 4;
             thickness = Math.Max(1, Math.Round(thickness * dpi, MidpointRounding.AwayFromZero)) / dpi;
-            if (_frame.Across) MusicIndicator.Width = thickness; else MusicIndicator.Height = thickness;
-            MusicIndicator.CornerRadius = new CornerRadius(thickness / 2);
+            if (_frame.Across) IndicatorFill.Width = thickness; else IndicatorFill.Height = thickness;
+            IndicatorFill.CornerRadius = new CornerRadius(thickness / 2);
         }
         // RenderCompact runs this hook again; by then the shape matches, so this does not repeat.
         if (!waits && !Equals(shape, _compactRendered) && !_compactRendering)

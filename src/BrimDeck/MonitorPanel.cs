@@ -32,7 +32,7 @@ public partial class MainWindow
         // Plugging in or unplugging changes what the power reading can come from (battery discharge on battery only): asked again then.
         Microsoft.Win32.PowerModeChangedEventHandler powerChanged = (_, e) => { if (e.Mode == Microsoft.Win32.PowerModes.StatusChange) Dispatcher.BeginInvoke(UpdateMonitorDemand); };
         Microsoft.Win32.SystemEvents.PowerModeChanged += powerChanged;
-        Closed += (_, _) => { _app.MonitorUpdated -= MonitorUpdated; Microsoft.Win32.SystemEvents.PowerModeChanged -= powerChanged; _app.PresentMonitor(this, false, false); };
+        Closed += (_, _) => { _app.MonitorUpdated -= MonitorUpdated; Microsoft.Win32.SystemEvents.PowerModeChanged -= powerChanged; _app.PresentMonitor(this, false, false); _app.PresentQuotaFill(this, null); };
     }
 
     // Asked whenever the panel opens, closes, changes page or is hidden, and whenever the collapsed row is built.
@@ -64,7 +64,16 @@ public partial class MainWindow
         // The power is read for a page that shows its line (a page too small for it, or with the setting off, reads none of it).
         bool power = page && _monitorView?.ShowsPower == true;
         _powerPage = power;
-        _app.PresentMonitor(this, page, strip || ahead, power, heldStrip || ahead, PageDemand());
+        // The indicator's inner fill reads one of the monitor's shares (IndicatorFill): the sampler runs for it while it shows.
+        // A machine without its own battery has nothing for the battery source to show.
+        var fill = canRead && !_expanded && EffectiveStyle == CompactStyle.Line ? Settings.IndicatorFillMonitorReads : CompactMonitorItems.None;
+        if (fill == CompactMonitorItems.Charge && !Native.BatteryProvider.SystemHasBattery) fill = CompactMonitorItems.None;
+        // The same while it shows the chosen application's quota: the usage is read for that application alone unless a
+        // page or summary asks for every application, and the automatic schedule follows this actual display.
+        var quotaApp = canRead && !_expanded && EffectiveStyle == CompactStyle.Line && Settings.ShownIndicatorFill == IndicatorFillSource.Quota
+            ? IndicatorFillValues.QuotaApp(Settings.ConfiguredApps, Settings.IndicatorFillApp) : null;
+        _app.PresentQuotaFill(this, quotaApp);
+        _app.PresentMonitor(this, page, strip || ahead, power, heldStrip || ahead, PageDemand(), fill);
         // Neither took readings while hidden: they show the current ones, or dashes once the sampler has paused, never the
         // figures they showed last time.
         if (page && !_monitorShowing) _monitorView?.Update(_app.Monitor?.Latest ?? WaitingSnapshot, motion: false);
@@ -105,6 +114,7 @@ public partial class MainWindow
 
     private void MonitorUpdated(MonitorSnapshot snapshot)
     {
+        UpdateIndicatorFill();
         Motion.Enabled = MonitorMotion;
         bool admitted = AdmitStrip(snapshot);
         if (!_expanded)

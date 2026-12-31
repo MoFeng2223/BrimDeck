@@ -28,13 +28,16 @@ public struct Eased
     // A hover's feedback (0 to 1): in over Hover, out over HoverOut.
     public bool Fade(bool on, bool motion) => Set(on ? 1 : 0, motion, Now, on ? Hover : HoverOut);
     // The move takes seconds from here on; one under way goes on from where it is, at its speed.
-    public bool Set(double target, bool motion, double now, double seconds)
+    // followSmall: a change smaller than Unseen arriving while a move is under way only shifts the target into the time
+    // left instead of restarting the move (a playback position ticked every 250 ms would otherwise keep a 420 ms move alive forever).
+    public bool Set(double target, bool motion, double now, double seconds, bool followSmall = false)
     {
         if (!double.IsFinite(target)) target = 0;
         bool moving = Moving(now);
         if (Math.Abs(target - _to) < 1e-6 && !moving) return false;
         if (!motion) { _from = _to = target; _start = _speed = 0; return false; }
         if (Math.Abs(target - _to) < 1e-6) return true;
+        if (followSmall && moving && Math.Abs(target - _to) < Unseen) { _to = target; return true; }
         double current = At(now), distance = target - current, speed = moving ? Speed(now) : 0;
         _seconds = seconds;
         double d = Duration;

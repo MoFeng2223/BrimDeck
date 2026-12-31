@@ -22,14 +22,14 @@ public partial class SettingsWindow
     {
         // The devices are read while this page is open, so the list is current even with the panel collapsed.
         var holder = new Border();
-        holder.Loaded += (_, _) => _app.WatchDevicesForSettings(true);
-        holder.Unloaded += (_, _) => _app.WatchDevicesForSettings(false);
+        holder.Loaded += (_, _) => _app.WatchDevicesForSettings(this, true);
+        holder.Unloaded += (_, _) => _app.WatchDevicesForSettings(this, false);
         // The window listens once, and lets go when it closes, unloaded or not; the rows refresh only while this page shows.
         if (!_devicesClosing)
         {
             _devicesClosing = true;
             _app.DevicesChanged += RefreshDeviceRows;
-            Closed += (_, _) => { _app.DevicesChanged -= RefreshDeviceRows; _app.WatchDevicesForSettings(false); };
+            Closed += (_, _) => { _app.DevicesChanged -= RefreshDeviceRows; _app.WatchDevicesForSettings(this, false); };
         }
         Target.Children.Add(holder);
 

@@ -30,7 +30,7 @@ internal static class IslandOutlineChecks
         };
         public readonly Grid IslandContent = new();
         public readonly Grid ContentLayer = new();
-        public readonly Border MusicIndicator = new() { Height = 4, Width = 80, Background = Brushes.Gray, Visibility = Visibility.Collapsed };
+        public readonly Border IndicatorFill = new() { Height = 4, Width = 80, Background = Brushes.Gray, Visibility = Visibility.Collapsed };
         public readonly Grid Compact = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Hidden, Opacity = 0 };
         public readonly ClipGrid ExpandedContent = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Visible, Opacity = 1 };
         public readonly ClipGrid ContentCanvas = new() { HorizontalAlignment = HorizontalAlignment.Center };
@@ -94,7 +94,7 @@ internal static class IslandOutlineChecks
 
             Compact.Children.Add(new Border { Width = 180, Height = 22, CornerRadius = new CornerRadius(4), Background = UI.Brush("#AAFFFFFF") });
 
-            ContentLayer.Children.Add(MusicIndicator);
+            ContentLayer.Children.Add(IndicatorFill);
             ContentLayer.Children.Add(Compact);
             ContentLayer.Children.Add(ExpandedContent);
 
@@ -112,7 +112,7 @@ internal static class IslandOutlineChecks
         public IslandClip.Parts MakeParts() => new(
             IslandContent,
             ContentLayer,
-            MusicIndicator,
+            IndicatorFill,
             Compact,
             HoverFrames: null,
             ExpandedContent,

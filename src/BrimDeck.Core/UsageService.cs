@@ -14,6 +14,10 @@ public interface IDesktopSources
     GrokBotSignIn ReadGrokBotDesktop(DataLocations locations) => new(false, "");
     string? ReadCursorToken(string database);
     Task<IReadOnlyList<LocalEndpoint>> FindAntigravityAsync(CancellationToken cancellation);
+    // The indicator fill sidecar's restricted Antigravity discovery: only already-known endpoints or service files on disk,
+    // with no WSL scan task, no wsl.exe start and no background WMI query. Implementations that only offer the full discovery
+    // may keep the default; DesktopSources provides the restricted one.
+    Task<IReadOnlyList<LocalEndpoint>> FindAntigravityCachedAsync(CancellationToken cancellation) => FindAntigravityAsync(cancellation);
     Task<string?> ReadAntigravityCliAsync(CancellationToken cancellation) => Task.FromResult<string?>(null);
     async Task<AntigravityCliResult> ReadAntigravityCliResultAsync(CancellationToken cancellation)
     {
@@ -138,6 +142,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     private string _cursorAccount = "";
     private readonly CursorPrices _cursorPrices = new(cursorPriceCache);
     private readonly SemaphoreSlim _gate = new(1);
+
     private ClaudeQuotaSnapshot? _grokBotRetained;
     private string? _grokBotProfile;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<ProviderId, string> _quotaProfiles = new();
@@ -227,6 +232,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     public async Task<List<ProviderSnapshot>> RefreshAsync(DeckSettings settings, CancellationToken cancellation = default, DateTime? usageStart = null,
         Action<IReadOnlyList<ProviderSnapshot>>? progress = null, bool backgroundCompletion = false)
     {
+        CancelReleaseRetries();
         await _gate.WaitAsync(cancellation);
         try
         {
@@ -325,14 +331,54 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         finally { _gate.Release(); }
     }
 
+    // The sources whose quota the indicator's fill may read on its own (App's sidecar), explicitly whitelisted to paths that
+    // write NO shared state (no _lastReadings memory cache, no backoff map, no retained quota slots, no disk cache files):
+    // - Codex, Cursor (account quota only), Dsh, OpenCode: read the existing token and one HTTP call on the round's token;
+    // - Antigravity: local endpoints (round token) or non-CLI readings, using its own private cache (_fillLocalAntigravity);
+    // - Qoder / QoderCn: only an existing kept reading's unexpired metrics, never starting a read.
+    // Every other source (Claude, Grok Bot, Kimi, ZCode, Copilot, CodeAgent, MiMo, MiMoLinked, Qianwen/QwenCloud, WorkBuddy family,
+    // CommandCode, Trae, QwenWork, Doubao/Dola, custom scripts, …) is read only by full rounds while the usage page, a summary
+    // or their own panel wants it; there its shared caches and backoff state behave exactly as in baseline.
+    public static bool SidecarFillSource(ProviderId id)
+        => id is ProviderId.Codex or ProviderId.Cursor or ProviderId.Dsh or ProviderId.OpenCode
+            or ProviderId.Antigravity or ProviderId.Qoder or ProviderId.QoderCn;
+
+    // The indicator's quota fill when no usage page or summary asks for quotas (App's sidecar): reads only the whitelisted
+    // sources above, all on the round's cancellation token and deadline. Never touches UsageLastSeen, prices, disk quota
+    // caches, shared retained readings or backoff state, and never starts CLI, daemon or runtime processes.
+    public async Task<List<ProviderSnapshot>> RefreshFillQuotasAsync(IReadOnlyList<AppEntry> apps, CancellationToken cancellation = default)
+    {
+        cancellation.ThrowIfCancellationRequested();
+        var wanted = apps.Where(app => SidecarFillSource(app.QuotaSource)).DistinctBy(app => app.InstanceId).ToList();
+        if (wanted.Count == 0) return [];
+        await _gate.WaitAsync(cancellation);
+        try
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            deadline.CancelAfter(Deadline);
+            var tasks = new List<Task<ProviderSnapshot>>();
+            foreach (var id in wanted.Select(app => app.QuotaSource).Distinct())
+            {
+                List<AppEntry?> rows = ProviderCatalog.HasLogin(id)
+                    ? wanted.Where(app => app.QuotaSource == id).DistinctBy(app => app.LoginKey).Cast<AppEntry?>().ToList()
+                    : new List<AppEntry?> { null };
+                foreach (var row in rows)
+                    tasks.Add(FetchAsync(id, null, claudeOnline: false, deadline.Token, cancellation, row, readUsage: false, finished: null, quotaOnly: true));
+            }
+            await Task.WhenAll(tasks);
+            return [.. tasks.Select(task => task.Result)];
+        }
+        finally { _gate.Release(); }
+    }
+
     // Each source runs on a pool thread from its first line, so its local scan (log files, databases) overlaps the network requests
     // of every other source instead of delaying their start. finished gets the snapshot as soon as the source has one.
     private async Task<ProviderSnapshot> FetchAsync(ProviderId id, DateTime? usageStart, bool claudeOnline, CancellationToken ct, CancellationToken lifetime,
-        AppEntry? row, bool readUsage, Action<ProviderSnapshot>? finished = null)
+        AppEntry? row, bool readUsage, Action<ProviderSnapshot>? finished = null, bool quotaOnly = false)
     {
         var timer = System.Diagnostics.Stopwatch.StartNew();
         ProviderSnapshot result;
-        try { result = await Task.Run(() => FetchCoreAsync(id, usageStart, claudeOnline, ct, lifetime, row, readUsage, finished), CancellationToken.None); }
+        try { result = await Task.Run(() => FetchCoreAsync(id, usageStart, claudeOnline, ct, lifetime, row, readUsage, finished, quotaOnly), CancellationToken.None); }
         catch (Exception ex) when (!lifetime.IsCancellationRequested)
         {
             bool timedOut = ex is OperationCanceledException;
@@ -412,11 +458,13 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         snapshot.UsageNote = (read.LocalAvailable ? read.LocalNote + " · " : "") + result.UsageNote + tail;
     }
 
-    private async Task<ProviderSnapshot> FetchCoreAsync(ProviderId id, DateTime? usageStart, bool claudeOnline, CancellationToken ct, CancellationToken lifetime, AppEntry? row, bool readUsage, Action<ProviderSnapshot>? finished)
+    private async Task<ProviderSnapshot> FetchCoreAsync(ProviderId id, DateTime? usageStart, bool claudeOnline, CancellationToken ct, CancellationToken lifetime, AppEntry? row, bool readUsage, Action<ProviderSnapshot>? finished, bool quotaOnly = false)
     {
         var now = _clock();
         var start = DeckTime.Moment(usageStart?.Date ?? now.Wall().Date.AddDays(-29));
-        // Only one task per source reads the shared local history. Additional logins fetch just their quota.
+        bool localStats = !quotaOnly;
+        // Only one task per source reads the shared local history. Additional logins fetch just their quota. A fill-only
+        // quota read reads no local token history at all (quotaOnly).
         var snapshot = readUsage && id is ProviderId.Claude or ProviderId.Codex or ProviderId.Pi or ProviderId.CodeAgent or ProviderId.CommandCode or ProviderId.WorkBuddy or ProviderId.WorkBuddyAi or ProviderId.Qoder or ProviderId.QoderCn
             ? _logs.GetOrAdd(id, _ => new()).Read(id, id switch { ProviderId.Pi => _locations.PiSessions, ProviderId.Codex => _locations.CodexHome, ProviderId.CodeAgent => _locations.CodeAgentHome,
                 ProviderId.CommandCode => _locations.CommandCodeHome, ProviderId.WorkBuddy => _locations.WorkBuddyHome, ProviderId.WorkBuddyAi => _locations.WorkBuddyAiHome,
@@ -425,16 +473,16 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         if (readUsage && id == ProviderId.CodeBuddy)
             snapshot = _logs.GetOrAdd(id, _ => new()).ReadCodeBuddy(_locations.CodeBuddyHome, _locations.Local, now, start.Wall());
         var claudeAccount = id == ProviderId.Claude ? ReadClaudeProfile(snapshot) : ("", "");
-        var wslRead = _includeWsl && id is ProviderId.Claude or ProviderId.Codex ? StartWsl(snapshot, now, start.Wall()) : null;
-        if (id == ProviderId.ZCode) ZCodeUsage.Read(snapshot, desktop, _locations.ZCodeHome, start, now, _sqliteCache, _locations.ZCodeSessionDatabase);
-        if (id == ProviderId.Antigravity) _antigravity.Read(snapshot, desktop, _locations.AntigravityConversations, start, now);
+        var wslRead = localStats && _includeWsl && id is ProviderId.Claude or ProviderId.Codex ? StartWsl(snapshot, now, start.Wall()) : null;
+        if (localStats && id == ProviderId.ZCode) ZCodeUsage.Read(snapshot, desktop, _locations.ZCodeHome, start, now, _sqliteCache, _locations.ZCodeSessionDatabase);
+        if (localStats && id == ProviderId.Antigravity) _antigravity.Read(snapshot, desktop, _locations.AntigravityConversations, start, now);
         if (readUsage && id == ProviderId.Copilot) _copilot.Read(snapshot, _locations.CopilotHome, start, now);
-        if (id == ProviderId.Dsh) _dsh.Read(snapshot, _locations.DshHome, start, now);
-        if (id == ProviderId.Kimi) _kimi.Read(snapshot, _locations.KimiHome, start, now);
-        if (id == ProviderId.OpenCode) OpenCodeUsage.Read(snapshot, desktop, _locations.OpenCodeDatabase, start, now, _sqliteCache);
+        if (localStats && id == ProviderId.Dsh) _dsh.Read(snapshot, _locations.DshHome, start, now);
+        if (localStats && id == ProviderId.Kimi) _kimi.Read(snapshot, _locations.KimiHome, start, now);
+        if (localStats && id == ProviderId.OpenCode) OpenCodeUsage.Read(snapshot, desktop, _locations.OpenCodeDatabase, start, now, _sqliteCache);
         if (readUsage && id == ProviderId.MiMo) MiMoUsage.Read(snapshot, desktop, _locations.MiMoDatabase, start, now, _sqliteCache);
-        if (id == ProviderId.Hermes) HermesUsage.Read(snapshot, desktop, _locations.HermesRoot, start, now, _sqliteCache);
-        if (id is ProviderId.Qoder or ProviderId.QoderCn)
+        if (localStats && id == ProviderId.Hermes) HermesUsage.Read(snapshot, desktop, _locations.HermesRoot, start, now, _sqliteCache);
+        if (localStats && id is ProviderId.Qoder or ProviderId.QoderCn)
             QoderUsage.ReadTokens(snapshot, desktop, _locations.Roaming, id == ProviderId.QoderCn ? _locations.QoderCnHome : _locations.QoderHome, QoderUsage.For(id), start, now,
                 (QoderSwitch ?? QoderUsage.UserSwitch)(QoderUsage.For(id)), _sqliteCache);
         string? qwenFolder = null;
@@ -443,7 +491,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             var edition = QwenWorkUsage.For(id);
             qwenFolder = desktop.UserDataDirectory(edition.Folder) ?? QwenWorkUsage.DataFolder(_locations.Roaming, edition);
             UseQuotaProfile(id, qwenFolder);
-            QwenWorkUsage.ReadTokens(snapshot, desktop, id == ProviderId.QwenWork ? _locations.QwenWorkHome : _locations.QwenWorkCnHome, qwenFolder, edition, start, now, _sqliteCache);
+            if (localStats) QwenWorkUsage.ReadTokens(snapshot, desktop, id == ProviderId.QwenWork ? _locations.QwenWorkHome : _locations.QwenWorkCnHome, qwenFolder, edition, start, now, _sqliteCache);
         }
         IReadOnlyList<string>? traeFolders = null;
         if (id is ProviderId.Trae or ProviderId.TraeCn)
@@ -451,7 +499,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
             var edition = TraeUsage.For(id);
             traeFolders = TraeUsage.DataFolders(_locations, desktop, edition);
             UseQuotaProfile(id, string.Join('\0', traeFolders));
-            TraeUsage.ReadTokens(snapshot, desktop, traeFolders, edition, start, now);
+            if (localStats) TraeUsage.ReadTokens(snapshot, desktop, traeFolders, edition, start, now);
         }
         if (row is null && ProviderCatalog.HasLogin(id)) return snapshot;
         snapshot.LoginKey = row?.LoginKey ?? default;
@@ -459,13 +507,20 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         bool failed = false, retrying = true;
         try
         {
-            switch (id)
+            if (quotaOnly && !SidecarFillSource(id))
+            {
+                // Sidecar guard (belt and braces with SidecarFillSource filtering): never enter a source that renews tokens,
+                // writes credentials, issues console tokens or starts processes during a fill-only read.
+                snapshot.StatusLabel = Loc.T("仅同步时读取", "Read on full sync");
+                snapshot.Status = Loc.T("该来源配额在用量页或摘要显示时读取", "This source's quota is read while the usage page or a summary shows them.");
+            }
+            else switch (id)
             {
                 case ProviderId.CodeAgent:
                     await ReadCodeAgentAsync(snapshot, now, ct);
                     break;
                 case ProviderId.CommandCode:
-                    await ReadCommandCodeAsync(snapshot, now, ct);
+                    await ReadCommandCodeAsync(snapshot, now, ct, localStats);
                     break;
                 case ProviderId.WorkBuddy or ProviderId.WorkBuddyAi or ProviderId.CodeBuddy or ProviderId.CodeBuddyCn:
                     await ReadWorkBuddyAsync(snapshot, WorkBuddyEdition(id, snapshot.LoginKey), now, ct);
@@ -508,10 +563,10 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                     if (claudeOnline) await ReadClaudeAsync(snapshot, claudeAccount, now, ct);
                     break;
                 case ProviderId.Cursor:
-                    await ReadCursorAsync(snapshot, now, start, ct);
+                    await ReadCursorAsync(snapshot, now, start, ct, localStats);
                     break;
                 case ProviderId.Antigravity:
-                    await ReadAntigravityAsync(snapshot, now, start, ct, lifetime);
+                    await ReadAntigravityAsync(snapshot, now, start, ct, lifetime, localOnly: quotaOnly);
                     break;
                 case ProviderId.ZCode:
                     await ReadZCodeAsync(snapshot, now, ct);
@@ -529,7 +584,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                     await ReadKimiAsync(snapshot, now, ct);
                     break;
                 case ProviderId.OpenCode:
-                    await ReadOpenCodeAsync(snapshot, now, ct);
+                    await ReadOpenCodeAsync(snapshot, now, ct, quotaOnly);
                     break;
                 case ProviderId.MiMo:
                     await ReadMiMoAsync(snapshot, now, ct);
@@ -538,7 +593,8 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                     await ReadMiMoLinkedAsync(snapshot, now, ct);
                     break;
                 case ProviderId.Qoder or ProviderId.QoderCn:
-                    await ReadQoderAsync(snapshot, now, ct, lifetime);
+                    if (quotaOnly) ReadQoderKeptOnly(snapshot, now);
+                    else await ReadQoderAsync(snapshot, now, ct, lifetime);
                     break;
                 case ProviderId.Qianwen or ProviderId.QwenCloud:
                     await ReadQianwenAsync(snapshot, QianwenEdition(id, snapshot.LoginKey), now, ct);
@@ -582,7 +638,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException or FormatException)
         { failed = true; snapshot.StatusLabel = Loc.T("读取失败", "Read failed"); snapshot.Status = Loc.T("暂时无法读取数据，稍后重试", "The data cannot be read right now. Retrying later."); }
         if (failed && KeepsLastReading(id)) ShowLastReading(snapshot, now, retrying);
-        else if (failed && id == ProviderId.Antigravity) TryShowRetainedAntigravity(snapshot, now, snapshot.StatusLabel, snapshot.Status);
+        else if (failed && id == ProviderId.Antigravity) TryShowRetainedAntigravity(snapshot, now, snapshot.StatusLabel, snapshot.Status, localOnly: quotaOnly);
         if (wslRead is not null)
         {
             // This PC's statistics reach the panel before the WSL ones, which can take seconds over the network share.
@@ -1035,7 +1091,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         return snapshot;
     }
 
-    private async Task ReadCursorAsync(ProviderSnapshot snapshot, DateTimeOffset now, DateTimeOffset start, CancellationToken ct)
+    private async Task ReadCursorAsync(ProviderSnapshot snapshot, DateTimeOffset now, DateTimeOffset start, CancellationToken ct, bool localStats = true)
     {
         var folder = desktop.UserDataDirectory("Cursor") ?? (_locations.EditorAppData is { } root ? Path.Combine(root, "Cursor") : null);
         var token = desktop.ReadCursorToken(folder is null ? _locations.CursorDatabase : Path.Combine(folder, "User", "globalStorage", "state.vscdb"));
@@ -1088,6 +1144,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         if (!unified && grokBot is not null) snapshot.Quotas.Add(grokBot);
         if (unified) snapshot.UsageNote = Loc.T("Grok Build Token 明细来自账户账单记录，包含 Grok Bot 与其他设备上的用量。", "Grok Build token details come from the account billing records and include Grok Bot usage and usage on other devices.");
         Connected(snapshot, unified ? Loc.T("Grok Build 账户 · 每周额度", "Grok Build account · weekly allowance") : Loc.T("Grok Build 当前账期", "Grok Build current billing period"), now);
+        if (!localStats) return; // A fill's quota read leaves the account's token/billing history alone.
         // The week's included usage in whole cents, which prices a merged plan's records (CursorPrices).
         (DateTimeOffset Start, long Cents)? spend = null;
         if (unified)
@@ -1359,8 +1416,22 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         return true;
     }
 
-    private bool TryShowRetainedAntigravity(ProviderSnapshot snapshot, DateTimeOffset now, string statusLabel, string reason)
+    // Non-CLI readings the fill itself read from a local Antigravity endpoint, kept apart from the shared slot so a CLI result
+    // from another round neither overwrites it nor is shown as a local reading. Full rounds never touch this field.
+    private AntigravityReading? _fillLocalAntigravity;
+
+    private bool TryShowRetainedAntigravity(ProviderSnapshot snapshot, DateTimeOffset now, string statusLabel, string reason, bool localOnly = false)
     {
+        if (localOnly)
+        {
+            // Choose the newer of the fill's own local cache and the shared non-CLI reading (never a FromCli one) that still holds.
+            static bool Usable(AntigravityReading r, DateTimeOffset at) => Recent(r.Time, at) && r.Metrics.Any(m => StillHolds(m, at));
+            AntigravityReading? best = _fillLocalAntigravity is { } own && Usable(own, now) ? own : null;
+            AntigravityReading? shared;
+            lock (_antigravityState) shared = _antigravityState.Reading;
+            if (shared is { FromCli: false } && Usable(shared, now) && (best is null || shared.Time > best.Time)) best = shared;
+            return best is not null && ShowAntigravityReading(snapshot, best, now, stale: true, statusLabel, reason);
+        }
         AntigravityReading? reading;
         lock (_antigravityState) reading = _antigravityState.Reading;
         return reading is not null && ShowAntigravityReading(snapshot, reading, now, stale: true, statusLabel, reason);
@@ -1418,9 +1489,10 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         }
     }
 
-    private async Task ReadAntigravityAsync(ProviderSnapshot snapshot, DateTimeOffset now, DateTimeOffset start, CancellationToken ct, CancellationToken lifetime)
+    private async Task ReadAntigravityAsync(ProviderSnapshot snapshot, DateTimeOffset now, DateTimeOffset start, CancellationToken ct, CancellationToken lifetime, bool localOnly = false)
     {
-        var endpoints = await desktop.FindAntigravityAsync(ct);
+        // A fill-only read (localOnly) never starts endpoint discovery's background WSL scans, wsl.exe or background tasks.
+        var endpoints = localOnly ? await desktop.FindAntigravityCachedAsync(ct) : await desktop.FindAntigravityAsync(ct);
         if (endpoints.Count > 0)
         {
             var ports = new HashSet<int>();
@@ -1451,16 +1523,24 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                 Connected(snapshot, Loc.T("Antigravity 本地服务", "Antigravity local service"), now);
                 var metrics = snapshot.Metrics.ToList();
                 CancellationTokenSource? running;
-                lock (_antigravityState)
+                if (localOnly)
                 {
-                    running = _antigravityState.CliCancel;
-                    _antigravityState.CliCancel = null;
-                    _antigravityState.CliRunning = false;
-                    _antigravityState.Unshown = false;
-                    _antigravityState.Reading = new(now, metrics, plan, planSource, snapshot.Source, FromCli: false);
-                    _antigravityState.LastFailure = null;
+                    // The fill-only read keeps its own local cache and never touches another round's shared Antigravity state.
+                    _fillLocalAntigravity = new(now, metrics, plan, planSource, snapshot.Source, FromCli: false);
                 }
-                try { running?.Cancel(); } catch (ObjectDisposedException) { }
+                else
+                {
+                    lock (_antigravityState)
+                    {
+                        running = _antigravityState.CliCancel;
+                        _antigravityState.CliCancel = null;
+                        _antigravityState.CliRunning = false;
+                        _antigravityState.Unshown = false;
+                        _antigravityState.Reading = new(now, metrics, plan, planSource, snapshot.Source, FromCli: false);
+                        _antigravityState.LastFailure = null;
+                    }
+                    try { running?.Cancel(); } catch (ObjectDisposedException) { }
+                }
                 return;
             }
             catch (Exception ex) when (ex is HttpRequestException or JsonException or TaskCanceledException) { }
@@ -1473,24 +1553,24 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         {
             var label = Loc.T("服务暂不可用", "Service unavailable");
             var reason = Loc.T("检测到 Antigravity，但本地用量服务暂不可用", "Antigravity was found, but its local usage service is unavailable.");
-            if (!TryShowRetainedAntigravity(snapshot, now, label, reason))
+            if (!TryShowRetainedAntigravity(snapshot, now, label, reason, localOnly))
             { snapshot.StatusLabel = label; snapshot.Status = reason; }
             return;
         }
 
-        if (_antigravityCli && await ReadAntigravityCliAsync(snapshot, now, ct, lifetime)) return;
+        if (!localOnly && _antigravityCli && await ReadAntigravityCliAsync(snapshot, now, ct, lifetime)) return;
 
         if (desktop.AntigravityUnreadable)
         {
             var label = Loc.T("无法读取", "Cannot read");
             var reason = Loc.T("Antigravity 以管理员身份运行，BrimDeck 无法读取。请以普通权限启动 Antigravity", "Antigravity runs as administrator, so BrimDeck cannot read it. Start Antigravity without administrator rights.");
-            if (!TryShowRetainedAntigravity(snapshot, now, label, reason))
+            if (!TryShowRetainedAntigravity(snapshot, now, label, reason, localOnly))
             { snapshot.StatusLabel = label; snapshot.Status = reason; }
             return;
         }
 
         var missing = Loc.T("未检测到 Antigravity 应用或 IDE 的本地用量服务", "The local usage service of the Antigravity app or IDE was not found.");
-        if (!TryShowRetainedAntigravity(snapshot, now, Loc.T("上次读取", "Last reading"), missing))
+        if (!TryShowRetainedAntigravity(snapshot, now, Loc.T("上次读取", "Last reading"), missing, localOnly))
         { snapshot.StatusLabel = Loc.T("服务未就绪", "Service not ready"); snapshot.Status = missing; }
     }
 
@@ -1787,10 +1867,10 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     // it is and never renewed; an expired one is not sent. A workspace without Go is refused with HTTP 403.
     // Command Code's plan quota (CommandCodeUsage), read with the key Command Code is signed in with. The key does not expire; a
     // refused one means Command Code was signed out or the key was deleted, which only signing in again in Command Code fixes.
-    private async Task ReadCommandCodeAsync(ProviderSnapshot snapshot, DateTimeOffset now, CancellationToken ct)
+    private async Task ReadCommandCodeAsync(ProviderSnapshot snapshot, DateTimeOffset now, CancellationToken ct, bool localStats = true)
     {
         if (snapshot.UsageAvailable) snapshot.UsageNote += Loc.T(" · 费用取自 Command Code 记录，按其标价计算", " · Costs recorded by Command Code at its list prices");
-        snapshot.ListedPrices = CommandCodeUsage.ReadPrices(_locations.CommandCodeHome) is { Count: > 0 } listed ? listed : null;
+        if (localStats) snapshot.ListedPrices = CommandCodeUsage.ReadPrices(_locations.CommandCodeHome) is { Count: > 0 } listed ? listed : null;
         var key = CommandCodeUsage.ReadKey(_locations.CommandCodeHome);
         if (key is null) { snapshot.StatusLabel = Loc.T("未连接", "Not connected"); snapshot.Status = Loc.T("请先登录 Command Code", "Sign in to Command Code first"); return; }
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct); deadline.CancelAfter(TimeSpan.FromSeconds(20));
@@ -2295,9 +2375,10 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         if (warnings.Count > 0) snapshot.Status = string.Join(Loc.T("；", "; "), warnings);
     }
 
-    private async Task ReadOpenCodeAsync(ProviderSnapshot snapshot, DateTimeOffset now, CancellationToken ct)
+    private async Task ReadOpenCodeAsync(ProviderSnapshot snapshot, DateTimeOffset now, CancellationToken ct, bool quotaOnly = false)
     {
-        var credential = OpenCodeUsage.ReadCredential(desktop, _locations.OpenCodeDatabase, _locations.OpenCodeData, _sqliteCache);
+        // A fill-only read never writes the shared SQLite cache (a locked database's failure would otherwise be cached as null).
+        var credential = OpenCodeUsage.ReadCredential(desktop, _locations.OpenCodeDatabase, _locations.OpenCodeData, quotaOnly ? null : _sqliteCache);
         if (credential is null)
         {
             snapshot.StatusLabel = Loc.T("未连接", "Not connected");
@@ -2415,6 +2496,30 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     internal Func<string, IReadOnlyList<string>, CancellationToken, Task<QoderUsage.Reading>>? QoderDaemon { get; init; }
     internal Func<int, CancellationToken, Task<QoderUsage.Reading>>? QoderIde { get; init; }
     internal Func<QoderUsage.Edition, bool?>? QoderSwitch { get; init; }
+
+    // The indicator's quota fill never starts a Qoder read (its daemon, desktop API or IDE) or touches its pending task: it
+    // shows only a reading another round already has (or one restored from the last run), or no reading when there is none.
+    private void ReadQoderKeptOnly(ProviderSnapshot snapshot, DateTimeOffset now)
+    {
+        var edition = QoderUsage.For(snapshot.Id);
+        var kept = _qoder.GetOrAdd(snapshot.Id, _ => new());
+        lock (kept)
+        {
+            if (kept.Reading is { } reading && reading.Metrics.Where(m => StillHolds(m, now)).ToList() is { Count: > 0 } valid)
+            {
+                // Filter only this snapshot's metrics (a plan allowance may expire while add-on credits remain); never touch kept.Reading.
+                ShowQoder(snapshot, edition, kept, now, Loc.T("指示条不单独读取积分", "The indicator does not refresh credits on its own"));
+                snapshot.Metrics = valid;
+                snapshot.Quotas = [.. valid.Where(m => m.Kind == MetricKind.Percent && m.Percent is not null)
+                    .Select(m => new Quota(m.Label, m.Percent!.Value, m.ResetAt, m.Window, m.Start))];
+                snapshot.StatusLabel = Loc.T("上次读取", "Last reading");
+                return;
+            }
+            snapshot.StatusLabel = Loc.T("无读数", "No reading");
+            snapshot.Status = Loc.T("指示条不单独启动 Qoder 后台读取；用量页或摘要显示时会读取",
+                "The indicator does not start a Qoder read on its own; it is read while the usage page or a summary shows it.");
+        }
+    }
 
     private async Task ReadQoderAsync(ProviderSnapshot snapshot, DateTimeOffset now, CancellationToken ct, CancellationToken lifetime)
     {
@@ -2785,6 +2890,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     // Evicts cached readers and SQLite results for providers no longer required by current settings.
     public void PruneDisabled(DeckSettings settings)
     {
+        CancelReleaseRetries();
         var required = settings.RequiredProviders;
         foreach (var id in _logs.Keys)
             if (!required.Contains(id)) _logs.TryRemove(id, out _);
@@ -2806,16 +2912,33 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
     }
 
     // Releases all in-memory log, SQLite, conversation, and transient token caches (e.g. when Usage page is disabled or during memory reclamation).
+    // Monotonic generation of the release-all demand: a newer ReleaseAll supersedes older retries, and
+    // CancelReleaseRetries invalidates them when quotas are wanted again.
+    private long _releaseGeneration;
+
     public void ReleaseAll()
     {
+        long generation = Interlocked.Increment(ref _releaseGeneration);
+        ReleaseAll(attempt: 0, generation);
+    }
+
+    // Quota pages or summaries want quotas again: pending ReleaseAll retries must not wipe the caches they build back up.
+    public void CancelReleaseRetries() => Interlocked.Increment(ref _releaseGeneration);
+
+    private void ReleaseAll(int attempt, long generation)
+    {
+        // A superseded or cancelled retry never touches caches (lock-free ones included), not only when disposed.
+        if (Volatile.Read(ref _isDisposed) != 0 || Volatile.Read(ref _releaseGeneration) != generation) return;
         _logs.Clear();
         _sqliteCache.Clear();
         QianwenUsage.ClearConsoleTokens();
         TraeUsage.ClearParsedCache();
-        if (Volatile.Read(ref _isDisposed) == 0 && _gate.Wait(0))
+        if (_gate.Wait(0))
         {
             try
             {
+                // Re-check the demand under the lock right before clearing.
+                if (Volatile.Read(ref _releaseGeneration) != generation) return;
                 _antigravity.Clear();
                 _cursorDays.Clear();
                 _cursorAccount = "";
@@ -2823,6 +2946,23 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
                 lock (_claudeKept) _claudeKept.Clear();
             }
             finally { _gate.Release(); }
+        }
+        else if (attempt < 4)
+        {
+            // Busy (for example a quota fill sidecar holds the lock): retry the lock-guarded cleanup a few times at increasing
+            // delays instead of dropping it until the next trim; Dispose or a return of quota demand cancels the delay's effect.
+            _ = Task.Run(async () =>
+            {
+                try { await Task.Delay(TimeSpan.FromSeconds(5 * (attempt + 1) * (attempt + 1)), _disposed.Token); }
+                catch (OperationCanceledException) { return; }
+                catch (ObjectDisposedException) { return; }
+                try
+                {
+                    if (Volatile.Read(ref _isDisposed) == 0 && Volatile.Read(ref _releaseGeneration) == generation)
+                        ReleaseAll(attempt + 1, generation);
+                }
+                catch (ObjectDisposedException) { }
+            }, CancellationToken.None);
         }
     }
 

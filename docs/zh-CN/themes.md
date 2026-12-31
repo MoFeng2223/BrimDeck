@@ -70,7 +70,7 @@ One Dark Pro、GitHub Dark、GitHub Light、Dracula Official、Night Owl 移植�
 | `popup` `popupBorder` `input` `rangeFill` | 菜单与弹出层，日期输入框和日期范围 |
 | `coverPlaceholder` `coverOutline` `scrollThumb` | 无封面占位、封面描边、滚动条（滑块在底色上 2:1） |
 | `rim` `shadow` | 表面内侧描线；收起时的阴影（亮色加零偏移即为辉光） |
-| `indicator` `indicatorProgress` | 指示条与其上的播放进度（2:1） |
+| `indicator` `indicatorProgress` | 指示条与其上的进度填充（2:1） |
 | `switchFill` `seekRail` `rowDivider` `rowHover` | 工具栏页面切换底色、播放进度底轨、模型明细的行分隔与悬停 |
 | `menuDetail` | 播放来源菜单中的歌名（3:1） |
 | `tooltip` `tooltipBorder` `bubble` `bubbleBorder` | 面板上的提示框、拖动进度时的时间气泡 |
@@ -192,13 +192,13 @@ One Dark Pro、GitHub Dark、GitHub Light、Dracula Official、Night Owl 移植�
 | 夜之城的紫黑夜空 | `#0A0613` → `#1C0B30` | 底色与自上而下的渐变 |
 | 月光 | `#F4F0FF` / `#C9BEEB` / `#8F84BD` | 三级文字（淡紫白） |
 | 青色霓虹、露西的发色 | `#00F0FF` | 强调色、焦点、分段控件与底轨的色调 |
-| 品红霓虹 | `#FF2A6D` | 收起时的辉光、已喜欢、指示条进度 |
+| 品红霓虹 | `#FF2A6D` | 收起时的辉光、已喜欢、指示条填充 |
 | 赛博朋克黄 | `#FCEE0A` | 时间（数码管样式，像 HUD 读数）、指示条、预警 |
 | 丽贝卡的薄荷绿 | `#3DFFB0` | Codex 列 |
 | 霓虹渐变 | 青 → 紫 → 品红 | 表面描线 |
 | CRT 屏幕 | 4% 扫描线 | 表面纹理 |
 
-**验证**：主要文字在两个渐变色标上的对比度都在 15:1 以上，辅助文字在 5:1 以上；黄色时间与预警在紫黑底上约 15:1；指示条的品红进度在黄色上约 3:1。全部规则一次通过，没有任何自动调整。
+**验证**：主要文字在两个渐变色标上的对比度都在 15:1 以上，辅助文字在 5:1 以上；黄色时间与预警在紫黑底上约 15:1；指示条的品红填充在黄色上约 3:1。全部规则一次通过，没有任何自动调整。
 
 完整文件见 [`cyberpunk-edgerunners.json`](../../src/BrimDeck.Core/Themes/cyberpunk-edgerunners.json)，可以作为自己主题的起点：在设置中选中它，再点“以当前主题新建”。
 

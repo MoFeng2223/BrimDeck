@@ -341,6 +341,22 @@ public sealed class DesktopSources(MiMoAccount? mimo = null, DoubaoQuotaAccount?
         return wsl.Count == 0 ? windows : [.. windows, .. wsl.Except(windows)];
     }
 
+    // The indicator fill sidecar's restricted discovery: endpoints already cached as alive and listening, plus service
+    // files on disk for servers whose ports are listening now, and WSL endpoints full rounds already found whose ports reach
+    // WSL now. It never starts a WSL scan task, wsl.exe, the /proc liveness task or the background WMI query, and never
+    // changes scan state or AntigravityUnreadable that full rounds share.
+    public Task<IReadOnlyList<LocalEndpoint>> FindAntigravityCachedAsync(CancellationToken cancellation)
+    {
+        cancellation.ThrowIfCancellationRequested();
+        var listeners = TcpListeners.Read();
+        var known = _antigravity.Where(p => Alive(p.Id, p.Started) &&
+            p.Endpoints.All(e => listeners.Any(l => l.ProcessId == p.Id && l.Port == e.Port))).ToArray();
+        // Merge both so a restarted server's new service file is seen while another cached server is still alive.
+        var windows = known.SelectMany(p => p.Endpoints).Concat(FromServiceFiles(listeners).SelectMany(p => p.Endpoints)).Distinct().ToList();
+        var wsl = WslEndpoints(listeners);
+        return Task.FromResult<IReadOnlyList<LocalEndpoint>>(wsl.Count == 0 ? windows : [.. windows, .. wsl.Except(windows)]);
+    }
+
     private async Task<IReadOnlyList<LocalEndpoint>> FindWindowsAntigravityAsync(List<TcpListeners.Listener> listeners, bool languageServer, bool agy, CancellationToken cancellation)
     {
         var known = _antigravity.Where(p => Alive(p.Id, p.Started) &&
@@ -466,10 +482,11 @@ public sealed class DesktopSources(MiMoAccount? mimo = null, DoubaoQuotaAccount?
     private List<LocalEndpoint> WslEndpoints(List<TcpListeners.Listener> listeners)
     {
         var endpoints = new List<LocalEndpoint>();
-        if (_wslServers.Count == 0) return endpoints;
+        var servers = _wslServers;
+        if (servers.Count == 0) return endpoints;
         var images = new Dictionary<int, string>();
         string Image(int pid) => images.TryGetValue(pid, out var image) ? image : images[pid] = Path.GetFileName(AppIdentity.ImagePath(pid));
-        foreach (var found in _wslServers)
+        foreach (var found in servers)
         {
             var server = found.Server;
             foreach (var (port, scheme) in new[] { (server.HttpsPort, "https"), (server.HttpPort, "http") })
