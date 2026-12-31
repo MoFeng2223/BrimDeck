@@ -1,0 +1,57 @@
+tests/BrimDeck.Tests/AntigravityUsageTests.cs
+  s_766a1eb0ad1f32::t_1267146062bb3a 186-201
+src/BrimDeck.Core/Settings.cs
+  s_766a1eb0ad1f32::t_1267146062bb3a 369
+docs/en-US/ai-tools.md
+  s_802dcaf3177875::t_8558663dbc60d8 47
+docs/en-US/privacy.md
+  s_802dcaf3177875::t_8dc75b6c3119d7 25
+docs/zh-CN/ai-tools.md
+  s_802dcaf3177875::t_7e7c0103eafcf4 47
+docs/zh-CN/privacy.md
+  s_802dcaf3177875::t_b6ff81541ae10d 25
+src/BrimDeck.Core/AccountSessions.cs
+  s_802dcaf3177875::t_a6a3fa0d2abf5e 99
+src/BrimDeck.Core/AntigravityUsage.cs
+  s_802dcaf3177875::t_f690c2c6ae1d3e 99-101
+src/BrimDeck.Core/LogReader.cs
+  s_802dcaf3177875::t_3e04d98b7e741d 579-580,585-587,595,604,609-611
+src/BrimDeck.Core/UsageService.cs
+  s_aaf405991c0659::t_8acbc9372718ed 1538
+src/BrimDeck/Native/DesktopSources.cs
+  s_aaf405991c0659::t_d6c4e75aec3958 83-103,146,153-154,158,162,166
+src/BrimDeck/SettingsProviders.cs
+  s_802dcaf3177875::t_d5c2e357766066 50-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6+huawei.9",
+  "base_commit_sha": "6aaed8baec8eafbe117a55220631759863af5797",
+  "prompts": {},
+  "sessions": {
+    "s_766a1eb0ad1f32": {
+      "agent_id": {
+        "tool": "codeagentcli",
+        "id": "d1314b6b-3c8e-4e9b-b563-50a1df208cd8",
+        "model": "maas-deepseek-v4.1-flash-volcengine-codeagent"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_802dcaf3177875": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d1314b6b-3c8e-4e9b-b563-50a1df208cd8",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    },
+    "s_aaf405991c0659": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1173e1a6-a079-4400-8f51-c9627a1e390a",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "MoFeng2223 <MoFeng2223@gmail.com>"
+    }
+  }
+}
