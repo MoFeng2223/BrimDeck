@@ -295,6 +295,27 @@ static class WorkBuddyUsageTests
             _ => (HttpStatusCode.NotFound, "{}")
         }));
         var intlReading = await WorkBuddyUsage.ReadAsync(intlHttp, WorkBuddyUsage.International, new("token", "refresh", "uid", "www.workbuddy.ai"), _ => { }, CancellationToken.None);
+        // Rewards: two in use, given out of order, and one each that is used up, expired and not begun. The sum stays the summary's.
+        string Reward(int total, int left, int start, int valid) => $$"""{"PackageCode":"TCACA_code_007_nzdH5h4Nl0","CycleStartTime":"{{StartOf(start)}}","CycleEndTime":"{{End(valid)}}","DeductionEndTime":{{Valid(valid)}},"CycleCapacitySizePrecise":"{{total}}","CycleCapacityRemainPrecise":"{{left}}"}""";
+        async Task<WorkBuddyUsage.Reading> Rewards(params string[] packages)
+        {
+            using var rewardHttp = new HttpClient(new Site(req => (HttpStatusCode.OK, req.RequestUri!.AbsolutePath switch
+            {
+                "/billing/meter/get-user-resource-summary" => """{"code":0,"data":{"Packages":[{"PackageCode":"TCACA_code_007_nzdH5h4Nl0"}],"CreditGroups":[{"Kind":"benefit","CycleTotalCapacity":"900","CycleRemainCapacity":"620"}]}}""",
+                "/billing/meter/get-user-resource-free-packages" => "{\"code\":0,\"data\":{\"Accounts\":[" + string.Join(",", packages) + "]}}",
+                _ => """{"code":0,"data":{"Accounts":[]}}"""
+            })));
+            return await WorkBuddyUsage.ReadAsync(rewardHttp, WorkBuddyUsage.China, new("token", "refresh", "uid", ""), _ => { }, CancellationToken.None);
+        }
+        string[] mixed = [Reward(500, 500, -1, 40), Reward(300, 120, -5, 7), Reward(100, 0, -5, 3), Reward(100, 50, -30, -1), Reward(100, 100, 5, 60)];
+        var rewards = (await Rewards(mixed)).Metrics; var listed = DashboardUsage.WithPackages(rewards).ToList();
+        check("WorkBuddy lists each reward package still in use after their sum, the first to expire first, and the rings keep the sum only",
+            rewards.Single() is { Id: "benefit", Label: "奖励积分", Total: 900, Used: 280 }
+            && listed.Select(m => (m.Label, m.Total, m.Used)).SequenceEqual([("奖励积分", 900m, 280m), ("奖励积分", 300m, 180m), ("奖励积分", 500m, 0m)])
+            && listed[1].ExpiresAt == DateTimeOffset.FromUnixTimeMilliseconds(Valid(7)) && listed[2].ExpiresAt == DateTimeOffset.FromUnixTimeMilliseconds(Valid(40))
+            && listed.Select(m => m.Id).Distinct().Count() == 3 && rewards.SequenceEqual((await Rewards(mixed)).Metrics));
+        check("A single reward package, or packages without amounts, show the sum alone",
+            DashboardUsage.WithPackages((await Rewards(mixed[1])).Metrics).Count() == 1 && DashboardUsage.WithPackages(intlReading.Metrics).Count() == 2);
         var started = new List<string>();
         using var signInHttp = new HttpClient(new Site(req => { started.Add(req.RequestUri!.Host + req.RequestUri.PathAndQuery); return (HttpStatusCode.OK, "{\"code\":0,\"data\":{\"state\":\"s1\",\"authUrl\":\"https://" + req.RequestUri.Host + "/login?platform=x&state=s1\"}}"); }));
         await WorkBuddyUsage.StartLoginAsync(signInHttp, WorkBuddyUsage.International, CancellationToken.None);

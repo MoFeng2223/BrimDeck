@@ -61,6 +61,10 @@ static class UsageLastSeenTests
             withStart.Metrics = [new UsageMetric(MetricKind.Percent, "每月额度") { Id = "month", Percent = 33, Start = periodStart, ResetAt = periodReset }];
             new UsageLastSeen(startPath, () => now).Save([withStart], settings);
             var startRestored = new UsageLastSeen(startPath, () => now).Load(settings).Single().Metrics.Single();
+            var packs = new QuotaPackages([new(300, 180, now.AddDays(7)), new(500, 0, null)]);
+            withStart.Metrics = [new UsageMetric(MetricKind.Count, "奖励积分") { Id = "benefit", Total = 800, Used = 180, Packages = packs }];
+            new UsageLastSeen(File("packages.json"), () => now).Save([withStart], settings);
+            check("UsageLastSeen keeps the packages of a quota", new UsageLastSeen(File("packages.json"), () => now).Load(settings).Single().Metrics.Single().Packages.Equals(packs));
             var legacyPath = File("start-legacy.json");
             var startJson = System.IO.File.ReadAllText(startPath);
             var legacyJson = System.Text.RegularExpressions.Regex.Replace(startJson, @",?""Start"":""[^""]*""|""Start"":null,?", "");

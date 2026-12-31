@@ -76,7 +76,7 @@ public sealed partial class SettingsWindow
         .Message(() =>
         {
             if (S.Column(id) is not { Enabled: true, PageSize: > UsageColumn.LeastPageSize } column) return null;
-            int have = S.AccountsOf(column).Select(app => Math.Min(QuotasOf(app).Metrics.Count, UsageColumn.MostPageSize)).DefaultIfEmpty().Max(), want = Math.Min(column.PageSize, have), room = _app.Deck.PageRoom(S, S.Height);
+            int have = S.AccountsOf(column).Select(app => Math.Min(DashboardUsage.WithPackages(QuotasOf(app).Metrics).Count(), UsageColumn.MostPageSize)).DefaultIfEmpty().Max(), want = Math.Min(column.PageSize, have), room = _app.Deck.PageRoom(S, S.Height);
             if (have == 0) return null;
             if (want > room)
             {

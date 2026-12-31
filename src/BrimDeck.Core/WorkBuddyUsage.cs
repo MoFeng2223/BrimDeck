@@ -331,12 +331,26 @@ public static class WorkBuddyUsage
     // The one time each kind of credits shows, as the WorkBuddy client shows it: the plan's credits and its bonus renew when their
     // cycle ends, so they show when the earliest cycle ends (one second after its last second, "2026-11-30 23:59:59" → 12-01 00:00);
     // bought and activity credits do not renew, so they show when the first package still in use expires (DeductionEndTime).
-    public sealed record KindTime(DateTimeOffset? Reset, DateTimeOffset? Expires, DateTimeOffset? Start = null);
+    // Packages: the reward packages with credits left, the first to expire first.
+    public sealed record KindTime(DateTimeOffset? Reset, DateTimeOffset? Expires, DateTimeOffset? Start = null)
+    {
+        public QuotaPackages Packages { get; init; } = QuotaPackages.None;
+    }
+
+    // A package's grant and what is left of it, as the client reads them: a package given out by the day (CapacityType 4) by today's
+    // part, any other by its current cycle.
+    private static (decimal Total, decimal Left) Capacity(JsonElement account)
+    {
+        static decimal Amount(JsonElement row, string field) => (decimal)Math.Max(0, row.Get(field).Number() ?? 0);
+        if (account.Get("CapacityType").Number() == 4 && account.Get("SlicePeriodUsageDetails").Items().FirstOrDefault() is { ValueKind: JsonValueKind.Object } slice)
+            return (Amount(slice, "SlicePeriodCapacitySizePrecise"), Amount(slice, "SlicePeriodCapacityRemainPrecise"));
+        return (Amount(account, "CycleCapacitySizePrecise"), Amount(account, "CycleCapacityRemainPrecise"));
+    }
 
     public static async Task<Dictionary<string, KindTime>> KindTimesAsync(HttpClient http, Edition edition, Session session, List<string> codes, DateTimeOffset now, CancellationToken ct)
     {
         var today = now.ToOffset(ChinaTime);
-        var records = new List<(string Kind, DateTimeOffset? CycleStart, DateTimeOffset? CycleEnd, DateTimeOffset? Expires)>();
+        var records = new List<(string Kind, DateTimeOffset? CycleStart, DateTimeOffset? CycleEnd, DateTimeOffset? Expires, decimal Total, decimal Left)>();
         foreach (var (path, extra) in new (string, Dictionary<string, object>)[]
         {
             ("/billing/meter/get-user-resource-paid-packages", new() { ["NeedRenewInfo"] = true }),
@@ -350,7 +364,10 @@ public static class WorkBuddyUsage
             using var doc = await SendAsync(http, request, ct);
             foreach (var account in doc.RootElement.Get("data").Get("Accounts").Items())
                 if (edition.PackageKinds.TryGetValue(account.Get("PackageCode").Text(), out var kind))
-                    records.Add((kind, CycleEnd(account.Get("CycleStartTime").Text()), CycleEnd(account.Get("CycleEndTime").Text()), Milliseconds(account.Get("DeductionEndTime"))));
+                {
+                    var (total, left) = Capacity(account);
+                    records.Add((kind, CycleEnd(account.Get("CycleStartTime").Text()), CycleEnd(account.Get("CycleEndTime").Text()), Milliseconds(account.Get("DeductionEndTime")), Math.Max(total, left), left));
+                }
         }
         var times = new Dictionary<string, KindTime>();
         foreach (var group in records.GroupBy(r => r.Kind))
@@ -362,7 +379,10 @@ public static class WorkBuddyUsage
             }
             else if (group.Select(r => r.Expires).Where(end => end > now).Min() is { } expires)
             {
-                times[group.Key] = new(null, expires);
+                // A package that has expired, is used up or has not begun is not listed.
+                var packages = group.Key != "benefit" ? [] : group.Where(r => r.Left > 0 && (r.Expires is null || r.Expires > now) && (r.CycleStart is null || r.CycleStart <= now))
+                    .OrderBy(r => r.Expires ?? DateTimeOffset.MaxValue).Select(r => new QuotaPackage(r.Total, r.Total - r.Left, r.Expires)).ToList();
+                times[group.Key] = new(null, expires) { Packages = new(packages) };
             }
         }
         return times;
@@ -384,7 +404,8 @@ public static class WorkBuddyUsage
         {
             if (total <= 0 && left <= 0) return;
             total = Math.Max(total, left);
-            metrics.Add(new UsageMetric(MetricKind.Count, label) { Id = id, Unit = "积分", Total = total, Used = total - left, Start = time?.Start, ResetAt = time?.Reset, ExpiresAt = time?.Expires });
+            metrics.Add(new UsageMetric(MetricKind.Count, label) { Id = id, Unit = "积分", Total = total, Used = total - left, Start = time?.Start, ResetAt = time?.Reset, ExpiresAt = time?.Expires,
+                Packages = time?.Packages ?? QuotaPackages.None });
         }
         var groups = data.Get("CreditGroups");
         if (groups.ValueKind == JsonValueKind.Array)

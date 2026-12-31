@@ -32,6 +32,7 @@ public sealed class UsageLastSeen(string path, Func<DateTimeOffset>? clock = nul
         string? Currency, string? Unit, bool Unlimited, DateTimeOffset? ResetAt, DateTimeOffset? ExpiresAt, bool AtLeast, bool TotalIsTarget, CreditPeriod? Period)
     {
         public DateTimeOffset? Start { get; init; }
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public List<QuotaPackage>? Packages { get; init; }
     }
     private sealed record StoredDay(DateTime Day, string Model, string? PriceModel, long Input, long CacheRead, long CacheWrite, long CacheWriteHour, long Output, decimal? Cost, bool Fitted);
     private sealed record StoredProvider(ProviderId Id, List<string>? Configurations, DateTimeOffset ReadAt, string? Plan, List<StoredMetric>? Metrics,
@@ -225,7 +226,8 @@ public sealed class UsageLastSeen(string path, Func<DateTimeOffset>? clock = nul
         if (snapshot.LastSeenAt is not null || !Persistable(snapshot.Id)) return null;
         var metrics = snapshot.Metrics.Where(metric => metric.Kind != MetricKind.Text && metric.Label.Length > 0 && (metric.Percent is not { } percent || double.IsFinite(percent))).Take(MaxMetrics).Select(metric => new StoredMetric(
             metric.Kind, Text(metric.Label), Text(metric.Id), metric.Window, metric.Percent, metric.Amount, metric.Total, metric.Used, Text(metric.Currency), Text(metric.Unit),
-            metric.Unlimited, metric.ResetAt, metric.ExpiresAt, metric.AtLeast, metric.TotalIsTarget, metric.Period) { Start = metric.Start }).ToList();
+            metric.Unlimited, metric.ResetAt, metric.ExpiresAt, metric.AtLeast, metric.TotalIsTarget, metric.Period)
+            { Start = metric.Start, Packages = metric.Packages.Items is { Count: > 0 } packages ? [.. packages.Take(MaxMetrics)] : null }).ToList();
         if (metrics.Count == 0 && !snapshot.UsageAvailable) return null;
         var groups = snapshot.Entries.GroupBy(entry => (Day: entry.Time.Wall().Date, entry.Model, entry.PriceModel, entry.FittedCost, Reported: entry.ReportedCostUsd is not null))
             .Select(group => new StoredDay(group.Key.Day, Text(group.Key.Model), group.Key.PriceModel is null ? null : Text(group.Key.PriceModel), group.Sum(entry => entry.Input), group.Sum(entry => entry.CacheRead),
@@ -265,7 +267,8 @@ public sealed class UsageLastSeen(string path, Func<DateTimeOffset>? clock = nul
             {
                 Id = Text(metric.Id), Window = metric.Window, Percent = metric.Percent, Amount = metric.Amount, Total = metric.Total, Used = metric.Used,
                 Currency = Text(metric.Currency), Unit = Text(metric.Unit), Unlimited = metric.Unlimited, Start = metric.Start, ResetAt = metric.ResetAt, ExpiresAt = metric.ExpiresAt,
-                AtLeast = metric.AtLeast, TotalIsTarget = metric.TotalIsTarget, Period = metric.Period
+                AtLeast = metric.AtLeast, TotalIsTarget = metric.TotalIsTarget, Period = metric.Period,
+                Packages = metric.Packages is { Count: > 0 } packages ? new(packages.OfType<QuotaPackage>().Take(MaxMetrics)) : QuotaPackages.None
             }).ToList();
         var entries = (stored.Days ?? []).OfType<StoredDay>().Where(day => day.Input >= 0 && day.CacheRead >= 0 && day.CacheWrite >= 0 && day.CacheWriteHour >= 0 && day.Output >= 0)
             .Select(day => new TokenEntry("last-seen", DeckTime.Moment(day.Day.Date),

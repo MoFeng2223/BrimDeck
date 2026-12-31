@@ -5,6 +5,20 @@ namespace BrimDeck.Core;
 
 // Text is the custom-script format: the script supplies every displayed string itself.
 public enum MetricKind { Percent, Balance, Spend, Count, Text }
+
+// One of the packages a count quota adds up (UsageMetric.Packages): its own grant, what is spent of it, and when it expires.
+public sealed record QuotaPackage(decimal Total, decimal Used, DateTimeOffset? ExpiresAt);
+
+// The packages of a quota, equal when their contents are: readings are compared to tell whether anything changed.
+public sealed class QuotaPackages(IEnumerable<QuotaPackage> items) : IEquatable<QuotaPackages>
+{
+    public static readonly QuotaPackages None = new([]);
+    public IReadOnlyList<QuotaPackage> Items { get; } = [.. items];
+    public bool Equals(QuotaPackages? other) => other is not null && Items.SequenceEqual(other.Items);
+    public override bool Equals(object? other) => Equals(other as QuotaPackages);
+    public override int GetHashCode() => Items.Aggregate(0, HashCode.Combine);
+}
+
 public sealed record UsageMetric(MetricKind Kind, string Label)
 {
     public string Id { get; init; } = "";
@@ -35,6 +49,9 @@ public sealed record UsageMetric(MetricKind Kind, string Label)
     // which of them this quota is for. The panel shows when that time next starts or ends in place of the reset.
     [System.Text.Json.Serialization.JsonIgnore] public CreditHours? Hours { get; init; }
     public CreditPeriod? Period { get; init; }
+    // The packages this quota is the sum of, where the source tells them apart (WorkBuddy's reward credits). The panel lists them
+    // after the sum (DashboardUsage.WithPackages); the rings, the notices and the settings know the sum only.
+    [System.Text.Json.Serialization.JsonIgnore] public QuotaPackages Packages { get; init; } = QuotaPackages.None;
     public double? UsedPercent => Kind switch
     {
         MetricKind.Percent or MetricKind.Text => Percent,

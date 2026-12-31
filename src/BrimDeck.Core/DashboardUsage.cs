@@ -25,15 +25,36 @@ public static class DashboardUsage
     {
         var quota = Quota(entry, snapshots);
         var usage = Find(snapshots, entry.UsageSource);
-        if (quota.AccountQuotas.Count == 0) { yield return new(entry, quota, usage); yield break; }
+        if (quota.AccountQuotas.Count == 0) { yield return new(entry, WithPackages(quota), usage); yield break; }
         foreach (var account in quota.AccountQuotas)
         {
             // Each identity has its own page and animation state. Never add these display
             // rows to settings or to the list of sources used for token statistics.
             var row = entry.Copy();
             row.InstanceId = Derived(entry.InstanceId, account.AccountKey);
-            yield return new(row, account, usage);
+            yield return new(row, WithPackages(account), usage);
         }
+    }
+
+    // Each quota as it is, a sum of several packages followed by the packages under the same name, told apart by their amounts and
+    // expiry. A single package is the sum itself and is not repeated.
+    public static IEnumerable<UsageMetric> WithPackages(IEnumerable<UsageMetric> metrics)
+    {
+        foreach (var metric in metrics)
+        {
+            yield return metric;
+            if (metric.Packages.Items is not { Count: > 1 } packages) continue;
+            for (int i = 0; i < packages.Count; i++)
+                yield return metric with { Id = $"{metric.Id}:{i + 1}", Total = packages[i].Total, Used = packages[i].Used, ExpiresAt = packages[i].ExpiresAt, Packages = QuotaPackages.None };
+        }
+    }
+
+    private static ProviderSnapshot WithPackages(ProviderSnapshot snapshot)
+    {
+        if (!snapshot.Metrics.Any(metric => metric.Packages.Items.Count > 1)) return snapshot;
+        var copy = snapshot.Copy();
+        copy.Metrics = [.. WithPackages(snapshot.Metrics)];
+        return copy;
     }
 
     private static Guid Derived(Guid id, string part) => new(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{id:N}/{part}")).AsSpan(0, 16));
