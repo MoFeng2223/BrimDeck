@@ -78,18 +78,33 @@ public sealed class DesktopSources(MiMoAccount? mimo = null, DoubaoQuotaAccount?
             .Select(folder => Path.Combine(folder, "agy.exe")).FirstOrDefault(File.Exists);
         if (cli is null) return new(AntigravityCliStatus.NotInstalled);
 
-        // Restrict browser launcher lookup and monitor stdout/stderr
-        // so any OAuth URL or sign-in prompt aborts immediately instead of hanging or opening Chrome.
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
-        var startInfo = new ProcessStartInfo(cli)
+        // Asked again only once agy has been updated.
+        var version = (cli, File.GetLastWriteTimeUtc(cli));
+        if (_agyWithoutUsage != version)
+        {
+            var (result, errors) = await RunAgyUsageAsync(cli, ["usage", "--json"], timeout.Token, cancellation).ConfigureAwait(false);
+            if (result.Status == AntigravityCliStatus.Ok || !AntigravityUsage.LacksUsageCommand(errors)) return result;
+            _agyWithoutUsage = version;
+        }
+        return (await RunAgyUsageAsync(cli, ["-p", "/usage"], timeout.Token, cancellation).ConfigureAwait(false)).Result;
+    }
+
+    // The agy that was found to have no `usage` command, by its path and time.
+    private (string Path, DateTime Written)? _agyWithoutUsage;
+
+    // limit: cancellation with the time the reading may take.
+    private static async Task<(AntigravityCliResult Result, string Errors)> RunAgyUsageAsync(string cli, string[] arguments, CancellationToken limit, CancellationToken cancellation)
+    {
+        // Restrict browser launcher lookup and monitor stdout/stderr
+        // so any OAuth URL or sign-in prompt aborts immediately instead of hanging or opening Chrome.
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(limit);
+        var startInfo = new ProcessStartInfo(cli, arguments)
         {
             UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetTempPath(),
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
         };
-        startInfo.ArgumentList.Add("-p");
-        startInfo.ArgumentList.Add("/usage");
         // The CLI updater can open its own console during an otherwise hidden quota poll.
         startInfo.Environment["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true";
         // agy opens OAuth URLs by looking up rundll32 on Windows.
@@ -128,27 +143,27 @@ public sealed class DesktopSources(MiMoAccount? mimo = null, DoubaoQuotaAccount?
         try
         {
             started = process.Start();
-            if (!started) return new(AntigravityCliStatus.Failed);
+            if (!started) return (new(AntigravityCliStatus.Failed), "");
             process.StandardInput.Close();
             using var stdoutReader = process.StandardOutput;
             using var stderrReader = process.StandardError;
             var output = DrainAsync(stdoutReader, stdout, stop.Token);
             var errors = DrainAsync(stderrReader, stderr, stop.Token);
             await Task.WhenAll(output, errors, process.WaitForExitAsync(stop.Token)).ConfigureAwait(false);
-            if (Volatile.Read(ref authDetected) != 0) return new(AntigravityCliStatus.AuthRequired);
-            return AntigravityUsage.ClassifyCliOutput(process.ExitCode, stdout.ToString(), stderr.ToString());
+            if (Volatile.Read(ref authDetected) != 0) return (new(AntigravityCliStatus.AuthRequired), "");
+            return (AntigravityUsage.ClassifyCliOutput(process.ExitCode, stdout.ToString(), stderr.ToString()), stderr.ToString());
         }
         catch (OperationCanceledException) when (Volatile.Read(ref authDetected) != 0 && !cancellation.IsCancellationRequested)
         {
-            return new(AntigravityCliStatus.AuthRequired);
+            return (new(AntigravityCliStatus.AuthRequired), "");
         }
         catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
         {
-            return new(AntigravityCliStatus.TimedOut);
+            return (new(AntigravityCliStatus.TimedOut), "");
         }
         catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception)
         {
-            return new(AntigravityCliStatus.Failed);
+            return (new(AntigravityCliStatus.Failed), "");
         }
         finally
         {

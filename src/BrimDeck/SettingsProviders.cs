@@ -47,8 +47,8 @@ public sealed partial class SettingsWindow
                     "On: fetches the quota online with the Claude Code or desktop app sign-in.\nOff: no network access; shows the latest quota the Claude desktop app recorded on this PC."));
         var cli = SwitchRow(AppRowId(id, "cli"), Loc.T("应用未打开时，通过命令行读取", "Read by command line while the app is closed"), OfApp(id, a => a.AntigravityCli, (a, on) => a.AntigravityCli = on, a => a.QuotaSource == ProviderId.Antigravity))
             .ShowIf(WithApp(id, a => a.QuotaSource == ProviderId.Antigravity && !a.OwnLogin))
-            .Help(Loc.T("开启：Antigravity 应用和 IDE 都未运行时，每次同步运行 agy -p /usage 读取额度。\n关闭：只从应用或 IDE 读取。",
-                "On: while neither the Antigravity app nor the IDE runs, runs agy -p /usage on each sync to read the quota.\nOff: reads only from the app or IDE."));
+            .Help(Loc.T("开启：Antigravity 应用和 IDE 都未运行时，每次同步运行 agy usage 读取额度。\n关闭：只从应用或 IDE 读取。",
+                "On: while neither the Antigravity app nor the IDE runs, runs agy usage on each sync to read the quota.\nOff: reads only from the app or IDE."));
 
         string siteFault = ""; string typedSite = "";
         bool Insecure(string site) => Uri.TryCreate(site.Trim(), UriKind.Absolute, out var typed) && ProviderCatalog.NeedsHttps(typed, S.Entry(id)?.AllowHttp == true);

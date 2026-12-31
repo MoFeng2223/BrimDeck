@@ -183,6 +183,22 @@ internal static class AntigravityUsageTests
             && AntigravityUsage.ClassifyCliOutput(1, "", "Error: not signed in, please login").Status == AntigravityCliStatus.AuthRequired
             && AntigravityUsage.ClassifyCliOutput(1, "", "Post https://accounts.google.com/oauth2: dial tcp 142.250.0.1:443: i/o timeout").Status == AntigravityCliStatus.NetworkUnavailable
             && AntigravityUsage.ClassifyCliOutput(1, "", "unexpected internal error").Status == AntigravityCliStatus.Failed);
+
+        // agy 1.6.6: a window that has not begun has an empty reset time, or the Unix epoch.
+        const string json = """
+            {"status":"SUCCESS","command":{"name":"usage","data":{"groups":[
+            {"name":"Gemini Models","buckets":[{"id":"gemini-weekly","window":"weekly","remaining_fraction":0.975,"reset_time":"2027-01-05T14:03:12Z"},{"id":"gemini-5h","window":"5h","remaining_fraction":1,"reset_time":"1970-01-01T00:00:00Z"}]},
+            {"name":"Claude and GPT models","buckets":[{"id":"3p-weekly","window":"weekly","remaining_fraction":1},{"id":"3p-5h","window":"5h","remaining_fraction":1,"reset_time":""}]}]}}}
+            """;
+        const string table = "Gemini Models\tWeekly Limit Remaining\t98%\t2027-01-05T14:03:12Z\nGemini Models\tFive Hour Limit Remaining\t100%\t1970-01-01T00:00:00Z\nClaude and GPT models\tWeekly Limit Remaining\t100%\t\nClaude and GPT models\tFive Hour Limit Remaining\t100%\t\r\nClaude and GPT models\tDaily Limit Remaining\t100%\tsoon";
+        var reset = DateTimeOffset.Parse("2027-01-05T14:03:12Z");
+        bool Whole(string report, double used) => AntigravityUsage.ClassifyCliOutput(0, report, "") is { Status: AntigravityCliStatus.Ok, Report: { } said }
+            && QuotaParser.AntigravityCli(said).Select(quota => (quota.Label, Math.Round(quota.UsedPercent, 3), quota.ResetAt, quota.Minutes)).SequenceEqual(
+                [("Gemini · 每周", used, reset, 10080), ("Gemini · 5 小时", 0, null, 300), ("Claude · 每周", 0, null, 10080), ("Claude · 5 小时", 0, null, 300)]);
+        check("agy's quotas stay whole where a window has not begun, from its JSON and from the table of earlier versions", Whole(json, 2.5) && Whole(table, 2));
+        check("agy's JSON without quotas, cut short or an error is no reading, and only an agy without the command is asked the earlier way",
+            new[] { """{"status":"SUCCESS","command":{"data":{"groups":[]}}}""", json[..200], """{"status":"ERROR"}""" }.All(report => AntigravityUsage.ClassifyCliOutput(0, report, "").Status == AntigravityCliStatus.Failed)
+            && AntigravityUsage.LacksUsageCommand("Error: unexpected argument \"usage\"") && !AntigravityUsage.LacksUsageCommand("Error: not signed in, please login"));
     }
 
     private static void WslLanguageServerDiscovery(string root, Action<string, bool> check)

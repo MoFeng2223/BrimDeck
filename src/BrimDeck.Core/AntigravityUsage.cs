@@ -96,6 +96,9 @@ public sealed partial class AntigravityUsage
             || text.Contains("enotfound", StringComparison.OrdinalIgnoreCase);
     }
 
+    // `agy usage` came with 1.5.22; an earlier version refuses the word.
+    public static bool LacksUsageCommand(string stderr) => stderr.Contains("unexpected argument \"usage\"", StringComparison.OrdinalIgnoreCase);
+
     public static AntigravityCliResult ClassifyCliOutput(int exitCode, string stdout, string stderr)
     {
         if (exitCode == 0 && QuotaParser.AntigravityCli(stdout).Count > 0)

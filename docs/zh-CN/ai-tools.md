@@ -44,7 +44,7 @@ AI 用量页的每一列可以分别设置，在"设置 › AI 用量 › 应用
 | Codex | ✓ | ✓ | 在本机登录 Codex |
 | Grok Build（原 Cursor） | ✓ | ✓ | 在本机登录 Grok Build 桌面版。使用同一账户的 CLI 和其他设备的用量也计入统计。合并套餐显示共享的每周额度，账单明细还包含 Grok Bot 的用量 |
 | Grok Bot | ✓ | | 在本机登录 Grok Bot 桌面版 |
-| Antigravity | ✓ | ✓ | 优先从正在运行的 Antigravity 桌面版或 Antigravity IDE 读取，上次读数最多保留 24 小时，已重置的额度窗口会移除；未发现可访问的本地服务端点时，如果已开启“应用未打开时，通过命令行读取”，在后台用已登录的 Antigravity CLI（`agy -p /usage`）读取，每次同步读取一次。该开关默认关闭，可以在该应用的设置中开启 |
+| Antigravity | ✓ | ✓ | 优先从正在运行的 Antigravity 桌面版或 Antigravity IDE 读取，上次读数最多保留 24 小时，已重置的额度窗口会移除；未发现可访问的本地服务端点时，如果已开启“应用未打开时，通过命令行读取”，在后台用已登录的 Antigravity CLI（`agy usage --json`）读取，每次同步读取一次。该开关默认关闭，可以在该应用的设置中开启 |
 | ZCode | ✓ | ✓ | 在本机登录 ZCode |
 | DeepSeek Harness | ✓ | ✓ | 在 DeepSeek Harness 桌面版或本地 Web 版中登录 DeepSeek 账户，或在其中保存 API 密钥 |
 | Kimi Code | ✓ | ✓ | 在本机登录 Kimi Code（CLI、桌面版或 VS Code 扩展） |

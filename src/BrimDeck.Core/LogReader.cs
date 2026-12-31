@@ -576,10 +576,15 @@ public static class QuotaParser
         // Weekly, but the period's length stays out of Minutes: it would move the row ahead of the plan's quotas and rename it in the rings.
         return new("Grok Bot", Math.Clamp(percent, 0, 100), reset, Start: reset?.AddDays(-7));
     }
+    // What agy says about the quota: the JSON of `agy usage --json`, or the table of `agy -p /usage`, one quota to a line, from a version
+    // without that command. A quota nothing was used of has no reset time and is one all the same.
     public static List<Quota> AntigravityCli(string? report)
     {
         var quotas = new List<Quota>();
         if (string.IsNullOrWhiteSpace(report)) return quotas;
+        if (report.AsSpan().TrimStart().StartsWith("{"))
+            try { return ProgramQuotas.Antigravity(report); }
+            catch (JsonException) { return quotas; }
         foreach (var line in report.Split('\n'))
         {
             var fields = line.Split('\t', StringSplitOptions.TrimEntries);
@@ -587,7 +592,7 @@ public static class QuotaParser
                 || !double.TryParse(fields[2][..^1], System.Globalization.NumberStyles.AllowDecimalPoint,
                     System.Globalization.CultureInfo.InvariantCulture, out var remaining) || !(remaining >= 0 && remaining <= 100)
                 || !DateTimeOffset.TryParse(fields[3], System.Globalization.CultureInfo.InvariantCulture,
-                    System.Globalization.DateTimeStyles.AssumeUniversal, out var reset)) continue;
+                    System.Globalization.DateTimeStyles.AssumeUniversal, out var reset) && fields[3].Length > 0) continue;
             var group = fields[0] switch { "Gemini Models" => "Gemini", "Claude and GPT models" => "Claude", "Gemini 4 Argon" => "Argon", var name => name };
             var (period, minutes) = fields[1].ToLowerInvariant() switch
             {
@@ -596,10 +601,13 @@ public static class QuotaParser
                 var name when name.Contains("daily") => ("每日", 1440),
                 _ => (fields[1], null)
             };
-            quotas.Add(new($"{group} · {period}", 100 - remaining, reset, minutes));
+            quotas.Add(new($"{group} · {period}", 100 - remaining, AntigravityReset(reset), minutes));
         }
         return quotas;
     }
+
+    // A window that has not begun has no reset time; agy can also give the Unix epoch for it.
+    internal static DateTimeOffset? AntigravityReset(DateTimeOffset? reset) => reset > DateTimeOffset.UnixEpoch ? reset : null;
 
     public static List<Quota> Antigravity(JsonElement root)
     {

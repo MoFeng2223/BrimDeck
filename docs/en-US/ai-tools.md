@@ -44,7 +44,7 @@ Today and Week come from local records and are counted by app, not by account.
 | Codex | ✓ | ✓ | Sign in to Codex on this PC |
 | Grok Build (formerly Cursor) | ✓ | ✓ | Sign in to Grok Build desktop on this PC. Usage includes the CLI and other devices on the same account. Unified plans show a shared weekly allowance and include Grok Bot in the billing records. |
 | Grok Bot | ✓ | | Sign in to the Grok Bot desktop app on this PC |
-| Antigravity | ✓ | ✓ | Reads from the running Antigravity desktop app or Antigravity IDE first, keeping readings for up to 24 hours and dropping each quota window when it resets; when no local endpoint is accessible and "Read by command line while the app is closed" is on, reads in the background from the signed-in Antigravity CLI (`agy -p /usage`) once per sync. The switch is off by default; turn it on in the app's settings |
+| Antigravity | ✓ | ✓ | Reads from the running Antigravity desktop app or Antigravity IDE first, keeping readings for up to 24 hours and dropping each quota window when it resets; when no local endpoint is accessible and "Read by command line while the app is closed" is on, reads in the background from the signed-in Antigravity CLI (`agy usage --json`) once per sync. The switch is off by default; turn it on in the app's settings |
 | ZCode | ✓ | ✓ | Sign in to ZCode on this PC |
 | DeepSeek Harness | ✓ | ✓ | Sign in to a DeepSeek account in the DeepSeek Harness desktop app or local web app, or save an API key there |
 | Kimi Code | ✓ | ✓ | Sign in to Kimi Code (CLI, desktop app or VS Code extension) on this PC |

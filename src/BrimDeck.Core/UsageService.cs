@@ -1535,7 +1535,7 @@ public sealed partial class UsageService(IDesktopSources desktop, DataLocations?
         { snapshot.StatusLabel = Loc.T("服务未就绪", "Service not ready"); snapshot.Status = missing; }
     }
 
-    // Runs `agy -p /usage` in the background (waiting at most AntigravityCliWait in this round so other sources are never
+    // Runs `agy usage --json` in the background (waiting at most AntigravityCliWait in this round so other sources are never
     // stalled). The completion refresh consumes the pending result once before another poll starts.
     private async Task<bool> ReadAntigravityCliAsync(ProviderSnapshot snapshot, DateTimeOffset now, CancellationToken ct, CancellationToken lifetime)
     {

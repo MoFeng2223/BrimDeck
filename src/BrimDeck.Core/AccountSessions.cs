@@ -96,7 +96,7 @@ public static partial class ProgramQuotas
                 if (bucket.Get("remaining_fraction").Number() is { } left)
                 {
                     var (label, minutes) = QuotaParser.AntigravityBucket(bucket.Get("id").Text(), bucket.Get("window").Text(), bucket.Get("name").Text(), group.Get("name").Text());
-                    quotas.Add(new(label, (1 - Math.Clamp(left, 0, 1)) * 100, bucket.Get("reset_time").Date(), minutes));
+                    quotas.Add(new(label, (1 - Math.Clamp(left, 0, 1)) * 100, QuotaParser.AntigravityReset(bucket.Get("reset_time").Date()), minutes));
                 }
         return quotas;
     }
