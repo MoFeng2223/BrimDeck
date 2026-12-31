@@ -29,7 +29,7 @@ public interface IDesktopSources
     bool ReadBlobs(string database, string sql, Action<ReadOnlySpan<byte>> visit) => false;
     // Decrypts the base64 of a Windows DPAPI blob of the current user (CodeAgent's sign-in); null when it cannot.
     string? UnprotectUserData(string base64) => null;
-    // Runs CodeAgent CLI's `auth status` to renew an expired CodeAgent sign-in kept in home (CodeAgentUsage); true when the file
+    // Runs CodeAgent CLI to renew an expired CodeAgent sign-in kept in home (CodeAgentUsage); true when the file
     // then holds a later expiry than before.
     Task<bool> RenewCodeAgentAsync(string home, CancellationToken cancellation) => Task.FromResult(false);
     // Asks the maker's own program for the quota of an account with a sign-in of its own (UsageService.Accounts).

@@ -28,18 +28,22 @@ public sealed class DesktopSources(MiMoAccount? mimo = null, DoubaoQuotaAccount?
     public string? ReadQoderDesktopSignIn(string folder) => QoderDesktopReader.ReadSignIn(folder);
     public string? ReadQwenWorkSignIn(string folder) => QoderDesktopReader.ReadSignIn(folder, QwenWorkUsage.SignInFile);
 
-    // Starts `codeagentcli auth status` without a window, with the environment the codeagent launcher sets (its certificates,
-    // no proxy) and the data folder BrimDeck reads, and waits until the sign-in file holds a later expiry or the CLI ends. The
-    // CLI writes the renewed sign-in within a few seconds; it is ended once that is written, or after 30 seconds.
+    // Starts CodeAgent CLI (CodeAgentUsage.RenewArguments) without a window, with the environment the codeagent launcher sets (its
+    // certificates, no proxy) and the data folder BrimDeck reads, and waits until the sign-in file holds a later expiry or the
+    // CLI ends. Its input stays open and empty, so it waits for a message and sends no model request. The CLI writes the renewed
+    // sign-in within a few seconds; it is ended once that is written, or after 30 seconds.
+    // It starts in an empty folder: the CLI scans the subfolders of its working folder first, and in a large one such as the
+    // temporary folder that takes longer than its renewal request may, which then times out.
     public async Task<bool> RenewCodeAgentAsync(string home, CancellationToken cancellation)
     {
         var cli = CodeAgentUsage.FindCli(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetEnvironmentVariable("PATH"));
         if (cli is null) return false;
         long before = CodeAgentUsage.StoredExpiry(home);
         var install = Path.GetDirectoryName(Path.GetDirectoryName(cli))!;
-        var start = new ProcessStartInfo(cli, "auth status --json")
+        var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "BrimDeck", "CodeAgent")).FullName;
+        var start = new ProcessStartInfo(cli, CodeAgentUsage.RenewArguments)
         {
-            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetTempPath(),
+            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = folder,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
         };
         var cert = Path.Combine(install, "custom", "cert.pem");
@@ -48,7 +52,6 @@ public sealed class DesktopSources(MiMoAccount? mimo = null, DoubaoQuotaAccount?
         start.Environment["CODEAGENT3_CONFIG_DIR"] = home;
         using var process = Process.Start(start);
         if (process is null) return false;
-        process.StandardInput.Close();
         _ = process.StandardOutput.ReadToEndAsync(cancellation); _ = process.StandardError.ReadToEndAsync(cancellation);
         bool Renewed() { try { return CodeAgentUsage.StoredExpiry(home) > before; } catch (IOException) { return false; } }
         try
@@ -57,8 +60,8 @@ public sealed class DesktopSources(MiMoAccount? mimo = null, DoubaoQuotaAccount?
             while (!Renewed() && !process.HasExited && DateTime.UtcNow < deadline) await Task.Delay(300, cancellation);
             // The CLI may still be writing the file when it ends; give it a moment.
             if (!Renewed() && process.HasExited) await Task.Delay(1000, cancellation);
-            // A renewed CLI may still be writing the rest of the sign-in; it is left a few seconds to end by itself.
-            if (Renewed()) for (int wait = 0; wait < 10 && !process.HasExited; wait++) await Task.Delay(300, cancellation);
+            // A renewed CLI may still be writing the rest of the sign-in; it is left a moment before it is ended.
+            if (Renewed() && !process.HasExited) await Task.Delay(1000, cancellation);
             return Renewed();
         }
         finally { try { if (!process.HasExited) process.Kill(true); } catch (InvalidOperationException) { } }

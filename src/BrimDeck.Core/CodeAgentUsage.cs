@@ -13,10 +13,10 @@ public sealed record CodeAgentCredential(string Token, DateTimeOffset? ExpiresAt
 // CodeAgent CLI keeps its sign-in in <CODEAGENT3_CONFIG_DIR or %USERPROFILE%\.cac>\.credentials.json as
 // { idaasOAuth: { xAuthToken, xAuthExpires (Unix ms), mtoken, cookies, ... } }. Each value is the base64 of a Windows DPAPI
 // blob for the current user, without extra entropy; only xAuthToken and xAuthExpires are read. xAuthToken lasts three days.
-// Run while it is still valid, `codeagentcli auth status` only reports it; run once xAuthExpires has passed, it signs in again
-// with the rest of the record within a few seconds, without a model request, and writes a new xAuthToken and xAuthExpires to
-// the file. BrimDeck renews the sign-in that way (IDesktopSources.RenewCodeAgentAsync) when it has expired or the service
-// refuses it; only a renewal that fails leaves signing in again to the user.
+// A CLI session started once xAuthExpires has passed signs in again with the rest of the record within a few seconds and writes a
+// new xAuthToken and xAuthExpires to the file. `codeagentcli auth status` starts the same renewal but ends without waiting for it,
+// so it does not renew reliably. BrimDeck starts such a session (IDesktopSources.RenewCodeAgentAsync) when the sign-in has expired
+// or the service refuses it; only a renewal that fails leaves signing in again to the user.
 //
 // The quota is the account's credit allowance, the same for every model: GET /api/v1/quota/usage with the X-Auth-Token header
 // answers { quotas, external_quotas, internal_quotas }, each a list of { type, used_quota, total_quota, usage_ratio, reset_at }.
@@ -46,6 +46,13 @@ public static class CodeAgentUsage
         using var doc = SharedFile.ReadJson(CredentialFile(home));
         return (long)(doc?.RootElement.Get("idaasOAuth").Get("xAuthExpires").Number() ?? 0);
     }
+    // Starts a CLI session that renews the sign-in and then waits for a message on its input. None is sent, so there is no model
+    // request. The user's settings, MCP servers and tools are left out: their hooks would report this session as one of the user's.
+    public static readonly string[] RenewArguments =
+    [
+        "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--no-session-persistence",
+        "--strict-mcp-config", "--setting-sources", "", "--tools", "", "--disable-update"
+    ];
     // The CLI that renews the sign-in: bin\codeagentcli.exe of the installation, found under Program Files or through the
     // codeagent launcher on PATH; null when CodeAgent CLI is not installed.
     public static string? FindCli(string programFiles, string? path)
