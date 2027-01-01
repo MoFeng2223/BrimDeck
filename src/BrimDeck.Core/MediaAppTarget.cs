@@ -69,10 +69,12 @@ public static class MediaAppTarget
     public static string DisplayName(string appId, Func<string, string?> registered)
     {
         string lower = appId.ToLowerInvariant();
-        if (ProcessName(appId) == "Cloudy") return "Cloudy";
+        string process = ProcessName(appId);
+        if (process == "Cloudy") return "Cloudy";
+        // The Windows session reports KuGou.exe or its path. The direct connection calls the same player "kugou".
+        if (process.Equals("kugou", StringComparison.OrdinalIgnoreCase)) return "酷狗音乐";
         if (lower.Contains("cloudmusic") || lower.Contains("netease")) return "网易云音乐";
         if (lower.Contains("qqmusic")) return "QQ 音乐";
-        if (lower == "kugou") return "酷狗音乐";
         if (lower.Contains("msedge")) return "Microsoft Edge";
         if (lower.Contains("chrome")) return "Google Chrome";
         if (lower.Contains("spotify")) return "Spotify";

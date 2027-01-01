@@ -18,10 +18,19 @@ internal static class MediaAppTargetTests
         string Named(string id) => MediaAppTarget.DisplayName(id, _ => null);
         string[] qq = ["QQMusic.exe", @"D:\Tencent\QQMusic\QQMusic.exe", @"D:\Apps!\QQMusic.exe", "qqmusic.exe", "QQMusic", "Tencent.QQMusic"];
         string[] netease = ["cloudmusic.exe", @"C:\Program Files\NetEase\CloudMusic\cloudmusic.exe", @"D:\Apps!\CloudMusic\cloudmusic.exe", "cloudmusic"];
+        string[] kugou = ["kugou", "KuGou", "KuGou.exe", "KUGOU.EXE", @"C:\Program Files (x86)\KuGou\KGMusic\KuGou.exe", @"D:\Apps!\KuGou.exe", "D:/Apps/KuGou.exe"];
         check("SessionOf merges QQ Music, NetEase, and KuGou session variants into their direct connections",
             qq.All(id => Named(id) == "QQ 音乐" && MediaAppTarget.SessionOf(id, "QQMusic"))
             && netease.All(id => Named(id) == "网易云音乐" && MediaAppTarget.SessionOf(id, "cloudmusic"))
-            && Named("kugou") == "酷狗音乐" && MediaAppTarget.SessionOf("kugou", "kugou"));
+            && kugou.All(id => Named(id) == "酷狗音乐" && MediaAppTarget.SessionOf(id, "kugou") && LyricLeads.AdaptedApp(id) == "Kugou"));
+
+        var clock = new KugouLyricClock();
+        var ku = new MediaTrack { AppId = "KuGou.exe", Source = Named("KuGou.exe"), State = MediaState.Playing, PositionKnown = false };
+        clock.Observe(ku, true, DateTimeOffset.UtcNow);
+        check("KuGou.exe without a timeline gets KuGou lyric timing but no media-session seek", ku.IsKugou && clock.Active && !ku.CanSeek);
+        check("KuGou detection rejects helpers, package IDs and other players in its folder",
+            new[] { "KuGouHelper.exe", "KuGou.Update", "Vendor.Player!KuGou.exe", @"C:\KuGou\other.exe" }
+            .All(id => Named(id) != "酷狗音乐" && !MediaAppTarget.SessionOf(id, "kugou")));
 
         check("SessionOf keeps other players separate and ignores parent folder names",
             !MediaAppTarget.SessionOf("Chrome", "QQMusic") && !MediaAppTarget.SessionOf("MSEdge", "cloudmusic")
