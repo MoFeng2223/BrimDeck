@@ -68,6 +68,48 @@ internal sealed class ResizeGripLayer : RasterTextElement, IRowLayerOver
         InvalidateVisual();
     }
 
+    // Drag decoration on the island's own window: a bright rim and the centre guides, painted over the surface without taking
+    // any pointer input (Form stays None while dragging). Coordinates are this layer's, i.e. the edge frame's.
+    private bool _dragDecor;
+    private Rect _dragBox;
+    private Geometry? _dragOutline;
+    private Rect? _guideA, _guideB;
+    private Eased _dragShown = new(0, Eased.Hover);
+
+    public void ShowDragDecor(DipRect box, Geometry outline, Rect? guideA, Rect? guideB)
+    {
+        _dragDecor = true;
+        _dragBox = Box(box);
+        _dragOutline = outline;
+        _guideA = guideA; _guideB = guideB;
+        bool moving = _dragShown.Set(1, Motion.Enabled);
+        if (moving) Motion.Start(this, Step);
+        InvalidateVisual();
+    }
+
+    public void HideDragDecor()
+    {
+        if (!_dragDecor) return;
+        _dragDecor = false;
+        _dragOutline = null; _guideA = _guideB = null;
+        _dragShown = new(0, Eased.Hover);
+        InvalidateVisual();
+    }
+
+    private void DragDecor(DrawingContext drawing)
+    {
+        double shown = Lit(_dragShown, Eased.Now);
+        if (shown < .01) return;
+        if (_dragOutline is { } outline)
+        {
+            drawing.PushTransform(new TranslateTransform(_dragBox.X, _dragBox.Y));
+            MoveLook.DragGlow(drawing, outline, shown, look: Look);
+            drawing.Pop();
+        }
+        if (_guideA is { } a) MoveLook.Guide(drawing, a, shown, look: Look);
+        if (_guideB is { } b) MoveLook.Guide(drawing, b, shown, look: Look);
+    }
+
     // Where move mode takes the pointer: the surface and a little around it.
     private const double MoveCatch = 6;
     public bool OverMove(Point point) => _form == Form.Move && point.X >= _rect.X - MoveCatch && point.X <= _rect.Right + MoveCatch && point.Y >= _rect.Y - MoveCatch && point.Y <= _rect.Bottom + MoveCatch;
@@ -144,7 +186,7 @@ internal sealed class ResizeGripLayer : RasterTextElement, IRowLayerOver
     private bool Step(double now)
     {
         InvalidateVisual();
-        return _near.Moving(now) || _nearTop.Moving(now) || _top.Moving(now) || _left.Moving(now) || _right.Moving(now) || _bottom.Moving(now) || _badge.Moving(now) || _moveShown.Moving(now);
+        return _near.Moving(now) || _nearTop.Moving(now) || _top.Moving(now) || _left.Moving(now) || _right.Moving(now) || _bottom.Moving(now) || _badge.Moving(now) || _moveShown.Moving(now) || _dragShown.Moving(now);
     }
 
     protected override Size MeasureOverride(Size availableSize) => new(0, 0);
@@ -160,6 +202,7 @@ internal sealed class ResizeGripLayer : RasterTextElement, IRowLayerOver
 
     protected override void OnRender(DrawingContext drawing)
     {
+        if (_dragDecor) DragDecor(drawing);
         if (_form == Form.None) return;
         double now = Eased.Now;
         if (_form == Form.Move)

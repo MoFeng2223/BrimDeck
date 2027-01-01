@@ -311,7 +311,7 @@ public partial class MainWindow
     // From the double click that starts move mode until the island has settled where it was dropped, on another edge too
     // (MainWindow.Move.cs, MainWindow.Edge.cs). No limit applies: the notice shows once the move is over.
     // Resizing the collapsed island holds notices the same way (BeginResize).
-    private bool MovingIsland => _moveArmed || _moveOverlay is not null || _edgeClearing || _edgeArriving || Resizing && _resizeCompact;
+    private bool MovingIsland => _moveArmed || _moveDragging || _edgeClearing || _edgeArriving || Resizing && _resizeCompact;
 
     // Shows the item once the boot has played and the panel has closed; ended or updated meanwhile (AttentionEnded,
     // AttentionUpdated), the latest wins.

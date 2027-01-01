@@ -107,7 +107,7 @@ public partial class MainWindow
         // taskbar's are one line), as from the notch to the capsule at the top: nothing is cleared then, so a style morph plays.
         var (edge, overTaskbar) = Dock(EffectiveStyle);
         if (_framedDock is not { } framed || (edge, overTaskbar) == framed
-            || EdgeFrame.For(edge, _screenMonitor.Width, _screenMonitor.Height, _screenWork, overTaskbar) == _frame || !IsVisible || IsSuppressed || _hiding || _moveOverlay is not null || !(HoverZone.Opacity > 0)) return false;
+            || EdgeFrame.For(edge, _screenMonitor.Width, _screenMonitor.Height, _screenWork, overTaskbar) == _frame || !IsVisible || IsSuppressed || _hiding || _moveDragging || !(HoverZone.Opacity > 0)) return false;
         _edgeClearing = true;
         SetImmediate(HoverZone, OpacityProperty, 0d);
         WaitBlankFrames(() => true, () =>
@@ -124,7 +124,7 @@ public partial class MainWindow
     private void FadeInOnNewEdge(bool cleared)
     {
         // While the surface is dragged the island stays hidden; it is laid out on the edge being dragged to (MainWindow.Move.cs).
-        if (_moveOverlay is not null) return;
+        if (_moveDragging) return;
         if (_bootWaiting || _bootDot || _poweringOff || !Animates || Settings.AnimationDuration <= 0) { if (cleared) SetImmediate(HoverZone, OpacityProperty, 1d); return; }
         SetImmediate(HoverZone, OpacityProperty, 0d);
         _edgeArriving = true;
@@ -132,7 +132,7 @@ public partial class MainWindow
         {
             _edgeArriving = false;
             // Hidden meanwhile: showing again brings the island back (ApplySettings).
-            if (!IsVisible || _hiding || _moveOverlay is not null) return;
+            if (!IsVisible || _hiding || _moveDragging) return;
             SetImmediate(HoverZone, OpacityProperty, 1d);
             HoverZone.BeginAnimation(OpacityProperty, new OpacityFade(0, 1, TimeSpan.FromMilliseconds(Math.Max(120, Settings.AnimationDuration * .6))) { EasingFunction = Soft.Out, FillBehavior = FillBehavior.Stop });
         });

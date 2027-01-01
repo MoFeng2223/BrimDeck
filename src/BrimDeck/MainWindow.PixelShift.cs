@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using BrimDeck.Core;
+using BrimDeck.Native;
 
 namespace BrimDeck;
 
@@ -44,7 +45,7 @@ public partial class MainWindow
     private (int X, int Y) WantedShift(out bool waits)
     {
         waits = false;
-        if (!Settings.PixelShift || _expanded || _preview || _poweringOff || _moveArmed || _moveOverlay is not null || NoticePeeking || IslandFromLine) return (0, 0);
+        if (!Settings.PixelShift || _expanded || _preview || _poweringOff || _moveArmed || _moveDragging || NoticePeeking || IslandFromLine) return (0, 0);
         if (BootHoldsPointer) { waits = true; return (0, 0); }
         var range = CurrentShiftRange();
         var due = PixelShift.At(range, DateTimeOffset.UtcNow);
@@ -90,5 +91,13 @@ public partial class MainWindow
         var now = Stage.RenderTransform.Value;
         var (x, y) = (inside.X / place.Scale, inside.Y / place.Scale);
         if (now.OffsetX != x || now.OffsetY != y) Stage.RenderTransform = inside == default ? Transform.Identity : new TranslateTransform(x, y);
+    }
+
+    // A live drag moves the HWND itself in device pixels. Setting WPF's Left/Top goes through layout and lets Windows compose
+    // the old layered bitmap at the new place for a frame, which showed up as the drag glow trailing behind the island.
+    internal void MoveDragWindow((double Left, double Top, double Scale) place)
+    {
+        var window = WindowShift;
+        WindowsHost.MoveTo(this, (int)Math.Round(place.Left * place.Scale + window.X), (int)Math.Round(place.Top * place.Scale + window.Y));
     }
 }
