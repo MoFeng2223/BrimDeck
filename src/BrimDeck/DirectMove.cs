@@ -28,8 +28,9 @@ internal sealed class DirectMove
         var s = start.Surface;
         if (start.Style == CompactStyle.Capsule)
         {
-            _grabX = centreGrab ? 0 : s.X - start.Grab.X;
-            _grabY = centreGrab ? 0 : s.Y - start.Grab.Y;
+            // A centre grab holds the capsule's centre on the pointer, so its top-left corner starts half a capsule away.
+            _grabX = centreGrab ? -s.Width / 2 : s.X - start.Grab.X;
+            _grabY = centreGrab ? -s.Height / 2 : s.Y - start.Grab.Y;
         }
         else if (!centreGrab)
         {

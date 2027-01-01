@@ -124,7 +124,13 @@ public partial class MainWindow
         _movePressed = true; _movePress = WindowsHost.Cursor();
         if (!released && !_grips.IsMouseCaptured) _grips.CaptureMouse();
         StartDirectMove(grabCentre: true);
-        if (released) EndMovePress();
+        if (released)
+        {
+            // The button came up while the panel was still closing: the drop is where the pointer is now, not where the
+            // surface happened to sit when the drag started.
+            DragTo(OnMonitor(WindowsHost.Cursor()));
+            EndMovePress();
+        }
     }
 
     // The button came up on the handle above the clock: a press that did not drag does nothing; during the closing, the surface goes
@@ -494,9 +500,9 @@ public partial class MainWindow
                 // the pointer is back on the edge it left, what sank rises out of that edge again instead.
                 var (back, backOver) = _direct.At(pointer);
                 if (_moveStyle != CompactStyle.Capsule && (back.Edge != _frame.Edge || backOver != Dock(_moveStyle).OverTaskbar)) return;
-                _edgeBlank = 0; _edgeSinking = false;
-                _edgeFill = new Eased(0, EdgeFillSeconds);
-                _edgeFill.Set(1, true);
+                // The blank frame is the sink's last stage: rising out of the edge again turns the fill the same way,
+                // and has to enter the rising state or the frames keep returning and the window stays blank.
+                CancelEdgeSink();
                 var (same, _) = _direct.At(pointer, _frame.Edge);
                 CommitDragPlacement(same);
                 ApplyEdgeFill(Soft.Out.Ease(Math.Clamp(_edgeFill.At(Eased.Now), 0, 1)));
@@ -546,10 +552,12 @@ public partial class MainWindow
         ShowDragDecor(dx, dy);
     }
 
-    // The settings copy with this place applied, without laying the island out for it.
+    // The settings copy with this place applied, without laying the island out for it. Read from the real settings, not the
+    // drag's own copy (`Settings` returns while dragging): only the place fields travel into the drop, so anything changed
+    // elsewhere during the drag — a profile switch, another window's edit — is kept instead of being reverted by the drop.
     private DeckSettings SettingsAt(MovePlacement pose, MoveStart? start)
     {
-        var moved = Settings.Copy();
+        var moved = _app.SettingsFor(Profile).Copy();
         if (_moveStyle == CompactStyle.Capsule)
         {
             var surface = start?.Surface ?? Collapsed.Surface;
@@ -598,6 +606,17 @@ public partial class MainWindow
     // The place under the pointer is final: commit the temporary settings once, and let the normal layout settle there.
     private void FinishDirectMove()
     {
+        if (_dragSettings is null)
+        {
+            // The drag only got as far as starting an edge sink, so no place was committed yet: resolve the place under the
+            // pointer nearest its edge and end the switch here, so the drop still saves a place and ends the drag.
+            if (_direct is not null && _moveStart is not null)
+            {
+                var (pose, _) = _direct.At(_dragPointer);
+                _dragSettings = SettingsAt(pose, _moveStart);
+            }
+            EndEdgeSwitch();
+        }
         if (_dragSettings is null) return;
         if (_edgeSwitching)
         {
