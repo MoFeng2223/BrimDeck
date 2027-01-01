@@ -92,7 +92,8 @@ public partial class MainWindow : Window
     private int _round;
     // The profile this panel shows (App.AssignDisplays): null for the current one, whose settings are App.Settings.
     internal Guid? Profile { get; set; }
-    private DeckSettings Settings => _app.SettingsFor(Profile);
+    // While the island is dragged its window reads a temporary settings copy; everything else uses the real settings.
+    private DeckSettings Settings => _dragSettings ?? _app.SettingsFor(Profile);
     // The look the panel draws with: the main look (PanelTheme.Main), or its own while it shows another profile than the current one,
     // whose theme, night hours and transparency may differ. Its own look's brushes are the window's resources; its elements find the
     // look through the inherited PanelLook.LookProperty.
@@ -170,7 +171,7 @@ public partial class MainWindow : Window
         // The island stays in sight over a taskbar that Start or search has lifted above every application window, and above
         // other apps' topmost windows when the panel is to stay above them (DeckSettings.ForceTopmost).
         _taskbarMirror = new TaskbarMirror(IslandStrip, IslandReach,
-            () => IsVisible && KeepsAbove && !IsSuppressed && !_hiding && _moveOverlay is null && HoverZone.Opacity > 0,
+            () => IsVisible && KeepsAbove && !IsSuppressed && !_hiding && !_moveDragging && HoverZone.Opacity > 0,
             _host.CheckOrder, () => Handle, _host.TopmostCover, MirrorHit, MirrorPointer);
         _host.CanMirror = () => _taskbarMirror.Available;
         _host.OrderChecked += _taskbarMirror.Check;
