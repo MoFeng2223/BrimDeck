@@ -47,7 +47,7 @@ public partial class MainWindow
     private DirectMove? _direct;
     private MoveStart? _moveStart;
     private PointerPressObserver? _movePresses;
-    private (double Width, double Height, double Shoulder, CornerRadius Corners, Geometry Outline)? _moveOutline;
+    private (double Width, double Height, double Shoulder, CornerRadius Corners, bool OpenTop, Geometry Outline)? _moveOutline;
     // While dragging, the island reads its location from a temporary settings copy so the window can follow the pointer without
     // rebuilding the row or saving on every frame; the copy is committed on release (or dropped on CancelMove).
     private DeckSettings? _dragSettings;
@@ -217,13 +217,14 @@ public partial class MainWindow
     private bool MoveOvertaken => _expanded || _preview || ClickThrough || IsSuppressed || !IsVisible || _poweringOff || EffectiveStyle != _moveStyle;
     private void CheckMoveOvertaken() { if (_moveArmed && MoveOvertaken) CancelMove(); }
 
-    // The outline the highlight follows: the island's own at rest.
-    private Geometry MoveOutline(DipRect box)
+    // The outline the highlight follows: the island's own at rest. openTop leaves out the straight side along the frame's
+    // edge, which is the side the island hangs from (a notch) or sits close to (the line): nothing of the glow is drawn there.
+    private Geometry MoveOutline(DipRect box, bool openTop = false)
     {
-        var key = (box.Width, box.Height, Island.ShoulderRadius, Island.CornerRadius);
-        if (_moveOutline is { } cached && (cached.Width, cached.Height, cached.Shoulder, cached.Corners) == key) return cached.Outline;
-        var outline = IslandBorder.BuildOutline(box.Width, box.Height, Island.ShoulderRadius, Island.CornerRadius, 0);
-        _moveOutline = (box.Width, box.Height, Island.ShoulderRadius, Island.CornerRadius, outline);
+        var key = (box.Width, box.Height, Island.ShoulderRadius, Island.CornerRadius, openTop);
+        if (_moveOutline is { } cached && (cached.Width, cached.Height, cached.Shoulder, cached.Corners, cached.OpenTop) == key) return cached.Outline;
+        var outline = IslandBorder.BuildOutline(box.Width, box.Height, Island.ShoulderRadius, Island.CornerRadius, 0, openTop: openTop);
+        _moveOutline = (box.Width, box.Height, Island.ShoulderRadius, Island.CornerRadius, openTop, outline);
         return outline;
     }
 
@@ -589,7 +590,9 @@ public partial class MainWindow
             double x = box.X + (_frame.Across ? along - actual.Y : along - actual.X);
             guideA = new Rect(x - .75, 0, 1.5, box.Bottom + reach);
         }
-        _grips.ShowDragDecor(box, MoveOutline(box), guideA, guideB);
+        // The notch and the line hang from a screen edge: the glow leaves out the side along that edge, which already lies
+        // on the screen edge; the capsule floats free and glows all round.
+        _grips.ShowDragDecor(box, MoveOutline(box, openTop: _moveStyle != CompactStyle.Capsule), guideA, guideB);
     }
 
     // The place under the pointer is final: commit the temporary settings once, and let the normal layout settle there.
