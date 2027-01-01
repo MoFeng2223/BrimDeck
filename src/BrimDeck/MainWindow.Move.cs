@@ -51,6 +51,9 @@ public partial class MainWindow
     // While dragging, the island reads its location from a temporary settings copy so the window can follow the pointer without
     // rebuilding the row or saving on every frame; the copy is committed on release (or dropped on CancelMove).
     private DeckSettings? _dragSettings;
+    // The official current profile when the drag began: a profile switched mid-drag (NextProfile) cancels the drop, so the
+    // place is not filed under the wrong identity.
+    private Guid _dragProfile;
     private (Rect Bounds, double Scale) _moveMonitor;
     private Point _dragRest;                                // surface top-left on screen at the current edge's rest place
     private (double Left, double Top, double Scale) _dragOrigin; // _unshifted at that rest place
@@ -328,6 +331,7 @@ public partial class MainWindow
         var start = MakeStart(grab, shown, otherDepth);
         _moveStart = start; _direct = new DirectMove(start, grabCentre);
         _moveDragging = true; _dragSettings = null;
+        _dragProfile = _app.Settings.CurrentProfile;
         _dragRest = new Point(shown.X, shown.Y);
         _dragOrigin = _unshifted is { } origin ? origin : (bounds.Left / scale, bounds.Top / scale, scale);
         _dragBaseOffset = _windowOffset;
@@ -606,6 +610,9 @@ public partial class MainWindow
     // The place under the pointer is final: commit the temporary settings once, and let the normal layout settle there.
     private void FinishDirectMove()
     {
+        // The profile switched while the island was dragged (NextProfile): the drop would file the place into the settings
+        // snapshot of the wrong identity, so the drag is cancelled instead — the island returns to its saved place.
+        if (_app.Settings.CurrentProfile != _dragProfile) { CancelMove(); return; }
         if (_dragSettings is null)
         {
             // The drag only got as far as starting an edge sink, so no place was committed yet: resolve the place under the
