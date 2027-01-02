@@ -200,6 +200,7 @@ public sealed class WindowsHost : IDisposable
                 if (!IsWindowVisible(above) || IsIconic(above)) continue;
                 if (DwmGetWindowAttribute(above, 14, out int cloaked, sizeof(int)) == 0 && cloaked != 0) continue;
                 if (IsPenCanvas(above)) continue;
+                if (IsClickThroughOverlay(above)) continue;
                 GetWindowThreadProcessId(above, out var pid);
                 if (pid == Environment.ProcessId) continue;
                 bool over = (GetWindowLongPtr(above, -20).ToInt64() & 0x8) != 0;
@@ -263,6 +264,7 @@ public sealed class WindowsHost : IDisposable
             if ((GetWindowLongPtr(above, -20).ToInt64() & 0x8) == 0) continue;
             if (DwmGetWindowAttribute(above, 14, out int cloaked, sizeof(int)) == 0 && cloaked != 0) continue;
             if (IsPenCanvas(above)) continue;
+            if (IsClickThroughOverlay(above)) continue;
             GetWindowThreadProcessId(above, out var pid);
             if (pid == Environment.ProcessId || !GetWindowRect(above, out var r)) continue;
             var reach = Rect.Intersect(island, r.ToRect());
@@ -404,6 +406,14 @@ public sealed class WindowsHost : IDisposable
     // only while a pen writes. It covers nothing; counted as a cover, it put the mirror over the panel and its menus all the time.
     // Its class name goes on with a GUID ("ShellHandwritingCanvas {18E91349-…}"), cut short by the buffer.
     private static bool IsPenCanvas(IntPtr window) => ClassName(window, stackalloc char[32]).StartsWith("ShellHandwritingCanvas");
+    // A cursor/trail overlay (FluidCursor and similar) is a click-through tool window: its rectangle follows the pointer but is
+    // almost entirely transparent, so its bounds do not mean it hides the panel. Mirroring the translucent panel throughout that
+    // rectangle draws it a second time, as a dark box following the pointer. Opaque topmost tool windows still count.
+    private static bool IsClickThroughOverlay(IntPtr window)
+    {
+        const long transparentTool = 0x20 | 0x80; // WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW
+        return (GetWindowLongPtr(window, -20).ToInt64() & transparentTool) == transparentTool;
+    }
     // Whether the panel has a pop-up open: a menu, a tooltip or a detail window — any shown topmost window of this app's that the
     // panel owns or that reaches over the panel's window. Found by window, so a pop-up added later needs nothing of its own.
     private static bool PopupOpen(IntPtr panel)

@@ -12,6 +12,7 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args.Length > 0 && args[0] == "--topmost-overlay-helper") return TopmostCoverChecks.RunOverlayHelper(args);
         // No check writes to the user's real log: the monitor's failure notes go nowhere here (SensorGuardChecks looks at them by itself).
         MonitorLog.Sink = _ => { };
         try
@@ -51,7 +52,7 @@ internal static class Program
             // says something about the machine, not the code. Without the flag every check runs.
             if (args is ["--only", "rightdrag"]) { RightDragChecks.Run(Check); return Finish(); }
             if (args is ["--only", "droprelay"]) { DropRelayChecks.Run(Check); return Finish(); }
-            if (args is ["--only", "mirror"]) { TaskbarMirrorChecks.Run(Check); return Finish(); }
+            if (args is ["--only", "mirror"]) { TaskbarMirrorChecks.Run(Check); TopmostCoverChecks.Run(Check); return Finish(); }
             if (args is ["--only", "secrets"]) { ProviderSecretsChecks.Run(Check); return Finish(); }
             if (args is ["--only", "pipes"]) { PipeOwnerChecks.Run(Check); return Finish(); }
             if (args is ["--only", "sensorguard"]) { SensorGuardChecks.Run(Check); return Finish(); }
@@ -101,6 +102,7 @@ internal static class Program
             if (hosted) Console.WriteLine("EXCLUDED on a hosted runner: playing a notice sound (it has no audio output device).");
             NoticeSoundChecks.Run(Check, device: !hosted);
             DropRelayChecks.Run(Check);
+            TopmostCoverChecks.Run(Check);
             if (!hosted) TaskbarMirrorChecks.Run(Check);
             AudioMeterChecks.Run(Check);
             DrawnAutomationTests.Run(Check);
