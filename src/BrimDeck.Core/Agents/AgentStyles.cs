@@ -40,7 +40,7 @@ public sealed class AgentMomentLook
         if (Show == AgentShow.Text) Own = false;
         Look ??= new();
         Look.Normalize(allowLiquid: true, allowLight: true, requireVisual: Show == AgentShow.Stay);
-        StaySeconds = StaySteps.MinBy(step => Math.Abs(step - StaySeconds));
+        StaySeconds = StaySteps.MinBy(step => Math.Abs((long)step - StaySeconds));
     }
 }
 

@@ -18,9 +18,13 @@ public static class RainLevels
         [("小雨", "Light", 0), ("中雨", "Moderate", 2.5), ("大雨", "Heavy", 7.6)];
 
     // The grades in order, each from the amount in one span: the highest Chinese grade and the grades elsewhere start above their boundary.
-    public static Level[] For(bool china, int spanMinutes) => china
-        ? [.. China.Select((level, i) => new Level(Loc.T(level.Zh, level.En), level.Per10 * spanMinutes / 10, i == China.Length - 1))]
-        : [.. Elsewhere.Select(level => new Level(Loc.T(level.Zh, level.En), level.PerHour * spanMinutes / 60, true))];
+    public static Level[] For(bool china, int spanMinutes)
+    {
+        int safeSpan = Math.Max(1, spanMinutes);
+        return china
+            ? [.. China.Select((level, i) => new Level(Loc.T(level.Zh, level.En), level.Per10 * safeSpan / 10, i == China.Length - 1))]
+            : [.. Elsewhere.Select(level => new Level(Loc.T(level.Zh, level.En), level.PerHour * safeSpan / 60, true))];
+    }
 
     // Whether the snapshot's place takes the Chinese grades. A place that could not be named ("当前位置") says nothing of its country;
     // China's time zone does.
@@ -28,8 +32,9 @@ public static class RainLevels
         => Geo.IsChina(new City(s.Name, 0, 0)) || City.FirstOf(s.Name) is "" or "当前位置" && s.TimeZoneId is "Asia/Shanghai" or "Asia/Urumqi";
 
     // The grade an amount above 0 is in.
-    public static int Of(Level[] levels, double amount)
+    public static int Of(Level[]? levels, double amount)
     {
+        if (levels is null || levels.Length == 0 || !double.IsFinite(amount) || amount <= 0) return 0;
         int found = 0;
         for (int i = 1; i < levels.Length; i++)
             if (levels[i].Above ? amount > levels[i].From + 1e-9 : amount >= levels[i].From - 1e-9) found = i;
