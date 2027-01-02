@@ -31,7 +31,7 @@ public sealed partial class SettingsWindow
         var where = Row(Loc.T("国家或地区", "Countries or regions"), chips, help: () => Loc.T("“跟随时区”随“常规 › 时区”变化，也可以添加其他国家或地区。同一天有多个节日时，按这里的顺序显示。",
             "\"Follow time zone\" changes with General › Time zone. Other countries or regions can be added. A day's holidays are listed in this order."));
         where.IsEnabled = S.AgendaHolidays;
-        Group(Toggle(Loc.T("显示节日", "Show holidays"), S.AgendaHolidays, value => { Change(s => s.AgendaHolidays = value); where.IsEnabled = value; }), where);
+        AnchorGroup("agenda.planner.holidays", Toggle(Loc.T("显示节日", "Show holidays"), S.AgendaHolidays, value => { Change(s => s.AgendaHolidays = value); where.IsEnabled = value; }), where);
     }
 
     // "跟随时区：中国"; without a country for the zone, "跟随时区".
@@ -126,7 +126,7 @@ public sealed partial class SettingsWindow
 
         AgendaMainCalendar[] mains = [.. Enum.GetValues<AgendaMainCalendar>()];
         string calendar = Loc.T("历法", "Calendar");
-        Group(weekRow,
+        AnchorGroup("agenda.planner.options", weekRow,
             Row(calendar, ProfileCombo(calendar, [.. mains.Select(choice => choice == AgendaMainCalendar.Region ? Follow(CalendarSystems.Name(AgendaLocale.MainOf(choice, country))) : CalendarSystems.Name(AgendaLocale.MainOf(choice, country)))],
                     Array.IndexOf(mains, S.AgendaMainCalendar), index => { Change(s => s.AgendaMainCalendar = mains[index]); FillSecond(); }, width),
                 help: () => Loc.T("决定计划页和时钟旁日期的年份、月份和日期。重复日程默认按公历计算。",

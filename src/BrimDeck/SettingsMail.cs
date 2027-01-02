@@ -56,34 +56,36 @@ public sealed partial class SettingsWindow
         if (S.MailAccounts.Count == 0)
         {
             SectionTitle(title, help: Help);
-            Group(MailEmpty());
+            AnchorGroup("notices.mail.accounts", MailEmpty());
         }
         else
         {
             SectionTitle(title, MailAddButton(), Help);
             var rows = new List<FrameworkElement> { MailColumns() };
             foreach (var account in S.MailAccounts) rows.Add(MailRow(account));
-            Group([.. rows]);
+            AnchorGroup("notices.mail.accounts", [.. rows]);
         }
 
         SectionTitle(Loc.T("邮件正文", "Message body"));
-        Group(NoticeChoice(Loc.T("首选显示方式", "Preferred format"), "MailBodyFormat", S.MailPreferRichText,
+        Group(
+            Anchor("notices.mail.preferRichText", NoticeChoice(Loc.T("首选显示方式", "Preferred format"), "MailBodyFormat", S.MailPreferRichText,
                 [(true, Loc.T("富文本", "Rich text")), (false, Loc.T("纯文本", "Plain text"))],
                 value => Change(s => s.MailPreferRichText = value, DeckRefresh.Notices), 200,
-                () => Loc.T("右键点击正文可单独切换这封邮件的显示方式。", "Right-click the message body to change the format for that message.")),
-            Toggle(Loc.T("加载邮件图片", "Load email images"), S.MailLoadImages, value => Change(s => s.MailLoadImages = value, DeckRefresh.Notices),
+                () => Loc.T("右键点击正文可单独切换这封邮件的显示方式。", "Right-click the message body to change the format for that message."))),
+            Anchor("notices.mail.loadImages", Toggle(Loc.T("加载邮件图片", "Load email images"), S.MailLoadImages, value => Change(s => s.MailLoadImages = value, DeckRefresh.Notices),
                 help: Loc.T("富文本中，开启后加载内嵌图片和远程图片，关闭后用“[图片]”标出图片位置。发件人可能通过远程图片得知你打开了邮件。",
-                    "Load inline and remote images in rich text. When off, “[Image]” marks each picture’s location. Remote images may tell the sender you opened the message.")));
+                    "Load inline and remote images in rich text. When off, “[Image]” marks each picture’s location. Remote images may tell the sender you opened the message."))));
 
         // Recognizing codes applies to every notice, not only mail; it sits here, where codes matter most.
         SectionTitle(Loc.T("验证码", "Verification codes"));
         var hide = Toggle(Loc.T("遮住验证码", "Hide verification codes"), S.NoticeCodes, value => Change(s => s.NoticeCodes = value, DeckRefresh.Notices),
             help: Loc.T("用圆点遮住识别到的验证码，只能用按钮复制。", "Hides a recognized code with dots; it can only be copied with the button."));
         hide.IsEnabled = S.NoticeCodeCopy;
-        Group(Toggle(Loc.T("识别验证码", "Recognize verification codes"), S.NoticeCodeCopy, value => { Change(s => s.NoticeCodeCopy = value, DeckRefresh.Notices); hide.IsEnabled = value; },
+        Group(
+            Anchor("notices.codes.copy", Toggle(Loc.T("识别验证码", "Recognize verification codes"), S.NoticeCodeCopy, value => { Change(s => s.NoticeCodeCopy = value, DeckRefresh.Notices); hide.IsEnabled = value; },
                 help: Loc.T("识别邮件和应用通知里的验证码，在岛上和通知页提供“复制验证码”按钮。",
-                    "Recognizes a verification code in mail and app notices and offers a \"Copy code\" button on the island and the notices page.")),
-            hide);
+                    "Recognizes a verification code in mail and app notices and offers a \"Copy code\" button on the island and the notices page."))),
+            Anchor("notices.codes.hide", hide));
 
         // The rows follow their connections, and when mail last came, while the page shows.
         var watcher = new Border();

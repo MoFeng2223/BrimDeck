@@ -66,7 +66,7 @@ public partial class SettingsWindow
             "歌曲在这些文件夹中有歌词时，优先使用本地歌词。\n\n支持 .lrc、.krc、.qrc、.ttml 歌词文件，\n以及 MP3、FLAC、M4A 文件内嵌的歌词。",
             "Songs with lyrics in these folders use them first.\n\nReads .lrc, .krc, .qrc and .ttml files,\nand lyrics embedded in MP3, FLAC and M4A files."));
         var folders = new StackPanel();
-        Group(folders);
+        AnchorGroup("music.localLyrics.folders", folders);
 
         var count = TextLine("", 11, TextTertiary);
         SectionTitle(Loc.T("歌曲", "Songs"), count);
@@ -87,7 +87,7 @@ public partial class SettingsWindow
         var host = new Grid { Height = 420 };
         host.Children.Add(list); host.Children.Add(empty);
         body.Children.Add(new Border { Child = host, BorderBrush = UI.Brush(_palette.RowDivider), BorderThickness = new Thickness(0, 1, 0, 0) });
-        Group(body);
+        AnchorGroup("music.localLyrics.songs", body);
 
         _lyricPage = new LyricPage
         {

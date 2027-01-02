@@ -113,7 +113,7 @@ public sealed partial class SettingsWindow
         });
     }
 
-    private void AgentsSettings(AgentRead? read)
+    private void AgentsSettings(AgentRead? read = null)
     {
         var intro = TextLine(Loc.T("开启后，岛上显示工具的会话状态，并在每轮对话完成时发出通知。审批与提问能否在岛上处理，见下表。",
             "Once a tool is turned on, the island shows its sessions’ state and tells you when a turn finishes. The table shows whether each tool’s approvals and questions can be answered on the island."), 12.5, TextSecondary);
@@ -156,7 +156,10 @@ public sealed partial class SettingsWindow
             $"支持：{SupportedAgents()}。\n不支持：{UnsupportedAgents()}。\n开启时，多数工具在设置文件中加入 Hooks，关闭时删除；豆包在你的账号中安装插件；Dola、Grok Bot、小米 MiMo 桌面版只读取本机记录，不修改工具。",
             $"Supported: {SupportedAgents()}.\nNot supported: {UnsupportedAgents()}.\nMost tools get hooks in their settings file when turned on, removed when turned off. Doubao gets a plugin in your account. Dola, Grok Bot and Xiaomi MiMo desktop are only read from their local records; nothing of theirs is changed."));
         WatchAgents(targets, [.. desktop.Select(tool => tool.Id)]);
-        AgentToolsGroup(targets, states, brim, desktop);
+        var toolsBlock = Collect(() => AgentToolsGroup(targets, states, brim, desktop));
+        var toolsAnchor = Anchor("notices.agents.tools", toolsBlock);
+        Panel.SetZIndex(toolsAnchor, 1);
+        Target.Children.Add(toolsAnchor);
 
         var active = new List<IAgentTool>();
         _refreshAgentStyles = () =>
@@ -169,7 +172,8 @@ public sealed partial class SettingsWindow
             _refreshStyleUsers?.Invoke();
         };
         _refreshAgentStyles();
-        AgentStylesSection(active);
+        var stylesBlock = Collect(() => AgentStylesSection(active));
+        Target.Children.Add(Anchor("notices.agents.styles", stylesBlock));
         OtherToolsSection();
         AgentFiguresSection();
     }
