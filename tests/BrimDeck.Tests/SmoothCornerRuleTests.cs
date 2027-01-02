@@ -13,7 +13,7 @@ static class SmoothCornerRuleTests
         (@"^(ControlDialog|DataMoveWindow|DataStartup|FileTransferDialog)\.cs$|^NeteaseControlResources\.xaml$", "dialogs of their own, in the settings' look"),
         (@"^Compact|^MainWindow\.(Compact|Hover)|Strip(View)?\.cs$|^(ClockFace|PowerGlyphs|NoticeMarks)\.cs$", "the collapsed row and its glyphs"),
         (@"^IslandNotice", "a notice over the island, outside the open panel"),
-        (@"^(IslandBorder|MainWindow\.Shadow|ReboundSlices|MoveOverlay|MainWindow\.(Lifecycle|Move|ThemeFade)|MainWindow\.xaml)\.cs$", "the island's outline itself"),
+        (@"^(IslandBorder|GlassSurface|MainWindow\.Shadow|ReboundSlices|MoveOverlay|MainWindow\.(Lifecycle|Move|ThemeFade)|MainWindow\.xaml)\.cs$", "the island's outline itself"),
         (@"^(SmoothBorder|StreamedGeometry|PixelClip)\.cs$", "the drawing the rule is about"),
     ];
 
